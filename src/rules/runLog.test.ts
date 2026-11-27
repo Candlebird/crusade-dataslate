@@ -49,10 +49,18 @@ describe('run logs', () => {
   it('tell how an army is played from how strong it is', () => {
     const [p] = forceStats([10, 11, 12].map((score) => log({ score })));
     const bot = (median: number) => ({ median, earlyLost: 10, unitShare: 0.9, credits: 20, runs: 6 });
-    expect(diagnose(p, bot(25), 24).verdict).toBe('play');
-    expect(diagnose(p, bot(13), 24).verdict).toBe('power');
-    expect(diagnose(p, bot(16), 24).verdict).toBe('both');
-    expect(diagnose(p, bot(13), 14).verdict).toBe('fine');
-    expect(diagnose(p, undefined, 24).verdict).toBe('unknown');
+    const field = (me: number, others: number) => ({ me, others, final: 25 });
+    expect(diagnose(p, bot(25), field(25, 24)).verdict).toBe('play');
+    expect(diagnose(p, bot(13), field(13, 24)).verdict).toBe('power');
+    expect(diagnose(p, bot(16), field(16, 24)).verdict).toBe('both');
+    expect(diagnose(p, bot(13), field(13, 14)).verdict).toBe('fine');
+    expect(diagnose(p, undefined, field(13, 24)).verdict).toBe('unknown');
+    // The power verdict is made on the same Final for every force: a force whose own (later) Final gives the bot more
+    // waves isn't judged strong for it, and one that has unlocked little isn't judged weak.
+    expect(diagnose(p, bot(25), { me: 13, others: 24, final: 25, own: 40 }).verdict).toBe('both');
+    const d = diagnose(p, bot(25), { me: 13, others: 24, final: 25, own: 40 });
+    expect(d.lines.join(' ')).toMatch(/unlocked, wave 40/);
+    expect(d.lines.join(' ')).toMatch(/Final at wave 25, it clears 13; across the other forces benched, 24/);
+    expect(diagnose(p, bot(13), { me: 13, final: 25 }).lines.join(' ')).toMatch(/Bench the other forces/);
   });
 });

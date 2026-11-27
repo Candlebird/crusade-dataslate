@@ -392,6 +392,9 @@ export const TRAINING = {
   abilityRound: 6,
   /** Seconds each status lasts once a hit leaves it. */
   status: { stun: 1, slow: 2.5, daze: 3, mark: 4, bleed: 3 },
+  /** A boss (a Final and the siege's colossus too) stays stunned this share of status.stun: a stun still lands, but a
+   *  steady stream of them can't pin it in place under every gun on the route. */
+  bossStun: 0.5,
   /** A slowed enemy moves at this share of its speed. */
   slowMul: 0.5,
   /** A dazed enemy moves at this share of its speed (with a slow too, both apply). */
@@ -728,8 +731,8 @@ export const TRAINING = {
     ] as { goal: DrillGoal; n: number; unlock: DrillUnlock }[],
   },
   /**
-   * The Weekly Siege (F5, training/siege.ts, siegeBoard.ts): one seed a week (the Sortie weekly's), the same cover,
-   * drafts and waves for every force (waves still scaled by its points), every luck level and card open, no perks,
+   * The Weekly Siege (F5, training/siege.ts, siegeBoard.ts): each attempt on its own random seed (its own cover,
+   * drafts and waves, scaled by its points), every luck level and card open, no perks,
    * nemesis or Nexus. Score: the wave reached. A campaign's board keeps each force's best for the last `weeks` weeks;
    * the week's top score wins its faction one Strategic Asset (within NEXUS_ROUNDS.assetsMax) in the round it is
    * settled, and the last `keep` winners are kept.

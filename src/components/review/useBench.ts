@@ -5,6 +5,7 @@ import { checkStats, median } from '../../rules/runLog';
 import type { BenchRun } from '../../rules/training/bench';
 import { finaleOpen } from '../../rules/training/veterancy';
 import type { RunMode } from '../../rules/training/types';
+import { TRAINING } from '../../rules/downtimeData';
 
 // The bot benchmark on the review page: the balance bot plays a force's units (review/bench.worker.ts), a run at a
 // time, kept for this visit only. Keyed by force, difficulty and (a Weekly Siege bench) the week.
@@ -13,7 +14,15 @@ export const BENCH_RUNS = 8;
 
 export interface Bench { runs: BenchRun[]; n: number; done: boolean; error?: string }
 
-export const benchKey = (forceId: string, mode?: RunMode, siege?: string) => `${forceId}|${mode ?? 'normal'}${siege ? `|${siege}` : ''}`;
+/** `final`: a Training bench on that Final wave rather than the force's own unlocked one (finaleOpen). */
+export const benchKey = (forceId: string, mode?: RunMode, siege?: string, final?: number) =>
+  `${forceId}|${mode ?? 'normal'}${siege ? `|${siege}` : ''}${final ? `|f${final}` : ''}`;
+
+/** The Final wave every force is compared on (army against army): the first one, which every force starts with. */
+export const LEVEL_FINAL = TRAINING.finale.from;
+
+/** Is a force's own Final the level one (so its own bench is the level bench too)? */
+export const atLevel = (f: Force) => finaleOpen(f) === LEVEL_FINAL;
 
 /** The bot's numbers from its runs, as the diagnosis takes them. */
 export function botStats(b: Bench | undefined): BotStats | undefined {
@@ -33,8 +42,8 @@ export function useBench() {
   const workers = useRef(new Map<string, Worker>());
   useEffect(() => () => workers.current.forEach((w) => w.terminate()), []);
 
-  const bench = useCallback((f: Force, mode?: RunMode, siege?: string, n = BENCH_RUNS) => {
-    const key = benchKey(f.id, mode, siege);
+  const bench = useCallback((f: Force, mode?: RunMode, siege?: string, n = BENCH_RUNS, final?: number) => {
+    const key = benchKey(f.id, mode, siege, final);
     workers.current.get(key)?.terminate();
     const w = new Worker(new URL('./bench.worker.ts', import.meta.url), { type: 'module' });
     workers.current.set(key, w);
@@ -53,7 +62,7 @@ export function useBench() {
       }
     };
     w.onerror = (e) => setBenches((b) => ({ ...b, [key]: { ...(b[key] ?? { runs: [], n }), done: true, error: e.message || 'The bot stopped.' } }));
-    w.postMessage({ id: 1, units, seeds: Array.from({ length: n }, (_, i) => 1000 + i * 7919), mode, final: finaleOpen(f), siege });
+    w.postMessage({ id: 1, units, seeds: Array.from({ length: n }, (_, i) => 1000 + i * 7919), mode, final: final ?? finaleOpen(f), siege });
   }, []);
 
   return { benches, bench };

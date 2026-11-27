@@ -109,7 +109,8 @@ const runGun = (run: TrainingRun, t: Tower, g: TowerGun, rate: number, dt: numbe
 export function fireAll(run: TrainingRun, dt: number): void {
   for (const t of towers(run)) {
     const rate = rateOf(run, t);
-    for (const g of t.guns) runGun(run, t, g, rate, dt);
+    // A weapon relic's gun fires only on the relic's own clock (relics.ts shot), not with the unit's other guns.
+    for (const g of t.guns) if (!g.relic) runGun(run, t, g, rate, dt);
   }
 }
 

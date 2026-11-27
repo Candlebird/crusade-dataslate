@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import type { Campaign, Force, SiegeBoardEntry } from '../../model/types';
 import { NEXUS_ROUNDS } from '../../rules/nexusData';
 import { TRAINING } from '../../rules/downtimeData';
-import { checkRanking, checkReward, checkWaves, hasChecks, lastSiegeWin, modeName, modeReward, rewardWords, scaleReward, SIEGE_BOSS, siegeRanking, type RunMode } from '../../rules/training';
+import { checkRanking, checkReward, checkWaves, hasChecks, lastSiegeWin, modeName, modeReward, parFor, parRanking, parText, rewardWords, scaleReward, SIEGE_BOSS, siegeRanking, vsPar, type RunMode } from '../../rules/training';
 
 /** A siege result in words: its damage, else the wave reached. */
 const resultText = (r: { dmg?: number; score: number }) => (r.dmg !== undefined ? `${r.dmg.toLocaleString()} damage` : `wave ${r.score}`);
@@ -14,7 +15,7 @@ export function SiegeRules({ c, week, mode }: { c?: Campaign; week: string; mode
   return checks ? (
     <>
       <p style={{ margin: '0 0 6px' }}>
-        The same map, terrain, drafts and waves for every force this week, the waves scaled by each force's points. Every luck
+        Every attempt rolls its own terrain, drafts and waves, scaled by the force's points. Every luck
         level and boss card is open, with no Drill perks, nemesis or Nexus. Try as often as you like.
       </p>
       <p style={{ margin: '0 0 6px' }}>
@@ -38,7 +39,7 @@ export function SiegeRules({ c, week, mode }: { c?: Campaign; week: string; mode
     </>
   ) : (
     <p style={{ margin: 0 }}>
-      The same map, terrain, drafts and waves for every force this week, the waves scaled by each force's points. Every luck
+      Every attempt rolls its own terrain, drafts and waves, scaled by the force's points. Every luck
       level and boss card is open, with no Drill perks, nemesis or Nexus. Wave {TRAINING.finale.from} is the Final: {SIEGE_BOSS}{' '}
       alone, {TRAINING.finale.siegeHp.toLocaleString()} wounds, and the attempt ends when it reaches the base. Score: the damage
       dealt to it; a force that falls before it ranks below every damage score, by the wave reached. Try as often as you
@@ -58,6 +59,7 @@ export function SiegeBoards({ force, c, week, mode }: { force: Force; c?: Campai
   const faction = (id?: string) => (id && c?.factions.find((f) => f.id === id)?.name) || '';
   const checks = hasChecks(week);
   const waves = checkWaves(week);
+  const [byPar, setByPar] = useState(false);
   const winText = win?.tier
     ? `Last won: ${win.week}${win.mode ? ` (${modeName(win.mode)})` : ''}, the wave ${win.tier} check, ${win.force} with ${(win.dmg ?? 0).toLocaleString()} damage.`
     : win ? `Last won: ${win.week}, ${win.force} with ${resultText(win)}${faction(win.factionId) ? ` (a Strategic Asset for ${faction(win.factionId)}, round ${win.round})` : ''}.` : '';
@@ -67,8 +69,19 @@ export function SiegeBoards({ force, c, week, mode }: { force: Force; c?: Campai
       {!c && checks && (mine?.checks?.length
         ? <div>Your best this week: {waves.map((w, i) => <span key={w}>{i > 0 && ' · '}wave {w} <b>{mine.checks![i] !== undefined ? mine.checks![i].toLocaleString() : '—'}</b></span>)}</div>
         : <div className="muted">No damage check reached yet this week.</div>)}
+      {c && checks && (
+        <div className="row" style={{ gap: 6 }}>
+          <div className="seg" role="tablist" aria-label="Rank the boards by">
+            <button role="tab" aria-selected={!byPar} className={!byPar ? 'on' : ''} onClick={() => setByPar(false)}>Damage</button>
+            <button role="tab" aria-selected={byPar} className={byPar ? 'on' : ''} onClick={() => setByPar(true)}
+              data-tip="Each force's damage against its par: what the bot deals at that check with the force's own units, on Normal">vs par</button>
+          </div>
+          {byPar && <span className="muted small">How well each army is played, whatever its book or list. The week&apos;s winners go by damage.</span>}
+        </div>
+      )}
       {c && checks && waves.map((w, i) => (
-        <CheckBoard key={w} rows={checkRanking(c.siegeBoard, week, i, mode)} i={i} wave={w} mode={mode} me={force.id} faction={faction} />
+        <CheckBoard key={w} rows={byPar ? parRanking(c, week, i, mode) : checkRanking(c.siegeBoard, week, i, mode)} i={i} wave={w} mode={mode} me={force.id} faction={faction}
+          share={(e) => vsPar(e.checks?.[i], parFor(c, week, e.forceId), i)} byPar={byPar} />
       ))}
       {c && !checks && (
         <div className="sortie-board">
@@ -90,7 +103,10 @@ export function SiegeBoards({ force, c, week, mode }: { force: Force; c?: Campai
 }
 
 /** One damage check's board: who did most to the colossus there, and what the week's winner of it gets. */
-function CheckBoard({ rows, i, wave, mode, me, faction }: { rows: SiegeBoardEntry[]; i: number; wave: number; mode?: RunMode; me: string; faction: (id?: string) => string }) {
+function CheckBoard({ rows, i, wave, mode, me, faction, share, byPar }: {
+  rows: SiegeBoardEntry[]; i: number; wave: number; mode?: RunMode; me: string; faction: (id?: string) => string;
+  share: (e: SiegeBoardEntry) => number | undefined; byPar: boolean;
+}) {
   return (
     <div className="sortie-board">
       <div className="row training-check-head" style={{ gap: 6 }}>
@@ -102,7 +118,14 @@ function CheckBoard({ rows, i, wave, mode, me, faction }: { rows: SiegeBoardEntr
         <div key={e.forceId} className={`row${e.forceId === me ? ' mine' : ''}`} style={{ gap: 6 }}>
           <span className="sortie-board-rank">{n + 1}</span>
           <span className="grow">{e.force} <span className="muted">({e.player}{faction(e.factionId) ? `, ${faction(e.factionId)}` : ''})</span></span>
-          <b>{e.checks![i].toLocaleString()} damage</b>
+          {(() => {
+            const x = share(e);
+            const dmg = `${e.checks![i].toLocaleString()} damage`;
+            const par = x !== undefined ? parText(x) : 'par pending';
+            return byPar
+              ? <><span className="muted">{dmg}</span><b className={x === undefined ? 'muted' : ''}>{par}</b></>
+              : <><b>{dmg}</b>{x !== undefined && <span className="muted">{par}</span>}</>;
+          })()}
         </div>
       ))}
     </div>

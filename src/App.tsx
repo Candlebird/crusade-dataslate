@@ -24,6 +24,7 @@ const MissionLibrary = lazyPage(() => import('./components/MissionLibrary'));
 const GuidePage = lazyPage(() => import('./components/GuidePage'));
 const RulesPage = lazyPage(() => import('./components/RulesPage'));
 const ReviewPage = lazyPage(() => import('./components/review/ReviewPage'));
+const PlaytestPage = lazyPage(() => import('./components/review/PlaytestPage'));
 
 const FORCE_PAGES = ['forces', 'force', 'unit', 'battle', 'list', 'ledger'];
 const BATTLE_PAGES = ['tracker', 'sideSheet', 'missions'];
@@ -124,6 +125,7 @@ export default function App() {
           {route.page === 'settings' && <SettingsPage />}
           {route.page === 'rules' && <RulesPage sub={route.sub} />}
           {route.page === 'guide' && <GuidePage />}
+          {route.page === 'playtest' && <PlaytestPage forceId={route.forceId} />}
           {route.page === 'review' && <ReviewPage key={route.tab} tab={route.tab ?? 'games'} forceId={route.forceId} />}
         </Suspense>
         </PageBoundary>

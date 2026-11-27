@@ -195,7 +195,7 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 export function relicText(s: RelicSocket): string {
   const e = s.effect;
   switch (s.act) {
-    case 'shot': return `${R.shot.attacks} quick attacks${s.gun ? ` with ${s.gun}` : ' with its best weapon'}`;
+    case 'shot': return `${R.shot.attacks} quick attacks${s.gun ? ` with ${s.gun} (the only time it fires)` : ' with its best weapon'}`;
     case 'pulse': return `A blast: enemies within ${R.pulse.radius} cells lose ${pct(R.pulse.share[s.tier] ?? R.pulse.share.Common)} of their wounds (a boss ${pct((R.pulse.share[s.tier] ?? R.pulse.share.Common) * R.pulse.bossShare)})`;
     case 'brace': return `Its next hold lasts ${R.brace.mul}× as long (if it can't hold: +${pct(R.brace.ward)} damage for ${R.brace.secs}s)`;
     case 'mark': return `Marks every enemy in its reach (+${TRAINING.markDmg} damage from each hit)`;

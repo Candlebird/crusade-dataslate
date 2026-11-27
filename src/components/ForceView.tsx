@@ -145,6 +145,9 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
               data-tip="A zone battle against Void Echoes of about the same points. Nothing is lost and nothing is earned">
               <Icon name="g:archery-target" /> {practiceSave ? 'Resume practice' : 'Practice'}</button>
           )}
+          {!cloud.isGm && f.units.some((u) => u.status === 'active') && (
+            <a className="btn" href={href.playtest(f.id)} data-tip="Play this army in any mode on a copy, to help check the balance: nothing is saved to the force, and the GM sees your games as playtests"><Icon name="g:test-tubes" /> Playtest</a>
+          )}
           {cloud.isGm && (
             <>
               <a className="btn" href={href.review('games', f.id)} data-tip="GM: this force's finished games, next to the bot playing its units"><Icon name="g:eyeball" /> Review games</a>

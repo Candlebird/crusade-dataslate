@@ -64,7 +64,7 @@ export function HudBar({ run, best, speed, onSpeed, onStart, onQuit, paused, onP
       </span>
       {run.phase === 'build' && <NextRoundIcon run={run} />}
       {run.siege && (
-        <span className="training-hud-stat" data-tip="The Weekly Siege: the week's map, drafts and waves for every force; score is the damage dealt to the Final boss, or the wave reached">
+        <span className="training-hud-stat" data-tip="The Weekly Siege: this run's own terrain, drafts and waves; score is the damage dealt to the Final boss, or the wave reached">
           <Icon name="g:castle" /> Siege <span className="muted">· {run.siege}</span>
         </span>
       )}

@@ -7,10 +7,11 @@ import { bankOffTableXp, offTableKey } from '../../rules/downtime';
 import { awardFeats, featFaction, trainingFeats, trainingRepeats } from '../../rules/feats';
 import { weekKey } from '../../rules/sortie';
 import {
-  bestAfter, bankDrill, bankFinale, checkDmg, bankHonours, bankShared, drillNews, featFacts, lordsSlain, modeName, mvp, payMilestones, postSiege, settleSieges, siegeDmg, siegeScore, takeXp, type TrainingRun,
+  bestAfter, bankDrill, bankFinale, checkDmg, bankHonours, bankShared, drillNews, featFacts, hasChecks, lordsSlain, modeName, mvp, payMilestones, postSiege, settleSieges, siegeDmg, siegeScore, takeXp, type TrainingRun,
 } from '../../rules/training';
 import { toast } from '../ui';
 import { siegeWinLine } from './useSiegeSettle';
+import { startPar } from './siegePar';
 import { useRunLog } from '../review/useRunLog';
 import { trainingLog } from '../../rules/runLog';
 
@@ -100,14 +101,19 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
     const checks = checkDmg(run);
     if (run.siege) drill = [`Weekly Siege ${run.siege}${run.mode ? ` (${modeName(run.mode)})` : ''}: ${checks.length ? `damage checks ${checks.map((n) => n.toLocaleString()).join(' / ')}` : dmg !== undefined ? `${dmg.toLocaleString()} damage to the colossus` : `wave ${siegeScore(run)}`}`, ...miles, ...drill];
     if (c && run.siege) {
+      let posted: { campaign: Campaign; f: Force } | undefined;
       update((s) => {
         const cc = s.campaign;
         const f = s.forces.find((x) => x.id === force.id);
         if (!cc || !f) return;
+        posted = { campaign: cc, f };
         cc.siegeBoard = postSiege(cc, f, run, localDate());
         drill.push(...settleSieges(cc, weekKey(localDate()), localDate()).map((w) => siegeWinLine(cc, w)));
         cc.updatedAt = nowIso();
       });
+      // The force's par for this week's "vs par" board, worked out in the background if its units have none yet.
+      const p = posted as { campaign: Campaign; f: Force } | undefined;
+      if (p && hasChecks(run.siege)) startPar({ campaign: p.campaign }, p.f, run.siege, update);
     }
     const got = Object.values(gains.current).filter((g) => g.earned > 0);
     onBanked?.({ xp: got.map((g) => ({ ...g })), finale: [...finale], feats: [...feats] });

@@ -2,8 +2,8 @@ import type { Rng } from './rng';
 import { TRAINING } from '../downtimeData';
 import type { TrainingRun } from './types';
 
-// The Weekly Siege (F5): a run on the week's seed (sortie.ts weekSeed, the Sortie weekly's), so every force gets the same
-// terrain, the same drafts and the same waves (still scaled by its own points), however it plays. Its Final is wave
+// The Weekly Siege (F5): a run with the week's rules, checks and boards on its own random seed (freshRun.ts), so each
+// attempt gets its own terrain, drafts and waves (scaled by its points); the siege's dice are salted from that seed. Its Final is wave
 // TRAINING.finale.from: a lone colossus of finale.siegeHp wounds (finale.ts), the attempt over when it reaches the base.
 // Its score is the damage dealt to it (siegeDmg); a force that fell before it, the wave reached. A siege run has no Drill Honours limits or perks, no nemesis and no Nexus (TrainingModal makes it).
 // From week TRAINING.siege.checksFrom on, the siege runs to the last of TRAINING.siege.checks and meets the colossus at
@@ -37,7 +37,7 @@ export const colossusDealt = (run: Pick<TrainingRun, 'checks' | 'finale'>): numb
 /** Is it a Weekly Siege run? */
 export const isSiege = (run: TrainingRun): boolean => !!run.siege;
 
-/** Fresh dice for wave `w`'s `what`, from the run's seed alone: the same in every force's siege of the week. */
+/** Fresh dice for wave `w`'s `what`, from the run's seed alone (the same however the run is played). */
 export const siegeDice = (run: TrainingRun, what: keyof typeof SALT, w: number): Rng =>
   ({ rng: (run.seed ^ Math.imul(w + 1, SALT[what])) | 0 });
 

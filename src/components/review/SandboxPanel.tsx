@@ -8,9 +8,11 @@ import { href } from '../../route';
 import { Icon, type IconName } from '../Icon';
 import { Loading, Panel } from '../ui';
 
-// The GM's sandbox: pick any force and play it in every between-games mode. It plays on a copy of the app state held
-// in memory (model/store SandboxStoreProvider): nothing banks into the real force or campaign, nothing syncs, no run
-// log is written. Training and Warpath keep a save of the copy's run on this device, so a sandbox run can be resumed.
+// The sandbox, the GM's (on the review page) and everyone's (the Playtest page): pick any force and play it in every
+// between-games mode. It plays on a copy of the app state held in memory (model/store SandboxStoreProvider): nothing
+// banks into the real force or campaign and nothing syncs. A finished game only adds a playtest log for the GM's
+// review (useRunLog), kept apart from the players' own games. Training and Warpath keep a save of the copy's run on
+// this device (under the copy's id, never the real force's), so a sandbox run can be resumed.
 
 const TrainingModal = lazy(() => import('../training/TrainingModal'));
 const SortieModal = lazy(() => import('../SortieModal'));
@@ -68,7 +70,9 @@ function SandboxPlay({ forceId }: { forceId: string }) {
   );
 }
 
-export function SandboxPanel({ forceId }: { forceId?: string }) {
+/** `gm`: the GM's sandbox (a player's runs in progress are in the copy). Otherwise a player's Playtest: every mode starts
+ *  fresh and the force picker goes to the Playtest page. */
+export function SandboxPanel({ forceId, gm }: { forceId?: string; gm?: boolean }) {
   const { state } = useStore();
   const [unlock, setUnlock] = useState(false);
   // A new copy each time the force, the unlock or Reset changes; otherwise the copy lives on while the page is open.
@@ -76,19 +80,21 @@ export function SandboxPanel({ forceId }: { forceId?: string }) {
   const forces = [...state.forces].sort((a, b) => a.name.localeCompare(b.name));
   const real = state.forces.find((f) => f.id === forceId);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const copy: AppState | null = useMemo(() => (forceId ? sandboxState(state, forceId, { unlock }) : null), [forceId, unlock, gen]);
+  const copy: AppState | null = useMemo(() => (forceId ? sandboxState(state, forceId, { unlock, gm }) : null), [forceId, unlock, gen, gm]);
+  const to = (id?: string) => (gm ? href.review('sandbox', id) : href.playtest(id));
 
   return (
-    <Panel id="review.sandbox" title={<><Icon name="g:test-tubes" /> Sandbox</>}>
+    <Panel id={gm ? 'review.sandbox' : 'playtest'} title={<><Icon name="g:test-tubes" /> {gm ? 'Sandbox' : 'Playtest'}</>}>
       <p className="small">
-        Play any player's army in every between-games mode. It all happens on a copy held in this tab: nothing banks into the real force
-        (no XP, records, feats, bests or siege scores), nothing reaches the campaign or the cloud, and no run log is written. Training and
-        Warpath keep the copy's run on this device, so you can leave and resume. A run the player has in progress is in the copy too,
-        so you can open it and look at their maze as it stands.
+        Play any army in the campaign in every between-games mode{gm ? '' : ', to help check that the armies are balanced'}. It all happens on a
+        copy held in this tab: nothing banks into the real force (no XP, records, feats, bests or siege scores) and nothing reaches the
+        campaign or its owner. Each finished game is sent to the GM as a playtest, kept apart from the players' own games. Training and
+        Warpath keep the copy's run on this device, so you can leave and resume.
+        {gm ? ' A run the player has in progress is in the copy too, so you can open it and look at their maze as it stands.' : ' Every mode starts fresh: a run the owner has under way stays theirs.'}
       </p>
       <div className="row">
         <label className="small">Force{' '}
-          <select value={forceId ?? ''} onChange={(e) => { window.location.hash = href.review('sandbox', e.target.value || undefined); }}>
+          <select value={forceId ?? ''} onChange={(e) => { window.location.hash = to(e.target.value || undefined); }}>
             <option value="">Pick a force…</option>
             {forces.map((f) => <option key={f.id} value={f.id}>{f.name} · {f.faction}{f.player ? ` (${f.player})` : ''}</option>)}
           </select>

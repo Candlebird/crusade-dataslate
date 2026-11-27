@@ -62,6 +62,9 @@ export interface RunLog {
   won?: boolean;
   /** The bot played some of it (Auto): it banked nothing. */
   auto?: boolean;
+  /** Played in the sandbox (a player's Playtest, or the GM's): a balance check on a copy, kept out of the force's own
+   *  numbers. `owner` is who played it; the force may be someone else's. */
+  playtest?: boolean;
   units: RunLogUnit[];
   waves?: WaveNote[];
   cards?: string[];
@@ -336,7 +339,12 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 /** Why a force's Training results are where they are: its player's logged runs (one difficulty), the bot playing its
  *  units at that difficulty, and the bot's median across the other forces benched (undefined: none benched yet). */
-export function diagnose(player: ForceStats | undefined, bot: BotStats | undefined, fieldBot: number | undefined): Diagnosis {
+/** The army-against-army comparison: the bot's median with this force (`me`) and across the other forces benched
+ *  (`others`), every force on the same Final wave (`final`), so what a force has unlocked doesn't count. `own` is the
+ *  force's own unlocked Final, when it is later. */
+export interface FieldBot { me: number; others?: number; final: number; own?: number }
+
+export function diagnose(player: ForceStats | undefined, bot: BotStats | undefined, field?: FieldBot): Diagnosis {
   const lines: string[] = [];
   if (!bot) {
     return {
@@ -344,10 +352,11 @@ export function diagnose(player: ForceStats | undefined, bot: BotStats | undefin
       lines: player ? [`${player.runs} logged run${player.runs === 1 ? '' : 's'}, median ${fmt(player.median)} waves.`] : [],
     };
   }
-  const weak = fieldBot !== undefined && bot.median < fieldBot - WEAK_WAVES;
-  lines.push(fieldBot !== undefined
-    ? `The bot clears a median ${fmt(bot.median)} waves with these units. Across the other forces benched it clears ${fmt(fieldBot)}.`
-    : `The bot clears a median ${fmt(bot.median)} waves with these units. Bench other forces to compare the armies.`);
+  const weak = field?.others !== undefined && field.me < field.others - WEAK_WAVES;
+  lines.push(`The bot clears a median ${fmt(bot.median)} waves with these units${field?.own ? ` (the Final this force has unlocked, wave ${field.own})` : ''}.`);
+  if (field?.others !== undefined) {
+    lines.push(`With every force meeting the Final at wave ${field.final}, it clears ${fmt(field.me)}; across the other forces benched, ${fmt(field.others)}.`);
+  } else lines.push('Bench the other forces to compare the armies.');
   if (!player || player.runs < 3) {
     return {
       verdict: weak ? 'power' : 'unknown',

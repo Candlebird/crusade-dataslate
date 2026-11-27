@@ -238,7 +238,8 @@ export function afflict(run: TrainingRun, t: Tower, e: Enemy, status: Status): v
   } else if (status === 'execute') {
     if (!isBoss(e) && e.hp < e.maxHp * TRAINING.executeAt) hurt(run, t, e, e.hp, 'other');
   } else {
-    e.status[status] = Math.max(e.status[status] ?? 0, TRAINING.status[status]);
+    const secs = TRAINING.status[status] * (status === 'stun' && (isBoss(e) || e.final) ? TRAINING.bossStun : 1);
+    e.status[status] = Math.max(e.status[status] ?? 0, secs);
     if (status === 'bleed') addDot(e, t.id, TRAINING.bleedDps, TRAINING.status.bleed);
   }
 }

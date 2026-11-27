@@ -366,6 +366,16 @@ export interface SiegeBoardEntry {
   date: string;
 }
 
+/** A force's par for a week's Weekly Siege (training/siegePar.ts): the bot's median damage at each damage check
+ *  (null: the bot didn't reach it), playing that week's siege on Normal with the force's units as they were (`key`). */
+export interface SiegePar {
+  week: string;
+  forceId: string;
+  key: string;
+  par: (number | null)[];
+  at: string;
+}
+
 /** A settled week's Weekly Siege winner: one Strategic Asset for its faction in `round` (siegeBoard.ts settleSieges).
  *  A damage-check week has a winner for each check (`tier`: its wave), paid TRAINING.siege.rewards[tier]. */
 export interface SiegeWin {
@@ -850,6 +860,8 @@ export interface Campaign {
   /** The Weekly Siege: each force's best Training siege of the last few weeks, and the settled winners (rules/training/siegeBoard.ts). */
   siegeBoard?: SiegeBoardEntry[];
   siegeWins?: SiegeWin[];
+  /** Each force's siege par this week (training/siegePar.ts): what the bot deals at each damage check with its units. */
+  siegePars?: SiegePar[];
   /** Who's coming to the next game night (rules/gameNight.ts). */
   gameNight?: GameNight;
   /** Attacks that must be played at the table, held open for a few rounds with their detachment pinned (rules/sieges.ts). */

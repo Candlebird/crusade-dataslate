@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** Hash routes: #/ , #/force/:id , #/force/:id/unit/:uid , #/force/:id/battle[/:battleId/:sideId] , #/force/:id/list/:lid , #/force/:id/ledger , #/battle[/sector/:sectorId[/:attacker[/:forceId[+:forceId…][/raid]]]] , #/battle/crisis , #/battle/past , #/battle/sheet/:sideId , #/missions , #/campaign[/gm] , #/campaign/:tab[/:at] , #/books , #/settings , #/rules[/nexus|traits|relics] , #/guide , #/review/games[/:forceId] , #/review/sandbox[/:forceId] */
+/** Hash routes: #/ , #/force/:id , #/force/:id/unit/:uid , #/force/:id/battle[/:battleId/:sideId] , #/force/:id/list/:lid , #/force/:id/ledger , #/battle[/sector/:sectorId[/:attacker[/:forceId[+:forceId…][/raid]]]] , #/battle/crisis , #/battle/past , #/battle/sheet/:sideId , #/missions , #/campaign[/gm] , #/campaign/:tab[/:at] , #/books , #/settings , #/rules[/nexus|traits|relics] , #/guide , #/review/games[/:forceId] , #/review/sandbox[/:forceId] , #/playtest[/:forceId] */
 export type Route =
   | { page: 'forces' }
   | { page: 'force'; forceId: string }
@@ -17,7 +17,9 @@ export type Route =
   | { page: 'rules'; sub?: RulesSub }
   | { page: 'guide' }
   /** The GM's review of finished games, and the sandbox (play any force, nothing saved). */
-  | { page: 'review'; tab?: 'games' | 'sandbox'; forceId?: string };
+  | { page: 'review'; tab?: 'games' | 'sandbox'; forceId?: string }
+  /** Anyone's Playtest: play any force in the sandbox, to help check the balance (logged for the GM as a playtest). */
+  | { page: 'playtest'; forceId?: string };
 
 /** The Rules page's tabs besides the Crusade rules. */
 export type RulesSub = 'traits' | 'relics' | 'nexus';
@@ -42,6 +44,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'settings') return { page: 'settings' };
   if (parts[0] === 'rules') return { page: 'rules', sub: RULES_SUBS.find((x) => x === parts[1]) };
   if (parts[0] === 'guide') return { page: 'guide' };
+  if (parts[0] === 'playtest') return { page: 'playtest', forceId: parts[1] };
   if (parts[0] === 'review') return { page: 'review', tab: parts[1] === 'sandbox' ? 'sandbox' : 'games', forceId: parts[2] };
   return { page: 'forces' };
 }
@@ -79,6 +82,8 @@ export const href = {
   guide: () => '#/guide',
   /** GM only: finished games (a force picked), or the sandbox (with a force loaded). */
   review: (tab: 'games' | 'sandbox' = 'games', forceId?: string) => `#/review/${tab}${forceId ? `/${forceId}` : ''}`,
+  /** Anyone: play any force on a copy, to help check the balance (a force picked, or the list). */
+  playtest: (forceId?: string) => `#/playtest${forceId ? `/${forceId}` : ''}`,
 };
 
 export function go(h: string) {
