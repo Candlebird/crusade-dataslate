@@ -731,8 +731,8 @@ export const TRAINING = {
     ] as { goal: DrillGoal; n: number; unlock: DrillUnlock }[],
   },
   /**
-   * The Weekly Siege (F5, training/siege.ts, siegeBoard.ts): each attempt on its own random seed (its own cover,
-   * drafts and waves, scaled by its points), every luck level and card open, no perks,
+   * The Weekly Siege (F5, training/siege.ts, siegeBoard.ts): the week's waves (the same enemies every attempt,
+   * scaled by the force's points) on each attempt's own cover and drafts, every luck level and card open, no perks,
    * nemesis or Nexus. Score: the wave reached. A campaign's board keeps each force's best for the last `weeks` weeks;
    * the week's top score wins its faction one Strategic Asset (within NEXUS_ROUNDS.assetsMax) in the round it is
    * settled, and the last `keep` winners are kept.

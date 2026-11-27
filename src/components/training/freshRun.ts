@@ -2,8 +2,8 @@ import type { Campaign, Force } from '../../model/types';
 import { createRun, drillOf, finaleOpen, nexusOf, type RunMode, type TrainingRun } from '../../rules/training';
 import { thisWeek } from './useSiegeSettle';
 
-// Starting a run: the force's own, held to its Drill Honours, or the Weekly Siege. Every run rolls its own seed, the
-// siege's too: its cover, drafts and waves differ from go to go (the week sets the rules, checks and boards, not the dice).
+// Starting a run: the force's own, held to its Drill Honours, or the Weekly Siege. Every run rolls its own seed for its
+// cover and drafts; a siege's waves still come from the week's (siege.ts siegeDice), the same enemies every attempt.
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 

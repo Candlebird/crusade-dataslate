@@ -361,7 +361,7 @@ export interface TrainingRun {
   honours?: RunHonours;
   /** Drill Honours (F5, drill.ts): what this run may use; none = everything, no perks. */
   drill?: RunDrill;
-  /** The Weekly Siege it is (an ISO week, siege.ts): its rules, checks and boards (its dice are the run's own seed's). */
+  /** The Weekly Siege it is (an ISO week, siege.ts): its rules, checks, boards and waves (the week's seed's; its cover and drafts are the run's own seed's). */
   siege?: string;
   /** A damage-check siege (siege.ts hasChecks): the damage dealt to the colossus at each check wave met, in order
    *  (the last is the one under way during its wave). */

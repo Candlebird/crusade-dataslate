@@ -152,7 +152,7 @@ export function StartScreen({ force, c, saved, cleared, siege, onSiege, mode, on
 
 /** The line under the run pickers: the force's record, or what the siege is. */
 function launchFacts(force: Force, siege?: boolean): string {
-  if (siege) return "This week's siege, with fresh terrain, drafts and waves every attempt. Try as often as you like; your best counts.";
+  if (siege) return "This week's enemies, the same every attempt, with fresh terrain and drafts each time. Try as often as you like; your best counts.";
   const won = finalWon(force);
   const deep = force.finale?.endless ?? 0;
   const hard = MODES.map((m) => [modeName(m), bestOf(force, m)] as const).filter(([, n]) => n);

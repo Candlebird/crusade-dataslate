@@ -15,7 +15,7 @@ export function SiegeRules({ c, week, mode }: { c?: Campaign; week: string; mode
   return checks ? (
     <>
       <p style={{ margin: '0 0 6px' }}>
-        Every attempt rolls its own terrain, drafts and waves, scaled by the force's points. Every luck
+        The same enemies every attempt this week, for every force (the waves scaled by its points); the terrain and drafts are fresh each time. Every luck
         level and boss card is open, with no Drill perks, nemesis or Nexus. Try as often as you like.
       </p>
       <p style={{ margin: '0 0 6px' }}>
@@ -39,7 +39,7 @@ export function SiegeRules({ c, week, mode }: { c?: Campaign; week: string; mode
     </>
   ) : (
     <p style={{ margin: 0 }}>
-      Every attempt rolls its own terrain, drafts and waves, scaled by the force's points. Every luck
+      The same enemies every attempt this week, for every force (the waves scaled by its points); the terrain and drafts are fresh each time. Every luck
       level and boss card is open, with no Drill perks, nemesis or Nexus. Wave {TRAINING.finale.from} is the Final: {SIEGE_BOSS}{' '}
       alone, {TRAINING.finale.siegeHp.toLocaleString()} wounds, and the attempt ends when it reaches the base. Score: the damage
       dealt to it; a force that falls before it ranks below every damage score, by the wave reached. Try as often as you
