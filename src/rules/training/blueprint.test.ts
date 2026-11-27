@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blueprintCode, ghostSpots, inRunsId, markInRuns, mazeLength, myBlueprints, openLength, readBlueprintCode, spotProblem, toggleSpot, type Blueprint } from './blueprint';
+import { blueprintCode, copyBlueprint, sharedBlueprints, ghostSpots, inRunsId, markInRuns, mazeLength, myBlueprints, openLength, readBlueprintCode, spotProblem, toggleSpot, type Blueprint } from './blueprint';
 import { blankRun } from './testRun';
 import type { Tile } from './map';
 
@@ -71,5 +71,25 @@ describe('the blueprint in runs', () => {
     expect(markInRuns([b('a', true), b('b'), b('c')], 'b').map((x) => x.id)).toEqual(['a', 'b']);
     expect(markInRuns([b('a', true), b('b')], null).map((x) => x.id)).toEqual(['a']);
     expect(markInRuns([b('a', true)], 'a')).toEqual([]);
+  });
+});
+
+describe('blueprints shared with the group', () => {
+  const b = (id: string, owner: string, o: Partial<Blueprint> = {}): Blueprint => ({ id, owner, name: id, updatedAt: '2026-11-01', spots: wall, ...o });
+
+  it('list other players\' shared, non-empty ones, newest first', () => {
+    const all = [
+      b('mine', 'me@x', { shared: true }), b('private', 'them@x'), b('empty', 'them@x', { shared: true, spots: [] }),
+      b('old', 'them@x', { shared: true }), b('new', 'other@x', { shared: true, updatedAt: '2026-11-20' }), b('device', '', { shared: true }),
+    ];
+    expect(sharedBlueprints(all, 'me@x').map((x) => x.id)).toEqual(['new', 'old']);
+    expect(myBlueprints(all, 'me@x').map((x) => x.id)).toEqual(['mine', 'device']);
+  });
+
+  it('copy into the player\'s own, unshared and out of runs, noting the source', () => {
+    const src = b('theirs', 'them@x', { shared: true, inRuns: true, name: 'Spiral' });
+    const c = copyBlueprint(src, 'me@x', 'new-id', '2026-11-27');
+    expect(c).toEqual({ id: 'new-id', owner: 'me@x', name: 'Spiral', updatedAt: '2026-11-27', spots: wall, from: { id: 'theirs', owner: 'them@x', name: 'Spiral' } });
+    expect(c.spots).not.toBe(src.spots);
   });
 });

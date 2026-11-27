@@ -5,8 +5,8 @@ import type { TrainingRun } from './types';
 
 // Maze blueprints: a player's planned maze, drawn on an empty map and shown as a ghost in their runs, so they know where
 // to set each piece. The route never changes, so a plan fits every run (the cover differs, but cover doesn't stop
-// building). Synced with the player's account as shared/blueprint-<id>, like zone saves; a share code carries one to
-// another player.
+// building). Synced with the player's account as shared/blueprint-<id>, like zone saves. A player can share one with
+// the group (every player sees it and can copy it into their own), or pass it on with a share code.
 
 export interface Blueprint {
   id: string;
@@ -18,6 +18,10 @@ export interface Blueprint {
   spots: Tile[];
   /** The one its player shows as the ghost in their runs (at most one of theirs; synced, so it holds on every device). */
   inRuns?: boolean;
+  /** Shared with the group: every player sees it in their Shared list and can copy it into their own. */
+  shared?: boolean;
+  /** A copy of another player's shared blueprint: which one, whose, and its name when copied. */
+  from?: { id: string; owner: string; name: string };
 }
 
 export const BLUEPRINT_PREFIX = 'shared/blueprint-';
@@ -91,6 +95,17 @@ export function readBlueprintCode(code: string): { name: string; spots: Tile[]; 
 /** The blueprints a player sees: their own, and any made before they signed in. */
 export const myBlueprints = (all: Blueprint[] | undefined, email: string | undefined): Blueprint[] =>
   (all ?? []).filter((b) => !b.owner || b.owner === email);
+
+/** Other players' blueprints shared with the group (not empty ones), newest first. */
+export const sharedBlueprints = (all: Blueprint[] | undefined, email: string | undefined): Blueprint[] =>
+  (all ?? [])
+    .filter((b) => b.shared && !!b.owner && b.owner !== email && b.spots.length > 0)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+/** A player's own copy of a shared blueprint: its own id, not shared on, not in runs, noting where it came from. */
+export function copyBlueprint(src: Blueprint, owner: string, id: string, at: string): Blueprint {
+  return { id, owner, name: src.name, updatedAt: at, spots: src.spots.map((s) => ({ x: s.x, y: s.y })), from: { id: src.id, owner: src.owner, name: src.name } };
+}
 
 /** The id of the blueprint a player shows in runs: the one marked inRuns, else (from before it synced) this device's
  *  old pick if it is still theirs. */

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useCloud } from '../../cloud/CloudSync';
+import { GM_EMAIL } from '../../cloud/config';
 import { nowIso, uid } from '../../model/factory';
 import { useStore } from '../../model/store';
 import {
-  BLUEPRINT_KEEP, blueprintCode, mazeLength, myBlueprints, openLength, planRun, readBlueprintCode, spotProblem, toggleSpot,
+  BLUEPRINT_KEEP, blueprintCode, copyBlueprint, mazeLength, myBlueprints, openLength, planRun, readBlueprintCode, sharedBlueprints, spotProblem, toggleSpot,
   within, type Blueprint, type Tile,
 } from '../../rules/training';
 import { confirmAction, toast } from '../ui';
@@ -11,7 +12,7 @@ import { useBlueprintPick } from './blueprintPick';
 import { MapView } from './MapView';
 
 // The Blueprints tab of the Training start screen: draw a maze on the empty map, name it, pick the one that shows as a
-// ghost in your runs, and pass it on with a share code.
+// ghost in your runs, and share it: with the group (every player sees it under Shared and can copy it), or by a code.
 
 const NO_PORTRAITS = {};
 
@@ -19,14 +20,21 @@ export function BlueprintEditor() {
   const { state, update } = useStore();
   const cloud = useCloud();
   const mine = myBlueprints(state.blueprints, cloud.email ?? undefined);
+  const shared = sharedBlueprints(state.blueprints, cloud.email ?? undefined);
   const [pick, setPick] = useBlueprintPick();
   const [openId, setOpenId] = useState<string | null>(() => pick);
-  const bp = mine.find((b) => b.id === openId) ?? mine.find((b) => b.id === pick) ?? mine[0];
+  // Open: one of the player's own (to edit), or another player's shared one (to look at and copy).
+  const theirs = shared.find((b) => b.id === openId);
+  const bp = theirs ? undefined : mine.find((b) => b.id === openId) ?? mine.find((b) => b.id === pick) ?? mine[0];
+  const shown = theirs ?? bp;
   const [why, setWhy] = useState('');
   const [code, setCode] = useState('');
 
-  const run = useMemo(() => planRun(bp?.spots ?? []), [bp?.spots]);
-  const length = useMemo(() => (bp ? Math.round(mazeLength(bp.spots)) : 0), [bp?.spots]);
+  const run = useMemo(() => planRun(shown?.spots ?? []), [shown?.spots]);
+  const length = useMemo(() => (shown ? Math.round(mazeLength(shown.spots)) : 0), [shown?.spots]);
+  /** A player's name for an email: their name in the group, else the part before the @. */
+  const who = (email: string) =>
+    cloud.members.find((m) => m.email === email)?.name || (email === GM_EMAIL ? 'the GM' : email.split('@')[0]);
   const base = useMemo(() => Math.round(openLength()), []);
 
   const save = (id: string, change: (b: Blueprint) => void) =>
@@ -74,6 +82,22 @@ export function BlueprintEditor() {
       toast('Copy it from the import box below.');
     }
   };
+  const copyIn = (src: Blueprint) => {
+    if (mine.length >= BLUEPRINT_KEEP) {
+      toast(`You can keep up to ${BLUEPRINT_KEEP} blueprints; delete one first.`, 'error');
+      return;
+    }
+    // Like a new one, it shows in runs when none does yet.
+    const b: Blueprint = { ...copyBlueprint(src, cloud.email ?? '', uid(), nowIso()), ...(pick ? {} : { inRuns: true }) };
+    update((d) => { d.blueprints = [...(d.blueprints ?? []), b]; });
+    setOpenId(b.id);
+    setWhy('');
+    toast(pick ? `${src.name} is in your blueprints: tick "Show as the ghost in my runs" to use it.` : `${src.name} is in your blueprints and shows in your runs.`);
+  };
+  const share = (b: Blueprint, on: boolean) => {
+    save(b.id, (x) => { if (on) x.shared = true; else delete x.shared; });
+    toast(on ? `${b.name} is shared: every player sees it under Shared by the group.` : `${b.name} is no longer shared (copies already taken stay).`);
+  };
   const remove = (b: Blueprint) => {
     if (!confirmAction(`Delete the blueprint ${b.name}?`)) return;
     update((d) => { d.blueprints = (d.blueprints ?? []).filter((x) => x.id !== b.id); });
@@ -97,6 +121,35 @@ export function BlueprintEditor() {
           ))}
           <button className="primary" onClick={() => add(`Maze ${mine.length + 1}`)}>New blueprint</button>
         </div>
+        {shared.length > 0 && (
+          <>
+            <div className="training-bp-head">Shared by the group</div>
+            <div className="training-bp-list" role="list">
+              {shared.map((b) => (
+                <button key={b.id} role="listitem" className={b.id === theirs?.id ? 'on' : ''} onClick={() => { setOpenId(b.id); setWhy(''); }}>
+                  {b.name}<span className="training-bp-by">{who(b.owner)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {theirs && (() => {
+          const copied = mine.find((b) => b.from?.id === theirs.id);
+          return (
+            <div className="training-bp-edit">
+              <div><b>{theirs.name}</b> <span className="muted">shared by {who(theirs.owner)}</span></div>
+              <div>
+                <b>{theirs.spots.length}</b> piece{theirs.spots.length === 1 ? '' : 's'} · route <b>{length}</b> cells
+                <span className="muted"> ({length > base ? `+${length - base}` : 'no longer'} than the open map's {base})</span>
+              </div>
+              <div className="row training-bp-actions">
+                <button className="primary" onClick={() => copyIn(theirs)}>{copied ? 'Copy again' : 'Copy to my blueprints'}</button>
+                {copied && <button onClick={() => { setOpenId(copied.id); setWhy(''); }}>Open my copy</button>}
+              </div>
+              <div className="muted small">A copy is yours to change and use in runs; it doesn't follow later changes to theirs.</div>
+            </div>
+          );
+        })()}
         {bp && (
           <div className="training-bp-edit">
             <label className="training-bp-name">
@@ -110,9 +163,14 @@ export function BlueprintEditor() {
               <b>{bp.spots.length}</b> piece{bp.spots.length === 1 ? '' : 's'} · route <b>{length}</b> cells
               <span className="muted"> ({length > base ? `+${length - base}` : 'no longer'} than the open map's {base})</span>
             </div>
+            {bp.from && <div className="muted small">Copied from {bp.from.name}, shared by {who(bp.from.owner)}.</div>}
             <label className="row" style={{ gap: 6 }}>
               <input type="checkbox" checked={pick === bp.id} onChange={(e) => setPick(e.target.checked ? bp.id : null)} />
               Show as the ghost in my runs
+            </label>
+            <label className="row" style={{ gap: 6 }} data-tip={cloud.email ? 'Every player sees it under Shared by the group and can copy it' : 'Sign in to share with the group'}>
+              <input type="checkbox" checked={!!bp.shared} disabled={!cloud.email || !bp.owner} onChange={(e) => share(bp, e.target.checked)} />
+              Share with the group
             </label>
             <div className="row training-bp-actions">
               <button disabled={!bp.spots.length} onClick={() => save(bp.id, (b) => { b.spots = b.spots.slice(0, -1); })}>Undo last</button>
@@ -129,7 +187,12 @@ export function BlueprintEditor() {
         </div>
       </div>
       <div className="training-bp-map">
-        {bp ? (
+        {theirs ? (
+          <>
+            <MapView run={run} portraits={NO_PORTRAITS} onCell={() => undefined} blueprint={{ spots: theirs.spots, plan: true }} />
+            <div className="small training-bp-why" role="status">{theirs.name}, shared by {who(theirs.owner)}: copy it to change it or use it in runs.</div>
+          </>
+        ) : bp ? (
           <>
             <MapView
               run={run} portraits={NO_PORTRAITS} placing placeWhy={(x, y) => spotProblem(bp.spots, x, y)} onCell={onCell}
@@ -140,7 +203,7 @@ export function BlueprintEditor() {
             </div>
           </>
         ) : (
-          <div className="training-bp-empty muted">Start a new blueprint, or import one from a code.</div>
+          <div className="training-bp-empty muted">Start a new blueprint, pick one shared by the group, or import one from a code.</div>
         )}
       </div>
     </div>

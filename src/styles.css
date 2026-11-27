@@ -1050,6 +1050,8 @@ fieldset.fields:disabled { opacity: 0.6; }
 .training-bp-side { display: flex; flex-direction: column; gap: 10px; }
 .training-bp-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .training-bp-list button.on { border-color: var(--gold); color: var(--gold); }
+.training-bp-head { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+.training-bp-by { margin-left: 6px; font-size: 0.72rem; color: var(--muted); }
 .training-bp-tag { margin-left: 6px; padding: 0 5px; border-radius: 3px; font-size: 0.7rem; background: rgba(140, 210, 255, 0.15); color: #9fd8ff; }
 .training-bp-edit { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
 .training-bp-name { display: flex; flex-direction: column; gap: 2px; }
