@@ -384,6 +384,31 @@ export interface TrainingRun {
   auto?: boolean;
   /** The Final wave and its Victory (finale.ts); none on a run older than v9 (taken as Final finale.from). */
   finale?: RunFinale;
+  /** One note a wave played, oldest first (run.ts): what came, what got through, the base HP it cost. For the GM's
+   *  review of finished runs (rules/runLog.ts); an older save has none. */
+  history?: WaveNote[];
+}
+
+/** A wave played, for the run's history (run.ts startWave opens it, the wave's end fills it in). */
+export interface WaveNote {
+  w: number;
+  /** Enemies in the wave, its main kind's name, a flying wave, a boss wave. */
+  n: number;
+  kind?: string;
+  fly?: boolean;
+  boss?: boolean;
+  /** Base HP going in. */
+  hpIn: number;
+  /** Filled in at the wave's end: enemies through, base HP lost, credits after the pay, crafted units and defences
+   *  standing, damage dealt by units and by everything else (Shards, defences) this wave. */
+  leaked?: number;
+  lost?: number;
+  credits?: number;
+  units?: number;
+  uDealt?: number;
+  dDealt?: number;
+  /** The run ended during it. */
+  fell?: boolean;
 }
 
 /** What a saved run looks like on disk (save.ts). */

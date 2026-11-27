@@ -3,6 +3,8 @@ import type { Campaign, Force } from '../../model/types';
 import { localDate } from '../../model/date';
 import { nowIso, uid } from '../../model/factory';
 import { useStore } from '../../model/store';
+import { useRunLog } from '../review/useRunLog';
+import { warpathLog } from '../../rules/runLog';
 import { useCloud } from '../../cloud/CloudSync';
 import { bankOffTableXp, offTableKey } from '../../rules/downtime';
 import { awardFeats, featFaction } from '../../rules/feats';
@@ -31,6 +33,7 @@ interface News { xp: string[]; feats: string[]; records: string[] }
 export default function WarpathModal({ force, c, onClose }: { force: Force; c?: Campaign; onClose: () => void }) {
   const { state, update } = useStore();
   const cloud = useCloud();
+  const postLog = useRunLog();
   const date = localDate();
   const week = weekKey(date);
   const theme = useMemo(() => weekTheme(state.books, week), [state.books, week]);
@@ -84,6 +87,7 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
     clearWarpath(force.id);
     setLocal(null);
     cloudRun.drop();
+    postLog((b) => warpathLog(r, force, b));
     if (r.auto) {
       toast(`${clock(r.t)} survived. Auto was used: nothing banked.`);
       setNews({ xp: [], feats: [], records: ['Auto was used: nothing banked.'] });

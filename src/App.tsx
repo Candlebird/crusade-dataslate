@@ -9,6 +9,7 @@ import AccountButton from './cloud/AccountButton';
 import { JoinPanel } from './cloud/Players';
 import { Icon } from './components/Icon';
 import { PageBoundary, lazyPage } from './components/lazyPage';
+import { useCloud } from './cloud/CloudSync';
 
 // The pages beyond the forces load on first visit, so the first screen doesn't wait for the map, the tracker and the rules.
 const BattleWizard = lazyPage(() => import('./components/BattleWizard'));
@@ -22,6 +23,7 @@ const SideSheet = lazyPage(() => import('./components/SideSheet'));
 const MissionLibrary = lazyPage(() => import('./components/MissionLibrary'));
 const GuidePage = lazyPage(() => import('./components/GuidePage'));
 const RulesPage = lazyPage(() => import('./components/RulesPage'));
+const ReviewPage = lazyPage(() => import('./components/review/ReviewPage'));
 
 const FORCE_PAGES = ['forces', 'force', 'unit', 'battle', 'list', 'ledger'];
 const BATTLE_PAGES = ['tracker', 'sideSheet', 'missions'];
@@ -66,6 +68,7 @@ function MoreMenu({ page }: { page: string }) {
 export default function App() {
   const route = useRoute();
   const on = (pages: string[]) => pages.includes(route.page);
+  const gm = useCloud().isGm;
   return (
     <div className="app">
       <header className="topbar">
@@ -93,6 +96,7 @@ export default function App() {
               {m.label}
             </a>
           ))}
+          {gm && <a className={on(['review']) ? 'active' : ''} href={href.review()} data-tip="GM: review players' games, or play any army in the sandbox">GM review</a>}
           <MoreMenu page={route.page} />
         </nav>
         <nav className="nav-tools">
@@ -118,6 +122,7 @@ export default function App() {
           {route.page === 'settings' && <SettingsPage />}
           {route.page === 'rules' && <RulesPage sub={route.sub} />}
           {route.page === 'guide' && <GuidePage />}
+          {route.page === 'review' && <ReviewPage key={route.tab} tab={route.tab ?? 'games'} forceId={route.forceId} />}
         </Suspense>
         </PageBoundary>
       </main>

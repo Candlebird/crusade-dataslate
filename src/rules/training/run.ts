@@ -13,11 +13,11 @@ import { lordPlan, lordTick } from './lords';
 import { nemesisPlan, nemesisTick, pickNemesis } from './nemesis';
 import { nexusStart } from './nexus';
 import { rollGains, watchBosses } from './quirks';
-import { mainKind, planWave, runCover, spawnDue, walk } from './waves';
+import { isFlyWave, mainKind, planWave, runCover, spawnDue, walk } from './waves';
 import { purseOf } from './drill';
 import { colossusDealt } from './siege';
 import { modeHpOf, modesOpen } from './modes';
-import type { RunDrill, RunMode, RunNexus, ShardPiece, TrainingRun, UnitTower } from './types';
+import type { RunDrill, RunMode, RunNexus, ShardPiece, TrainingRun, UnitTower, WaveNote } from './types';
 
 // A run's life: create, build-phase actions, waves, step(), XP, the end.
 
@@ -92,6 +92,29 @@ export function startWave(run: TrainingRun): void {
   const elites = run.queue.filter((s) => s.elite).length;
   const kind = mainKind(run.queue);
   run.log.push(`Wave ${run.wave}: ${run.queue.length} enemies${kind ? ` (${TRAINING_ENEMIES[kind].name})` : ''}${flank ? `, ${flank} of them coming in on the pads` : ''}${elites ? `, ${elites} elite` : ''}.`);
+  const note: WaveNote = { w: run.wave, n: run.queue.length, hpIn: run.baseHp };
+  if (kind) note.kind = TRAINING_ENEMIES[kind].name;
+  if (isFlyWave(run.wave)) note.fly = true;
+  if (run.queue.some((s) => TRAINING_ENEMIES[s.kind]?.spawn === 'boss')) note.boss = true;
+  (run.history ??= []).push(note);
+}
+
+/** Fill in the wave's note in the run's history (once, at its end). */
+function closeNote(run: TrainingRun, fell: boolean): void {
+  const note = run.history?.[run.history.length - 1];
+  if (!note || note.w !== run.wave || note.lost !== undefined) return;
+  let uDealt = 0;
+  let dDealt = 0;
+  let units = 0;
+  for (const p of run.pieces) {
+    if (p.kind === 'rubble') continue;
+    if (p.kind === 'unit') { units++; uDealt += p.waveDealt ?? 0; } else dDealt += p.waveDealt ?? 0;
+  }
+  Object.assign(note, {
+    leaked: run.leaked, lost: Math.max(0, note.hpIn - Math.max(0, run.baseHp)), credits: Math.floor(run.credits), units,
+    uDealt: Math.round(uDealt), dDealt: Math.round(dDealt),
+  });
+  if (fell) note.fell = true;
 }
 
 /** Advance the run by `dt` seconds (see CONTRACTS.md for the order). */
@@ -127,6 +150,7 @@ function waveCleared(run: TrainingRun): void {
   run.phase = 'build';
   run.t = 0;
   run.log.push(`Wave ${run.wave} cleared${run.leaked ? `, ${run.leaked} got through` : ''}: +${pay} credits.`);
+  closeNote(run, false);
   awardXp(run);
   const fin = run.finale;
   if (fin && run.wave === fin.final && run.siege) return endRun(run, `${SIEGE_BOSS} falls: ${Math.round(colossusDealt(run)).toLocaleString()} damage dealt.`);
@@ -233,6 +257,7 @@ export const score = (run: TrainingRun): number => run.cleared;
 /** End the run: phase 'over', queue emptied, a line in the log. */
 export function endRun(run: TrainingRun, why: string): void {
   if (run.phase === 'over') return;
+  if (run.phase === 'wave') closeNote(run, true);
   run.phase = 'over';
   run.queue = [];
   run.offer = undefined;

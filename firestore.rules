@@ -42,6 +42,15 @@ service cloud.firestore {
     // Finished battles everyone can look back on and claim their rewards from.
     match /battles/{id} { allow read, write: if player(); }
 
+    // Finished Training, Siege, Sortie and Warpath games (src/rules/runLog.ts), for the GM's review. Each player writes
+    // their own, once; only the GM reads everyone's (a player only their own) and only the GM clears them out.
+    match /runlogs/{id} {
+      allow read: if gm();
+      allow create: if player() && request.resource.data.owner == email() && request.resource.data.data is string
+        && request.resource.data.data.size() < 300000;
+      allow delete: if gm();
+    }
+
     // Nexus Wars sealed orders. The GM opens a round and reveals it. Until then each player sees only
     // their own orders, which they can change; everyone sees who has declared. Revealing locks them.
     function round() { return get(/databases/$(database)/documents/orderRound/current).data; }

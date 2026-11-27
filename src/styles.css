@@ -1858,3 +1858,45 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .training-meter-row span { position: relative; }
 .training-meter-row .n { margin-left: auto; font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) { .training-meter { width: 150px; } }
+
+/* ---- GM review (components/review): players' finished games, the bot benchmark, the sandbox ---- */
+.seg a.btn { border-radius: 0; margin-left: -1px; }
+.seg a.btn:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.seg a.btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.seg a.btn.on { color: var(--gold); border-color: var(--gold-dim); background: rgba(201, 162, 74, 0.12); }
+.review-forces tr.on td { background: rgba(201, 162, 74, 0.07); }
+.review-gap { color: var(--warn); font-weight: 700; }
+.review-verdict { border-left: 3px solid var(--line-2); padding: 0.4rem 0.7rem; margin: 0 0 0.75rem; background: var(--panel-2); }
+.review-verdict.warn { border-color: var(--warn); }
+.review-verdict.bad { border-color: var(--red); }
+.review-verdict.good { border-color: var(--green); }
+.review-verdict ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.review-runs { display: flex; flex-direction: column; gap: 0.3rem; }
+.review-run { border: 1px solid var(--line); border-radius: var(--radius); }
+.review-run.open { border-color: var(--gold-dim); }
+.review-run-head { display: flex; width: 100%; gap: 0.6rem; align-items: center; text-align: left; padding: 0.35rem 0.6rem; border: 0; }
+.review-run-result { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.review-run-head .grow { min-width: 0; }
+.review-score { min-width: 4.5rem; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--gold); }
+.review-detail { padding: 0.2rem 0.7rem 0.7rem; border-top: 1px solid var(--line); }
+.review-detail-cols { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-start; }
+.review-detail-cols > .table-wrap { flex: 1 1 420px; min-width: 0; }
+.review-chart { margin: 0.3rem 0 0.6rem; }
+.review-chart-scroll { overflow-x: auto; }
+.review-chart-tip { min-height: 2.6em; }
+.review-grid { stroke: var(--line); stroke-width: 1; }
+.review-axis { fill: var(--muted); font-size: 10px; font-family: var(--sans); }
+.review-bar { fill: var(--warn); opacity: 0.85; }
+.review-bar.fell { fill: var(--red); opacity: 1; }
+.review-bar.on { opacity: 1; stroke: var(--text); stroke-width: 1; }
+.review-maze { margin: 0; flex: 0 0 auto; }
+.review-maze svg { max-width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.review-maze-bg { fill: var(--bg-2); }
+.review-route { fill: none; stroke: rgba(201, 162, 74, 0.35); stroke-width: 2; stroke-dasharray: 4 3; }
+.review-pad { fill: none; stroke: var(--gold-dim); stroke-width: 1.5; }
+.review-spawn { fill: var(--line-2); }
+.review-base { fill: var(--red); }
+.review-key { display: inline-block; width: 0.7em; height: 0.7em; margin: 0 0.15em 0 0.4em; vertical-align: middle; border-radius: 1px; }
+.review-log { margin: 0.4rem 0; }
+.review-log ol { max-height: 22rem; overflow-y: auto; margin: 0.3rem 0; padding-left: 2.6rem; }
+.review-modes { display: flex; flex-direction: column; }

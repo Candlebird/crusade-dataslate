@@ -11,6 +11,8 @@ import {
 } from '../../rules/training';
 import { toast } from '../ui';
 import { siegeWinLine } from './useSiegeSettle';
+import { useRunLog } from '../review/useRunLog';
+import { trainingLog } from '../../rules/runLog';
 
 // Paying a run out to the force: XP as it lands (within the off-table limit), then at the end the best score, feats,
 // who led the defence, records, titles and tales (records.ts bankHonours), the Final-wave ladder (veterancy.ts bankFinale) and the feats it earns (featFacts.ts), the Sortie layer (shared.ts bankShared), the
@@ -28,6 +30,7 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
   const { update, updateForce } = useStore();
   const gains = useRef<Record<string, Gain>>({});
   const done = useRef(false);
+  const postLog = useRunLog();
 
   /** Bank whatever XP the run has earned since last time; a toast says who got it. */
   const bankXp = useCallback((run: TrainingRun) => {
@@ -56,6 +59,8 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
   const finish = useCallback((run: TrainingRun) => {
     if (done.current || run.wave === 0) return;
     done.current = true;
+    // The GM's review: every finished run, Auto ones too (marked), before anything banks.
+    postLog((b) => trainingLog(run, force, b));
     if (run.auto) {
       toast(`${run.cleared} wave${run.cleared === 1 ? '' : 's'} cleared. Auto was used: nothing banked.`);
       return;
@@ -109,7 +114,7 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
     const led = lead && lead.kills > 0 ? `${lead.name} led the defence with ${lead.kills} kill${lead.kills === 1 ? '' : 's'}. ` : '';
     const xp = got.length ? `XP banked: ${got.map((g) => `${g.name} +${g.got}`).join(', ')}.` : 'No XP this time.';
     toast(`${led}${run.cleared} wave${run.cleared === 1 ? '' : 's'} cleared. ${xp}${feats.length ? ` ${feats.join('. ')}.` : ''}${honours.length ? ` ${honours.join('. ')}.` : ''}${shared.length ? ` ${shared.join('. ')}.` : ''}${drill.length ? ` ${drill.join('. ')}.` : ''}`);
-  }, [force.id, c, update, updateForce, bankXp, onBanked]);
+  }, [force, c, update, updateForce, bankXp, onBanked, postLog]);
 
   /** A new run: forget the last one's tally. */
   const reset = useCallback(() => {

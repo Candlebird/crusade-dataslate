@@ -1,11 +1,12 @@
 /** Everything that touches the Firebase SDK. Loaded on demand so the app starts without it. */
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getFirestore, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, setDoc, writeBatch } from 'firebase/firestore';
 import { firebaseConfig } from './config';
 import { imageRefs } from './docs';
 import type { LocalDoc, RemoteDoc } from './sync';
 import type { Declared, OrderRound, PlayerOrders } from '../rules/orders';
+import type { RunLog } from '../rules/runLog';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -134,3 +135,22 @@ export async function saveOrders(email: string, round: number, picks: Record<str
 
 /** GM only: open a round, or reveal it. */
 export const setRound = (r: OrderRound) => setDoc(doc(db, 'orderRound', 'current'), r);
+
+// ---- Finished games (rules/runLog.ts): written once by their player, read on demand by the GM's review ----
+// Not part of the synced state, so no device downloads every player's history just by opening the app.
+
+export const writeRunLog = (l: RunLog) =>
+  setDoc(doc(db, 'runlogs', l.id), { owner: l.owner, forceId: l.forceId, mode: l.mode, at: l.at, data: JSON.stringify(l) });
+
+/** The newest `n` run logs: everyone's (the GM), or just `owner`'s. */
+/** Every player's newest run logs. Only the GM may read them (firestore.rules). */
+export async function fetchRunLogs(n = 500): Promise<RunLog[]> {
+  const snap = await getDocs(query(collection(db, 'runlogs'), orderBy('at', 'desc'), limit(n)));
+  const out: RunLog[] = [];
+  for (const d of snap.docs) {
+    try { out.push(JSON.parse(String(d.data().data)) as RunLog); } catch { /* unreadable: skipped */ }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+export const deleteRunLog = (id: string) => deleteDoc(doc(db, 'runlogs', id));

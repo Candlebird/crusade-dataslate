@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../model/store';
+import { useRunLog } from './review/useRunLog';
+import { sortieLog } from '../rules/runLog';
 import { nowIso, uid } from '../model/factory';
 import { localDate } from '../model/date';
 import { FeatList } from './Feats';
@@ -211,6 +213,7 @@ const lineUp = (units: Unit[]) => [...units.filter((u) => !isFort(u)), ...units.
 /** Sortie: a party of three on a branching map of Echo fights, camps and shrines. */
 export default function SortieModal({ force, c, onClose }: { force: Force; c?: Campaign; onClose: () => void }) {
   const { state, update, updateForce } = useStore();
+  const postLog = useRunLog();
   const book = echoesBook(state.books);
   const fit = force.units.filter(canSortie);
   const [picked, setPicked] = useState<string[]>(() => lineUp(fit).filter((u, i, xs) => !isFort(u) || xs.findIndex(isFort) === i).slice(0, 3).map((u) => u.id));
@@ -258,10 +261,12 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
     if (!r?.over || banked.current) return;
     banked.current = true;
     let text = '';
+    let logged: Force | undefined;
     update((s) => {
       const f = s.forces.find((x) => x.id === force.id);
       if (!f) return;
       text = applySortie(f, r, localDate(), uid, Math.random, offTableKey(c, localDate()), featFaction(f, s.forces, !!c));
+      logged = f;
       if (r.depth > (f.sortieBest ?? 0)) f.sortieBest = r.depth;
       f.updatedAt = nowIso();
       // A won Shard run in a campaign scouts a sector on the way home.
@@ -280,10 +285,12 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
         cc.updatedAt = nowIso();
       }
     });
+    const f = logged;
+    if (f) postLog((b) => sortieLog(r, f, f.sortie?.recaps?.[0], b));
     setSummary(text);
     setAuto(false);
     toast(text);
-  }, [force.id, c, update]);
+  }, [force.id, c, update, postLog]);
 
   const after = useCallback(() => {
     setTick((n) => n + 1);

@@ -56,23 +56,27 @@ interface Store {
 }
 
 const Ctx = createContext<Store | null>(null);
+/** True inside a SandboxStoreProvider: the GM's throwaway copy, which nothing saves or syncs. */
+const SandboxCtx = createContext(false);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>(load);
+/** A store over `initial`: saved to browser storage when `persist`, else kept in memory only (the sandbox). */
+function useStoreApi(initial: () => AppState, persist: boolean, signedIn?: string | null): Store {
+  const [state, setState] = useState<AppState>(initial);
   // The latest state, so update() can apply a change right away: a handler can read what it just wrote, and two
   // changes in the same tick both land.
   const latest = useRef(state);
   // Who is signed in: another player's force is read-only here, and the sync undoes any change made to it.
-  const me = useRef<string | null>(null);
+  const me = useRef<string | null>(signedIn ?? null);
 
   useEffect(() => {
+    if (!persist) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       console.error('Could not save to browser storage', e);
       toast('Browser storage is full — this change was not saved. Remove some pictures or export a backup.', 'error');
     }
-  }, [state]);
+  }, [state, persist]);
 
   const update = useCallback((fn: (d: AppState) => void) => {
     const draft = structuredClone(latest.current);
@@ -138,12 +142,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setSignedIn = useCallback((email: string | null) => void (me.current = email), []);
 
+  return { state, update, updateForce, updateUnit, addBook, replaceState, setSignedIn };
+}
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const store = useStoreApi(load, true);
+  return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
+}
+
+/**
+ * The GM's sandbox: everything inside sees `initial` (a copy of the app state) as the store. Changes land in that copy
+ * only: never in browser storage, never in the cloud (the sync reads the real store, outside this one). Remounting it
+ * (a new key) starts from a fresh copy.
+ */
+export function SandboxStoreProvider({ initial, children }: { initial: AppState; children: ReactNode }) {
+  const store = useStoreApi(() => initial, false, null);
   return (
-    <Ctx.Provider value={{ state, update, updateForce, updateUnit, addBook, replaceState, setSignedIn }}>
-      {children}
-    </Ctx.Provider>
+    <SandboxCtx.Provider value={true}>
+      <Ctx.Provider value={store}>{children}</Ctx.Provider>
+    </SandboxCtx.Provider>
   );
 }
+
+/** Is this inside the GM's sandbox (nothing saves, no run logs)? */
+export const useSandbox = () => useContext(SandboxCtx);
 
 export function useStore(): Store {
   const s = useContext(Ctx);

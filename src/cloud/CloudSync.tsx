@@ -4,6 +4,7 @@ import { toast } from '../components/ui';
 import { GM_EMAIL } from './config';
 import { applyDoc, CAMPAIGN_PATH, COLLECTIONS, fromCloudJson, imageRefs, localDocs, SETTINGS_PATH, toCloudJson } from './docs';
 import { SyncEngine } from './sync';
+import type { RunLog } from '../rules/runLog';
 
 type Firebase = typeof import('./firebase');
 export type { Person } from './firebase';
@@ -35,6 +36,12 @@ interface Cloud {
   addPlayer: (email: string, name?: string) => Promise<void>;
   denyRequest: (email: string) => Promise<void>;
   removePlayer: (email: string) => Promise<void>;
+  /** Write a finished game for the GM's review (rules/runLog.ts); quietly nothing when not in the campaign. */
+  postRunLog: (log: RunLog) => void;
+  /** The finished games this account may read: everyone's for the GM, else its own. */
+  fetchRunLogs: () => Promise<RunLog[]>;
+  /** GM only. */
+  deleteRunLog: (id: string) => Promise<void>;
 }
 
 const Ctx = createContext<Cloud | null>(null);
@@ -250,6 +257,16 @@ export function CloudProvider({ children }: { children: ReactNode }) {
   }, [fb, requests]);
   const denyRequest = useCallback(async (e: string) => void (await need(fb).withdrawRequest(e)), [fb]);
   const removePlayer = useCallback(async (e: string) => void (await need(fb).removeMember(e)), [fb]);
+  const postRunLog = useCallback((log: RunLog) => {
+    if (!fb || !email || !member || log.owner !== email) return;
+    fb.writeRunLog(log).catch((err) => console.error('Could not save the run log', err));
+  }, [fb, email, member]);
+  // Run logs are the GM's alone (firestore.rules lets nobody else read them).
+  const fetchRunLogs = useCallback(async () => {
+    if (!isGm) throw new Error('Only the GM can read run logs.');
+    return need(fb).fetchRunLogs();
+  }, [fb, isGm]);
+  const deleteRunLog = useCallback(async (id: string) => void (await need(fb).deleteRunLog(id)), [fb]);
   const players = [GM_EMAIL, ...members.map((m) => m.email).filter((e) => e !== GM_EMAIL)];
 
   return (
@@ -257,6 +274,7 @@ export function CloudProvider({ children }: { children: ReactNode }) {
       value={{
         status: fb ? status : 'loading', email, name: user?.name ?? null, isGm, signIn, signOut, transfer,
         players, members, requests, requested, requestJoin, withdrawRequest, addPlayer, denyRequest, removePlayer,
+        postRunLog, fetchRunLogs, deleteRunLog,
       }}
     >
       {children}
