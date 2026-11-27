@@ -47,6 +47,7 @@ Done already (foundation): `map.ts`, `rng.ts`, `board.ts`, `types.ts`, `economy.
 | Enemy.surge | affixes.ts (onEchoDeath sets it, affixTick wears it) |
 | Unit.trainingRecord, Force.tales | records.bankHonours |
 | Unit.titles (stored ids, oldest first), Unit.title (the one shown; '-' none; unset the latest) | titles.earnTitles (records.bankHonours, downtime.applySortie); titles.pickTitle (UnitSheet via UnitRecord) |
+| run.checkBy (each damage check's damage by unit id, 'shards' or 'other'; sums to run.checks) | tally.ts tallyHarm; read by rules/runLog.ts |
 | run.drill (luck cap, open boss cards, perks: a JSON copy of drill.drillOf(force) at create), run.siege (the ISO week) | run.ts via createRun opts (the UI's freshRun passes drill, or siege for a Weekly Siege; bots pass either or none) |
 | run.rerolls (card offers re-drawn) | cards.rerollCards |
 | run.auto (the Auto (debug) button was used: nothing banks) | the UI (TrainingModal, via useAuto); useBank reads it |

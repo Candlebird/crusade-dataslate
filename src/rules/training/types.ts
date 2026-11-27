@@ -366,6 +366,9 @@ export interface TrainingRun {
   /** A damage-check siege (siege.ts hasChecks): the damage dealt to the colossus at each check wave met, in order
    *  (the last is the one under way during its wave). */
   checks?: number[];
+  /** Who dealt each damage check's damage, check by check as run.checks (tally.ts tallyHarm): a crafted unit by its
+   *  unit id, CHECK_SHARDS for Shards and defences, CHECK_OTHER for damage with no piece behind it (a card, a burn). */
+  checkBy?: Record<string, number>[];
   /** Hard or Insane (modes.ts); none = Normal. */
   mode?: RunMode;
   /** The mode's wave-wounds multiplier at full ramp, fixed when the run starts (modes.ts modeHpAt). */

@@ -13,6 +13,19 @@ const tallyOf = (t: UnitTower): Tally => (t.tally ??= { shot: 0, melee: 0, holds
 
 const beast = (run: TrainingRun, k: string): RunBeast => ((run.beasts ??= {})[k] ??= { met: 0, slain: 0 });
 
+/** run.checkBy's keys for damage not from a crafted unit: Shards and defences, and damage with no piece behind it. */
+export const CHECK_SHARDS = 'shards';
+export const CHECK_OTHER = 'other';
+
+/** A damage check's damage, by who dealt it: unit ids, CHECK_SHARDS and CHECK_OTHER. Adds up to run.checks[i]. */
+function tallyCheck(run: TrainingRun, by: Tower | undefined, dealt: number): void {
+  const i = run.checks!.length - 1;
+  const rows = (run.checkBy ??= []);
+  while (rows.length <= i) rows.push({});
+  const k = by?.kind === 'unit' ? by.unitId : by ? CHECK_SHARDS : CHECK_OTHER;
+  rows[i][k] = (rows[i][k] ?? 0) + dealt;
+}
+
 /** A boss's watch: units it walked past in reach, and units that hit it (unit ids). */
 export const watchOf = (run: TrainingRun, e: Enemy) => ((run.watch ??= {})[String(e.id)] ??= { passed: [], hit: [] });
 
@@ -29,7 +42,10 @@ export function tallyHarm(run: TrainingRun, by: Tower | undefined, e: Enemy, dea
   }
   if (e.final && run.finale) run.finale.dealt += Math.max(0, dealt);
   // A damage-check siege: the colossus on the field is the latest check's (finale.ts finalePlan starts its tally).
-  if (e.final && run.checks?.length) run.checks[run.checks.length - 1] += Math.max(0, dealt);
+  if (e.final && run.checks?.length && dealt > 0) {
+    run.checks[run.checks.length - 1] += dealt;
+    tallyCheck(run, by, dealt);
+  }
   if (!killed) return;
   beast(run, beastOf(e)).slain += 1;
   const killer = by?.kind === 'unit' ? by.unitId : undefined;

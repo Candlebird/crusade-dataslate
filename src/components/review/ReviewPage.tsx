@@ -3,7 +3,9 @@ import { useCloud } from '../../cloud/CloudSync';
 import { useStore } from '../../model/store';
 import type { Force } from '../../model/types';
 import { href } from '../../route';
-import { diagnose, diffOf, forceStats, median, type ForceStats, type RunLog, type RunLogMode } from '../../rules/runLog';
+import { checkLines, checkUnitStats, CHECK_SHORT, diagnose, diffOf, forceStats, median, type BotStats, type ForceStats, type RunLog, type RunLogCheck, type RunLogMode } from '../../rules/runLog';
+import { checkWaves, hasChecks } from '../../rules/training/siege';
+import { thisWeek } from '../training/useSiegeSettle';
 import type { RunMode } from '../../rules/training/types';
 import { Icon } from '../Icon';
 import { unitName } from '../../rules/battle';
@@ -50,10 +52,20 @@ function Verdict({ d }: { d: ReturnType<typeof diagnose> }) {
   );
 }
 
+/** Each run's damage by unit name (units sharing a name, two squads of Warriors, together), one value a run. */
+function byName(runs: { name: string; dealt?: number; at?: number }[][]): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const units of runs) {
+    const run = new Map<string, number>();
+    for (const u of units) if (u.at !== undefined) run.set(u.name, (run.get(u.name) ?? 0) + (u.dealt ?? 0));
+    for (const [k, v] of run) out.set(k, [...(out.get(k) ?? []), v]);
+  }
+  return out;
+}
+
 /** The force's units in Training: their own records (kept since the start), and their damage in the logged runs and the bot's. */
 function UnitTable({ f, logs, bench }: { f: Force; logs: RunLog[]; bench?: ReturnType<typeof botStats> & { names: Record<string, number> } }) {
-  const dealt = new Map<string, number[]>();
-  for (const l of logs) for (const u of l.units) if (u.at !== undefined) dealt.set(u.name, [...(dealt.get(u.name) ?? []), u.dealt ?? 0]);
+  const dealt = byName(logs.map((l) => l.units));
   const rows = f.units.filter((u) => u.status === 'active');
   return (
     <div className="table-wrap">
@@ -84,6 +96,59 @@ function UnitTable({ f, logs, bench }: { f: Force; logs: RunLog[]; bench?: Retur
   );
 }
 
+/** A Weekly Siege force: each damage check's damage to the colossus, the player's next to the bot's, and by unit. */
+function CheckTables({ s, logs, bench, waves }: { s?: ForceStats; logs: RunLog[]; bench?: BotStats & { by: RunLogCheck['by'][][] }; waves: number[] }) {
+  const player = checkUnitStats(logs.filter((l) => !l.auto).map((l) => l.checks ?? []));
+  const bot = bench ? checkUnitStats(bench.by.map((r) => r.map((by, i) => ({ wave: waves[i], dmg: 0, by })))) : undefined;
+  const names = [...new Set([...player.keys(), ...(bot?.keys() ?? [])])].sort((a, b) => (player.get(b)?.[0] ?? 0) - (player.get(a)?.[0] ?? 0));
+  const n = Math.max(waves.length, s?.checks?.length ?? 0);
+  const k0 = (x: number | undefined) => (x === undefined ? '' : Math.round(x).toLocaleString());
+  const lines = checkLines(s?.checks, s?.runs ?? 0, bench?.checks, bench?.runs ?? 0, waves);
+  const cols = Array.from({ length: n }, (_, i) => i);
+  return (
+    <>
+      <h3>Damage checks</h3>
+      {lines.length
+        ? <ul className="small">{lines.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        : <p className="muted small">No damage checks met in the logged runs yet{bench ? '' : '; bench the force to see what the bot deals'}.</p>}
+      {names.length > 0 && (
+        <div className="table-wrap">
+          <table className="small">
+            <thead>
+              <tr><th rowSpan={2}>Damage to the colossus by</th>{cols.map((i) => <th key={i} colSpan={2} className="num">Check {i + 1}{waves[i] ? ` · wave ${waves[i]}` : ''}</th>)}</tr>
+              <tr>{cols.flatMap((i) => [
+                <th key={`p${i}`} className="num" data-tip="Median over the player's logged runs that met this check">Player</th>,
+                <th key={`b${i}`} className="num" data-tip="Median over the bot's runs that met this check">Bot</th>,
+              ])}</tr>
+            </thead>
+            <tbody>
+              {names.map((name) => (
+                <tr key={name}>
+                  <td>{name}</td>
+                  {cols.flatMap((i) => {
+                    // A check met with nothing from this unit is a 0; a check never met stays blank.
+                    const p = player.get(name)?.[i] ?? (s?.checks?.[i]?.reached ? 0 : undefined);
+                    const b = bot?.get(name)?.[i] ?? (bench?.checks?.[i]?.reached ? 0 : undefined);
+                    const short = p !== undefined && b !== undefined && b > 0 && p < b * CHECK_SHORT;
+                    return [
+                      <td key={`p${i}`} className={`num${short ? ' review-gap' : ''}`}>{k0(p)}</td>,
+                      <td key={`b${i}`} className="num muted">{k0(b)}</td>,
+                    ];
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="muted small">
+        The bot plays this week&apos;s siege with the force&apos;s current units on the standard maze. A unit far behind the bot&apos;s damage on
+        the colossus isn&apos;t standing where the colossus walks, or isn&apos;t built up for one big target.
+      </p>
+    </>
+  );
+}
+
 function Games({ forceId }: { forceId?: string }) {
   const cloud = useCloud();
   const { state } = useStore();
@@ -102,7 +167,13 @@ function Games({ forceId }: { forceId?: string }) {
   useEffect(() => { if (ready) load(); }, [ready, load]);
 
   const mode = DIFFS.find((d) => d.id === diff)?.mode;
-  const inView = (l: RunLog) => l.mode === (view as RunLogMode) && (view !== 'training' || diffOf(l) === diff);
+  const siege = view === 'siege';
+  const week = thisWeek();
+  // The siege bench plays this week's siege (with its damage checks); before the checks began, there is none.
+  const siegeWeek = siege && hasChecks(week) ? week : undefined;
+  const waves = siegeWeek ? checkWaves(siegeWeek) : [];
+  const graded = view === 'training' || siege;
+  const inView = (l: RunLog) => l.mode === (view as RunLogMode) && (!graded || diffOf(l) === diff);
   const shown = (logs ?? []).filter(inView);
   const stats = useMemo(() => forceStats(shown), [shown]);
   const statsOf = (id: string): ForceStats | undefined => stats.find((s) => s.forceId === id);
@@ -116,7 +187,10 @@ function Games({ forceId }: { forceId?: string }) {
     return (sa?.median ?? 0) - (sb?.median ?? 0) || a.name.localeCompare(b.name);
   });
   const sel = forceId ? state.forces.find((f) => f.id === forceId) : undefined;
-  const bot = (f: Force) => botStats(benches[benchKey(f.id, mode)]);
+  const keyOf = (f: Force) => benchKey(f.id, mode, siegeWeek);
+  const benchable = view === 'training' || !!siegeWeek;
+  const runBench = (f: Force) => bench(f, mode, siegeWeek);
+  const bot = (f: Force) => botStats(benches[keyOf(f)]);
   const others = (f: Force) => state.forces.filter((x) => x.id !== f.id).map(bot).filter((b): b is NonNullable<typeof b> => !!b);
   const fieldBot = (f: Force) => { const o = others(f); return o.length ? median(o.map((b) => b.median)) : undefined; };
   const training = view === 'training';
@@ -134,7 +208,7 @@ function Games({ forceId }: { forceId?: string }) {
           <div className="seg" role="tablist">
             {VIEWS.map((v) => <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => setView(v.id)}>{v.label}</button>)}
           </div>
-          {training && (
+          {graded && (
             <div className="seg" role="tablist" aria-label="Difficulty">
               {DIFFS.map((d) => <button key={d.id} role="tab" aria-selected={diff === d.id} className={diff === d.id ? 'on' : ''} onClick={() => setDiff(d.id)}>{d.id}</button>)}
             </div>
@@ -145,18 +219,22 @@ function Games({ forceId }: { forceId?: string }) {
         <p className="muted small">
           Logged runs start from this update; the record column is what each force kept before. Auto runs are left out of the numbers.
           {training && ` The bot plays ${BENCH_RUNS} runs of the force's current units at this difficulty on a standard maze, without campaign effects.`}
+          {siege && (siegeWeek
+            ? ` Damage at each check is the median over the runs that met it. The bot plays ${BENCH_RUNS} runs of this week's siege (${week}) at this difficulty with the force's current units.`
+            : ' This week has no damage checks to bench.')}
         </p>
         <div className="table-wrap">
           <table className="small review-forces">
             <thead><tr>
               <th>Force</th><th>Player</th><th className="num">Logged</th><th className="num">Median</th><th className="num">Best</th><th>Last 5</th>
               {training && <><th className="num" data-tip="Mean base HP lost on waves 1-10">HP lost 1-10</th><th className="num" data-tip="Mean waves cleared when the second unit came out">2nd unit</th><th className="num" data-tip="Bot's median waves cleared with these units">Bot</th></>}
+              {siege && waves.map((w, i) => <th key={i} className="num" data-tip={`Median damage to the colossus at damage check ${i + 1}, wave ${w} (the bot's below)`}>Check {i + 1}</th>)}
               <th>Record</th><th />
             </tr></thead>
             <tbody>
               {forces.map((f) => {
                 const s = statsOf(f.id);
-                const b = training ? benches[benchKey(f.id, mode)] : undefined;
+                const b = benchable ? benches[keyOf(f)] : undefined;
                 const bs = botStats(b);
                 const gap = s && bs ? bs.median - s.median : undefined;
                 return (
@@ -176,10 +254,23 @@ function Games({ forceId }: { forceId?: string }) {
                         {b?.error && <span style={{ color: 'var(--red)' }} data-tip={b.error}> !</span>}
                       </td>
                     </>}
+                    {siege && waves.map((_, i) => {
+                      const p = s?.checks?.[i];
+                      const q = bs?.checks?.[i];
+                      const short = !!p?.reached && !!q?.reached && q.median > 0 && p.median < q.median * CHECK_SHORT;
+                      return (
+                        <td key={i} className="num">
+                          <span className={short ? 'review-gap' : ''}>{p?.reached ? Math.round(p.median).toLocaleString() : ''}</span>
+                          {q?.reached ? <div className="muted">bot {Math.round(q.median).toLocaleString()}</div> : null}
+                          {i === 0 && b && !b.done && <div className="muted">{b.runs.length}/{b.n}…</div>}
+                          {i === 0 && b?.error && <span style={{ color: 'var(--red)' }} data-tip={b.error}> !</span>}
+                        </td>
+                      );
+                    })}
                     <td className="muted">{pastRecord(f, view)}</td>
                     <td>
                       <div className="row" style={{ flexWrap: 'nowrap' }}>
-                        {training && <button className="small" disabled={!!b && !b.done} onClick={() => bench(f, mode)} data-tip="The bot plays this force's units">Bench</button>}
+                        {benchable && <button className="small" disabled={!!b && !b.done} onClick={() => runBench(f)} data-tip={siege ? 'The bot plays this week\'s siege with this force\'s units' : 'The bot plays this force\'s units'}>Bench</button>}
                         <a className="btn small" href={href.review('sandbox', f.id)} data-tip="Play this force in the sandbox">Play</a>
                       </div>
                     </td>
@@ -189,7 +280,7 @@ function Games({ forceId }: { forceId?: string }) {
             </tbody>
           </table>
         </div>
-        {training && <button className="small" onClick={() => state.forces.forEach((f) => { if (f.units.length) bench(f, mode); })}>Bench every force</button>}
+        {benchable && <button className="small" onClick={() => state.forces.forEach((f) => { if (f.units.length) runBench(f); })}>Bench every force</button>}
       </Panel>
 
       {sel && (
@@ -205,11 +296,20 @@ function Games({ forceId }: { forceId?: string }) {
                 const b = benches[benchKey(sel.id, mode)];
                 const bs = botStats(b);
                 if (!b || !bs) return undefined;
-                const per = new Map<string, number[]>();
-                for (const r of b.runs) for (const u of r.units) per.set(u.name, [...(per.get(u.name) ?? []), u.dealt]);
+                const per = byName(b.runs.map((r) => r.units));
                 return { ...bs, names: Object.fromEntries([...per].map(([k, v]) => [k, median(v)])) };
               })()} />
               <p className="muted small">A unit the bot gets far more from than the player has a recipe the player isn't reaching, or stands somewhere its weapons can't reach the route.</p>
+            </>
+          ) : siege ? (
+            <>
+              {siegeWeek && !benches[keyOf(sel)] && <button className="primary" onClick={() => runBench(sel)}>Bench {sel.name} on this week&apos;s siege</button>}
+              <CheckTables s={statsOf(sel.id)} logs={list} waves={waves.length ? waves : checkWaves(list.find((l) => l.checks?.length)?.variant.split(' · ')[1])} bench={(() => {
+                const b = benches[keyOf(sel)];
+                const bs = botStats(b);
+                return b && bs ? { ...bs, by: b.runs.map((r) => r.checkBy ?? []) } : undefined;
+              })()} />
+              <p className="small muted">{pastRecord(sel, view)}</p>
             </>
           ) : (
             <p className="small">{pastRecord(sel, view) || 'No record yet.'}</p>

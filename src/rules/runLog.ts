@@ -1,7 +1,8 @@
 import type { Force, SortieRecap } from '../model/types';
 import { CARDS } from './training/cards';
 import { modeName } from './training/modes';
-import { siegeDmg } from './training/siege';
+import { checkDmg, checkWaves, hasChecks, siegeDmg } from './training/siege';
+import { CHECK_OTHER, CHECK_SHARDS } from './training/tally';
 import { specById } from './training/specs';
 import { TROPHIES } from './training/trophies';
 import type { TrainingRun, WaveNote } from './training/types';
@@ -26,6 +27,13 @@ export interface RunLogUnit {
   spec?: string;
   /** Anything else worth a word (Sortie: wounds taken; Warpath: level). */
   note?: string;
+}
+
+/** A Weekly Siege damage check met: its wave, the damage dealt to the colossus, and who dealt it (most first). */
+export interface RunLogCheck {
+  wave: number;
+  dmg: number;
+  by: { name: string; dealt: number }[];
 }
 
 /** A piece of a Training run's last maze: u unit, d defence, s Shard, r rubble, by its top-left cell. */
@@ -63,8 +71,10 @@ export interface RunLog {
   credits?: number;
   luck?: number;
   mends?: number;
-  /** Siege damage to the colossus. */
+  /** Siege damage to the colossus (with damage checks, the total over the checks met). */
   dmg?: number;
+  /** A damage-check siege: each check it met, in order. */
+  checks?: RunLogCheck[];
   log: string[];
 }
 
@@ -89,6 +99,25 @@ interface Base { id: string; owner: string; at: string }
 
 const head = (f: Force, b: Base) => ({ v: 1 as const, id: b.id, owner: b.owner, forceId: f.id, forceName: f.name, army: f.faction, at: b.at });
 
+/** Who dealt each of a siege's damage checks, by name: crafted units by their piece's (else the force's) name,
+ *  Shards and defences together, other damage last. Each check's names add up to its damage, rounded. */
+export function runChecks(run: TrainingRun, f?: Force): RunLogCheck[] {
+  if (!hasChecks(run.siege) || !run.checks?.length) return [];
+  const waves = checkWaves(run.siege);
+  const nameOf = (k: string) => {
+    if (k === CHECK_SHARDS) return 'Shards and defences';
+    if (k === CHECK_OTHER) return 'Other (cards, burns)';
+    const p = run.pieces.find((x) => x.kind === 'unit' && x.unitId === k);
+    return (p && p.kind === 'unit' ? p.name : f?.units.find((u) => u.id === k)?.name) || 'A unit';
+  };
+  return checkDmg(run).map((dmg, i) => {
+    const row = run.checkBy?.[i] ?? {};
+    const by = Object.entries(row).filter(([, n]) => n > 0).map(([k, n]) => ({ name: nameOf(k), dealt: Math.round(n), other: k === CHECK_OTHER }))
+      .sort((a, c) => Number(a.other) - Number(c.other) || c.dealt - a.dealt).map(({ name, dealt }) => ({ name, dealt }));
+    return { wave: waves[i], dmg, by };
+  });
+}
+
 /** A finished Training run (or Weekly Siege). */
 export function trainingLog(run: TrainingRun, f: Force, b: Base): RunLog {
   const units: RunLogUnit[] = [];
@@ -108,6 +137,7 @@ export function trainingLog(run: TrainingRun, f: Force, b: Base): RunLog {
   if (def > 0) units.push({ name: 'Shards and defences', dealt: Math.round(def), kills: run.pieces.reduce((n, p) => n + (p.kind === 'default' || p.kind === 'shard' ? p.kills : 0), 0) });
   units.sort((a, c) => (c.dealt ?? 0) - (a.dealt ?? 0));
   const dmg = run.siege ? siegeDmg(run) : undefined;
+  const checks = runChecks(run, f);
   // The end's own line (quirks rolled at the end may come after it), else the last.
   const last = [...run.log].reverse().find((x) => x.includes('Waves cleared:')) ?? run.log[run.log.length - 1] ?? '';
   return fitLog({
@@ -119,6 +149,7 @@ export function trainingLog(run: TrainingRun, f: Force, b: Base): RunLog {
     trophies: (run.trophies ?? []).map((t) => TROPHIES.find((x) => x.id === t)?.name ?? t),
     credits: Math.floor(run.credits), luck: run.luck, mends: run.mends,
     ...(dmg !== undefined ? { dmg: Math.round(dmg) } : {}),
+    ...(checks.length ? { checks } : {}),
     log: run.log,
   });
 }
@@ -166,7 +197,7 @@ export interface ForceStats {
   army: string;
   owner: string;
   mode: RunLogMode;
-  /** Training's difficulty (Normal, Hard, Insane); '' for the other modes. */
+  /** Training's or the Weekly Siege's difficulty (Normal, Hard, Insane); '' for the other modes. */
   variant: string;
   runs: number;
   mean: number;
@@ -183,6 +214,8 @@ export interface ForceStats {
   /** Mean share of damage dealt by crafted units (Training), and credits left unspent at the end. */
   unitShare?: number;
   unspent?: number;
+  /** Weekly Siege damage checks, check by check: how many runs met it, their median and best damage to the colossus. */
+  checks?: { reached: number; median: number; best: number }[];
 }
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -191,8 +224,8 @@ export const median = (xs: number[]) => {
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0;
 };
 
-/** Training's difficulty of a log (its variant's first word); '' for the other modes. */
-export const diffOf = (l: RunLog) => (l.mode === 'training' ? l.variant.split(' ')[0] : '');
+/** Training's or the siege's difficulty of a log (its variant's first word); '' for the other modes. */
+export const diffOf = (l: RunLog) => (l.mode === 'training' || l.mode === 'siege' ? l.variant.split(' ')[0] : '');
 
 /** Each force's numbers in each mode (Training by difficulty), from its logs (Auto runs left out). */
 export function forceStats(logs: RunLog[]): ForceStats[] {
@@ -223,12 +256,66 @@ export function forceStats(logs: RunLog[]): ForceStats[] {
       out.unitShare = mean(share);
       out.unspent = mean(s.map((l) => l.credits ?? 0));
     }
+    if (s[0].mode === 'siege' && s.some((l) => l.checks?.length)) out.checks = checkStats(s.map((l) => (l.checks ?? []).map((c) => c.dmg)));
     return out;
   });
 }
 
+/** Per damage check, from each run's damage at the checks it met: runs that met it, median and best. */
+export function checkStats(runs: number[][]): { reached: number; median: number; best: number }[] {
+  const n = Math.max(0, ...runs.map((r) => r.length));
+  return Array.from({ length: n }, (_, i) => {
+    const xs = runs.map((r) => r[i]).filter((x): x is number => x !== undefined);
+    return { reached: xs.length, median: median(xs), best: Math.max(...xs) };
+  });
+}
+
+/** Each name's median damage to the colossus at each check, over the runs that met that check (0 in a run it dealt
+ *  none in): from logged runs' checks, or the bot's. Units sharing a name (two squads of Warriors) count together. */
+export function checkUnitStats(runs: RunLogCheck[][]): Map<string, number[]> {
+  const n = Math.max(0, ...runs.map((r) => r.length));
+  const names = new Set(runs.flatMap((r) => r.flatMap((c) => c.by.map((b) => b.name))));
+  const out = new Map<string, number[]>();
+  for (const name of names) {
+    out.set(name, Array.from({ length: n }, (_, i) => {
+      const met = runs.filter((r) => r[i]);
+      return median(met.map((r) => r[i].by.reduce((t, b) => t + (b.name === name ? b.dealt : 0), 0)));
+    }));
+  }
+  return out;
+}
+
+/** Below this share of the bot's median damage at a check, the player's damage there counts as short. */
+export const CHECK_SHORT = 0.7;
+
+type CheckRow = { reached: number; median: number; best: number };
+
+/** The player's damage checks next to the bot's, in plain words: how often each check was met, and where the
+ *  player's damage falls short of the bot's (below CHECK_SHORT of it). `runs`: the player's logged runs, `botRuns` the bot's. */
+export function checkLines(player: CheckRow[] | undefined, runs: number, bot: CheckRow[] | undefined, botRuns: number, waves: number[]): string[] {
+  const lines: string[] = [];
+  const n = Math.max(player?.length ?? 0, bot?.length ?? 0, waves.length);
+  for (let i = 0; i < n; i++) {
+    const p = player?.[i];
+    const b = bot?.[i];
+    const at = `Check ${i + 1}${waves[i] ? ` (wave ${waves[i]})` : ''}`;
+    if (!p?.reached && !b?.reached) continue;
+    const met = `met in ${p?.reached ?? 0} of ${runs} logged run${runs === 1 ? '' : 's'}${bot ? `, ${b?.reached ?? 0} of ${botRuns} bot runs` : ''}`;
+    if (p?.reached && b?.reached) {
+      const share = b.median > 0 ? p.median / b.median : 1;
+      lines.push(`${at}: the player deals a median ${Math.round(p.median).toLocaleString()}, the bot ${Math.round(b.median).toLocaleString()} (${pct(share)}); ${met}.${share < CHECK_SHORT ? ' Short of what these units can do here.' : ''}`);
+    } else if (p?.reached) lines.push(`${at}: the player deals a median ${Math.round(p.median).toLocaleString()}; ${met}.`);
+    else lines.push(`${at}: the bot deals a median ${Math.round(b!.median).toLocaleString()}; ${met}. The player hasn't got this far.`);
+  }
+  return lines;
+}
+
 /** The bot's numbers for a force (rules/training/bench.ts), as the review compares them. */
-export interface BotStats { median: number; earlyLost: number; secondUnit?: number; unitShare: number; credits: number; runs: number }
+export interface BotStats {
+  median: number; earlyLost: number; secondUnit?: number; unitShare: number; credits: number; runs: number;
+  /** A Weekly Siege bench: each damage check's runs met, median and best damage. */
+  checks?: { reached: number; median: number; best: number }[];
+}
 
 export interface Diagnosis {
   /** play: the bot does far better with the same units; power: the bot struggles with them too (next to the other

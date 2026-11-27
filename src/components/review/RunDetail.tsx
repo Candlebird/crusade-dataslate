@@ -95,6 +95,26 @@ export function RunDetail({ l, onDelete }: { l: RunLog; onDelete?: () => void })
         {l.auto && <> · <span className="tag">Auto</span> the bot played some of it</>}
       </p>
       {training && <WaveChart waves={l.waves ?? []} />}
+      {!!l.checks?.length && (
+        <div className="table-wrap">
+          <table className="small review-checks">
+            <thead><tr><th>Damage check</th><th className="num">Damage</th><th>Dealt by</th></tr></thead>
+            <tbody>
+              {l.checks.map((c, i) => (
+                <tr key={i}>
+                  <td>Check {i + 1} · wave {c.wave}</td>
+                  <td className="num"><b>{c.dmg.toLocaleString()}</b></td>
+                  <td>
+                    {c.by.length
+                      ? c.by.map((b) => `${b.name} ${b.dealt.toLocaleString()} (${c.dmg ? Math.round((b.dealt / c.dmg) * 100) : 0}%)`).join(' · ')
+                      : <span className="muted">nothing hurt it</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className="review-detail-cols">
         <div className="table-wrap">
           <table className="small">

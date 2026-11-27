@@ -1902,3 +1902,4 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .review-log { margin: 0.4rem 0; }
 .review-log ol { max-height: 22rem; overflow-y: auto; margin: 0.3rem 0; padding-left: 2.6rem; }
 .review-modes { display: flex; flex-direction: column; }
+.review-checks { margin: 0.5rem 0 0.75rem; }
