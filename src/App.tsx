@@ -34,7 +34,7 @@ const MORE = [
   { page: 'guide', label: 'Guide', href: () => href.guide() },
 ];
 
-function MoreMenu({ page }: { page: string }) {
+function MoreMenu({ page, gm }: { page: string; gm: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => setOpen(false), [page]);
@@ -46,7 +46,9 @@ function MoreMenu({ page }: { page: string }) {
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
-  const here = MORE.find((m) => m.page === page);
+  // The GM's review link folds in here too on a phone: one more link on that row would overflow it.
+  const items = gm ? [...MORE, { page: 'review', label: 'GM review', href: () => href.review() }] : MORE;
+  const here = items.find((m) => m.page === page);
   return (
     <div className="nav-more" ref={ref}>
       <a href="#" className={here || open ? 'active' : ''} aria-expanded={open} onClick={(e) => { e.preventDefault(); setOpen(!open); }}>
@@ -54,7 +56,7 @@ function MoreMenu({ page }: { page: string }) {
       </a>
       {open && (
         <div className="nav-more-menu">
-          {MORE.map((m) => (
+          {items.map((m) => (
             <a key={m.page} className={m.page === page ? 'active' : ''} href={m.href()} onClick={() => setOpen(false)}>
               {m.label}
             </a>
@@ -96,8 +98,8 @@ export default function App() {
               {m.label}
             </a>
           ))}
-          {gm && <a className={on(['review']) ? 'active' : ''} href={href.review()} data-tip="GM: review players' games, or play any army in the sandbox">GM review</a>}
-          <MoreMenu page={route.page} />
+          {gm && <a className={`nav-wide ${on(['review']) ? 'active' : ''}`} href={href.review()} data-tip="GM: review players' games, or play any army in the sandbox">GM review</a>}
+          <MoreMenu page={route.page} gm={gm} />
         </nav>
         <nav className="nav-tools">
           <DiceRoller />
