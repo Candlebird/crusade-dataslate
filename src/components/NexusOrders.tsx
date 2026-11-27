@@ -272,6 +272,16 @@ export default function OrdersPanel({ c }: { c: Campaign }) {
           )}
         </>
       )}
+      {revealed && !cloud.isGm && (() => {
+        // A player after the reveal: no picking until the GM opens the next orders; say which of theirs sat it out.
+        const idle = mine.filter((f) => !own?.picks[f.id] && !own?.picks[f.nexus!.factionId]);
+        return (
+          <p className="small">
+            These orders are revealed and closed: you can declare again once the GM opens the next ones.
+            {idle.length > 0 && <> {idle.map(label).join(' and ')} didn&apos;t declare this time, so {idle.length === 1 ? 'it stays' : 'they stay'} where {idle.length === 1 ? 'it is' : 'they are'}.</>}
+          </p>
+        );
+      })()}
       {revealed && <RevealedOrders c={c} orders={orders} round={current.round} gm={cloud.isGm} fb={fb} />}
       {revealed && cloud.isGm && (
         <div className="row" style={{ marginTop: 8 }}>
@@ -445,6 +455,8 @@ function RevealedOrders({ c, orders, round, gm, fb }: { c: Campaign; orders: Pla
         const supply = attackSupply(a, state.forces);
         const block = sector ? overrunBlock(sector, force, c, { supply, raid: a.raid, muster }) : 'the sector is gone';
         const mine = gm || (!!cloud.email && ids.some((id) => state.forces.find((f) => f.id === id)?.owner === cloud.email));
+        // The battle is for its sides to start: the attackers, the defending faction's players (and the GM).
+        const defends = !!cloud.email && state.forces.some((f) => f.owner === cloud.email && f.nexus?.factionId === a.defender);
         return (
           <div key={`${a.forceId ?? a.factionId}${a.raid ? ':raid' : ''}`} className="list-item small">
             <span className="grow">
@@ -457,7 +469,7 @@ function RevealedOrders({ c, orders, round, gm, fb }: { c: Campaign; orders: Pla
               <span className="tag green" data-tip={fought.notes || undefined}><Icon name="l:check" /> Fought: {fought.winner ? `${factionName(c, fought.winner)} won` : 'a draw'}</span>
             ) : (
               <span className="row" style={{ gap: 4 }}>
-                <a className="btn" href={href.tracker(a.sectorId, a.factionId, muster ? ids : a.forceId, a.raid)}><Icon name="g:crossed-swords" /> Start battle</a>
+                {(mine || defends) && <a className="btn" href={href.tracker(a.sectorId, a.factionId, muster ? ids : a.forceId, a.raid)}><Icon name="g:crossed-swords" /> Start battle</a>}
                 {siegeOf(c, a.forceId) && mine && (
                   <button className="small" data-tip="Call the siege off: the detachment is free to move from the next orders" onClick={() => {
                     if (!confirmAction('Lift the siege? The attack is called off.')) return;
