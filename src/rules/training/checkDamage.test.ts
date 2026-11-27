@@ -171,5 +171,7 @@ describe("the review's damage-check numbers", () => {
     expect(lines[1]).not.toMatch(/Short/);
     expect(lines[2]).toMatch(/The player hasn't got this far/);
     expect(checkLines(undefined, 0, undefined, 0, [10, 20, 30])).toEqual([]);
+    // No logged runs yet: the bot's numbers alone, without saying the player fell short.
+    expect(checkLines(undefined, 0, [{ reached: 7, median: 688, best: 900 }], 8, [10])).toEqual(['Check 1 (wave 10): the bot deals a median 688; met in 7 of 8 bot runs.']);
   });
 });

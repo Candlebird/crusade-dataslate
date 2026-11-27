@@ -300,12 +300,14 @@ export function checkLines(player: CheckRow[] | undefined, runs: number, bot: Ch
     const b = bot?.[i];
     const at = `Check ${i + 1}${waves[i] ? ` (wave ${waves[i]})` : ''}`;
     if (!p?.reached && !b?.reached) continue;
-    const met = `met in ${p?.reached ?? 0} of ${runs} logged run${runs === 1 ? '' : 's'}${bot ? `, ${b?.reached ?? 0} of ${botRuns} bot runs` : ''}`;
+    // With no logged runs yet, only the bot's side is said (not that the player fell short of it).
+    const mine = runs ? `met in ${p?.reached ?? 0} of ${runs} logged run${runs === 1 ? '' : 's'}` : '';
+    const met = [mine, bot ? `${mine ? '' : 'met in '}${b?.reached ?? 0} of ${botRuns} bot runs` : ''].filter(Boolean).join(', ');
     if (p?.reached && b?.reached) {
       const share = b.median > 0 ? p.median / b.median : 1;
       lines.push(`${at}: the player deals a median ${Math.round(p.median).toLocaleString()}, the bot ${Math.round(b.median).toLocaleString()} (${pct(share)}); ${met}.${share < CHECK_SHORT ? ' Short of what these units can do here.' : ''}`);
     } else if (p?.reached) lines.push(`${at}: the player deals a median ${Math.round(p.median).toLocaleString()}; ${met}.`);
-    else lines.push(`${at}: the bot deals a median ${Math.round(b!.median).toLocaleString()}; ${met}. The player hasn't got this far.`);
+    else lines.push(`${at}: the bot deals a median ${Math.round(b!.median).toLocaleString()}; ${met}.${runs ? " The player hasn't got this far." : ''}`);
   }
   return lines;
 }
