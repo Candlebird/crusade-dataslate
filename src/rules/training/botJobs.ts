@@ -29,6 +29,8 @@ export interface BotJob {
   /** Test-only: TRAINING settings to try for this run (a balance sweep), merged in deep (arrays replaced) and put back
    *  after, e.g. { mass: { lone: 0.08 } }. */
   knobs?: Knobs;
+  /** Test-only: a maze to lay instead of the standard test maze. */
+  maze?: { n: number; x: number; y: number }[];
 }
 
 /** A partial TRAINING, as plain data. */
@@ -84,7 +86,7 @@ function play(job: BotJob): BotOut {
     if (bank && !banked && r.wave === r.finale?.final) { banked = true; r.credits += bank; }
     p?.watch(r);
   } : undefined;
-  const run = playRun(job.units, job.seed, { maze, maxWaves: job.maxWaves ?? 60, final: job.final, nexus: job.nexus, siege: job.siege, modeHp: job.modeHp, hpFlat: job.hpFlat, watch });
+  const run = playRun(job.units, job.seed, { maze: job.maze ?? maze, maxWaves: job.maxWaves ?? 60, final: job.final, nexus: job.nexus, siege: job.siege, modeHp: job.modeHp, hpFlat: job.hpFlat, watch });
   return {
     cleared: run.cleared, crafted: run.crafted.length, luck: run.luck, endless: inEndless(run) ? endlessDepth(run) : null,
     ms: performance.now() - t0, probe: p?.done(run), ...(job.siege ? { dmg: siegeDmg(run), checks: run.checks?.length ?? 0 } : {}),
