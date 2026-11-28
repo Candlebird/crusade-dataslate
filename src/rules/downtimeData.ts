@@ -196,8 +196,9 @@ export const TRAINING = {
   shootEvery: 0.5,
   meleeEvery: 0.3,
   /** A crafted unit's melee blows do this many times their damage: a blade reaches only `meleeReach` cells of the
-   *  maze, a gun most of it (2026-11-13 fairness pass; probe: fairness.balance.test.ts). */
-  unitMelee: 1.5,
+   *  maze, a gun most of it (2026-11-13 fairness pass; probe: fairness.balance.test.ts). 1.25 from 1.5 on 2026-11-27, with the
+   *  class kits (Charge, Stampede, Lance) giving melee its own edge. */
+  unitMelee: 1.25,
   /** Damage floor (2026-11-13): crafting uses up its Shards, so a unit is never weaker than they were worth. Its hits
    *  are raised until its expected damage (dps.ts at defaults.dpsDefense, melee guns counted at `melee` since they reach
    *  little of the maze; 0.2, not 0.4, lifts melee books such as Large Alien Beasts to par) is at least `share` x defaults.unitDps a point of its recipe's Shard value (recipes.floorMul). */
@@ -466,7 +467,7 @@ export const TRAINING = {
     },
     phantom: {
       /** Phase blade: a roll of `on`+ to hit ignores the save. */
-      phase: { on: 5 },
+      phase: { on: 4 },
       /** Reaper: a wound kills a non-boss below `at`; a kill so made readies its next attack at once. */
       reaper: { at: 0.2 },
       /** Blink: every `secs`, a blow on the enemy furthest along within `reach` times its reach. */
@@ -476,7 +477,7 @@ export const TRAINING = {
       /** Hold fast: its holds last `hold` longer. */
       holdFast: { hold: 0.5 },
       /** Noxious aura: walkers within `radius` lose `share` of their wounds a second (`boss` on bosses; none on the Final). */
-      noxious: { radius: 1.5, share: 0.02, boss: 0.01 },
+      noxious: { radius: 1.5, share: 0.012, boss: 0.01 },
       /** Backlash: when a hold ends, walkers within `radius` are knocked back `cells`. */
       backlash: { radius: 1.5, cells: 1 },
     },
@@ -499,7 +500,7 @@ export const TRAINING = {
     artillery: {
       /** Lobbed: its shots splash on walkers within `radius` of the target, `max` of them, each saving; at flyers
        *  they do `air` times and don't splash. Nothing closer than `min` cells. */
-      lob: { radius: 1.5, max: 6, air: 0.5, min: 2 },
+      lob: { radius: 1.5, max: 5, air: 0.5, min: 2 },
       /** Cluster: each hit also scatters `n` bomblets on walkers within `radius`, at `share`. */
       cluster: { n: 3, radius: 2, share: 0.3 },
       /** Incendiary: what a hit splashes burns `dps` × its damage a second for `secs`. */
@@ -507,7 +508,7 @@ export const TRAINING = {
     },
     flyer: {
       /** Strafe: every `every`th volley hits every enemy within `width` of the line to its target, at `share`. */
-      strafe: { every: 3, width: 0.5, share: 0.5, max: 8 },
+      strafe: { every: 2, width: 0.5, share: 0.8, max: 10 },
       /** Dogfighter: aims at flyers first; +`dmg` on them. */
       dogfighter: { dmg: 0.6 },
       /** Bomb run: every `secs`, a bomb on the densest walker group in reach: `dmg` × its best gun's hit to all within `radius`. */
@@ -527,7 +528,7 @@ export const TRAINING = {
     },
     mystic: {
       /** Chain bolt: a wound jumps to `shares.length` more enemies within `radius`, each at its share of the hit. */
-      chain: { radius: 2, shares: [0.7, 0.5] },
+      chain: { radius: 2, shares: [0.8, 0.6] },
       /** Miasma: enemies within `radius` (flyers too) take `dps` + `perUp` × its level-ups a second. */
       miasma: { radius: 3, dps: 2, perUp: 1 },
     },
@@ -895,7 +896,7 @@ export const TRAINING = {
    * Shard's to hold). Tuned from a force that dealt 60,000 to the W44 colossus (the bot, its waves eased to play as that
    * force): on Hard it reaches the siege's last check, or wins the Final at 25, most of the time; on Insane (twice Hard)
    * less than half the time (modes.balance.test.ts). 20% under the first tuning (x12/x14, x24/x28 on an even ramp,
-   * which leaked on wave 2 on Insane), then ramped in to wave 15, not 10 (players couldn't finish Hard: the early waves outgrew a young maze); 2026-11-13 eased again to x8/x10 and x16/x20 (GM: Hard too hard). `reward`: the damage checks' and milestones'
+   * which leaked on wave 2 on Insane), then ramped in to wave 15, not 10 (players couldn't finish Hard: the early waves outgrew a young maze); 2026-11-13 eased again to x8/x10 and x16/x20 (GM: Hard too hard); 2026-11-27, with the class kits, to x4.5/x5.5 and x9/x11 (a strong force wins Hard about 1 in 3 on the live bench, live.balance.test.ts). `reward`: the damage checks' and milestones'
    * rewards times this, rounded up. A siege's modes start with the damage checks (siege.checksFrom); the colossus is the
    * same in every mode, and each mode has its own boards.
    */
@@ -905,8 +906,8 @@ export const TRAINING = {
     bossShare: 0.5,
     /** A boss on these waves has this share of its wounds besides (Hard and Insane only): the wave-15 Lord, Normal's toughest, lands as the ramp tops out. */
     bossWave: { 15: 0.9 } as Record<number, number>,
-    hard: { name: 'Hard', siege: 8, train: 10, reward: 1.5 },
-    insane: { name: 'Insane', siege: 16, train: 20, reward: 2 },
+    hard: { name: 'Hard', siege: 4.5, train: 5.5, reward: 1.5 },
+    insane: { name: 'Insane', siege: 9, train: 11, reward: 2 },
   },
   /**
    * Final waves (training/finale.ts, veterancy.ts). A run has a Final wave: `from` at first, `step` more for each step

@@ -31,6 +31,8 @@ export interface TrainingSpec {
 
 const KT = TRAINING.kits;
 const pc = (n: number) => `${Math.round(n * 100)}%`;
+/** 2 → '2nd', 3 → '3rd', 5 → '5th'. */
+const nth = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
 /** Each class's signature, on from its craft (kits.ts does the work). */
 export const SIGNATURES: Record<RoleId, { name: string; text: string }> = {
@@ -42,7 +44,7 @@ export const SIGNATURES: Record<RoleId, { name: string; text: string }> = {
   support: { name: 'Command aura', text: `Towers within ${KT.support.command.radius} cells (itself too) attack ${pc(KT.support.command.rate)} faster.` },
   reaver: { name: 'Bloodlust', text: `Each kill: ${pc(KT.reaver.bloodlust.rate)} faster for ${KT.reaver.bloodlust.secs} s, stacking ${KT.reaver.bloodlust.max}.` },
   artillery: { name: 'Lobbed', text: `Shots splash walkers within ${KT.artillery.lob.radius} cells of the target. Half damage to flyers; nothing closer than ${KT.artillery.lob.min} cells.` },
-  flyer: { name: 'Strafe', text: `Every ${KT.flyer.strafe.every}rd attack also hits each enemy on the line to its target, at ${pc(KT.flyer.strafe.share)}.` },
+  flyer: { name: 'Strafe', text: `Every ${nth(KT.flyer.strafe.every)} attack also hits each enemy on the line to its target, at ${pc(KT.flyer.strafe.share)}.` },
   fortress: { name: 'Suppression', text: `Its shots slow for ${KT.fortress.suppression.slow} s; its guns reach ${KT.fortress.suppression.reach} cell further.` },
   gunline: { name: 'Focus fire', text: `Each hit in a row on the same enemy +${pc(KT.gunline.focus.per)}, up to +${pc(KT.gunline.focus.max)}.` },
   mystic: { name: 'Chain bolt', text: `A shot that wounds jumps to ${KT.mystic.chain.shares.length} more enemies within ${KT.mystic.chain.radius} cells, at ${KT.mystic.chain.shares.map(pc).join(' then ')}.` },
@@ -58,7 +60,7 @@ export const SPECS: TrainingSpec[] = [
   { id: 'strongpoint', role: 'fortress', name: 'Bastion', text: `Holds by units within ${KT.fortress.bastion.radius} cells of it last ${pc(KT.fortress.bastion.hold)} longer.`, holds: true },
   { id: 'gunship', role: 'flyer', name: 'Dogfighter', text: `Aims at flyers first; +${pc(KT.flyer.dogfighter.dmg)} on them.` },
   { id: 'bombRun', role: 'flyer', name: 'Bomb Run', text: `Every ${KT.flyer.bomb.secs} s, a bomb on the thickest group of walkers in reach (${KT.flyer.bomb.radius} cells).` },
-  { id: 'momentum', role: 'charger', name: 'Stampede', text: `Every ${KT.charger.stampede.every}th blow also hits walkers within ${KT.charger.stampede.radius} cells at ${pc(KT.charger.stampede.share)}, and dazes them.` },
+  { id: 'momentum', role: 'charger', name: 'Stampede', text: `Every ${nth(KT.charger.stampede.every)} blow also hits walkers within ${KT.charger.stampede.radius} cells at ${pc(KT.charger.stampede.share)}, and dazes them.` },
   { id: 'trample', role: 'charger', name: 'Lance', text: `+${KT.charger.lance.ap} AP on elites and bosses; its first blow on a boss each ${KT.charger.lance.secs} s does ×${KT.charger.lance.mul}.` },
   { id: 'reaper', role: 'phantom', name: 'Reaper', text: `A wound kills a non-boss under ${pc(KT.phantom.reaper.at)} of its wounds, and readies its next attack at once.` },
   { id: 'wraith', role: 'phantom', name: 'Blink', text: `Every ${KT.phantom.blink.secs} s, a blow on the enemy furthest along within ${KT.phantom.blink.reach}× its reach.` },

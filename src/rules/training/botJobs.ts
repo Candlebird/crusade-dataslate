@@ -1,3 +1,4 @@
+import { roleOfTower } from './specs';
 import type { Unit } from '../../model/types';
 import { TRAINING } from '../downtimeData';
 import maze from '../trainingTestMaze.json';
@@ -67,7 +68,7 @@ export interface BotOut {
   specs?: number;
   /** Each crafted unit still on the map: its datasheet, points, damage dealt and the wave it came out on; and what
    *  the defences dealt in all (balance probes). */
-  made?: { name: string; points: number; dealt: number; at: number; mass?: number }[];
+  made?: { name: string; points: number; dealt: number; at: number; mass?: number; role?: string }[];
   defDealt?: number;
 }
 
@@ -93,7 +94,7 @@ function play(job: BotJob): BotOut {
     won: runWon(run),
     trophies: run.trophies ?? [],
     specs: run.pieces.filter((x) => 'spec' in x && x.spec).length,
-    made: run.pieces.flatMap((x) => (x.kind === 'unit' ? [{ name: x.name, points: x.points, dealt: Math.round(x.dealt), at: x.craftedAt, ...(x.mass ? { mass: x.mass } : {}) }] : [])),
+    made: run.pieces.flatMap((x) => (x.kind === 'unit' ? [{ name: x.name, points: x.points, dealt: Math.round(x.dealt), at: x.craftedAt, role: roleOfTower(x), ...(x.mass ? { mass: x.mass } : {}) }] : [])),
     defDealt: Math.round(run.pieces.reduce((n, x) => n + (x.kind !== 'unit' && 'dealt' in x ? (x.dealt as number) : 0), 0)),
   };
 }
