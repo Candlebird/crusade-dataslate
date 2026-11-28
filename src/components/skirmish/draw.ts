@@ -38,11 +38,39 @@ export class GroundPainter {
     this.ctx = this.canvas.getContext('2d')!;
     this.img = this.ctx.createImageData(g.w, g.h);
     this.paint(0, 0, g.w - 1, g.h - 1);
+    // A phone may drop the canvas's pixels to free memory, and hand it back blank: paint it all again then.
+    this.canvas.addEventListener('contextrestored', () => { this.stale = true; });
   }
 
-  /** Repaint what the turn has blown away. */
+  /** The canvas lost what was painted on it (it comes back blank). */
+  private stale = false;
+  /** A cheap mark in the corner of the canvas: if it reads back empty, the canvas was wiped. */
+  private checked = 0;
+
+  /** Repaint what the turn has blown away (or everything, if the canvas was wiped). */
   update(w: World) {
+    if (++this.checked % 30 === 0 && !this.stale) this.stale = this.wiped();
+    if (this.stale) {
+      this.stale = false;
+      w.dirty.length = 0;
+      this.ctx.putImageData(this.img, 0, 0);
+      return;
+    }
     for (const [x0, y0, x1, y1] of w.dirty.splice(0)) this.paint(x0, y0, x1, Math.min(this.g.h - 1, y1 + 5));
+  }
+
+  /** Whether the canvas has lost its pixels: the bottom row is always earth, so it should never read back clear. */
+  private wiped(): boolean {
+    const lost = (this.ctx as CanvasRenderingContext2D & { isContextLost?: () => boolean }).isContextLost?.();
+    if (lost) return false; // Wait for it to come back (contextrestored).
+    const { w, h, solid } = this.g;
+    const x = solid.indexOf(1, (h - 1) * w) - (h - 1) * w;
+    if (x < 0) return false;
+    try {
+      return this.ctx.getImageData(x, h - 1, 1, 1).data[3] === 0;
+    } catch {
+      return false;
+    }
   }
 
   private paint(x0: number, y0: number, x1: number, y1: number) {

@@ -234,7 +234,12 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
       const whole = Math.min(vh / SKIRMISH.h, vw / SKIRMISH.w) * ZOOM.margin;
       zoom.current = Math.max(whole / fill, Math.min(ZOOM.max, zoom.current));
       cm.s = fill * zoom.current;
-      const f = follow.current;
+      // A camera knocked to nothing (a bad point to follow) would lose the whole field: put it back.
+      if (!Number.isFinite(cm.x) || !Number.isFinite(cm.y)) {
+        cm.x = 0;
+        cm.y = 0;
+      }
+      const f = follow.current && Number.isFinite(follow.current.x) && Number.isFinite(follow.current.y) ? follow.current : null;
       if (f) {
         const tx = f.x - vw / 2 / cm.s;
         const ty = f.y - vh / 2 / cm.s;
@@ -515,7 +520,6 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
                     </button>
                   );
                 })}
-                <button className="sk-chip ghost" onClick={() => holdAll(firing.length > 0)}>{firing.length > 0 ? 'Hold all' : 'Fire all'}</button>
               </div>
             )}
             {blades.length > 0 && (
@@ -543,6 +547,9 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
                   <button className="ghost" onClick={() => setLeap(undefined)}>Stay</button>
                 </span>
               ) : <span className="grow" />}
+              {ranged.length > 0 && (
+                <button className="ghost" onClick={() => holdAll(firing.length > 0)}>{firing.length > 0 ? 'Skip shooting' : 'Shoot'}</button>
+              )}
               <button className="primary" disabled={sending} onClick={fire}>{goLabel}</button>
             </div>
             <div className="sk-row muted small">
