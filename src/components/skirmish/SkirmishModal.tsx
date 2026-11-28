@@ -29,7 +29,7 @@ function readHidden(): string[] {
 function readPractice(forceId: string): Practice | null {
   try {
     const p = JSON.parse(localStorage.getItem(practiceKey(forceId)) ?? 'null') as Practice | null;
-    return p?.match?.v === 1 && p.match.b ? p : null;
+    return p?.match?.v === 2 && p.match.b ? p : null;
   } catch {
     return null;
   }
@@ -200,7 +200,13 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     const them = g.names[other(s)];
     let text: string;
     let buttons: JSX.Element;
-    if (g.status === 'invited' && g.b === me) {
+    if (!matchOf(g)) {
+      // Started before a change to the rules: it can't be replayed under the new ones.
+      text = `A game with ${them} under older rules: it can't go on.`;
+      buttons = g.status === 'invited' || g.status === 'declined'
+        ? <button disabled={busy} onClick={() => remove(g)}>Clear</button>
+        : <button className="ghost" onClick={() => hide(g)}>Hide</button>;
+    } else if (g.status === 'invited' && g.b === me) {
       text = `${them} challenges you (${matchOf(g)?.a.force ?? 'a force'}).`;
       buttons = <><button className="primary" disabled={busy} onClick={() => { setPicked(autoPick(force)); setView({ k: 'accept', id: g.id }); }}>Accept…</button><button disabled={busy} onClick={() => decline(g)}>Decline</button></>;
     } else if (g.status === 'invited') {
@@ -238,9 +244,9 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
         <>
           <p className="small muted">
             A turn-based artillery duel: {SKIRMISH.points} pts a side on a field you can blow apart. Each turn, one of your
-            units walks, jumps or flies, then fires or lunges. All its models shoot, and it loses models as it takes wounds. Wind
-            pushes every shot except Indirect ones; melee blows fly straight, out to twice the unit's Move. Better Quality aims
-            truer. Long falls hurt, the water drowns, and from turn {SKIRMISH.sudden.turn} the water rises.
+            units walks, flies, or leaps (aimed like a shot), then every ranged weapon fires on its own aim. Melee weapons strike
+            whatever enemy it lands on or walks into. All its models fight, and it loses models as it takes wounds. Wind pushes
+            every shot except Indirect ones. Long falls hurt, the water drowns, and from turn {SKIRMISH.sudden.turn} the water rises.
           </p>
           {!online && <p className="small">Sign in to the campaign to challenge other players. You can still practise here.</p>}
           {error && <p className="small bad">{error}</p>}

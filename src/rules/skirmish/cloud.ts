@@ -30,7 +30,7 @@ export interface SkirmishDoc {
 export const matchOf = (d: SkirmishDoc): Match | null => {
   try {
     const m = JSON.parse(d.data) as Match;
-    return m && m.v === 1 && Array.isArray(m.turns) ? m : null;
+    return m && m.v === 2 && Array.isArray(m.turns) ? m : null;
   } catch {
     return null;
   }

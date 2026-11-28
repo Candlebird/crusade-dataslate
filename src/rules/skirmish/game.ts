@@ -7,7 +7,8 @@ import { bodyOf, newWorld, TurnRunner, windOf, type TurnInput, type World } from
 // replaying the turns, so both devices see the same thing and neither can send a field the turns don't give.
 
 export interface Match {
-  v: 1;
+  /** 2: a turn aims every ranged weapon, and melee is a leap (v1 matches can't be replayed). */
+  v: 2;
   seed: number;
   /** Who takes the first turn. */
   first: Side;
@@ -18,7 +19,7 @@ export interface Match {
 }
 
 export function newMatch(a: Army, seed = Math.floor(Math.random() * 2 ** 31)): Match {
-  return { v: 1, seed, first: rng(seed ^ 0x5bd1e995)() < 0.5 ? 'a' : 'b', a, turns: [] };
+  return { v: 2, seed, first: rng(seed ^ 0x5bd1e995)() < 0.5 ? 'a' : 'b', a, turns: [] };
 }
 
 export const moverOf = (m: Pick<Match, 'first'>, n: number): Side => (n % 2 === 0 ? m.first : other(m.first));
@@ -43,8 +44,15 @@ export function turnProblem(w: World, side: Side, t: TurnInput): string | undefi
   if (!whole(t.u, 0, army.units.length - 1)) return 'No such unit.';
   const rest = restProblem(w, side, t.u);
   if (rest) return rest;
-  if (!whole(t.g, 0, army.units[t.u].guns.length - 1)) return 'No such weapon.';
-  if (!whole(t.ang, -1800, 3600) || !whole(t.pow, 0, 100)) return 'Bad aim.';
+  const guns = army.units[t.u].guns;
+  if (!Array.isArray(t.aims) || t.aims.length > guns.length) return 'Bad aim.';
+  const seen = new Set<number>();
+  for (const a of t.aims) {
+    if (!Array.isArray(a) || a.length !== 3 || !whole(a[0], 0, guns.length - 1) || guns[a[0]].melee || seen.has(a[0])) return 'No such weapon.';
+    if (!whole(a[1], -1800, 3600) || !whole(a[2], 0, 100)) return 'Bad aim.';
+    seen.add(a[0]);
+  }
+  if (t.leap !== undefined && !(Array.isArray(t.leap) && whole(t.leap[0], -1800, 3600) && whole(t.leap[1], 0, 100))) return 'Bad move.';
   if (t.to !== undefined && !whole(t.to, -100, SKIRMISH.w + 100)) return 'Bad move.';
   if (t.fly !== undefined && !(Array.isArray(t.fly) && whole(t.fly[0], -100, SKIRMISH.w + 100) && whole(t.fly[1], -400, SKIRMISH.h))) return 'Bad move.';
   return undefined;

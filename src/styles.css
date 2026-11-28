@@ -1932,3 +1932,5 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .sk-pick { max-height: 40vh; overflow-y: auto; margin: 0.25rem 0 0.5rem; }
 .sk-pick .bad, p.bad { color: #ff9d92; }
 .sk-due { background: rgba(255, 224, 138, 0.06); }
+.sk-chip.held { opacity: 0.55; text-decoration: line-through; }
+.sk-strike { color: #ffd27a; }

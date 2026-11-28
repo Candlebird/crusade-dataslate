@@ -6,7 +6,7 @@ import { botTurn } from './bot';
 import { SKIRMISH } from './data';
 import { moverOf, newMatch, outcome, replay, restProblem, playTurn, turnProblem, type Match } from './game';
 import { cosDeg, root, sinDeg } from './math';
-import { bodyOf, meleeReach, modelsLeft, moveBudget, newWorld, trace, TurnRunner, volley, type Body, type World } from './sim';
+import { bodyOf, contactFoe, leapSpeed, modelsLeft, newWorld, trace, TurnRunner, volley, type Body, type World } from './sim';
 import { solidAt, surfaceY } from './terrain';
 
 const gun = (name: string, range: number, attacks: number, rules: string[] = [], count = 1): Weapon => ({ id: name, name, count, range, attacks, rules, traits: [] });
@@ -74,7 +74,10 @@ describe('skirmish field', () => {
     const w = replay(match());
     const b = bodyOf(w, 'a', 0)!;
     const u = w.armies.a.units[0];
-    expect(volley(w, b, u.guns[0]).n).toBe(10);
+    // Ten rifles fold into the most shots a volley flies, each carrying its share.
+    const full = volley(w, b, u.guns[0]);
+    expect(full.n).toBe(SKIRMISH.maxShots);
+    expect(full.n * full.per).toBeCloseTo(10);
     b.hp = 4;
     expect(modelsLeft(w, b)).toBe(4);
     expect(volley(w, b, u.guns[0]).n).toBe(4);
@@ -95,7 +98,7 @@ describe('skirmish field', () => {
     expect(aim).toBeDefined();
     const before = target.hp;
     const solidBefore = w.ground.solid.reduce((n, v) => n + v, 0);
-    const r = new TurnRunner(w, 'a', { u: 1, g: 0, ang: aim![0], pow: aim![1] });
+    const r = new TurnRunner(w, 'a', { u: 1, aims: [[0, aim![0], aim![1]]] });
     r.finish();
     expect(w.ground.solid.reduce((n, v) => n + v, 0)).toBeLessThan(solidBefore);
     expect(target.hp).toBeLessThan(before);
@@ -106,7 +109,7 @@ describe('skirmish field', () => {
     const w = replay(m);
     const b = bodyOf(w, 'a', 0)!;
     const x0 = b.x;
-    new TurnRunner(w, 'a', { u: 0, to: Math.round(x0 + 400), g: 0, ang: 450, pow: 0 }).finish();
+    new TurnRunner(w, 'a', { u: 0, to: Math.round(x0 + 400), aims: [] }).finish();
     expect(b.x - x0).toBeLessThanOrEqual(SKIRMISH.move.normal * SKIRMISH.moveMul * SKIRMISH.inch + 1);
     // A wall: fill a column in front of it.
     const w2 = replay(m);
@@ -115,28 +118,41 @@ describe('skirmish field', () => {
     const wall = Math.round(start + 20);
     for (let y = 0; y < w2.ground.h; y++) for (let x = wall; x < wall + 6; x++) w2.ground.solid[y * w2.ground.w + x] = 1;
     expect(surfaceY(w2.ground, wall + 2)).toBe(0);
-    new TurnRunner(w2, 'a', { u: 0, to: Math.round(start + 100), g: 0, ang: 900, pow: 0 }).finish();
+    new TurnRunner(w2, 'a', { u: 0, to: Math.round(start + 100), aims: [] }).finish();
     expect(b2.x).toBeGreaterThan(start);
     expect(b2.x + b2.r).toBeLessThanOrEqual(wall + 1);
   });
 
-  it("a unit that doesn't fly leaps a wall it can't walk through, no further than its move", () => {
-    const w = replay(match());
-    const b = bodyOf(w, 'a', 0)!;
-    const start = b.x;
-    const wall = Math.round(start + 60);
-    // A wall twice what it can scramble over, a little way in front of it.
-    const top = surfaceY(w.ground, wall) - SKIRMISH.hop * 2;
-    for (let y = top; y < w.ground.h; y++) for (let x = wall; x < wall + 6; x++) w.ground.solid[y * w.ground.w + x] = 1;
-    const w0 = replay(match());
-    for (let y = top; y < w0.ground.h; y++) for (let x = wall; x < wall + 6; x++) w0.ground.solid[y * w0.ground.w + x] = 1;
-    const walker = bodyOf(w0, 'a', 0)!;
-    new TurnRunner(w0, 'a', { u: 0, to: Math.round(start + 300), g: 0, ang: 900, pow: 0 }).moveOnly();
-    expect(walker.x).toBeLessThan(wall);
-    new TurnRunner(w, 'a', { u: 0, fly: [Math.round(start + 300), Math.round(b.y - 40)], g: 0, ang: 900, pow: 0 }).moveOnly();
-    expect(b.x).toBeGreaterThan(wall + 6);
-    expect(b.x - start).toBeLessThanOrEqual(moveBudget(w.armies.a.units[0]) + 1);
-    expect(b.out).toBeUndefined();
+  it("a unit that doesn't fly leaps a wall it can't walk through, aimed like a shot", () => {
+    const setUp = () => {
+      const w = replay(match());
+      const b = bodyOf(w, 'a', 0)!;
+      const wall = Math.round(b.x + 60);
+      // A wall twice what it can scramble over, a little way in front of it.
+      const top = surfaceY(w.ground, wall) - SKIRMISH.hop * 2;
+      for (let y = top; y < w.ground.h; y++) for (let x = wall; x < wall + 6; x++) w.ground.solid[y * w.ground.w + x] = 1;
+      return { w, b, wall };
+    };
+    const walk = setUp();
+    new TurnRunner(walk.w, 'a', { u: 0, to: Math.round(walk.b.x + 300), aims: [] }).moveOnly();
+    expect(walk.b.x).toBeLessThan(walk.wall);
+    // Some leap clears it, and lands unhurt.
+    let cleared = false;
+    for (let ang = 450; ang <= 850 && !cleared; ang += 50) for (let pow = 40; pow <= 100 && !cleared; pow += 10) {
+      const t = setUp();
+      const r = new TurnRunner(t.w, 'a', { u: 0, leap: [ang, pow], aims: [] });
+      r.moveOnly();
+      if (t.b.x > t.wall + 6) {
+        cleared = true;
+        expect(t.b.hp).toBe(t.b.max);
+        expect(t.b.out).toBeUndefined();
+        expect(r.path.length).toBeGreaterThan(2);
+      }
+    }
+    expect(cleared).toBe(true);
+    // Full power carries twice its Move on the flat at 45°.
+    const u = walk.w.armies.a.units[0];
+    expect(leapSpeed(u) ** 2 / SKIRMISH.gravity).toBeCloseTo(u.move * SKIRMISH.leap.mul * SKIRMISH.inch, 3);
   });
 
   it('a long fall hurts, but never more than a quarter of the unit', () => {
@@ -144,45 +160,73 @@ describe('skirmish field', () => {
     const b = bodyOf(w, 'b', 1)!;
     b.y -= SKIRMISH.fall.safe - 10;
     b.air = true;
-    new TurnRunner(w, 'a', { u: 0, g: 0, ang: 900, pow: 0 }).finish();
+    new TurnRunner(w, 'a', { u: 0, aims: [] }).finish();
     expect(b.hp).toBe(b.max);
     const w2 = replay(match());
     const c = bodyOf(w2, 'b', 1)!;
     c.y = 0;
     c.x = Math.round(w2.ground.w / 2);
     c.air = true;
-    new TurnRunner(w2, 'a', { u: 0, g: 0, ang: 900, pow: 0 }).finish();
+    new TurnRunner(w2, 'a', { u: 0, aims: [] }).finish();
     if (!c.out) expect(c.max - c.hp).toBeLessThanOrEqual(c.max * SKIRMISH.fall.cap + 1e-9);
   });
 
-  it("melee is a volley of straight lunges out to twice the unit's Move, wobbling by Quality", () => {
-    const w = replay(match());
-    const k = bodyOf(w, 'a', 2)!;
-    const u = w.armies.a.units[2];
-    const claws = u.guns.findIndex((g) => g.melee);
-    expect(meleeReach(u)).toBe(u.move * 2 * SKIRMISH.inch);
-    // Lift both into the open air, a foe level with it and in reach: the traced line runs flat and strikes it.
-    const foe = bodyOf(w, 'b', 0)!;
-    const place = (b: Body, x: number) => { b.x = x; b.y = 120; b.air = false; };
-    // Clear the air between them so nothing else is in the way.
-    for (let y = 60; y < 180; y++) for (let x = 600; x < 1100; x++) w.ground.solid[y * w.ground.w + x] = 0;
-    for (let y = 140; y < 150; y++) for (let x = 600; x < 1100; x++) w.ground.solid[y * w.ground.w + x] = 1;
-    place(k, 640);
-    k.y = 140 - k.r - 1;
-    place(foe, 640 + meleeReach(u) - 20);
-    foe.y = 140 - foe.r - 1;
-    for (const o of w.bodies) if (o !== k && o !== foe) o.out = 'lost';
-    const line = trace(w, k, u.guns[claws], 0, 0);
-    expect(line.hit).toBe(foe);
-    expect(line.path.every(([, y]) => Math.abs(y - k.y) < 1)).toBe(true);
-    // Out of reach, the line stops short.
-    foe.x = 640 + meleeReach(u) + 60;
-    expect(trace(w, k, u.guns[claws], 0, 0).hit).toBeUndefined();
-    foe.x = 640 + meleeReach(u) - 20;
-    const before = foe.hp;
-    new TurnRunner(w, 'a', { u: 2, g: claws, ang: 0, pow: 0 }).finish();
-    expect(foe.hp).toBeLessThan(before);
-    expect(w.notes.some((n) => /lunges/.test(n))).toBe(true);
+  it('melee strikes the enemy a unit lands on or walks into; every ranged weapon fires on its own aim', () => {
+    // A flat shelf in clear air, the brutes on it and a foe further along.
+    const field = () => {
+      const w = replay(match());
+      for (let y = 40; y < 200; y++) for (let x = 500; x < 1100; x++) w.ground.solid[y * w.ground.w + x] = 0;
+      for (let y = 160; y < 170; y++) for (let x = 500; x < 1100; x++) w.ground.solid[y * w.ground.w + x] = 1;
+      const k = bodyOf(w, 'a', 2)!;
+      const foe = bodyOf(w, 'b', 0)!;
+      const put = (b: Body, x: number) => { b.x = x; b.y = 160 - b.r - 1; b.air = false; };
+      put(k, 560);
+      put(foe, 760);
+      for (const o of w.bodies) if (o !== k && o !== foe) o.out = 'lost';
+      return { w, k, foe };
+    };
+    // Walking into it.
+    const a = field();
+    let r = new TurnRunner(a.w, 'a', { u: 2, to: 900, aims: [] });
+    r.moveOnly();
+    expect(a.k.x).toBeLessThan(a.foe.x);
+    expect(contactFoe(a.w, a.k)).toBe(a.foe);
+    const before = a.foe.hp;
+    r.finish();
+    expect(a.foe.hp).toBeLessThan(before);
+    expect(a.w.notes.some((n) => /charges/.test(n))).toBe(true);
+    // Leaping onto it: some aim lands on it.
+    let landed = false;
+    for (let ang = 150; ang <= 800 && !landed; ang += 25) for (let pow = 30; pow <= 100 && !landed; pow += 5) {
+      const t = field();
+      const run = new TurnRunner(t.w, 'a', { u: 2, leap: [ang, pow], aims: [] });
+      run.moveOnly();
+      if (contactFoe(t.w, t.k) !== t.foe) continue;
+      landed = true;
+      const hp = t.foe.hp;
+      run.finish();
+      expect(t.foe.hp).toBeLessThan(hp);
+    }
+    expect(landed).toBe(true);
+    // Standing off, nothing is struck.
+    const c = field();
+    new TurnRunner(c.w, 'a', { u: 2, aims: [] }).finish();
+    expect(c.foe.hp).toBe(c.foe.max);
+    // Two ranged weapons, each its own volley on its own aim.
+    const d = field();
+    const rifles = d.w.armies.a.units[0];
+    rifles.guns.push({ ...rifles.guns[0], name: 'Pistol', range: 12, attacks: 3 });
+    const pistol = rifles.guns.length - 1;
+    const shooter = bodyOf(d.w, 'a', 0)!;
+    shooter.out = undefined;
+    const run = new TurnRunner(d.w, 'a', { u: 0, aims: [[0, 450, 80], [pistol, 1350, 40]] });
+    while (run.phase !== 'fly' && !run.done) run.step();
+    const byGun = (name: string) => run.shots.filter((x) => x.gun.name === name);
+    expect(byGun('Rifle').length).toBe(volley(d.w, shooter, rifles.guns[0]).n);
+    expect(byGun('Pistol').length).toBe(3);
+    expect(byGun('Rifle').every((x) => x.vx > 0)).toBe(true);
+    expect(byGun('Pistol').every((x) => x.vx < 0)).toBe(true);
+    expect(Math.min(...byGun('Pistol').map((x) => x.wait))).toBeGreaterThan(Math.max(...byGun('Rifle').map((x) => x.wait)));
   });
 
   it('a flier goes where it is sent, over the ground', () => {
@@ -190,7 +234,7 @@ describe('skirmish field', () => {
     const w = replay(m);
     const b = bodyOf(w, 'a', 3)!;
     const to: [number, number] = [Math.round(b.x + 120), Math.round(b.y - 120)];
-    new TurnRunner(w, 'a', { u: 3, fly: to, g: 0, ang: 450, pow: 0 }).finish();
+    new TurnRunner(w, 'a', { u: 3, fly: to, aims: [] }).finish();
     expect(b.x).toBeGreaterThan(to[0] - 130);
     expect(b.out).toBeUndefined();
   });
@@ -200,7 +244,7 @@ describe('skirmish field', () => {
     const b = bodyOf(w, 'b', 0)!;
     b.y = SKIRMISH.water + 20;
     b.air = true;
-    new TurnRunner(w, 'a', { u: 0, g: 0, ang: 450, pow: 10 }).finish();
+    new TurnRunner(w, 'a', { u: 0, aims: [[0, 450, 10]] }).finish();
     expect(b.out).toBe('drowned');
   });
 });
@@ -211,13 +255,17 @@ describe('skirmish turns', () => {
     expect(moverOf(m, 1)).not.toBe(moverOf(m, 0));
     const w = newWorld(m.seed, m.a, m.b!);
     const side = moverOf(m, 0);
-    playTurn(w, m, { u: 0, g: 0, ang: 450, pow: 5 });
+    playTurn(w, m, { u: 0, aims: [[0, 450, 5]] });
     w.last[side] = 0;
     expect(restProblem(w, side, 0)).toMatch(/last turn/);
     for (const b of w.bodies) if (b.side === side && b.i !== 0) b.out = 'slain';
     expect(restProblem(w, side, 0)).toBeUndefined();
-    expect(turnProblem(w, side, { u: 0, g: 9, ang: 0, pow: 50 })).toMatch(/weapon/);
-    expect(turnProblem(w, side, { u: 0, g: 0, ang: 0.5, pow: 50 })).toMatch(/aim/);
+    expect(turnProblem(w, side, { u: 0, aims: [[9, 0, 50]] })).toMatch(/weapon/);
+    // A melee weapon isn't aimed, and one weapon is aimed once.
+    expect(turnProblem(w, side, { u: 0, aims: [[1, 0, 50]] })).toMatch(/weapon/);
+    expect(turnProblem(w, side, { u: 0, aims: [[0, 0, 50], [0, 900, 50]] })).toMatch(/weapon/);
+    expect(turnProblem(w, side, { u: 0, aims: [[0, 0.5, 50]] })).toMatch(/aim/);
+    expect(turnProblem(w, side, { u: 0, aims: [], leap: [450, 101] })).toMatch(/move/);
   });
 
   it('replaying the same turns gives the same field, turn after turn', () => {
@@ -259,10 +307,10 @@ describe('skirmish duels in the cloud', () => {
     const live = acceptDoc(d, b);
     expect(live.status).toBe('active');
     expect(live.next).toBe(m.first === 'a' ? 'a@x' : 'b@x');
-    const after = turnDoc(live, { u: 0, g: 0, ang: 450, pow: 30 });
+    const after = turnDoc(live, { u: 0, aims: [[0, 450, 30]] });
     expect(after.turns).toBe(1);
     expect(after.next).toBe(m.first === 'a' ? 'b@x' : 'a@x');
-    expect(() => turnDoc(after, { u: 0, g: 7, ang: 450, pow: 30 })).toThrow(/weapon/);
+    expect(() => turnDoc(after, { u: 0, aims: [[7, 450, 30]] })).toThrow(/weapon/);
     expect(resignDoc(after, 'a@x')).toMatchObject({ status: 'done', winner: 'b@x', turns: 1 });
   });
 });

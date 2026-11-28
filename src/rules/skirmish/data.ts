@@ -16,10 +16,12 @@ export const SKIRMISH = {
   move: { slow: 4, normal: 6, fast: 9, flying: 12 },
   moveMul: 1.5,
   /**
-   * A jump (any unit that doesn't fly): a leap to a point within its move, arcing at least `arc` pixels (more for a
-   * longer or a downward leap), `speed` pixels of the leap a tick. A leap that ends in the air drops from there.
+   * A leap (any unit that doesn't fly): launched like a shot, angle and power, no wind. At full power it carries
+   * `mul` times the unit's Move on the flat at 45°. It stops on the ground or on an enemy; the leap itself is never a fall.
    */
-  jump: { arc: 40, perLen: 0.3, speed: 3 },
+  leap: { mul: 2 },
+  /** A unit ending its move within this many pixels of an enemy's edge strikes it with its melee weapons. */
+  contact: 8,
   /** Walking pixels a tick; a ledge up to `climb` is stepped up, one up to `hop` scrambled over. */
   walk: 1.2,
   climb: 4,
@@ -29,26 +31,25 @@ export const SKIRMISH = {
   /** A shot's power at full draw: the flat distance it carries at 45°, in weapon ranges. */
   reach: 1.25,
   /** Aim wobble in degrees: `base` plus `perQuality` for each point of Quality worse than 2+, never under `min`. */
-  spread: { base: 0.6, perQuality: 1.4, min: 0.3 },
-  /** Ticks between shots of a volley, and the most shots a volley flies (more are folded into these). */
+  spread: { base: 0.2, perQuality: 0.47, min: 0.1 },
+  /**
+   * Ticks between shots of a volley, the most shots one weapon's volley flies (more are folded into these, each
+   * heavier), and the ticks between one weapon's volley and the next.
+   */
   shotGap: 4,
-  maxShots: 24,
+  maxShots: 6,
+  gunGap: 30,
   /** Craters: a plain shot chips the ground; a Blast(X) shot leaves base + perBlast·X and hurts all in it. */
   crater: { shot: 3, blast: 9, perBlast: 3.5 },
-  /** Knockback speed: a Blast(3) at its heart, and a melee blow (Impact adds a sixth for each point). */
+  /** Knockback speed: a Blast(3) at its heart, and a melee strike (Impact adds a sixth for each point). */
   knock: { blast: 3.4, melee: 3.6 },
-  /**
-   * Melee: each attack is a straight lunge (no gravity, no wind) reaching `reachMul` times the unit's Move in inches,
-   * flying `speed` pixels a tick. It wobbles by Quality like a shot, so it can miss.
-   */
-  melee: { reachMul: 2, speed: 8 },
   /**
    * A fall of more than `safe` pixels deals a wound for each `per` beyond it, never more than `cap` of the unit's
    * wounds (fliers never take it).
    */
   fall: { safe: 150, per: 50, cap: 0.25 },
   /** Damage multiplier on every wound dealt, so a match runs a sensible number of turns. */
-  dmg: 2.5,
+  dmg: 1.6,
   /** A turn gives up and ends after this many ticks, whatever is still flying. */
   turnTicks: 2400,
   /** Sudden death: from this turn on, the water rises each turn. */
