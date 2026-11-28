@@ -15,7 +15,7 @@ import { bossName } from './loot';
 import { atWill, blastRadius, guardianMul, softDeadly, woundsPer } from './mods';
 import { chunkTerrain, Grid, inCover } from './field';
 import { heroCooldown, squadStep } from './squads';
-import { roleFrom, roleOf } from './traits';
+import { roleOf } from './traits';
 import { bankRenown, cantTake, laurelsFor, metaOf, NODE_IDS, nodeCost, nodeState, HONOURS, prestige, PRESTIGE, renownOf, resetTree, takeNode, TREE, TREE_FX } from './meta';
 import { hurtEnemy, strike } from './combat';
 import { mods } from './mods';
@@ -487,15 +487,7 @@ describe('Warpath', () => {
     expect(softDeadly(6, 1)).toBe(6);
   });
 
-  it('archetypes: the first group of rules a unit matches sets how it plays', () => {
-    const foot = { category: 'Infantry', tough: 1 } as never;
-    expect(roleFrom(['Immobile', 'Impact(3)'], foot)).toBe('fortress');
-    expect(roleFrom(['Flying', 'Impact(3)'], foot)).toBe('flyer');
-    expect(roleFrom(['Impact(3)', 'Ambush'], foot)).toBe('charger');
-    expect(roleFrom(['Ambush', 'Sniper'], foot)).toBe('ambusher');
-    expect(roleFrom(['Sniper'], foot)).toBe('hunter');
-    expect(roleFrom(['Rending'], foot)).toBe('reaver');
-    expect(roleFrom([], foot)).toBe('gunline');
+  it('archetypes: every one has its words (the filing is archetype/filing.test.ts)', () => {
     for (const r of Object.values(ROLES)) expect(r.text.length).toBeGreaterThan(0);
   });
 

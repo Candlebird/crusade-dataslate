@@ -19,9 +19,6 @@ const anyOf = (rules: string[], names: string[]) => names.some((n) => own(rules,
 /** A unit's rules with its upgrades. */
 export const allRules = (u: Unit) => [...u.rules, ...u.upgrades.map((x) => x.name)];
 
-/** Those and every rule on its weapons (what sets its archetype). */
-export const everyRule = (u: Unit) => [...allRules(u), ...u.weapons.flatMap((w) => [...w.rules, ...w.traits.map((t) => t.name)])];
-
 /** What shields a body and how it crosses the ground. None if it has nothing. */
 export function bodyFrom(rules: string[]): Body | undefined {
   const b: Body = {};
@@ -100,35 +97,8 @@ export function traitsFrom(rules: string[]): SquadTraits | undefined {
   return Object.keys(t).length ? t : undefined;
 }
 
-const has = (rules: string[], names: string[]) => names.some((n) => hasRule(rules, n));
-const CHARGE = ['Impact', 'Heavy Impact', 'Mighty Horns', 'Furious', 'Thrust', 'Melee Slayer', 'Ancient Wrath', 'Furious Aura', 'Melee Slayer Aura'];
-const PHASE = ['Teleport', 'Ethereal', 'Stealth', 'Shadowborn', 'Shadowborn Boost', 'Evasive', 'Melee Evasion'];
-const AMBUSH = ['Ambush', 'Infiltrate', 'Surprise Attack'];
-const HELP = ['Mend', 'Heal', 'Transport', 'Field Medic', ...BUFFS.map(([r]) => r)];
-const HUNT = ['Sniper', 'Takedown', 'Duelist'];
-const QUICK = ['Scout', 'Quick Shot', 'Hit & Run', 'Hit & Run Shooter'];
-const STAND = ['Fortified', 'Sturdy', 'Ballistic Vest', 'Counter', 'Entrenched', 'Trench Warfare', 'Brace for Impact'];
-const REAP = ['Reaping', 'Surge', 'Rapid Volley', 'Shred', 'Hollow Point', 'Bane', 'Rending'];
-
-/** A unit's archetype: the first of these its rules (its weapons' too) match. */
-export function roleFrom(rules: string[], u: Pick<Unit, 'category' | 'tough'>): SquadRole {
-  if (hasRule(rules, 'Immobile') || u.category === 'Fortification') return 'fortress';
-  if (has(rules, ['Aircraft', 'Flying']) || u.category === 'Aircraft') return 'flyer';
-  if (hasRule(rules, 'Indirect')) return 'artillery';
-  if (has(rules, PHASE)) return 'phantom';
-  if (hasRule(rules, 'Caster')) return 'mystic';
-  if (has(rules, CHARGE)) return 'charger';
-  if (has(rules, AMBUSH)) return 'ambusher';
-  if (has(rules, HELP)) return 'support';
-  if (has(rules, HUNT)) return 'hunter';
-  if (has(rules, QUICK)) return 'skirmisher';
-  if (has(rules, STAND) || (u.tough ?? 1) >= 6 || u.category === 'Vehicle/Monster') return 'bulwark';
-  if (has(rules, REAP)) return 'reaver';
-  return 'gunline';
-}
-
-/** A unit's archetype, for the screens. */
-export const roleOfUnit = (u: Unit) => roleFrom(everyRule(u), u);
+/** A unit's archetype, for the screens and the sims: the shared class filing (archetype/filing.ts). */
+export { roleOfUnit } from '../archetype/filing';
 
 /** A squad's archetype (an old save has none: read from its kind). */
 export function roleOf(s: Squad): SquadRole {

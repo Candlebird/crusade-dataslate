@@ -7,7 +7,7 @@ import { unitName } from '../battle';
 import { hasRule, ruleRating } from '../engine';
 import { WARPATH } from './data';
 import { blastRadius } from './mods';
-import { allRules, blowFrom, bodyFrom, everyRule, gunFlags, roleFrom, spellsOf, traitsFrom, waysFrom } from './traits';
+import { allRules, blowFrom, bodyFrom, gunFlags, roleOfUnit, spellsOf, traitsFrom, waysFrom } from './traits';
 import type { EnemyKind, Squad, SquadKind, WGun } from './types';
 
 // Who fights: the force's units as Warpath squads (the hero first), and the week's theme book as enemy datasheets.
@@ -100,7 +100,7 @@ export function squadOf(u: Unit, hero = false, books?: CatalogBook[]): Squad {
     skills, timed: timed.filter((t) => !(caster && t.source.toLowerCase().startsWith('caster'))), caster, castCd: caster ? W.caster.every / caster / 2 : 0,
     relics: u.relics.map((r) => ({ name: r.name, tier: r.tier, cd: W.relics[r.tier] / 2 })),
     x: 0, y: 0, advance, frenzy: 1, frenzyLeft: 0, angle: 0, dealt: 0, kills: 0, guessed,
-    role: roleFrom(everyRule(u), u), ...(body ? { body } : {}), ...(traits ? { traits } : {}), ...(spells ? { spells } : {}),
+    role: roleOfUnit(u), ...(body ? { body } : {}), ...(traits ? { traits } : {}), ...(spells ? { spells } : {}),
   };
 }
 
