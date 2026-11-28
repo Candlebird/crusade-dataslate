@@ -98,7 +98,9 @@ function fortStep(run: WarpathRun, grid: Grid, s: Squad, si: number, dt: number)
     }
     return;
   }
+  s.held = (s.held ?? 0) + dt;
   if ((s.x - run.hx) ** 2 + (s.y - run.hy) ** 2 > W.fort.leash ** 2) {
+    s.held = 0;
     f.down = W.fort.redrop;
     run.log.push(`${clock(run.t)} ${s.name} lifts off to follow.`);
   }
@@ -207,7 +209,7 @@ function burst(run: WarpathRun, grid: Grid, si: number, x: number, y: number, m:
   const g = bestMelee(s) ?? s.guns[0];
   if (!g) return;
   const near: Enemy[] = [];
-  grid.near(x, y, radius, (e) => { near.push(e); return near.length >= R.impactCap; });
+  grid.near(x, y, radius, (e) => { near.push(e); return near.length >= R.swarmCap; });
   for (const e of near) strike(run, grid, si, g, e, m, NO_AURA, false, false);
 }
 

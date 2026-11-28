@@ -57,7 +57,7 @@ export function rateOf(s: Squad, g: WGun, m: Mods, aura?: Auras): number {
   const charged = g.melee && (s.charged ?? 0) > 0 ? 1 + R.chargeRate : 1;
   const flying = !g.melee && roleOf(s) === 'flyer' && s.kind !== 'hero' ? W.air.rate : 1;
   const shaken = (s.shaken ?? 0) > 0 ? R.shakenRate : 1;
-  return (1 + W.levels.rate * s.level) * (g.melee ? m.meleeRate : m.shootRate) * (s.frenzyLeft > 0 ? s.frenzy : 1)
+  return (R.classRate[roleOf(s)] ?? 1) * (1 + W.levels.rate * s.level) * (g.melee ? m.meleeRate : m.shootRate) * (s.frenzyLeft > 0 ? s.frenzy : 1)
     * (1 + (aura?.rate ?? 0)) * Math.max(0.3, 1 - penalty(s, 'rate')) * (1 + 0.04 * s.guessed.length) * steady * charged * flying * shaken * trained;
 }
 

@@ -45,7 +45,7 @@ export function mods(run: WarpathRun) {
     splash: D.shrapnel.splash * l('shrapnel'),
     ap: D.armourPiercing.ap * l('armourPiercing') + (has(run, 'bigGuns') ? 1 : 0),
     dmg: (1 + D.deadlyStrikes.dmg * l('deadlyStrikes')) * (1 + T.edge * metaLv(run, 'edge')) * (has(run, 'hail') ? 1 - T.hailDmg : 1)
-      * (1 + HONOURS.dmg * honoursOf(run)),
+      * (1 + HONOURS.dmg * honoursOf(run)) * (1 + WARPATH.short.dmg * (run.short ?? 0)),
     pull: (1 + D.shardLure.pull * l('shardLure')) * (1 + T.lodestone * metaLv(run, 'lodestone')),
     xp: (1 + D.shardLure.xp * l('shardLure')) * (1 + T.lore * metaLv(run, 'lore')),
     reach: 1 + D.veteranDrills.reach * l('veteranDrills'),
@@ -87,7 +87,7 @@ export const woundsPer = (s: Squad) => s.tough * WARPATH.losses.squadHp * WARPAT
 export function heroMaxHp(run: WarpathRun): number {
   const h = run.squads[0];
   const H = WARPATH.hero;
-  return Math.round((H.hpMin + h.tough * H.hpPerTough) * (1 + WARPATH.levels.hp * h.level) * (1 + T.vigour * metaLv(run, 'vigour')) * (1 + HONOURS.hp * honoursOf(run)));
+  return Math.round((H.hpMin + h.tough * H.hpPerTough) * (1 + WARPATH.levels.hp * h.level) * (1 + T.vigour * metaLv(run, 'vigour')) * (1 + HONOURS.hp * honoursOf(run)) * (1 + WARPATH.short.hp * (run.short ?? 0)));
 }
 
 /** Penalty skills (scars) on a stat, summed. */

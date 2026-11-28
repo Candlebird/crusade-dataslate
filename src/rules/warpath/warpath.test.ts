@@ -785,6 +785,19 @@ describe('Warpath', () => {
     expect(dazed).toBeGreaterThan(0);
   });
 
+  it('a force that cannot fill the cap is short-handed: its hits land harder and its hero is tougher, by the share left empty', () => {
+    const full = forceOf(2);
+    const hero = heroesOf(full)[0];
+    const lone = { ...full, units: [hero] } as Force;
+    const a = newRun({ force: full, heroId: hero.id, books: [echoes], mode: 'normal', date: '2026-11-04', seed: 'sh', theme: echoes });
+    const b = newRun({ force: lone, heroId: hero.id, books: [echoes], mode: 'normal', date: '2026-11-04', seed: 'sh', theme: echoes });
+    const fielded = a.squads[0].points + a.bench.reduce((n, s) => n + s.points, 0);
+    expect(a.short ?? 0).toBeCloseTo(Math.max(0, WARPATH.cap - fielded) / WARPATH.cap);
+    expect(b.short).toBeCloseTo((WARPATH.cap - b.squads[0].points) / WARPATH.cap);
+    expect(mods(b).dmg / mods(a).dmg).toBeCloseTo((1 + WARPATH.short.dmg * b.short!) / (1 + WARPATH.short.dmg * (a.short ?? 0)));
+    expect(b.maxHp).toBeGreaterThan(a.maxHp);
+  });
+
   it('a stratagem turns up once both its doctrines are at level 3, and only once', () => {
     const run = start(0, 'st');
     const id = STRATAGEM_IDS[0];

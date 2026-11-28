@@ -415,6 +415,8 @@ export interface WarpathRun {
   martyrs?: { x: number; y: number }[];
   /** Seconds the hero has been moving (above 0) or standing still (below 0). */
   stance?: number;
+  /** The share of the cap the force has no units to fill (WARPATH.short), 0 to 1. */
+  short?: number;
   /** Tallies. */
   kills: number;
   captains: number;
