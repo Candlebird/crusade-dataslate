@@ -16,10 +16,12 @@ export interface Match {
   /** The challenged side, once they've picked their list. */
   b?: Army;
   turns: TurnInput[];
+  /** The ground generator it was made with: 2 for the newer, varied fields; left out, the first one. */
+  ground?: 2;
 }
 
 export function newMatch(a: Army, seed = Math.floor(Math.random() * 2 ** 31)): Match {
-  return { v: 2, seed, first: rng(seed ^ 0x5bd1e995)() < 0.5 ? 'a' : 'b', a, turns: [] };
+  return { v: 2, seed, first: rng(seed ^ 0x5bd1e995)() < 0.5 ? 'a' : 'b', a, turns: [], ground: 2 };
 }
 
 export const moverOf = (m: Pick<Match, 'first'>, n: number): Side => (n % 2 === 0 ? m.first : other(m.first));
@@ -82,7 +84,7 @@ export function playTurn(w: World, m: Match, t: TurnInput): void {
 /** The field after the first `n` turns (all of them by default). */
 export function replay(m: Match, n = m.turns.length): World {
   if (!m.b) throw new Error('The other side has not picked a list yet.');
-  const w = newWorld(m.seed, m.a, m.b);
+  const w = newWorld(m.seed, m.a, m.b, m.ground === 2 ? 2 : 1);
   for (let k = 0; k < n && k < m.turns.length && !outcome(w); k++) playTurn(w, m, m.turns[k]);
   return w;
 }

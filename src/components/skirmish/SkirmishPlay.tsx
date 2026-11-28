@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SKIRMISH, type Side } from '../../rules/skirmish/data';
 import { moverOf, outcome, replay, restProblem, strength, type Match } from '../../rules/skirmish/game';
 import { botTurn } from '../../rules/skirmish/bot';
-import { bodyOf, cloneWorld, contactFoe, gunNames, modelsLeft, moveBudget, trace, TurnRunner, unitOf, volley, type Body, type TurnInput, type World } from '../../rules/skirmish/sim';
+import { fieldKind } from '../../rules/skirmish/terrain';
+import { bodyOf, cloneWorld, contactFoe, gunNames, modelsLeft, outOfReach, moveBudget, trace, TurnRunner, unitOf, volley, type Body, type TurnInput, type World } from '../../rules/skirmish/sim';
 import { Icon } from '../Icon';
 import { toast } from '../ui';
 import { drawField, GroundPainter, type Cam } from './draw';
@@ -97,9 +98,6 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
   const ranged = selUnit ? selUnit.guns.map((x, i) => (x.melee ? -1 : i)).filter((i) => i >= 0) : [];
   const blades = selUnit ? selUnit.guns.filter((x) => x.melee) : [];
   const g = ranged.includes(gun) ? gun : (ranged[0] ?? -1);
-  const aimOf = (i: number): GunAim => aims[i] ?? { ang: side === 'a' ? 450 : 1350, pow: 60, hold: false };
-  const cur = aimOf(g);
-  const setCur = (o: Partial<GunAim>) => setAims((x) => ({ ...x, [g]: { ...aimOf(g), ...o } }));
 
   // Where it ends its move, played out on a copy of the field (and a leap's path, for its line).
   const preview = useMemo(() => {
@@ -111,6 +109,14 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     return { w: copy, b, path: r.path, foe: b.out ? undefined : contactFoe(copy, b) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selBody?.i, side, to, fly?.[0], fly?.[1], leap?.[0], leap?.[1], w.turn, applied.current]);
+
+  // Weapons that can't reach any enemy from where the unit ends up start held; the player can still fire them.
+  const far = new Set(preview && selUnit ? ranged.filter((i) => outOfReach(preview.w, preview.b, selUnit.guns[i])) : []);
+  const aimOf = (i: number): GunAim => aims[i] ?? { ang: side === 'a' ? 450 : 1350, pow: 60, hold: far.has(i) };
+  const cur = aimOf(g);
+  const setCur = (o: Partial<GunAim>) => setAims((x) => ({ ...x, [g]: { ...aimOf(g), ...o } }));
+  /** Hold every ranged weapon, or (all held already) fire them all. */
+  const holdAll = (hold: boolean) => setAims(Object.fromEntries(ranged.map((i) => [i, { ...aimOf(i), hold }])));
 
   const aim = useMemo(() => {
     if (!preview || !selUnit) return undefined;
@@ -448,7 +454,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
           </div>
         ))}
         <span className="sk-wind" title="Wind: it pushes every shot but Indirect ones">Wind {windArrows} {windPct}%</span>
-        <span className="sk-turn">Turn {w.turn + 1}{sudden > 0 ? ` · water rises in ${sudden}` : ' · water rising'}</span>
+        <span className="sk-turn">Turn {w.turn + 1}{match.ground === 2 ? ` · ${fieldKind(match.seed)}` : ''}{sudden > 0 ? ` · water rises in ${sudden}` : ' · water rising'}</span>
         <button className="ghost sk-icon" onClick={() => zoomBy(1 / ZOOM.step)} aria-label="Zoom out">−</button>
         <button className="ghost sk-icon" onClick={() => zoomBy(ZOOM.step)} aria-label="Zoom in">+</button>
       </div>
@@ -505,10 +511,11 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
                   return (
                     <button key={i} className={`sk-chip${i === g && mode === 'aim' ? ' on' : ''}${at.hold ? ' held' : ''}`} onClick={() => { setGun(i); setMode('aim'); }}>
                       {gn.name} <span className="muted">{gn.range}"{gn.ap ? ` AP${gn.ap}` : ''}{gn.blast > 1 ? ` B${gn.blast}` : ''}{gn.indirect ? ' ind.' : ''}
-                        {' · '}{at.hold ? 'held' : `${volley(w, selBody, gn).n}× ${Math.round(at.ang / 10)}° ${at.pow}%`}</span>
+                        {' · '}{at.hold ? (far.has(i) ? 'out of reach' : 'held') : `${volley(w, selBody, gn).n}× ${Math.round(at.ang / 10)}° ${at.pow}%`}</span>
                     </button>
                   );
                 })}
+                <button className="sk-chip ghost" onClick={() => holdAll(firing.length > 0)}>{firing.length > 0 ? 'Hold all' : 'Fire all'}</button>
               </div>
             )}
             {blades.length > 0 && (

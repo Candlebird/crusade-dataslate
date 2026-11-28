@@ -124,8 +124,9 @@ function spawn(g: Ground, side: Side, units: SkUnit[], seed: number): Body[] {
   });
 }
 
-export function newWorld(seed: number, a: Army, b: Army): World {
-  const ground = makeGround(seed);
+/** A fresh field. `style` picks the ground generator (see makeGround); a match stores the one it began on. */
+export function newWorld(seed: number, a: Army, b: Army, style: 1 | 2 = 1): World {
+  const ground = makeGround(seed, style);
   const bodies = [...spawn(ground, 'a', a.units, seed), ...spawn(ground, 'b', b.units, seed)];
   return { seed, ground, armies: { a, b }, bodies, water: SKIRMISH.water, turn: 0, wind: windOf(seed, 0), last: { a: -1, b: -1 }, tick: 0, fx: [], dirty: [], notes: [] };
 }
@@ -605,6 +606,26 @@ export function trace(w: World, b: Body, gun: SkGun, ang: number, pow: number, e
 }
 
 /** Blast radius of a gun's shot (a plain shot only chips). */
+/**
+ * Whether `gun`, fired from `b`, can't land near any enemy whatever its aim: past its full-power arc even with the
+ * strongest wind behind it, ignoring the ground in the way (which only ever shortens a shot).
+ */
+export function outOfReach(w: World, b: Body, gun: SkGun): boolean {
+  const v = muzzle(gun);
+  const G = SKIRMISH.gravity;
+  // The most the wind can carry a shot along: about its push times the flight time squared, over two.
+  const drift = gun.indirect ? 0 : (SKIRMISH.wind * v * v * 2) / (G * G);
+  const slack = blastRadius(gun) + drift + 8;
+  return !w.bodies.some((f) => {
+    if (f.out || f.side === b.side) return false;
+    const dx = Math.max(0, Math.abs(f.x - b.x) - slack - f.r);
+    // Height of the target above the shooter: a body above is harder to reach, below easier.
+    const dy = b.y - f.y - f.r;
+    // A launch speed v reaches (dx, dy) when v^4 >= G(G dx^2 + 2 dy v^2).
+    return v * v * v * v >= G * (G * dx * dx + 2 * dy * v * v);
+  });
+}
+
 export const blastRadius = (gun: SkGun) => (gun.blast > 1 ? SKIRMISH.crater.blast + SKIRMISH.crater.perBlast * gun.blast : SKIRMISH.crater.shot);
 
 /** A copy to try things on (the armies are shared: they never change). */

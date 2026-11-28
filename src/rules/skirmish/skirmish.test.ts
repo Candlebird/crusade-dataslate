@@ -6,8 +6,8 @@ import { botTurn } from './bot';
 import { SKIRMISH } from './data';
 import { moverOf, newMatch, outcome, replay, restProblem, playTurn, turnProblem, type Match } from './game';
 import { cosDeg, root, sinDeg } from './math';
-import { bodyOf, contactFoe, leapSpeed, modelsLeft, newWorld, trace, TurnRunner, volley, type Body, type World } from './sim';
-import { solidAt, surfaceY } from './terrain';
+import { blastRadius, bodyOf, contactFoe, leapSpeed, modelsLeft, newWorld, outOfReach, trace, TurnRunner, volley, type Body, type World } from './sim';
+import { fieldKind, FIELDS, makeGround, solidAt, surfaceY } from './terrain';
 
 const gun = (name: string, range: number, attacks: number, rules: string[] = [], count = 1): Weapon => ({ id: name, name, count, range, attacks, rules, traits: [] });
 const unit = (o: Partial<Unit>): Unit => newUnit({ status: 'active', quality: 4, defense: 4, size: 5, tough: 1, points: 100, ...o });
@@ -17,11 +17,13 @@ const mortar = unit({ id: 'm', name: 'Mortar', size: 1, tough: 3, quality: 4, we
 const brutes = unit({ id: 'k', name: 'Brutes', size: 3, tough: 3, defense: 3, rules: ['Fast'], weapons: [gun('Claws', 0, 3, ['AP(1)'], 3)] });
 const flyer = unit({ id: 'f', name: 'Gargoyles', size: 5, rules: ['Flying'], weapons: [gun('Spit', 12, 1, [], 5)] });
 
-function match(seed = 42): Match {
+/** A match on the first ground generator (the field tests below are laid out on it), or on the newer one. */
+function match(seed = 42, ground: 1 | 2 = 1): Match {
   const fa = newForce('Alpha');
   const fb = newForce('Beta');
   const m = newMatch(armyOf(fa, [rifles, mortar, brutes, flyer], 'a@x', 'Ann', '#8fc7ff'), seed);
   m.b = armyOf(fb, [rifles, mortar, brutes, flyer], 'b@x', 'Bo', '#ff8a6a');
+  if (ground === 1) delete m.ground;
   return m;
 }
 
@@ -246,6 +248,97 @@ describe('skirmish field', () => {
     b.air = true;
     new TurnRunner(w, 'a', { u: 0, aims: [[0, 450, 10]] }).finish();
     expect(b.out).toBe('drowned');
+  });
+});
+
+describe('skirmish ground', () => {
+  it('new matches get the varied fields; a match begun on the first generator replays on it', () => {
+    const m = newMatch(armyOf(newForce('A'), [rifles], 'a@x', 'A', '#fff'), 7);
+    expect(m.ground).toBe(2);
+    const old = match(7);
+    expect(old.ground).toBeUndefined();
+    const same = (p: Uint8Array, q: Uint8Array) => p.length === q.length && p.every((v, i) => v === q[i]);
+    expect(same(replay(old).ground.solid, makeGround(7).solid)).toBe(true);
+    expect(same(makeGround(7).solid, makeGround(7, 2).solid)).toBe(false);
+    expect(same(replay(match(7, 2)).ground.solid, makeGround(7, 2).solid)).toBe(true);
+  });
+
+  it('every kind of field turns up, mirrored so neither side starts on better ground, with room for both armies', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      seen.add(fieldKind(seed));
+      const g = makeGround(seed, 2);
+      for (let y = 0; y < g.h; y += 3) for (let x = 0; x < g.w; x += 5) expect(g.solid[y * g.w + x]).toBe(g.solid[y * g.w + (g.w - 1 - x)]);
+      const w = replay(match(seed, 2));
+      for (const b of w.bodies) {
+        expect(b.y).toBeLessThan(SKIRMISH.water - 20);
+        expect(solidAt(w.ground, b.x, b.y)).toBe(false);
+      }
+      // Both sides field every unit.
+      const a = w.bodies.filter((b) => b.side === 'a').map((b) => b.y);
+      const bb = w.bodies.filter((b) => b.side === 'b').map((b) => b.y);
+      expect(a.length).toBe(bb.length);
+    }
+    expect([...seen].sort()).toEqual([...FIELDS].sort());
+  });
+
+  it('bot games on the varied fields replay the same and finish', () => {
+    for (const seed of [3, 11, 29]) {
+      const m = match(seed, 2);
+      const w = replay(m);
+      while (!outcome(w) && m.turns.length < 200) {
+        const t = botTurn(w, moverOf(m, w.turn));
+        m.turns.push(t);
+        playTurn(w, m, t);
+      }
+      expect(outcome(w)).toBeTruthy();
+      expect(print(replay(JSON.parse(JSON.stringify(m)) as Match))).toBe(print(w));
+    }
+  });
+});
+
+describe('skirmish reach', () => {
+  it('a weapon is out of reach only when no aim of it can land near an enemy', () => {
+    let far = 0;
+    let near = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const w = replay(match(seed, 2));
+      for (const b of w.bodies.filter((o) => o.side === 'a')) {
+        const u = w.armies.a.units[b.i];
+        for (const gn of u.guns) {
+          if (gn.melee) continue;
+          const out = outOfReach(w, b, gn);
+          if (!out) { near++; continue; }
+          far++;
+          // No aim, in any wind, comes near an enemy.
+          for (const wind of [-SKIRMISH.wind, 0, SKIRMISH.wind]) {
+            w.wind = wind;
+            for (let ang = 0; ang <= 1800; ang += 25) for (let pow = 10; pow <= 100; pow += 10) {
+              const t = trace(w, b, gn, ang, pow);
+              for (const f of w.bodies) {
+                if (f.out || f.side === 'a') continue;
+                expect(Math.hypot(f.x - t.x, f.y - t.y)).toBeGreaterThan(blastRadius(gn) + f.r);
+              }
+            }
+          }
+        }
+      }
+    }
+    // Both happen on these fields.
+    expect(far).toBeGreaterThan(0);
+    expect(near).toBeGreaterThan(0);
+  });
+
+  it('a short gun across the field is out of reach; up close it is not', () => {
+    const w = replay(match());
+    const b = bodyOf(w, 'a', 3)!;
+    const spit = w.armies.a.units[3].guns[0];
+    for (const f of w.bodies) if (f.side === 'b') f.x = b.x + SKIRMISH.w * 0.6;
+    expect(outOfReach(w, b, spit)).toBe(true);
+    const f = bodyOf(w, 'b', 0)!;
+    f.x = b.x + 80;
+    f.y = b.y;
+    expect(outOfReach(w, b, spit)).toBe(false);
   });
 });
 
