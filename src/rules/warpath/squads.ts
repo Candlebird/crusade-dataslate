@@ -5,6 +5,7 @@ import { blastAt, bestMelee, densest, healHero, NO_AURA, rushBlow, strike } from
 import { deadlyNow, mods, ordered, type Mods } from './mods';
 import { clock } from './loot';
 import { bless, boon, heroPowerOf, roleOf } from './traits';
+import { shove } from './control';
 import type { Enemy, Squad, SquadRole, WarpathRun } from './types';
 
 // The force moving with the hero. Each archetype has its own orders: Chargers rush straight through packs, untouchable;
@@ -97,7 +98,9 @@ function fortStep(run: WarpathRun, grid: Grid, s: Squad, si: number, dt: number)
     }
     return;
   }
+  s.held = (s.held ?? 0) + dt;
   if ((s.x - run.hx) ** 2 + (s.y - run.hy) ** 2 > W.fort.leash ** 2) {
+    s.held = 0;
     f.down = W.fort.redrop;
     run.log.push(`${clock(run.t)} ${s.name} lifts off to follow.`);
   }
@@ -206,7 +209,7 @@ function burst(run: WarpathRun, grid: Grid, si: number, x: number, y: number, m:
   const g = bestMelee(s) ?? s.guns[0];
   if (!g) return;
   const near: Enemy[] = [];
-  grid.near(x, y, radius, (e) => { near.push(e); return near.length >= R.impactCap; });
+  grid.near(x, y, radius, (e) => { near.push(e); return near.length >= R.swarmCap; });
   for (const e of near) strike(run, grid, si, g, e, m, NO_AURA, false, false);
 }
 
@@ -459,16 +462,6 @@ function moveTo(run: WarpathRun, s: Squad, gx: number, gy: number, dt: number): 
   if (!s.body?.flying) unblock(run.seed, s, 1.2);
   // Far behind (stuck on terrain): catch up.
   if ((s.x - run.hx) ** 2 + (s.y - run.hy) ** 2 > 40 * 40) { s.x = gx; s.y = gy; }
-}
-
-/** Throw what stands within `reach` of a point back by `push` (bosses and what's guarding a site stand firm). */
-function shove(run: WarpathRun, x: number, y: number, reach: number, push: number): void {
-  for (const e of run.enemies) {
-    const d = Math.hypot(e.x - x, e.y - y);
-    if (e.boss || e.guard !== undefined || d > reach || d < 1e-6) continue;
-    e.x += ((e.x - x) / d) * push;
-    e.y += ((e.y - y) / d) * push;
-  }
 }
 
 /** The hero jumps, hurting what stands where it lands (a blink, and where it left too). */

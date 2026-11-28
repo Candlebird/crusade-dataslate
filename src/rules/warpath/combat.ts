@@ -4,6 +4,8 @@ import { hitChance, rand, saveChance } from '../training/rng';
 import { DOCTRINES, SPECS, STRATAGEMS, WARPATH } from './data';
 import { terrainAt, type Grid } from './field';
 import { blastRadius, mods, penalty, type Mods } from './mods';
+import { knockBack, layStatus } from './control';
+import type { WeaponMark } from '../archetype/extras';
 import { killed } from './loot';
 import { has, TREE_FX as T } from './meta';
 import { bless, boon, dodgeOf, plateOf, roleOf, shrug } from './traits';
@@ -55,7 +57,7 @@ export function rateOf(s: Squad, g: WGun, m: Mods, aura?: Auras): number {
   const charged = g.melee && (s.charged ?? 0) > 0 ? 1 + R.chargeRate : 1;
   const flying = !g.melee && roleOf(s) === 'flyer' && s.kind !== 'hero' ? W.air.rate : 1;
   const shaken = (s.shaken ?? 0) > 0 ? R.shakenRate : 1;
-  return (1 + W.levels.rate * s.level) * (g.melee ? m.meleeRate : m.shootRate) * (s.frenzyLeft > 0 ? s.frenzy : 1)
+  return (R.classRate[roleOf(s)] ?? 1) * (1 + W.levels.rate * s.level) * (g.melee ? m.meleeRate : m.shootRate) * (s.frenzyLeft > 0 ? s.frenzy : 1)
     * (1 + (aura?.rate ?? 0)) * Math.max(0.3, 1 - penalty(s, 'rate')) * (1 + 0.04 * s.guessed.length) * steady * charged * flying * shaken * trained;
 }
 
@@ -97,23 +99,23 @@ export function hurtEnemy(run: WarpathRun, si: number, e: Enemy, dmg: number, cr
   }
 }
 
-/** A status from a rule, for this many seconds. */
-const STATUS_SECS: Record<Status, number> = { slow: 2, stun: 0.8, daze: 2, mark: 3, bleed: 3, knock: 0.2, execute: 0 };
-
-export function afflict(run: WarpathRun, si: number, e: Enemy, st: Status): void {
+/** A rule's status on an enemy: control goes through the shared meter (warpath/control.ts); an execute finishes a
+ *  low non-boss. */
+export function afflict(run: WarpathRun, si: number, e: Enemy, st: Status, secs?: number): void {
   if (st === 'execute') {
     if (!e.boss && e.hp < e.maxHp * 0.25) hurtEnemy(run, si, e, e.hp);
     return;
   }
-  if (e.boss && (st === 'stun' || st === 'knock')) return;
-  if (st === 'knock') {
-    const d = Math.hypot(e.x - run.hx, e.y - run.hy) || 1;
-    e.x += ((e.x - run.hx) / d) * 1.5;
-    e.y += ((e.y - run.hy) / d) * 1.5;
-    return;
-  }
-  e.status[st] = Math.max(e.status[st] ?? 0, STATUS_SECS[st]);
+  if (st === 'knock') knockBack(e, run.hx, run.hy, W.control.knockPush);
+  else layStatus(e, st, secs);
 }
+
+/** What a weapon's rule extras leave on a body it wounds (WARPATH.extras). */
+const MARK_OF: Record<WeaponMark, { status: Status; odds: number }> = {
+  suppress: { status: 'slow', odds: W.extras.suppress },
+  shock: { status: 'daze', odds: W.extras.shock },
+  quake: { status: 'slow', odds: W.extras.quake },
+};
 
 /** A knot of bodies that shrugged a hit off shows a tick. */
 const wardFx = (run: WarpathRun, e: Enemy) => {
@@ -206,7 +208,7 @@ export function strike(run: WarpathRun, grid: Grid, si: number, g: WGun, target:
     }
     if (first) {
       for (const q of live) if (q.kind === 'onHit' && (!q.only || (q.only === 'melee') === g.melee) && rand(run) < q.chance) afflict(run, si, e, q.status);
-      if (g.suppress) afflict(run, si, e, 'daze');
+      for (const mk of g.marks ?? []) if (rand(run) < MARK_OF[mk].odds) afflict(run, si, e, MARK_OF[mk].status);
       if (g.slowing || s.spec === 'harrier' || (s.spec === 'suppressing' && !g.melee)) afflict(run, si, e, 'slow');
       if (s.spec === 'spotter') afflict(run, si, e, 'mark');
     }
@@ -229,8 +231,8 @@ export function strike(run: WarpathRun, grid: Grid, si: number, g: WGun, target:
     });
   }
   if (sixes.some((e) => e.again) && target.hp > 0) strike(run, grid, si, { ...g, ap: g.ap }, target, m, { ...aura }, relic, false);
-  // Surge, and Furious on the charge: a six hits again.
-  if (more && shot.six && (g.surge || boon(s, 'furious') || (charging && s.traits?.furious)) && target.hp > 0) strike(run, grid, si, g, target, m, aura, relic, false);
+  // Surge, a Furious boon, and Furious in melee: a six hits again.
+  if (more && shot.six && (g.surge || boon(s, 'furious') || (g.melee && s.traits?.furious)) && target.hp > 0) strike(run, grid, si, g, target, m, aura, relic, false);
 }
 
 /** What aims where nobody else does: a gun's strikes on the run (a rush, a blink). */
@@ -248,12 +250,18 @@ export function bestMelee(s: Squad): WGun | undefined {
   return best;
 }
 
-/** A body run down in a charge: a blow from its best melee weapon and its Impact hits (2+ to hit, each on its own save). */
+/** A body run down in a charge: a blow from its best melee weapon and its Impact hits. */
 export function rushBlow(run: WarpathRun, grid: Grid, si: number, e: Enemy, m: Mods): void {
   const s = run.squads[si];
   // A hero with no blade to speak of still does its guns' work as it goes through.
   const g = bestMelee(s) ?? (si === 0 ? s.guns[0] : undefined);
   if (g) strike(run, grid, si, g, e, m, NO_AURA, false, false);
+  impactHits(run, si, e, m);
+}
+
+/** A squad's Impact(X) on a body: X hits at 2+, each on its own save (Heavy Impact at AP 1). */
+export function impactHits(run: WarpathRun, si: number, e: Enemy, m: Mods): void {
+  const s = run.squads[si];
   const n = s.traits?.impact ?? 0;
   const k = run.enemyKinds[e.kind];
   for (let i = 0; i < n && e.hp > 0; i++) {
@@ -262,6 +270,19 @@ export function rushBlow(run: WarpathRun, grid: Grid, si: number, e: Enemy, m: M
     if (k.body && shrug(run, k.body, false)) { wardFx(run, e); continue; }
     hurtEnemy(run, si, e, m.dmg * (1 + Math.floor(s.level / W.levels.dmgEvery) * 0.5));
   }
+}
+
+/** Impact on any class, off the rush: every so often, its hits on the nearest foe in touch. */
+function impactStep(run: WarpathRun, grid: Grid, si: number, dt: number, m: Mods): void {
+  const s = run.squads[si];
+  if (!s.traits?.impact || s.rush) return;
+  s.impactCd = (s.impactCd ?? 0) - dt;
+  if (s.impactCd > 0) return;
+  const o = originOf(run, s);
+  const e = grid.pick(o.x, o.y, W.extras.impactReach);
+  if (!e) { s.impactCd = 0.25; return; }
+  s.impactCd = W.extras.impactEvery;
+  impactHits(run, si, e, m);
 }
 
 /** The enemy a gun aims at: the nearest in reach, or the toughest for a Sniper; a Hunter's look for elites and bosses
@@ -318,6 +339,7 @@ export function fireAll(run: WarpathRun, grid: Grid, dt: number): void {
       g.cd = clock.cd; g.pending = clock.pending; g.gap = clock.gap; g.next = clock.next;
     }
     timedRules(run, grid, si, dt, m, aura);
+    impactStep(run, grid, si, dt, m);
     passives(run, grid, si, dt);
     if (s.traits?.buffs?.length || s.spec === 'warBanner') buffStep(run, s, dt, m);
     if (s.spec === 'fieldSurgeon') surgeonStep(run, s, dt, m);
@@ -365,7 +387,7 @@ function passives(run: WarpathRun, grid: Grid, si: number, dt: number): void {
   if (s.pulse > 0) return;
   s.pulse = R.pulseEvery;
   const o = originOf(run, s);
-  if (s.traits?.fear) grid.near(o.x, o.y, R.fearR, (e) => { if (!e.boss) afflict(run, si, e, 'daze'); });
+  if (s.traits?.fear) grid.near(o.x, o.y, R.fearR, (e) => { afflict(run, si, e, 'daze'); });
   for (const f of s.skills) if (f.kind === 'field') grid.near(o.x, o.y, f.radius * TILE, (e) => { afflict(run, si, e, f.status); });
 }
 

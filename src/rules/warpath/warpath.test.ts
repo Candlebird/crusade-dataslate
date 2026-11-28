@@ -17,7 +17,10 @@ import { chunkTerrain, Grid, inCover } from './field';
 import { heroCooldown, squadStep } from './squads';
 import { roleOf } from './traits';
 import { bankRenown, cantTake, laurelsFor, metaOf, NODE_IDS, nodeCost, nodeState, HONOURS, prestige, PRESTIGE, renownOf, resetTree, takeNode, TREE, TREE_FX } from './meta';
-import { hurtEnemy, strike } from './combat';
+import { afflict, fireAll, hurtEnemy, NO_AURA, strike } from './combat';
+import { shove } from './control';
+import { ARCHETYPE } from '../archetype/data';
+import { controllable, wearControl } from '../archetype/control';
 import { mods } from './mods';
 
 const echoes = normalizeBook(JSON.parse(readFileSync('armies/void-echoes.gf.json', 'utf8')));
@@ -309,6 +312,10 @@ describe('Warpath', () => {
     s.wounds = 0;
     s.level = 0;
     s.tough = 1;
+    // On the field and open to a blow: not mid-charge, off in reserve, or just regrouped.
+    delete s.rush;
+    delete s.reserve;
+    s.safe = 0;
     hurtSquad(run, s, 500);
     expect(s.alive).toBe(s.size - 1);
     expect(s.wounds).toBe(0);
@@ -705,7 +712,9 @@ describe('Warpath', () => {
     es[0].y = run.hy;
     es[1].x = run.hx + 5;
     es[1].y = run.hy;
+    // A throw-back is control: one whose meter has just filled stands firm (archetype/control.ts).
     es[1].boss = 'captain';
+    es[1].immune = 2;
     run.doctrines.rallyingCry = 2;
     run.stratagems = { lastLine: true };
     run.hp = 10;
@@ -716,6 +725,77 @@ describe('Warpath', () => {
     expect(es[1].x).toBeCloseTo(run.hx + 5);
     expect(run.hp).toBeGreaterThan(10);
     expect(run.shield).toBeCloseTo(run.maxHp * STRATAGEMS.lastLine.shield);
+  });
+
+  it('control: every slow, stun and throw-back goes through the one meter, a boss filling it twice as fast', () => {
+    const { run, es } = dummies('ctl', [[0, 0], [0, 0]]);
+    const [grunt, boss] = es;
+    boss.boss = 'captain';
+    const C = ARCHETYPE.control;
+    // A stun lands in full on both at first; the boss's meter fills twice as fast.
+    afflict(run, 1, grunt, 'stun');
+    afflict(run, 1, boss, 'stun');
+    expect(grunt.status.stun).toBeCloseTo(WARPATH.control.secs.stun);
+    expect(boss.status.stun).toBeCloseTo(WARPATH.control.secs.stun);
+    expect(boss.ctl).toBeCloseTo(2 * (grunt.ctl ?? 0));
+    // Keep stunning the boss: the meter fills, cuts the last one short, and it shrugs control off for a while.
+    for (let i = 0; i < 10; i++) afflict(run, 1, boss, 'stun');
+    expect(boss.immune).toBeCloseTo(C.immune);
+    delete boss.status.stun;
+    afflict(run, 1, boss, 'slow');
+    expect(boss.status.slow).toBeUndefined();
+    // A throw-back too: the boss stands firm while immune, the grunt is thrown.
+    boss.x = grunt.x = run.hx + 4;
+    boss.y = grunt.y = run.hy;
+    shove(run, run.hx, run.hy, 8, 3);
+    expect(grunt.x).toBeCloseTo(run.hx + 7);
+    expect(boss.x).toBeCloseTo(run.hx + 4);
+    // It wears off.
+    wearControl(boss, C.immune + 0.1);
+    expect(controllable(boss)).toBe(true);
+  });
+
+  it('rule extras ride on any class: Impact hits off the rush, Suppressing Fire and Shock leave their marks', () => {
+    const { run, es } = dummies('ext', [[0, 0]]);
+    const s = run.squads[0];
+    s.traits = { ...(s.traits ?? {}), impact: 6 };
+    s.role = 'gunline';
+    // Nothing else of its own goes off: only the Impact can hurt it.
+    const guns = s.guns;
+    s.guns = [];
+    s.timed = [];
+    s.relics = [];
+    s.caster = 0;
+    es[0].x = run.hx + 1;
+    es[0].y = run.hy;
+    es[0].hp = es[0].maxHp = 999;
+    const g = new Grid(4);
+    g.build(run.enemies);
+    fireAll(run, g, 1 / 60);
+    expect(es[0].hp).toBeLessThan(999);
+    const gun = { ...guns[0], marks: ['shock' as const] };
+    let dazed = 0;
+    for (let i = 0; i < 200; i++) {
+      delete es[0].status.daze;
+      es[0].ctl = 0;
+      delete es[0].immune;
+      strike(run, g, 0, { ...gun, reliable: true }, es[0], mods(run), NO_AURA, false, false);
+      if (es[0].status.daze) dazed++;
+    }
+    expect(dazed).toBeGreaterThan(0);
+  });
+
+  it('a force that cannot fill the cap is short-handed: its hits land harder and its hero is tougher, by the share left empty', () => {
+    const full = forceOf(2);
+    const hero = heroesOf(full)[0];
+    const lone = { ...full, units: [hero] } as Force;
+    const a = newRun({ force: full, heroId: hero.id, books: [echoes], mode: 'normal', date: '2026-11-04', seed: 'sh', theme: echoes });
+    const b = newRun({ force: lone, heroId: hero.id, books: [echoes], mode: 'normal', date: '2026-11-04', seed: 'sh', theme: echoes });
+    const fielded = a.squads[0].points + a.bench.reduce((n, s) => n + s.points, 0);
+    expect(a.short ?? 0).toBeCloseTo(Math.max(0, WARPATH.cap - fielded) / WARPATH.cap);
+    expect(b.short).toBeCloseTo((WARPATH.cap - b.squads[0].points) / WARPATH.cap);
+    expect(mods(b).dmg / mods(a).dmg).toBeCloseTo((1 + WARPATH.short.dmg * b.short!) / (1 + WARPATH.short.dmg * (a.short ?? 0)));
+    expect(b.maxHp).toBeGreaterThan(a.maxHp);
   });
 
   it('a stratagem turns up once both its doctrines are at level 3, and only once', () => {

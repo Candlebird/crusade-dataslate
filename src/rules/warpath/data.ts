@@ -1,8 +1,14 @@
+import type { SquadRole } from './types';
+
 // Warpath's numbers in one place, for tuning after playtests. Distances are inches on an endless field; times are seconds.
 
 export const WARPATH = {
   /** Most points on the field, the hero included (real OPR points). */
   cap: 1500,
+  /** A force with fewer points than the cap to field (all its playable units, the hero included) is short-handed: for
+   *  each share of the cap it can't fill, every hit lands `dmg` and the hero's HP is `hp` times that share harder. The
+   *  same for any force (it's the cap that sets it, never the force). */
+  short: { dmg: 0.35, hp: 0.35 },
   /** The fixed step the sim runs at. */
   step: 1 / 60,
   /** A listed range in inches becomes this many inches on the field (so a 24" gun reaches about a third of the screen). */
@@ -30,10 +36,19 @@ export const WARPATH = {
   losses: { aggro: 8, squadDmg: 1, squadHp: 2, regen: 10, regroup: 6, back: 0.5, safe: 4 },
   /** Flyers make straight strafing runs: `speed` inches a second at the thickest pack within `seek` of the hero, `over`
    *  past it and round again, firing `rate` x as fast (they're only over the target a moment). */
-  air: { speed: 34, seek: 24, over: 18, rate: 1.4 },
+  air: { speed: 34, seek: 24, over: 18, rate: 0.95 },
   /** Rules in numbers. `far`: 9" of table, on this field. Regeneration ignores a wound on 5+, a ward on 6+; Shadowborn
    *  takes this much off what can reach it. */
   rules: { far: 5.4, regen: 1 / 3, ward: 1 / 6, shadowborn: 2.4, shadowBoost: 4.8 },
+  /** Control on enemies (slow, daze, stun, a throw-back) runs through the shared control meter (archetype/control.ts,
+   *  warpath/control.ts) whatever lays it: a class, a rule, an order or a doctrine. `secs`: how long each status lasts
+   *  as a rule lays it (a throw-back puts `knock` s on the meter, and a knock on hit throws `knockPush`"). */
+  control: { secs: { slow: 2, stun: 0.8, daze: 2, mark: 3, bleed: 3, knock: 0.3, execute: 0 }, knockPush: 1.5 },
+  /** Rule extras on any class (archetype/extras.ts), in Warpath's numbers. Impact(X): X hits at 2+ on each body a rush
+   *  runs down, and on any class every `impactEvery` s on the nearest foe within `impactReach`" (Heavy Impact at AP 1).
+   *  Furious: a melee six to hit hits again. A wound from a weapon with Suppressing Fire slows `suppress` of the time,
+   *  Shock dazes `shock` of the time, Quake slows `quake` of the time. */
+  extras: { impactEvery: 3, impactReach: 2.5, suppress: 0.5, shock: 0.35, quake: 0.5 },
   /** Archetypes (ROLES below). */
   roles: {
     /** Gunline: stands and shoots until the hero's `holdLeash` off; a body still for `holdAfter` s fires `holdRate` faster. Artillery holds to `deployLeash`. */
@@ -42,26 +57,30 @@ export const WARPATH = {
     shellTime: 0.7, shellBlast: 1.5, shellCap: 200,
     /** Charger: a rush at `dash` x its speed (at least `rushMin`"/s) for up to `rushTime` s, `rushExtra`" out past the pack,
      *  at packs within `rushLeash`; it runs down up to `impactCap` bodies within `impactRadius`, fights `fight` s harder
-     *  (melee `chargeRate` faster), and rushes again `rushCd` s later. */
-    dash: 2.4, rushMin: 20, rushExtra: 5, rushLeash: 16, rushTime: 1.2, impactRadius: 2.5, impactCap: 24, fight: 4, chargeRate: 0.5, rushCd: 3,
+     *  (melee `chargeRate` faster), and rushes again `rushCd` s later. (2026-11-28 probe: Chargers did 1.8x the damage a
+     *  point of the rest; cap 24 → 10, charge rate 0.5 → 0.25, cooldown 3 → 4.) */
+    dash: 2.4, rushMin: 20, rushExtra: 5, rushLeash: 16, rushTime: 1.2, impactRadius: 2.5, impactCap: 10, fight: 4, chargeRate: 0.25, rushCd: 4,
     /** Phantom: every `blinkEvery` s it blinks into a knot of at least `knotMin` within `blinkSeek`, fights `blinkStay` s, blinks out. */
     blinkEvery: 9, blinkSeek: 18, blinkStay: 3, knotR: 5, knotMin: 3,
     /** Ambusher: off the field `ambushWait` s, then deploys on the flank of a pack within `deployLeash` for `ambushStay` s, its first blows `firstBlows` s charged. */
     ambushWait: 5, ambushStay: 10, firstBlows: 1.5,
     /** Reaver: wades into packs within `skirmishLeash`; with `crowdFew` or `crowdMany` bodies within `crowdR` a hit has this chance of another. */
-    crowdR: 4, crowdFew: 5, crowdMany: 10, crowdFewOdds: 0.35, crowdManyOdds: 0.7,
+    crowdR: 4, crowdFew: 5, crowdMany: 10, crowdFewOdds: 0.28, crowdManyOdds: 0.55,
     /** Skirmisher: `ahead` in front of the hero, backing off foes within `kite` of it. Hunter: after elites and bosses within `huntR`, hitting them `huntMul` as hard. */
-    skirmishLeash: 16, ahead: 10, kite: 5, huntR: 26, huntMul: 1.25,
+    skirmishLeash: 16, ahead: 10, kite: 5, huntR: 26, huntMul: 1.1,
     /** Bulwark: `guardOut` from the hero on the side of the nearest foe within `guard`, stomping every `stompEvery` s, foes within `taunt` go for it first; Counter hits back. */
     guard: 14, guardOut: 6, stompEvery: 3, stompR: 3, taunt: 4, counter: 0.5,
     /** Support: `ferryReach` squads get models back `ferryRate` x as fast; a boon for `boonSecs` s on those within `boonReach` every `buffEvery` s. */
     ferryReach: 10, ferryRate: 2, boonSecs: 8, boonReach: 12, buffEvery: 8, mendReach: 10,
     /** Passive rules on a `pulseEvery` clock: Scout pulls Shards within `scoutPull`; Fear dazes foes within `fearR`. */
     pulseEvery: 0.5, scoutPull: 5, fearR: 5,
-    /** What arrives out of nowhere (a blink, an ambush) hits all within `heroSwarm`. The hero's orders are in HERO_POWERS. */
-    heroSwarm: 4,
+    /** What arrives out of nowhere (a blink, an ambush, the hero's whirl) hits all within `heroSwarm`, up to `swarmCap`. The hero's orders are in HERO_POWERS. */
+    heroSwarm: 4, swarmCap: 24,
     /** Fear on a squad: `shaken` s of firing at `shakenRate`. Boons: `speedBoon` x speed, +`reachBoon`" reach. */
     shaken: 2, shakenRate: 0.7, speedBoon: 1.3, reachBoon: 3.6,
+    /** Each class's pace (every attack it makes, x this; 1 when unset): the one dial for evening the classes out, set
+     *  from the live-forces probe (live.balance.test.ts). */
+    classRate: { gunline: 1.8, fortress: 1.5, skirmisher: 1.8, ambusher: 1.5, bulwark: 1.2, hunter: 0.9 } as Partial<Record<SquadRole, number>>,
   },
   /** How the horde's own rules play. */
   foes: {
@@ -95,7 +114,7 @@ export const WARPATH = {
   /** Relics fire a golden volley on their own clock. */
   relics: { Common: 20, Rare: 12, Legendary: 6, attacks: 6 },
   /** Caster(X) casts every `every` / X s: a blast of `hits` × X at AP `ap` around the thickest knot of enemies. */
-  caster: { every: 24, hits: 3, ap: 1, radius: 4, spellHits: 3, spellRadius: 3, reach: 20 },
+  caster: { every: 20, hits: 3, ap: 1, radius: 4, spellHits: 3, spellRadius: 3, reach: 20 },
   /** Heal and Shield rules: HP onto the hero for each wound the rule names, every `every` OPR rounds × `round` s. */
   ability: { round: 8, hpPer: 3, barrageRadius: 3 },
   /** Pickups: reach to collect, how far the pull goes, rations (a share of HP), beacons (pull every gem). */
@@ -105,7 +124,7 @@ export const WARPATH = {
   spawn: {
     ring: 48, perSec: 2.75, perMin: 1.05, maxField: 900,
     /** Wounds and damage grow by these shares each minute from the start. */
-    hpPerMin: 0.24, dmgPerMin: 0.09,
+    hpPerMin: 0.26, dmgPerMin: 0.09,
     /** Every 5 min the mix steps tougher; the tiers by points a model (cheapest third, middle, dearest). */
     shiftEvery: 300,
     /** Past this many minutes, wounds and damage grow by these shares a minute. */
@@ -258,7 +277,7 @@ export const SPECS = {
   massSpell: { role: 'mystic', name: 'Mass Spell', text: 'Spells reach 50% wider and land 50% more hits.', radius: 1.5, hits: 1.5 },
   fieldSurgeon: { role: 'support', name: 'Field Surgeon', text: 'Every 5s a model back on a unit near it, and the hero mends 1.5% HP.', every: 5, heal: 0.015 },
   warBanner: { role: 'support', name: 'War Banner', text: 'Its boons come 40% sooner and reach twice as far.', every: 0.6, reach: 2 },
-  marksman: { role: 'hunter', name: 'Marksman', text: 'Hits elites and bosses 75% harder instead of 25%.', mul: 1.75 },
+  marksman: { role: 'hunter', name: 'Marksman', text: 'Hits elites and bosses 75% harder instead of 10%.', mul: 1.75 },
   spotter: { role: 'hunter', name: 'Spotter', text: 'What it hits is marked: everyone does 25% more damage to it.' },
   outrider: { role: 'skirmisher', name: 'Outrider', text: 'Pulls Shards in from three times as far.', pull: 3 },
   harrier: { role: 'skirmisher', name: 'Harrier', text: 'Slows what it hits, and fires 30% faster on the move.', rate: 1.3 },

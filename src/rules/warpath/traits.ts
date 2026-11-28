@@ -2,6 +2,7 @@ import type { CatalogBook, Unit } from '../../model/types';
 import type { Status } from '../abilities';
 import type { Gun } from '../autoBattle';
 import { hasRule, ruleRating } from '../engine';
+import { extrasOf } from '../archetype/extras';
 import { rand } from '../training/rng';
 import { POWER_OF, WARPATH, type PowerId } from './data';
 import { blastRadius } from './mods';
@@ -56,7 +57,6 @@ export function gunFlags(g: Gun, rules: string[], unit: string[]): Partial<WGun>
   if (on('Duelist')) f.duelist = true;
   if (on('Reaping')) f.reaping = true;
   if (on('Rapid Volley')) f.rapid = true;
-  if (on('Suppressing Fire')) f.suppress = true;
   if (on('Slowing Strike')) f.slowing = true;
   if (on('Demolish')) f.demolish = true;
   if (on('Disintegrate')) f.crack = { def: 3, ap: 2 };
@@ -81,13 +81,14 @@ const BUFFS: [string, BoonId][] = [
   ['Speed Buff', 'speed'], ['Increased Shooting Range Buff', 'reach'], ['Evasive Buff', 'evade'],
 ];
 
-/** A squad's rules that aren't about being hit. */
-export function traitsFrom(rules: string[]): SquadTraits | undefined {
+/** A squad's rules that aren't about being hit: Impact and Furious are the shared rule extras (archetype/extras.ts). */
+export function traitsFrom(u: Unit): SquadTraits | undefined {
+  const rules = allRules(u);
+  const x = extrasOf(u);
   const t: SquadTraits = {};
-  if (own(rules, 'Furious') || own(rules, 'Ancient Wrath')) t.furious = true;
-  const impact = ruleRating(rules, 'Impact') ?? ruleRating(rules, 'Heavy Impact');
-  if (impact) t.impact = impact;
-  if (hasRule(rules, 'Heavy Impact') || hasRule(rules, 'Mighty Horns')) t.impactAp = 1;
+  if (x.furious) t.furious = true;
+  if (x.impact) t.impact = x.impact;
+  if (x.impact && (hasRule(rules, 'Heavy Impact') || hasRule(rules, 'Mighty Horns'))) t.impactAp = 1;
   if (hasRule(rules, 'Scout')) t.scout = true;
   if (hasRule(rules, 'Transport')) t.ferry = true;
   if (hasRule(rules, 'Counter')) t.counter = true;

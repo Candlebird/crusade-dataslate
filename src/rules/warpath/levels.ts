@@ -5,6 +5,7 @@ import type { IconName } from '../../components/Icon';
 import type { Card, Squad, SquadRole, WarpathRun } from './types';
 import { has, NODE_IDS, TREE, TREE_FX } from './meta';
 import { roleOf } from './traits';
+import { shove } from './control';
 
 // Level-ups: the XP curve (slow start, steeper late), three cards (call a unit in, drill one, or a doctrine), three
 // rerolls a run, skip for a heal. Once nothing is left to take, a level-up is score and a little healing.
@@ -268,12 +269,7 @@ function rally(run: WarpathRun) {
   const l = doc(run, 'rallyingCry');
   if (!l) return;
   const R = DOCTRINES.rallyingCry;
-  for (const e of run.enemies) {
-    const d = Math.hypot(e.x - run.hx, e.y - run.hy);
-    if (e.boss || e.guard !== undefined || d > R.reach || d < 1e-6) continue;
-    e.x += ((e.x - run.hx) / d) * R.push * l;
-    e.y += ((e.y - run.hy) / d) * R.push * l;
-  }
+  shove(run, run.hx, run.hy, R.reach, R.push * l);
   run.hp = Math.min(run.maxHp, run.hp + run.maxHp * R.heal * l);
   if (run.stratagems?.lastLine) run.shield = Math.max(run.shield ?? 0, run.maxHp * STRATAGEMS.lastLine.shield);
   run.fx.push({ kind: 'land', x: run.hx, y: run.hy, n: R.reach, t: 0.6 });

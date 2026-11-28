@@ -5,6 +5,7 @@ import { abilitiesOf, effectsOf, type Effect } from '../abilities';
 import { fighter, type Gun } from '../autoBattle';
 import { unitName } from '../battle';
 import { hasRule, ruleRating } from '../engine';
+import { extrasOf, type Extras } from '../archetype/extras';
 import { WARPATH } from './data';
 import { blastRadius } from './mods';
 import { allRules, blowFrom, bodyFrom, gunFlags, roleOfUnit, spellsOf, traitsFrom, waysFrom } from './traits';
@@ -51,11 +52,12 @@ export function kindOf(u: Unit, hero: boolean): SquadKind {
 export const gunReach = (range: number, advance: number) =>
   range > 0 ? Math.max(W.minReach, Math.min(W.maxReach, range * W.rangeMul)) : Math.max(W.follow.sallyMin, advance * 2 * W.follow.sallyMul);
 
-function wgun(g: Gun, u: Unit, advance: number, hitShoot: number, hitMelee: number): WGun {
+function wgun(g: Gun, u: Unit, advance: number, hitShoot: number, hitMelee: number, marks?: Extras['marks']): WGun {
   const w = u.weapons.find((x) => x.name === g.name);
   const rules = [...(w?.rules ?? []), ...(w?.traits ?? []).map((t) => t.name)];
   return {
     ...gunFlags(g, rules, allRules(u)),
+    ...(marks?.[g.name] ? { marks: marks[g.name] } : {}),
     name: g.name, melee: g.melee, reach: gunReach(g.range, advance), attacks: g.attacks, ap: g.ap,
     hitMod: g.hitMod + (g.melee ? hitMelee : hitShoot), blast: g.blast, deadly: g.deadly, rending: g.rending, reliable: g.reliable,
     indirect: hasRule(rules, 'Indirect'), sniper: g.name.includes('Sniper') || hasRule(rules, 'Sniper') || hasRule(rules, 'Takedown'),
@@ -91,12 +93,12 @@ export function squadOf(u: Unit, hero = false, books?: CatalogBook[]): Squad {
   if (fuse && !skills.some((e) => e.kind === 'deathBlast')) skills.push({ kind: 'deathBlast', dmg: fuse, radius: 1 });
   const rules = allRules(u);
   const body = bodyFrom(rules);
-  const traits = traitsFrom(rules);
+  const traits = traitsFrom(u);
   const spells = caster ? spellsOf(u, books) : undefined;
   return {
     unitId: u.id, name: unitName(u), kind: kindOf(u, hero), points: u.points, quality: u.quality, defense: u.defense + Math.round(f.defMod),
     tough, size, alive: size, wounds: 0, regen: W.losses.regen, level: 0, maxLevel: maxLevelOf(u),
-    guns: f.guns.map((g) => wgun(g, u, advance, f.hitShoot, f.hitMelee)),
+    guns: f.guns.map((g) => wgun(g, u, advance, f.hitShoot, f.hitMelee, extrasOf(u).marks)),
     skills, timed: timed.filter((t) => !(caster && t.source.toLowerCase().startsWith('caster'))), caster, castCd: caster ? W.caster.every / caster / 2 : 0,
     relics: u.relics.map((r) => ({ name: r.name, tier: r.tier, cd: W.relics[r.tier] / 2 })),
     x: 0, y: 0, advance, frenzy: 1, frenzyLeft: 0, angle: 0, dealt: 0, kills: 0, guessed,
