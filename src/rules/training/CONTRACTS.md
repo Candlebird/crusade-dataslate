@@ -375,6 +375,7 @@ Numbers in `TRAINING.finale` (from, step, to, bars, climb, endless, rise, riseEv
 - `pinCost(run)` (pin.base + pin.perWave × wave), `pinProblem`, `pinRecipe(run, unitId)` sets `run.pin`; `shards.drawDraft` puts one of the recipe's missing Shards (`pinnedShard`) in the hand at random and clears it. `missingSlots(slots, shards)`, `counterScore(role, waves)` over `TRAINING.counters`.
 
 ### Wave themes and the preview (waves.ts, waveKinds.ts)
+- moves.ts tower swap: `towerSwapReady(run, id)`, `towerSwapProblem`, `towerSwap(run, id, otherId)`: one swap for the whole run (`run.lastSwap`), again `TRAINING.swap.every` waves on; any crafted unit or defence with any other piece, route kept open.
 - `themeOf(run, w)`: a wave's kinds from its own dice (`siegeDice(run, 'kind', w)`: the run's seed, the week's in a siege), so they're fixed from the start. `waveTheme`: always one kind (a boss wave: its boss and that one kind). `previewWaves(run, n = wave.preview)` for the panel and the bot (`comingKinds`, `botRole`, `botPin`).
 
 ### kits.ts (not in index.ts; import directly)

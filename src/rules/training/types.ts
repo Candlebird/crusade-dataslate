@@ -338,6 +338,8 @@ export interface TrainingRun {
   crafted: string[];
   /** Units (piece ids) that made their Scout or Ambush move this build phase (moves.ts); cleared when a wave starts. */
   moved?: number[];
+  /** run.wave at the run's last tower swap (moves.ts towerSwap: one for the whole run, again TRAINING.swap.every waves on). */
+  lastSwap?: number;
   enemies: Enemy[];
   queue: SpawnPlan[];
   /** Patches of dangerous terrain, each by its top-left cell (TRAINING.terrain.size square). */

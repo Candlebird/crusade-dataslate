@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Campaign, Force } from '../../model/types';
 import { unitPortrait } from '../../model/emblem';
 import {
-  ackStale, bankVictory, continueEndless, finalBoss, defaultByKey, clearSave, loadRun, pickCard, rerollCards, pieceAt, pieceById, placeDraft, quitRun, ambushSwap, scoutMove, scoutMoveProblem, saveRun, staleSave, startWave,
+  ackStale, bankVictory, continueEndless, finalBoss, defaultByKey, clearSave, loadRun, pickCard, rerollCards, pieceAt, pieceById, placeDraft, quitRun, ambushSwap, towerSwap, scoutMove, scoutMoveProblem, saveRun, staleSave, startWave,
   type Phase, type RunMode, type SavedRun, type Tile, type TrainingRun,
 } from '../../rules/training';
 import { TRAINING } from '../../rules/downtimeData';
@@ -226,7 +226,8 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const hand = run.draft.hand;
   // A hand Shard is unknown until it is down: the ghost is a bare footprint.
   // A move whose unit has gone, or whose build phase ended, is no move any more.
-  const moveNow = moving && build && !craftNow && pieceById(run, moving.id)?.kind === 'unit' ? moving : null;
+  const moverKind = moving ? pieceById(run, moving.id)?.kind : undefined;
+  const moveNow = moving && build && !craftNow && (moverKind === 'unit' || (moving.rule === 'swap' && moverKind === 'default')) ? moving : null;
   const scouting = moveNow?.rule === 'scout' ? moveNow : null;
   const placing = scouting || (build && !craftNow && run.draft.step === 'place' && pick !== null && hand[pick]) ? true : undefined;
   const glow = craftNow ? new Set(craftNow.uses) : focus ? new Set(focus) : build ? glowIds(run) : undefined;
@@ -239,7 +240,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
       const done = () => { setMoving(null); setSel(moveNow.id); refresh(); };
       if (moveNow.rule === 'scout') act(() => scoutMove(run, moveNow.id, place.x, place.y), done);
       else if (!p || p.id === moveNow.id) toast('Tap another piece to swap with (or Cancel).', 'error');
-      else act(() => ambushSwap(run, moveNow.id, p.id), done);
+      else act(() => (moveNow.rule === 'swap' ? towerSwap : ambushSwap)(run, moveNow.id, p.id), done);
       return;
     }
     if (craftNow) {
@@ -296,7 +297,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const craftName = !craftNow ? '' : craftNow.def ? defaultByKey(craftNow.def)?.name ?? 'The defence'
     : run.recipes.find((r) => r.unitId === craftNow.unitId)?.name ?? 'The unit';
   const mover = moveNow ? pieceById(run, moveNow.id) : undefined;
-  const moverName = mover?.kind === 'unit' ? mover.name : 'The unit';
+  const moverName = mover?.kind === 'unit' || mover?.kind === 'default' ? mover.name : 'The tower';
   const scoutWhy = scouting ? (x: number, y: number) => scoutMoveProblem(run, scouting.id, x, y) : undefined;
 
   // The map (with the HUD over it) is the stage; the panels sit beside it, or under it on a phone. The header's ×

@@ -3,6 +3,8 @@ import type { Category } from '../../rules/data';
 import { FX_COLOR, type DefaultTower, type Grade, type RubblePiece, type ShardPiece, type Tile, type UnitTower } from '../../rules/training';
 import type { ShardType } from '../../rules/downtimeData';
 import { drawEmblem } from '../Emblem';
+import { ROLES } from '../../rules/warpath/data';
+import { roleOfTower } from '../../rules/training/specs';
 import { RUBBLE_ICON, SHARD_ICON, alpha, drawIcon, gradeTint, label, pipRow, roundRect, shade, shardColor } from './art';
 
 // Canvas drawing for the pieces on the Training map: Shards, rubble, default towers and crafted units. Same frame as
@@ -137,6 +139,7 @@ export function drawUnit(ctx: CanvasRenderingContext2D, t: UnitTower, s: number,
   if (face) drawEmblem(ctx, face, t.x * s + s * 0.28, t.y * s + s * 0.28, s * 1.44);
   else label(ctx, t.name.slice(0, 1).toUpperCase(), (t.x + 1) * s, (t.y + 1) * s + 1, s * 0.95, color);
   if (t.up) pipRow(ctx, (t.x + 1) * s, t.y * s + Math.max(2, s * 0.14), t.up, Math.max(1.5, s * 0.11), '#ffd45a');
+  classBadge(ctx, t, s);
   const cx = (t.x + 1) * s;
   const cy = (t.y + 1) * s;
   const ring = (col: string, r: number, dash?: number[]) => {
@@ -160,6 +163,22 @@ export function drawUnit(ctx: CanvasRenderingContext2D, t: UnitTower, s: number,
     ring(HOLD_COLOR, 1.15, [Math.max(2, s * 0.3), Math.max(2, s * 0.2)]);
     ctx.restore();
   }
+}
+
+/** A unit's class badge, its kit at a glance: the class icon in its colour on a dark disc, at the plate's lower right. */
+function classBadge(ctx: CanvasRenderingContext2D, t: UnitTower, s: number) {
+  const role = ROLES[roleOfTower(t)];
+  const r = Math.max(5, s * 0.36);
+  const x = (t.x + 2) * s - r * 0.85;
+  const y = (t.y + 2) * s - r * 0.85;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#101317';
+  ctx.fill();
+  ctx.strokeStyle = role.color;
+  ctx.lineWidth = Math.max(1, r * 0.16);
+  ctx.stroke();
+  drawIcon(ctx, role.icon, x, y, r * 1.3, role.color);
 }
 
 /** What a default tower's plate is rimmed in: plain steel, so it never reads as a unit's category colour. */

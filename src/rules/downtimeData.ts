@@ -340,6 +340,9 @@ export const TRAINING = {
    * recipe still needs (its type and grade). One draft only.
    */
   pin: { base: 8, perWave: 2 },
+  /** Tower swap (moves.ts): between waves, one tower (any) may trade places with another piece; the run's next swap comes
+   *  `every` waves on. One for the whole run, not one for each tower. */
+  swap: { every: 10 },
   /** What counters each kind of Echo (soft: a force without it loses base HP, not the run): the classes whose kits
    *  answer it best. Shown on the wave preview; the bot's planner reads it. */
   counters: {

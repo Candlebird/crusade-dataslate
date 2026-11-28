@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newUnit } from '../../model/factory';
 import { N, noBuild, open } from './map';
-import { ambushSwap, ambushSwapProblem, hasMoved, scoutMove, scoutMoveProblem } from './moves';
+import { ambushSwap, ambushSwapProblem, hasMoved, scoutMove, scoutMoveProblem, towerSwap, towerSwapProblem } from './moves';
+import { TRAINING } from '../downtimeData';
 import { unitTower } from './recipes';
 import { shardPiece, toRubble } from './shards';
 import { startWave } from './run';
@@ -85,5 +86,31 @@ describe('Scout and Ambush', () => {
     expect(run.moved).toBeUndefined();
     run.phase = 'build';
     expect(ambushSwapProblem(run, t.id, r.id)).toBeNull(); // rubble too
+  });
+});
+
+describe('the tower swap', () => {
+  it('one for the whole run: a tower trades places, then no tower may swap until swap.every waves on', () => {
+    const run = blankRun();
+    const a = testUnit();
+    const b = testUnit({ x: 30, y: 30 });
+    const s = shardPiece(run.nextId++, freeSpot({ ...run, pieces: [a, b] }, 10, 10), 'assault', 1, false);
+    run.pieces.push(a, b, s);
+    run.wave = 3;
+    expect(towerSwapProblem(run, s.id, a.id)).toMatch(/Only a tower/);
+    expect(towerSwapProblem(run, a.id, a.id)).toMatch(/another/);
+    const [as, ss] = [{ x: a.x, y: a.y }, { x: s.x, y: s.y }];
+    towerSwap(run, a.id, s.id);
+    expect(a).toMatchObject(ss);
+    expect(s).toMatchObject(as);
+    // Used: neither that tower nor any other may swap again yet.
+    expect(towerSwapProblem(run, a.id, b.id)).toMatch(/used/);
+    expect(towerSwapProblem(run, b.id, a.id)).toMatch(/used/);
+    run.wave = 3 + TRAINING.swap.every - 1;
+    expect(towerSwapProblem(run, b.id, a.id)).toMatch(/after wave 13/);
+    run.wave = 3 + TRAINING.swap.every;
+    expect(towerSwapProblem(run, b.id, a.id)).toBeNull();
+    run.phase = 'wave';
+    expect(towerSwapProblem(run, b.id, a.id)).toMatch(/between waves/);
   });
 });
