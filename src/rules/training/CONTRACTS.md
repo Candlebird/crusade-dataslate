@@ -21,6 +21,8 @@ Done already (foundation): `map.ts`, `rng.ts`, `board.ts`, `types.ts`, `economy.
 | UnitTower.grit, UnitTower.relics (set at craft), TowerGun.relic | recipes.unitTower (via veterans.gritOf, relics.socketsOf) |
 | UnitTower.relics[].cd, Tower.rush, UnitTower.brace (set), dmgBoost from a brace ward | relics.ts (run.startWave resets via resetSockets, rush, brace 0) |
 | UnitTower.brace (spent on a grab) | holds.ts |
+| UnitTower.kit (kit clocks and counters), UnitTower.extras (set at craft) | kits.ts (extras: recipes.unitTower) |
+| Enemy.ctl, Enemy.immune (control meter) | archetype/control.ts, via kits.controlFor; worn in combat.tickEnemies |
 | UnitTower.xp | run.ts (XP at wave end) |
 | credits, luck, mends | economy.ts |
 | baseHp | waves.ts (leaks), economy.ts (mends) |
@@ -73,6 +75,7 @@ lords.lordTick(run, dt)        // real Echo Lords: ward up, Dread -1 hit near it
 affixes.affixTick(run, dt)     // Regenerating mends Echoes (not bosses); a Vengeful rush wears off
 combat.abilities(run, dt)      // timed skills, fields, bleed fields, Vigor bleed
 relics.relics(run, dt)         // rush wears down; each socket's clock; one that goes off restarts it (fx gold)
+combat.kits(run, dt)           // kit clocks: Charge, Impact, Lie in wait, Blink, Noxious, Overcharge, Bomb Run, Miasma, Bloodlust
 combat.holds(run, dt)          // grab / release (before walking, so held enemies stand still)
 combat.fireAll(run, dt)        // volleys; hurt() pays kills, death-blasts, boss → cards.offerCards
 combat.tickEnemies(run, dt)    // statuses, dots, regrab cooldowns
@@ -365,8 +368,11 @@ Numbers in `TRAINING.finale` (from, step, to, bars, climb, endless, rise, riseEv
 - `playRun(units: Unit[], seed: number, opts?: { maze?; maxWaves?; dt?; nexus?; drill?; siege? }): TrainingRun`
 
 ### specs.ts (not in index.ts; import directly)
-- Two specs per Warpath archetype (`RoleId = SquadRole`; `roleFor(unit)` at craft sets `UnitTower.role`, `roleOfTower(t)` falls back on its category). `SPEC = { level, kills }`: a crafted unit may pick once it has `min(level, cap)` level-ups or `kills` kills; free and for good (`UnitTower.spec`).
-- `SPECS`, `specById`, `specsOf(role)`, `specReady`, `specDue(run)`, `specProgress(t)`, `specProblem(run, id, spec)`, `pickSpec(run, id, spec)` (static changes at the pick), `specRate(run, t)` (combat.rateOf), `specMul(t, e, boss)` (harm.cardMul).
+- Two specs per class (`RoleId = SquadRole`; the shared filing `archetype/filing.ts`: `roleFor(unit)` its best class, `rolesFor(unit)` a hybrid's two; `run.craft(..., role?)` sets `UnitTower.role`, `roleOfTower(t)` falls back on its category). `SIGNATURES[role]`: each class's signature text. `SPEC = { level, kills }`: a crafted unit may pick once it has `min(level, cap)` level-ups or `kills` kills; free and for good (`UnitTower.spec`).
+- `SPECS`, `specById`, `specsOf(role)`, `specReady`, `specDue(run)`, `specProgress(t)`, `specProblem(run, id, spec)`, `pickSpec(run, id, spec)` (adds a skill spec's skill), `specRate(run, t)` (combat.rateOf). Every other spec's work is in kits.ts, keyed by spec id.
+
+### kits.ts (not in index.ts; import directly)
+- Class signatures and specs, all numbers in `TRAINING.kits`, keyed by class and spec id, never by unit or force. Combat asks at fixed points: `aimOf`/`minReach` (harm.targetFor), `springAmbush`, `kitAp`, `kitBoost` (capped at `kits.boostCap`), `kitMul`, `phased` (combat.fire), `onHit`/`onWound` (after a landed hit / a wound), `onKill` (harm.hurt), `kitRate` (combat.rateOf), `holdMul`/`onRelease` (holds.ts), `kitAuras` (skills.auras), `stasisOn` (waves.speedOf), `kitTick` (run.step via combat.kits), `kitAtCraft` (run.craft). `controlFor(e, status, secs)`: every slow, daze, stun and knock goes through the control meter.
 
 ### trophies.ts (not in index.ts)
 - `TROPHIES` (10), `TROPHY_OF_TRICK`, `TROPHY_OF_SIG`, `trophyFor(trick, sig)`, `towerTrophy`. harm.hurt on a boss with a trick (real lord, Final lord, nemesis) sets run.trophyDue (to the killing unit or emplacement; a skill trophy to the top-killing unit if a Shard killed) before offerCards. Plain bosses leave none; none mends the base.
