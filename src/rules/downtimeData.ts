@@ -210,7 +210,7 @@ export const TRAINING = {
   auraRadius: 6,
   /** Every enemy has this many times its listed wounds (tuned with the balance bot, bot.balance.test.ts: a fresh sample force
    *  reaches about wave 18-23, as hard as the old waves with a fifth more wounds, since the players maze well). */
-  enemyHp: 0.23,
+  enemyHp: 0.26,
   /**
    * Holds: a crafted unit with Tough above 1 (not an Aircraft) grabs one walker in melee reach and holds it `perTough`
    * seconds per Tough, up to `max`; a boss or a monster is held `bigMul` as long. Let go, an enemy can't be grabbed
@@ -896,7 +896,7 @@ export const TRAINING = {
    * Shard's to hold). Tuned from a force that dealt 60,000 to the W44 colossus (the bot, its waves eased to play as that
    * force): on Hard it reaches the siege's last check, or wins the Final at 25, most of the time; on Insane (twice Hard)
    * less than half the time (modes.balance.test.ts). 20% under the first tuning (x12/x14, x24/x28 on an even ramp,
-   * which leaked on wave 2 on Insane), then ramped in to wave 15, not 10 (players couldn't finish Hard: the early waves outgrew a young maze); 2026-11-13 eased again to x8/x10 and x16/x20 (GM: Hard too hard); 2026-11-27, with the class kits, to x4.5/x5.5 and x9/x11 (a strong force wins Hard about 1 in 3 on the live bench, live.balance.test.ts). `reward`: the damage checks' and milestones'
+   * which leaked on wave 2 on Insane), then ramped in to wave 15, not 10 (players couldn't finish Hard: the early waves outgrew a young maze); 2026-11-13 eased again to x8/x10 and x16/x20 (GM: Hard too hard); 2026-11-27, with the class kits, other runs to x4.5 and x9, sieges kept at x8 and x16 (a strong force wins Hard about 1 in 3 on the live bench, live.balance.test.ts). `reward`: the damage checks' and milestones'
    * rewards times this, rounded up. A siege's modes start with the damage checks (siege.checksFrom); the colossus is the
    * same in every mode, and each mode has its own boards.
    */
@@ -906,8 +906,8 @@ export const TRAINING = {
     bossShare: 0.5,
     /** A boss on these waves has this share of its wounds besides (Hard and Insane only): the wave-15 Lord, Normal's toughest, lands as the ramp tops out. */
     bossWave: { 15: 0.9 } as Record<number, number>,
-    hard: { name: 'Hard', siege: 4.5, train: 5.5, reward: 1.5 },
-    insane: { name: 'Insane', siege: 9, train: 11, reward: 2 },
+    hard: { name: 'Hard', siege: 8, train: 4.5, reward: 1.5 },
+    insane: { name: 'Insane', siege: 16, train: 9, reward: 2 },
   },
   /**
    * Final waves (training/finale.ts, veterancy.ts). A run has a Final wave: `from` at first, `step` more for each step
@@ -1049,7 +1049,7 @@ export interface TrainingEnemyDef {
 export type TrainingEnemyShape = 'dart' | 'diamond' | 'pentagon' | 'chevron' | 'hexagon' | 'shield' | 'star' | 'spikes' | 'crown';
 
 export const TRAINING_ENEMIES: Record<TrainingEnemyKind, TrainingEnemyDef> = {
-  swarm: { name: 'Swarmling', desc: 'Fast and frail, in numbers.', hp: 3, speed: 1.6, defense: 6, armor: 0, cost: 1, leak: 1, from: 1, spawn: 'main', color: '#c9b458', size: 0.4, shape: 'dart' },
+  swarm: { name: 'Swarmling', desc: 'Fast and frail, in numbers.', hp: 3, speed: 1.6, defense: 6, armor: 0, cost: 1, leak: 1, from: 3, spawn: 'main', color: '#c9b458', size: 0.4, shape: 'dart' },
   drone: { name: 'Echo Drone', desc: 'The line infantry of the Echoes.', hp: 6, speed: 1.1, defense: 5, armor: 0, cost: 2, leak: 1, from: 1, spawn: 'main', color: '#8fa7c4', size: 0.5, shape: 'diamond' },
   spitter: { name: 'Spitter', desc: 'Soft, but slick: Defense 4.', hp: 5, speed: 0.9, defense: 4, armor: 0, cost: 3, leak: 1, from: 2, spawn: 'main', color: '#7fbf6a', size: 0.45, shape: 'pentagon' },
   outrider: { name: 'Outrider', desc: `Scout: races in on pad ${TRAINING.route.scoutAt} as the wave starts.`, hp: 5, speed: 2, defense: 5, armor: 0, cost: 3, leak: 1, from: 2, spawn: 'scout', color: '#e0a040', size: 0.45, shape: 'chevron' },
