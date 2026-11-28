@@ -34,6 +34,7 @@ interface GunAim { ang: number; pow: number; hold: boolean }
 const SPEED = { normal: 0.7, fast: 6 };
 /** How far from the aim handle (or the body) a press grabs it, in screen pixels. */
 const GRAB = 32;
+const NOTES_KEY = 'skirmish.notesHidden';
 /** Zoom: each button press, the most in (times filling the screen), and the margin round the whole field at the most out. */
 const ZOOM = { step: 1.25, max: 3, margin: 0.92 };
 
@@ -63,6 +64,12 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
   const [, bump] = useState(0);
   const redraw = () => bump((n) => n + 1);
   const [notes, setNotes] = useState<string[]>([]);
+  /** The last turn's notes folded to a pill; remembered on this device. */
+  const [notesHidden, setNotesHidden] = useState(() => localStorage.getItem(NOTES_KEY) === '1');
+  const hideNotes = (h: boolean) => {
+    setNotesHidden(h);
+    try { localStorage.setItem(NOTES_KEY, h ? '1' : '0'); } catch { /* private mode */ }
+  };
   const [sending, setSending] = useState(false);
   const [rawMode, setMode] = useState<Mode>('move');
   const [sel, setSel] = useState<number | null>(null);
@@ -447,7 +454,14 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
       </div>
 
       {notes.length > 0 && !moving && (
-        <div className="sk-notes" onClick={() => setNotes([])}>{notes.map((n, i) => (i ? <div key={i}>{n}</div> : <b key={i}>{n}</b>))}</div>
+        notesHidden ? (
+          <button className="sk-notes sk-notes-pill" onClick={() => hideNotes(false)}>Last turn ▾</button>
+        ) : (
+          <div className="sk-notes">
+            <button className="ghost sk-notes-hide" onClick={() => hideNotes(true)} aria-label="Hide the last turn">Hide ▴</button>
+            {notes.map((n, i) => (i ? <div key={i}>{n}</div> : <b key={i}>{n}</b>))}
+          </div>
+        )
       )}
 
       <div className="sk-bottom" ref={bottomBar}>
