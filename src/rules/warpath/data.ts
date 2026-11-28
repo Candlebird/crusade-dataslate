@@ -34,6 +34,15 @@ export const WARPATH = {
   /** Rules in numbers. `far`: 9" of table, on this field. Regeneration ignores a wound on 5+, a ward on 6+; Shadowborn
    *  takes this much off what can reach it. */
   rules: { far: 5.4, regen: 1 / 3, ward: 1 / 6, shadowborn: 2.4, shadowBoost: 4.8 },
+  /** Control on enemies (slow, daze, stun, a throw-back) runs through the shared control meter (archetype/control.ts,
+   *  warpath/control.ts) whatever lays it: a class, a rule, an order or a doctrine. `secs`: how long each status lasts
+   *  as a rule lays it (a throw-back puts `knock` s on the meter, and a knock on hit throws `knockPush`"). */
+  control: { secs: { slow: 2, stun: 0.8, daze: 2, mark: 3, bleed: 3, knock: 0.3, execute: 0 }, knockPush: 1.5 },
+  /** Rule extras on any class (archetype/extras.ts), in Warpath's numbers. Impact(X): X hits at 2+ on each body a rush
+   *  runs down, and on any class every `impactEvery` s on the nearest foe within `impactReach`" (Heavy Impact at AP 1).
+   *  Furious: a melee six to hit hits again. A wound from a weapon with Suppressing Fire slows `suppress` of the time,
+   *  Shock dazes `shock` of the time, Quake slows `quake` of the time. */
+  extras: { impactEvery: 3, impactReach: 2.5, suppress: 0.5, shock: 0.35, quake: 0.5 },
   /** Archetypes (ROLES below). */
   roles: {
     /** Gunline: stands and shoots until the hero's `holdLeash` off; a body still for `holdAfter` s fires `holdRate` faster. Artillery holds to `deployLeash`. */

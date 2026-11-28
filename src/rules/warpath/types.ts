@@ -1,6 +1,8 @@
 import type { Effect, Status } from '../abilities';
 import type { RelicTier } from '../data';
 import type { LordTrick } from '../training/types';
+import type { Controlled } from '../archetype/control';
+import type { WeaponMark } from '../archetype/extras';
 import type { DoctrineId, PowerId, SpecId, StratagemId, TrophyId } from './data';
 
 // Every shape a Warpath run holds. A run is plain data (JSON in and out) so it saves to the device and the cloud and
@@ -60,7 +62,8 @@ export interface WGun {
   duelist?: boolean;
   reaping?: boolean;
   rapid?: boolean;
-  suppress?: boolean;
+  /** The marks its rule extras leave on what it wounds (archetype/extras.ts; WARPATH.extras says what each does). */
+  marks?: WeaponMark[];
   slowing?: boolean;
   demolish?: boolean;
   crack?: { def: number; ap: number };
@@ -80,7 +83,7 @@ export type SquadRole = 'fortress' | 'flyer' | 'artillery' | 'phantom' | 'mystic
 /** A boon a Support hands out or a spell lays on. */
 export type BoonId = 'def' | 'regen' | 'furious' | 'hit' | 'speed' | 'evade' | 'reach';
 
-/** Rules that change how a squad acts (not how it's hit). */
+/** Rules that change how a squad acts (not how it's hit). `impact` and `furious` are the shared rule extras (archetype/extras.ts). */
 export interface SquadTraits { furious?: boolean; impact?: number; impactAp?: number; scout?: boolean; ferry?: boolean; buffs?: BoonId[]; counter?: boolean; fear?: boolean }
 
 /** A book's spell as a caster fires it. */
@@ -139,6 +142,8 @@ export interface Squad {
   reserve?: number;
   /** Bulwark: seconds to the next stomp. */
   stomp?: number;
+  /** Impact off the rush: seconds to its next hits. */
+  impactCd?: number;
   /** Seconds of Fear left on it (it fires slower). */
   shaken?: number;
   /** The save auras on it this step. */
@@ -227,7 +232,8 @@ export interface EnemyKind {
   hero: boolean;
 }
 
-export interface Enemy {
+/** An enemy carries the shared control meter (archetype/control.ts): `ctl` and `immune`. */
+export interface Enemy extends Controlled {
   id: number;
   /** The run's clock when it was last hit: it flashes white for a moment. */
   hitT?: number;

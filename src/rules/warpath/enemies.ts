@@ -7,6 +7,8 @@ import { bossName, clock } from './loot';
 import type { LordTrick } from '../training/types';
 import type { Blow, Body, Enemy, EnemyKind, Missile, Squad, WarpathRun } from './types';
 import { has, TREE_FX } from './meta';
+import { layStatus, shove } from './control';
+import { wearControl } from '../archetype/control';
 import { boon, dodgeOf, plateOf, roleOf, shrug } from './traits';
 
 // The horde: packs come in from a ring past the screen edge, tougher every 5 minutes; a share stop at range and shoot
@@ -207,13 +209,7 @@ function shockwave(run: WarpathRun): void {
   const c = (run.tree ??= {});
   if ((c.wave ?? 0) > run.t) return;
   c.wave = run.t + TREE_FX.waveEvery;
-  for (const e of run.enemies) {
-    const d = Math.hypot(e.x - run.hx, e.y - run.hy);
-    if (e.boss || e.guard !== undefined || d > TREE_FX.waveReach || d < 1e-6) continue;
-    e.x += ((e.x - run.hx) / d) * TREE_FX.wavePush;
-    e.y += ((e.y - run.hy) / d) * TREE_FX.wavePush;
-    e.status.stun = Math.max(e.status.stun ?? 0, TREE_FX.waveStun);
-  }
+  shove(run, run.hx, run.hy, TREE_FX.waveReach, TREE_FX.wavePush, (e) => { layStatus(e, 'stun', TREE_FX.waveStun); });
   run.fx.push({ kind: 'land', x: run.hx, y: run.hy, n: TREE_FX.waveReach, t: 0.6 });
 }
 
@@ -343,8 +339,9 @@ function marker(run: WarpathRun, x: number, y: number, fuse: number, radius: num
   run.missiles.push({ x, y, vx: 0, vy: 0, life: fuse, fuse, blast: true, radius, ...m });
 }
 
-/** Statuses wear off; bleed hurts. Returns whether it can act this step. */
+/** Statuses and the control meter wear off; bleed hurts. Returns whether it can act this step. */
 function statusStep(e: Enemy, dt: number, hurt: (e: Enemy, n: number) => void): boolean {
+  wearControl(e, dt);
   const s = e.status;
   for (const k in s) {
     const key = k as keyof typeof s;
