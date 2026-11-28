@@ -30,8 +30,24 @@ describe('class filing', () => {
   });
   it('category wins outright', () => {
     expect(fileUnit(unit(['Impact(3)'], [blade], { category: 'Fortification' })).role).toBe('fortress');
-    expect(fileUnit(unit(['Flying', 'Impact(3)'], [blade])).role).toBe('flyer');
+    expect(fileUnit(unit(['Aircraft', 'Impact(3)'], [blade])).role).toBe('flyer');
     expect(fileUnit(unit(['Immobile'], [rifle])).role).toBe('fortress');
+  });
+  it('Flying points at Flyer but does not force it: a flying caster is a Mystic, a flying swarm of claws melee', () => {
+    expect(fileUnit(unit(['Flying'], [rifle])).role).toBe('flyer');
+    expect(fileUnit(unit(['Flying', 'Caster(2)'], [rifle])).role).toBe('mystic');
+    expect(fileUnit(unit(['Flying'], [blade])).family).toBe('melee');
+  });
+  it('a rule of its own files a unit by what it does; an Aura of it helps others, so it points at Support', () => {
+    expect(fileUnit(unit(['No Retreat'], [rifle])).role).toBe('gunline');
+    expect(fileUnit(unit(['Hit & Run Shooter'], [rifle])).role).toBe('skirmisher');
+    expect(fileUnit(unit(['Hit & Run Shooter Aura'], [rifle])).role).toBe('support');
+    expect(fileUnit(unit(['Heal', 'Healing Aura'], [blade])).role).toBe('support');
+  });
+  it('a Caster beats a tie, and one Spread Shot trait is not a Blast gun', () => {
+    expect(fileUnit(unit(['Caster(2)'], [gun('Mortar', 30, 1, ['Indirect'])])).role).toBe('mystic');
+    const spread: Weapon = { ...gun('Blaster', 12, 1), traits: [{ name: 'Spread Shot' }] as Weapon['traits'] };
+    expect(fileUnit(unit([], [spread])).role).not.toBe('artillery');
   });
   it('a unit about half melee is a hybrid: its best melee and its best shooting class', () => {
     const f = fileUnit(unit(['Impact(3)', 'Sniper'], [gun('Rifle', 12, 2), gun('Blade', 0, 2)]));

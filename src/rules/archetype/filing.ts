@@ -8,7 +8,7 @@ import { ARCHETYPE } from './data';
 // Class filing, shared by every mode: a unit's weapons pick its family (melee or shooting, or a hybrid in between),
 // then its rules, each weighted, pick the class within the family. A hybrid has one class of each family to choose
 // from (Training lets the player pick at each craft; elsewhere the higher score is used). Category still wins
-// outright: a Fortification (or Immobile) is a Fortress, an Aircraft (or Flying) a Flyer.
+// outright: a Fortification (or Immobile) is a Fortress, an Aircraft a Flyer. Flying only points at Flyer.
 
 export type Family = 'melee' | 'shooting';
 
@@ -22,9 +22,9 @@ export interface Filing {
   family: Family | 'hybrid';
 }
 
-/** Which classes each family may file into. Ambusher and Mystic come from rules, not weapons: in both. */
+/** Which classes each family may file into. Ambusher, Mystic and Support come from rules, not weapons: in both. */
 export const FAMILY_ROLES: Record<Family, SquadRole[]> = {
-  melee: ['charger', 'reaver', 'phantom', 'bulwark', 'ambusher', 'mystic'],
+  melee: ['charger', 'reaver', 'phantom', 'bulwark', 'ambusher', 'mystic', 'support'],
   shooting: ['gunline', 'artillery', 'hunter', 'skirmisher', 'support', 'fortress', 'flyer', 'ambusher', 'mystic'],
 };
 
@@ -49,20 +49,28 @@ export function meleeShare(u: Unit): number {
   return melee + shoot > 0 ? melee / (melee + shoot) : 1;
 }
 
+const gunRules = (u: Unit, name: string) => u.weapons.filter((w) => w.name === name).flatMap((w) => [...w.rules, ...w.traits.map((t) => t.name)]);
+
 const rulesOf = (u: Unit) => [...u.rules, ...u.upgrades.map((x) => x.name), ...u.weapons.flatMap((w) => [...w.rules, ...w.traits.map((t) => t.name)])];
 
 /** Each class's score from a unit's rules (ARCHETYPE.filing.rules), with its defaults and body. */
 export function classScores(u: Unit): Record<SquadRole, number> {
   const rules = rulesOf(u);
   const s = Object.fromEntries(Object.keys(ARCHETYPE.filing.base).map((k) => [k, ARCHETYPE.filing.base[k as SquadRole]])) as Record<SquadRole, number>;
-  for (const [role, list] of Object.entries(ARCHETYPE.filing.rules) as [SquadRole, [string, number][]][]) {
-    for (const [name, w] of list) if (hasRule(rules, name) || hasRule(rules, `${name} Aura`)) s[role] += w;
+  const lists = Object.entries(ARCHETYPE.filing.rules) as [SquadRole, [string, number][]][];
+  for (const [role, list] of lists) {
+    for (const [name, w] of list) if (hasRule(rules, name) || (role === 'support' && hasRule(rules, `${name} Aura`))) s[role] += w;
   }
+  // Any other Aura helps the units around it: Support, not the class its rule points at.
+  const helps = new Set(ARCHETYPE.filing.rules.support.map(([n]) => n.toLowerCase()));
+  const auras = new Set(rules.map((r) => r.replace(/\s*\(.*\)$/, '').trim().toLowerCase()).filter((r) => r.endsWith(' aura') && !helps.has(r.slice(0, -5))));
+  s.support += auras.size * ARCHETYPE.filing.aura;
   const impact = ruleRating(rules, 'Impact') ?? ruleRating(rules, 'Heavy Impact') ?? 0;
   s.charger += impact * ARCHETYPE.filing.impactPer;
   const f = fighterOf(u);
   const shots = f.guns.filter((g) => !g.melee);
-  if (shots.some((g) => g.blast > 1)) s.artillery += ARCHETYPE.filing.blast;
+  // A gun's own Blast, not one earned Spread Shot (which fighter() also counts as Blast).
+  if (shots.some((g) => g.blast - (hasRule(gunRules(u, g.name), 'Spread Shot') ? 1 : 0) > 1)) s.artillery += ARCHETYPE.filing.blast;
   if (shots.some((g) => g.ap >= 2 || g.deadly > 1)) s.hunter += ARCHETYPE.filing.punch;
   if ((u.tough ?? 1) >= ARCHETYPE.filing.bigTough || u.category === 'Vehicle/Monster') s.bulwark += ARCHETYPE.filing.big;
   return s;
@@ -76,7 +84,7 @@ export function fileUnit(u: Unit): Filing {
   const share = meleeShare(u);
   const rules = rulesOf(u);
   if (hasRule(rules, 'Immobile') || u.category === 'Fortification') return { role: 'fortress', options: ['fortress'], share, family: 'shooting' };
-  if (hasRule(rules, 'Aircraft') || hasRule(rules, 'Flying') || u.category === 'Aircraft') return { role: 'flyer', options: ['flyer'], share, family: 'shooting' };
+  if (hasRule(rules, 'Aircraft') || u.category === 'Aircraft') return { role: 'flyer', options: ['flyer'], share, family: 'shooting' };
   const s = classScores(u);
   const { melee, shooting } = ARCHETYPE.filing.share;
   if (share >= melee) { const r = best(s, FAMILY_ROLES.melee); return { role: r, options: [r], share, family: 'melee' }; }
