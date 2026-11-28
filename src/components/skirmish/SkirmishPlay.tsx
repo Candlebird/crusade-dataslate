@@ -30,7 +30,10 @@ type Mode = 'move' | 'jump' | 'aim';
 
 /** One ranged weapon's aim this turn; a held weapon doesn't fire. */
 interface GunAim { ang: number; pow: number; hold: boolean }
-const SPEED = { normal: 2, fast: 8 };
+/** Ticks played a frame (60 ticks are a second of the field): slow enough to follow a shot, and fast forward. */
+const SPEED = { normal: 0.7, fast: 6 };
+/** How far from the aim handle (or the body) a press grabs it, in screen pixels. */
+const GRAB = 32;
 /** Zoom: each button press, the most in (times filling the screen), and the margin round the whole field at the most out. */
 const ZOOM = { step: 1.25, max: 3, margin: 0.92 };
 
@@ -56,6 +59,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
   const topBar = useRef<HTMLDivElement>(null);
   const bottomBar = useRef<HTMLDivElement>(null);
   const speed = useRef(SPEED.normal);
+  const ticks = useRef(0);
   const [, bump] = useState(0);
   const redraw = () => bump((n) => n + 1);
   const [notes, setNotes] = useState<string[]>([]);
@@ -149,8 +153,14 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
 
   // The loop: advance any turn being played, follow the action, draw.
   const reach = selUnit && selBody && (mode === 'move' || (mode === 'jump' && selUnit.flying)) ? { x: selBody.x, y: selBody.y, r: moveBudget(selUnit), flying: mode === 'jump' } : undefined;
-  const view = useRef({ sel: selBody, ghost: preview?.b, aim, reach });
-  view.current = { sel: selBody, ghost: preview?.b, aim, reach };
+  // The aim handle: from where the leap starts (the unit now) or the gun fires (where it ends its move).
+  const handle = !myTurn || !selUnit ? undefined
+    : mode === 'aim' && g >= 0 && preview ? { ox: preview.b.x, oy: preview.b.y, ang: cur.ang, pow: cur.pow, set: !cur.hold }
+    : mode === 'jump' && !selUnit.flying && selBody
+      ? { ox: selBody.x, oy: selBody.y, ang: leap?.[0] ?? (side === 'a' ? 450 : 1350), pow: leap?.[1] ?? 50, set: !!leap }
+      : undefined;
+  const view = useRef({ sel: selBody, ghost: preview?.b, aim, reach, handle });
+  view.current = { sel: selBody, ghost: preview?.b, aim, reach, handle };
   const follow = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     let raf = 0;
@@ -179,7 +189,9 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
       }
       const r = runner.current;
       if (r) {
-        for (let k = 0; k < speed.current && !r.done; k++) r.step();
+        // Whole ticks, carrying the fraction over to the next frame.
+        ticks.current += speed.current;
+        for (; ticks.current >= 1 && !r.done; ticks.current--) r.step();
         const live = r.shots.find((s) => !s.done && s.wait <= 0);
         const actor = bodyOf(ww, r.side, r.input.u);
         follow.current = live ? { x: live.x, y: live.y } : actor && !actor.out ? { x: actor.x, y: actor.y } : null;
@@ -187,6 +199,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
           runner.current = null;
           applied.current++;
           speed.current = SPEED.normal;
+          ticks.current = 0;
           setNotes([`${namesRef.current[r.side]}'s turn:`, ...ww.notes.slice(0, 6)]);
           redraw();
         }
@@ -230,6 +243,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
       const dim = new Set<Body>(ww.bodies.filter((b) => !b.out && restProblem(ww, b.side, b.i) !== undefined && b.side === moverOf(m, ww.turn)));
       drawField(ctx, ww, cm, vw, vh, painter.current, {
         sel: r ? undefined : v.sel, ghost: r ? undefined : v.ghost, aim: r ? undefined : v.aim, reach: r ? undefined : v.reach,
+        handle: r || !v.handle ? undefined : handleAt(v.handle, vw, vh),
         shots: r?.shots ?? [], colors: { a: ww.armies.a.color, b: ww.armies.b.color }, dim, frame,
       });
     };
@@ -244,26 +258,33 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     return () => clearTimeout(t);
   }, [selBody?.i, w.turn, myTurn]);
 
-  // Pointer: in Move, a tap sends the unit there (or picks another of yours) and a drag pans; in Aim, a drag aims.
-  const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean; aiming: boolean } | null>(null);
+  // Pointer: a press on the aim handle (or the unit) aims; anywhere else a drag pans and a tap moves the unit (or picks another of yours).
+  const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean; aiming: boolean; ox: number; oy: number } | null>(null);
   const toWorld = (px: number, py: number) => ({ x: px / cam.current.s + cam.current.x, y: py / cam.current.s + cam.current.y });
   const local = (e: { clientX: number; clientY: number }) => {
     const rect = canvas.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
-  /** A drag from a body: its direction an angle, its length a power. The leap aims from where the unit stands now, a gun from where it ends its move. */
+  /** The handle on the screen: the body, and the knob out along the angle as far as the power. */
+  function handleAt(h: { ox: number; oy: number; ang: number; pow: number; set: boolean }, vw: number, vh: number) {
+    const x0 = (h.ox - cam.current.x) * cam.current.s;
+    const y0 = (h.oy - cam.current.y) * cam.current.s;
+    const len = (Math.min(vw, vh) * 0.42 * h.pow) / 100;
+    const r = (h.ang * Math.PI) / 1800;
+    return { x0, y0, x: x0 + Math.cos(r) * len, y: y0 - Math.sin(r) * len, set: h.set };
+  }
+  /** Drag the handle: from the body, the direction is the angle and the length the power. */
   const aimAt = (px: number, py: number) => {
     const leaping = mode === 'jump';
-    const from = leaping ? selBody : preview?.b;
-    if (!from) return;
-    const sx = (from.x - cam.current.x) * cam.current.s;
-    const sy = (from.y - cam.current.y) * cam.current.s;
+    if (!handle) return;
+    const c = canvas.current!;
+    const { x0: sx, y0: sy } = handleAt(handle, c.clientWidth, c.clientHeight);
     const dx = px - sx;
     const dy = sy - py;
     const d = Math.hypot(dx, dy);
     if (d < 6) return;
     const a = Math.round((Math.atan2(dy, dx) * 1800) / Math.PI);
-    const full = Math.min(canvas.current!.clientWidth, canvas.current!.clientHeight) * 0.42;
+    const full = Math.min(c.clientWidth, c.clientHeight) * 0.42;
     const pw = Math.max(5, Math.min(100, Math.round((d / full) * 100)));
     if (leaping) {
       setLeap([a, pw]);
@@ -309,10 +330,20 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     }
     const p = local(e);
     (e.target as Element).setPointerCapture?.(e.pointerId);
-    const aiming = myTurn && (mode === 'aim' || (mode === 'jump' && !!selUnit && !selUnit.flying));
-    drag.current = { x: p.x, y: p.y, cx: cam.current.x, cy: cam.current.y, moved: false, aiming };
+    // A press on the handle's knob (or on the body) aims; anywhere else it pans the field, or taps.
+    let aiming = false;
+    let ox = 0;
+    let oy = 0;
+    if (handle) {
+      const h = handleAt(handle, canvas.current!.clientWidth, canvas.current!.clientHeight);
+      if (Math.hypot(p.x - h.x, p.y - h.y) <= GRAB) {
+        aiming = true;
+        ox = h.x - p.x;
+        oy = h.y - p.y;
+      } else if (Math.hypot(p.x - h.x0, p.y - h.y0) <= GRAB * 0.75) aiming = true;
+    }
+    drag.current = { x: p.x, y: p.y, cx: cam.current.x, cy: cam.current.y, moved: false, aiming, ox, oy };
     follow.current = null;
-    if (aiming) aimAt(p.x, p.y);
   };
   const onMove = (e: React.PointerEvent) => {
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, local(e));
@@ -327,7 +358,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     if (!d) return;
     const p = local(e);
     if (Math.hypot(p.x - d.x, p.y - d.y) > 8) d.moved = true;
-    if (d.aiming) return aimAt(p.x, p.y);
+    if (d.aiming) return aimAt(p.x + d.ox, p.y + d.oy);
     if (d.moved) {
       cam.current.x = d.cx - (p.x - d.x) / cam.current.s;
       cam.current.y = d.cy - (p.y - d.y) / cam.current.s;
@@ -499,8 +530,8 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
                 : mode === 'jump' && selUnit.flying
                   ? `Tap where ${selUnit.name} should fly (up to ${selUnit.move * SKIRMISH.moveMul}"). Now ${moveText}. Drag to look around.`
                   : mode === 'jump'
-                    ? `Drag from ${selUnit.name} to aim its leap, like a shot (no wind; up to ${selUnit.move * SKIRMISH.leap.mul}" on the flat). Land on an enemy to strike it.`
-                    : 'Drag from the unit to aim this weapon: the direction is the angle, the length the power. Pick each weapon above to aim it; all fire together.'}
+                    ? `Drag the handle to aim ${selUnit.name}'s leap, like a shot (no wind; up to ${selUnit.move * SKIRMISH.leap.mul}" on the flat). Land on an enemy to strike it. Drag elsewhere to look around.`
+                    : 'Drag the handle to aim this weapon: its direction is the angle, its length the power. Drag elsewhere to look around. Pick each weapon above to aim it; all fire together.'}
             </div>
           </>
         )}

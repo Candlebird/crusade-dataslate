@@ -15,6 +15,8 @@ export interface Overlay {
   /** How far it can go: a ring for a flier, a band for a walker. */
   reach?: { x: number; y: number; r: number; flying: boolean };
   aim?: [number, number][];
+  /** The aim handle, on the screen: a line from the body to a knob to drag (dim until an aim is set). */
+  handle?: { x0: number; y0: number; x: number; y: number; set: boolean };
   shots: Shot[];
   colors: Record<Side, string>;
   /** Units that can't act this turn (resting), drawn dim. */
@@ -175,6 +177,33 @@ export function drawField(ctx: CanvasRenderingContext2D, w: World, cam: Cam, vw:
     o.aim.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+
+  // Aim handle.
+  const h = o.handle;
+  if (h) {
+    ctx.globalAlpha = h.set ? 1 : 0.6;
+    ctx.strokeStyle = 'rgba(255, 240, 160, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(h.x0, h.y0);
+    ctx.lineTo(h.x, h.y);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(20, 20, 28, 0.75)';
+    ctx.strokeStyle = '#ffe9a0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Four ticks: grab and drag.
+    ctx.beginPath();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      ctx.moveTo(h.x + dx * 4, h.y + dy * 4);
+      ctx.lineTo(h.x + dx * 8, h.y + dy * 8);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   // Shots.
