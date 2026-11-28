@@ -74,6 +74,8 @@ describe('Sortie elite trophies', () => {
     run.screen = 'combat';
     startCombat(run, book, 'elite', 'armoured');
     expect(trophyOf('armoured')).toBe('plate');
+    // The fight's outcome isn't the point here: the Echoes come in on their last wound, so the party wins it.
+    for (const e of run.combat!.enemies) for (const m of e.models) m.hp = 1;
     toReward(run);
     expect(run.over).toBeFalsy();
     expect(run.offer!.rare).toBe(true);

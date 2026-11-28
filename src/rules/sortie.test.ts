@@ -1021,7 +1021,9 @@ describe('sortie rematches, boon unlocks and last stands', () => {
     const lord = (r: SortieRun) => r.combat!.enemies.find((e) => e.key === r.combat!.lord)!;
     const wounds = (r: SortieRun) => lord(r).models.reduce((t, m) => t + m.max, 0);
     expect(lord(run).defMod).toBe(lord(plain).defMod);
-    expect(wounds(run) / wounds(plain)).toBeCloseTo(1 + SORTIE.rematch.hp, 1);
+    // Hardened: a share more wounds on every model (each rounded to a whole wound, in both fights).
+    expect(Math.abs(wounds(run) - wounds(plain) * (1 + SORTIE.rematch.hp))).toBeLessThanOrEqual(lord(run).models.length);
+    expect(wounds(run)).toBeGreaterThan(wounds(plain));
     expect(lord(run).atkBonus).toBeCloseTo(lord(plain).atkBonus * SORTIE.rematch.atk);
     expect(run.combat!.log.some((l) => l.text === bossOf(run).rematch[2])).toBe(true);
     expect(SORTIE_BOSSES.every((b) => b.rematch.length === 3 && b.rematch.every(Boolean))).toBe(true);

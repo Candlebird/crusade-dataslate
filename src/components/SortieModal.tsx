@@ -1325,7 +1325,7 @@ function PairBox({ run, id }: { run: SortieRun; id: SortieBoonId }) {
   );
 }
 
-/** A unit's speciality: two to choose from, free, kept for the run. */
+/** A unit's speciality: two to choose from (a hybrid's four, two for each of its classes), free, kept for the run. */
 function SpecPicker({ run, i, onPick }: { run: SortieRun; i: number; onPick: (id: string) => void }) {
   const m = run.party[i];
   return (

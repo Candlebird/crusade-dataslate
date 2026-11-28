@@ -1160,15 +1160,19 @@ export const SORTIE = {
    * Sizing the unit up (sortie.ts sizeUp): trial fights per step, halving steps, the range of scales, and the share of
    * its wounds the fresh unit should keep on average (a loss keeps none) in each kind of fight.
    */
-  sizeUp: { tries: 30, steps: 6, min: 0.2, max: 5, left: { fight: 0.77, elite: 0.59, boss: 0.35 } as Record<'fight' | 'elite' | 'boss', number> },
-  ramp: 0.7,
+  sizeUp: { tries: 30, steps: 6, min: 0.2, max: 8, left: { fight: 0.85, elite: 0.72, boss: 0.5 } as Record<'fight' | 'elite' | 'boss', number> },
+  ramp: 0.5,
   /** At most this many Echo squads in a fight. */
   squads: 3,
+  /** A fight's budget its squads can't spend (a strong party's) swells them, up to this many times (sortie.ts swell). */
+  swell: 8,
   /** The Echo lord comes in late, in a round from the first to the second of these, while its escorts hold the field
    * (the round after, if they all fall first); the lord's fight is won only once it falls too. */
   lordArrives: [2, 3] as [number, number],
-  /** The share of the lord's fight's budget the lord's wounds are sized to (so it stays as tough as ever). */
+  /** The share of the lord's fight's budget the lord's wounds are sized to (so it stays as tough as ever). Its wounds
+   *  stretch up to `lordWounds` times; a bigger share swells its blows too (sortie.ts lordSwell). */
   lordShare: 0.7,
+  lordWounds: 3,
   /** The share of the lord's fight's budget its escorts always get on top, enough to hold the field until it comes. */
   escortShare: 0.5,
   /** A lord's escorts are never this Tough or tougher (and at most one is Tough 6 or more). */
@@ -1180,6 +1184,20 @@ export const SORTIE = {
    * party unit's full wounds; the rest is lost. Several Echoes in a round can still finish a unit.
    */
   burstCap: 0.35,
+  /**
+   * Rule extras (archetype/extras.ts) in Sortie numbers, on any squad. Impact(X): X impact hits a model when it charges.
+   * Furious: a squad's first melee strike on each enemy squad in a fight makes `furious` more attacks. A weapon's marks,
+   * each this likely for a model's worth of wounds it deals: Suppressing Fire slows (`suppress`), Shock dazes
+   * (`shock`), Quake slows in melee (`quake`).
+   */
+  extras: { furious: 0.5, suppress: 0.25, shock: 0.2, quake: 0.5 },
+  /**
+   * The control meter (archetype/control.ts) on Echo squads: each round of slow, daze, stun or knock-back counts
+   * `round` seconds on it, and it wears `round` seconds a round. The lord and an elite fight's Echoes are big.
+   */
+  control: { round: 1.5 },
+  /** An execute finishes off a model under this share of its wounds; never the lord. */
+  executeAt: 0.25,
   /**
    * Camp: rest mends this share of each model's wounds and brings back `raise` of the squad's fallen (at least one).
    * After a fight, patching up mends `patch` and brings one back.
