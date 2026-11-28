@@ -226,11 +226,15 @@ export function drawFx(ctx: CanvasRenderingContext2D, run: TrainingRun, s: numbe
     else {
       ctx.lineWidth = f.kind === 'bolt' ? 3 : 2;
       if (f.kind === 'heal') ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(f.x1 * s, f.y1 * s); ctx.lineTo(f.x2 * s, f.y2 * s); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(f.x1 * s, f.y1 * s);
+      // A lobbed shell arcs up over the field.
+      if (f.kind === 'lob') ctx.quadraticCurveTo(((f.x1 + f.x2) / 2) * s, (Math.min(f.y1, f.y2) - 2) * s, f.x2 * s, f.y2 * s);
+      else ctx.lineTo(f.x2 * s, f.y2 * s);
+      ctx.stroke();
       ctx.setLineDash([]);
       if (!f.miss && f.kind !== 'heal') {
         // A spark where it lands, swelling as it fades.
-        const life = f.kind === 'bolt' ? FX_TIME.bolt : FX_TIME.shot;
+        const life = f.kind === 'bolt' || f.kind === 'lob' ? FX_TIME.bolt : FX_TIME.shot;
         const k = 1 - Math.max(0, f.t) / life;
         ctx.fillStyle = f.color;
         ctx.beginPath(); ctx.arc(f.x2 * s, f.y2 * s, Math.max(1.5, s * (0.1 + 0.12 * k)) * (f.kind === 'bolt' ? 1.5 : 1), 0, Math.PI * 2); ctx.fill();

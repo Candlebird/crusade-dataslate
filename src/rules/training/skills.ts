@@ -6,6 +6,7 @@ import { shardValue } from './shards';
 import {
   addDot, busy, dmgMul, terrainHit, enemiesNear, enemyDef, FX_COLOR, FX_TIME, hurt, isUnit, partsOf, pulse, rangeCells, reach, toGo, unsaved,
 } from './harm';
+import { controlFor, kitAuras } from './kits';
 import type { Tower, TowerGun, TowerSkill, TrainingRun, UnitTower } from './types';
 
 // Auras and timed skills, remapped for a run where nothing hurts the towers: a heal is a bleed field, a shield a damage
@@ -16,7 +17,7 @@ export const grown = (t: Tower) => (isUnit(t) ? t.up * TRAINING.levels.range : 0
 
 /**
  * Recompute every tower's boost: +1 to hit near a Hero or a Command Shard (one or many, it's +1), and aura skills on
- * top. A shield boost wears down here too.
+ * top, and kit auras (a Support's Command aura). A shield boost wears down here too.
  */
 export function auras(run: TrainingRun, dt: number): void {
   const all = towers(run);
@@ -50,6 +51,7 @@ export function auras(run: TrainingRun, dt: number): void {
       }
     }
   }
+  kitAuras(run);
 }
 
 /** Does the wave clock cross a multiple of `period` seconds this step (for pulses with no clock of their own)? */
@@ -131,7 +133,10 @@ function unitSkills(run: TrainingRun, t: UnitTower, dt: number) {
     if (e.kind === 'field') {
       s.cd = TRAINING.abilityRound / 4;
       const r = e.radius + grown(t);
-      for (const o of enemiesNear(run, c.x, c.y, r)) o.status[e.status] = Math.max(o.status[e.status] ?? 0, TRAINING.fieldLinger + s.cd);
+      for (const o of enemiesNear(run, c.x, c.y, r)) {
+        const secs = controlFor(o, e.status, TRAINING.fieldLinger + s.cd);
+        if (secs > 0) o.status[e.status] = Math.max(o.status[e.status] ?? 0, secs);
+      }
       pulse(run, c.x, c.y, r, FX_COLOR.field);
       continue;
     }

@@ -196,8 +196,7 @@ export function botCard(run: TrainingRun): number {
 export function botSpec(t: UnitTower): TrainingSpec | undefined {
   const holds = t.category !== 'Aircraft' && t.tough > 1;
   const opts = specsOf(roleOfTower(t));
-  const needsHold = (s: TrainingSpec) => s.rateWhen === 'holding' || s.vs === 'held' || !!s.tough;
-  return opts.find((s) => holds || !needsHold(s)) ?? opts[0];
+  return opts.find((s) => holds || !s.holds) ?? opts[0];
 }
 
 /** Every unit due a spec takes the bot's pick. */

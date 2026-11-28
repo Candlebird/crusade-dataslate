@@ -72,21 +72,21 @@ describe('specialisations', () => {
     expect(() => pickSpec(run, t.id, 'suppressing')).toThrow();
   });
 
-  it('static specs change the tower at the pick; Marksman hits bosses and elites harder', () => {
+  it('a spec is kept on the tower and its text says what it does; a skill spec adds its skill', () => {
     const run = withUnits(1, { role: 'hunter', up: SPEC.level });
     const t = run.pieces[0] as UnitTower;
-    pickSpec(run, t.id, 'marksman');
-    expect(cardMul(run, t, testEnemy({ elite: true }))).toBeCloseTo(1.25);
-    expect(cardMul(run, t, testEnemy())).toBeCloseTo(1);
-    const r2 = withUnits(1, { role: 'artillery', up: SPEC.level });
-    const a = r2.pieces[0] as UnitTower;
-    pickSpec(r2, a.id, 'heavyShells');
-    expect(a.guns[0].ap).toBe(1);
+    pickSpec(run, t.id, 'spotter');
+    expect(t.spec).toBe('spotter');
+    expect(t.skills.some((k) => k.effect.kind === 'onHit' && k.effect.status === 'mark')).toBe(true);
+    for (const s of SPECS) expect(s.text).not.toMatch(/undefined|NaN/);
   });
 
-  it('the bot skips hold specs for a unit that cannot hold', () => {
-    expect(botSpec(testUnit({ role: 'charger', tough: 1 }))!.id).toBe('trample');
-    expect(botSpec(testUnit({ role: 'charger', tough: 3 }))!.id).toBe('momentum');
+  it('the bot never picks a hold spec for a unit that cannot hold', () => {
+    for (const role of ROLES13) {
+      const s = botSpec(testUnit({ role, tough: 1 }));
+      expect(s?.role).toBe(role);
+      expect(s?.holds).toBeFalsy();
+    }
   });
 });
 

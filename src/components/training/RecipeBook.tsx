@@ -1,6 +1,9 @@
 import type { EmblemLayer, Unit } from '../../model/types';
 import { SHARD_TYPES } from '../../rules/downtimeData';
 import { craft, craftDefault, craftProblem, gradeName, readyRecipes, unitTower, type Recipe, type TrainingRun } from '../../rules/training';
+import { rolesFor, SIGNATURES } from '../../rules/training/specs';
+import { ROLES } from '../../rules/warpath/data';
+import type { SquadRole } from '../../rules/warpath/types';
 import { describe } from '../../rules/abilities';
 import { EmblemBadge } from '../Emblem';
 import { Icon } from '../Icon';
@@ -17,6 +20,8 @@ export interface Crafting {
   unitId?: string;
   def?: string;
   uses: number[];
+  /** A hybrid's class, picked at the craft (specs.rolesFor). */
+  role?: SquadRole;
 }
 
 export interface RecipeBookProps {
@@ -38,7 +43,7 @@ export function finishCraft(run: TrainingRun, units: Unit[], c: Crafting, pieceI
   if (c.def) return act(() => craftDefault(run, c.def!, c.uses, pieceId), onChange);
   const unit = units.find((u) => u.id === c.unitId);
   if (!unit) return false;
-  return act(() => craft(run, unit, c.uses, pieceId), onChange);
+  return act(() => craft(run, unit, c.uses, pieceId, c.role), onChange);
 }
 
 /** Every unit's recipe: the Shards it takes, which are on the map already, and a Craft button on the ready ones; then
@@ -116,16 +121,17 @@ function RecipeRow({ run, recipe, portrait, progress, uses, active, onCraft, uni
       </span>
       {/* Crafting: the banner over the map has the one Cancel. */}
       {uses && active && <span className="training-recipe-crafting">Crafting…</span>}
-      {uses && !active && (
+      {uses && !active && (unit ? rolesFor(unit) : [undefined]).map((role) => (
         <button
+          key={role ?? 'craft'}
           className="primary"
           disabled={!known || !!why}
-          data-tip={why ?? 'Then tap one of its Shards on the map'}
-          onClick={() => onCraft({ unitId: recipe.unitId, uses })}
+          data-tip={why ?? `${role && unit && rolesFor(unit).length > 1 ? `As a ${ROLES[role].name}: ${SIGNATURES[role].name}. ${SIGNATURES[role].text} ` : ''}Then tap one of its Shards on the map`}
+          onClick={() => onCraft({ unitId: recipe.unitId, uses, ...(role && unit && rolesFor(unit).length > 1 ? { role } : {}) })}
         >
-          Craft
+          {role && unit && rolesFor(unit).length > 1 ? `Craft as ${ROLES[role].name}` : 'Craft'}
         </button>
-      )}
+      ))}
     </div>
   );
 }
@@ -136,6 +142,7 @@ function UnitPreview({ unit }: { unit: Unit }) {
   return (
     <details className="training-recipe-what">
       <summary className="muted">What it does</summary>
+      <div className="muted">{rolesFor(unit).map((r) => `${ROLES[r].name}: ${SIGNATURES[r].name}`).join(' or ')}</div>
       <div className="muted">Quality {t.quality}+ · Tough {t.tough}{t.scout ? ' · Scout (moves once a build phase)' : ''}{t.ambush ? ' · Ambush (swaps once a build phase)' : ''} · levels up to {t.cap}</div>
       {t.guns.map((g, i) => <div key={i}>{gunLine(t, g)}</div>)}
       {t.skills.map((k, i) => <div key={`k${i}`} className="muted">{k.gun ? `${k.gun} · ` : ''}{k.source}: {describe(k.effect)}</div>)}

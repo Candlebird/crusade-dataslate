@@ -392,9 +392,6 @@ export const TRAINING = {
   abilityRound: 6,
   /** Seconds each status lasts once a hit leaves it. */
   status: { stun: 1, slow: 2.5, daze: 3, mark: 4, bleed: 3 },
-  /** A boss (a Final and the siege's colossus too) stays stunned this share of status.stun: a stun still lands, but a
-   *  steady stream of them can't pin it in place under every gun on the route. */
-  bossStun: 0.5,
   /** A slowed enemy moves at this share of its speed. */
   slowMul: 0.5,
   /** A dazed enemy moves at this share of its speed (with a slow too, both apply). */
@@ -413,6 +410,114 @@ export const TRAINING = {
   executeAt: 0.25,
   /** A field's slow or daze lingers this many seconds after an enemy leaves it. */
   fieldLinger: 0.5,
+  /**
+   * Archetype kits (training/kits.ts): each class's signature, on from its craft, and its two specs (training/specs.ts,
+   * picked as before). Cells, seconds and shares. `boostCap`: the most the kit boosts on one hit may add up to (Killzone,
+   * Focus fire, Killbox, Furious, Dogfighter), so a stack of them can't multiply without end. Executes never touch a
+   * boss or the Final; elites go under `eliteAt` instead of `at`.
+   */
+  kits: {
+    boostCap: 0.6,
+    execute: { eliteAt: 0.15 },
+    charger: {
+      /** Charge: a free blow on each enemy that comes into its melee reach. */
+      charge: { max: 1 },
+      /** Stampede: every `every`th blow also hits walkers within `radius` of the target for `share` of it, and dazes them. */
+      stampede: { every: 5, radius: 1.5, share: 0.6, max: 4 },
+      /** Lance: +`ap` AP on elites and bosses; the first blow on a boss each `secs` does `mul` times. */
+      lance: { ap: 2, secs: 6, mul: 3 },
+    },
+    ambusher: {
+      /** Lie in wait: after `idle` s with nothing to hit, its next attack can't miss and does `mul` times. */
+      wait: { idle: 1.5, mul: 3 },
+      /** Killzone: a hit on an enemy still at full wounds +`dmg`, and marks it. */
+      killzone: { dmg: 0.5 },
+      /** Executioner: a wound kills a non-boss below `at` of its wounds. */
+      executioner: { at: 0.25 },
+    },
+    hunter: {
+      /** Quarry: aims at the toughest in reach; +`ap` AP on elites and bosses. */
+      quarry: { ap: 1 },
+      /** Piercing: a shot that hits carries on to the next enemy within `radius` of its target, for `share`, and slows it. */
+      piercing: { share: 0.7, radius: 1.5 },
+    },
+    phantom: {
+      /** Phase blade: a roll of `on`+ to hit ignores the save. */
+      phase: { on: 5 },
+      /** Reaper: a wound kills a non-boss below `at`; a kill so made readies its next attack at once. */
+      reaper: { at: 0.2 },
+      /** Blink: every `secs`, a blow on the enemy furthest along within `reach` times its reach. */
+      blink: { secs: 6, reach: 2 },
+    },
+    bulwark: {
+      /** Hold fast: its holds last `hold` longer. */
+      holdFast: { hold: 0.5 },
+      /** Noxious aura: walkers within `radius` lose `share` of their wounds a second (`boss` on bosses; none on the Final). */
+      noxious: { radius: 1.5, share: 0.02, boss: 0.01 },
+      /** Backlash: when a hold ends, walkers within `radius` are knocked back `cells`. */
+      backlash: { radius: 1.5, cells: 1 },
+    },
+    support: {
+      /** Command aura: towers within `radius` (itself too) attack `rate` faster. */
+      command: { radius: 3, rate: 0.06 },
+      /** Overcharge: every `secs`, the top-damage tower within `radius` attacks `rate` faster for `for` s. */
+      overcharge: { secs: 8, radius: 3, rate: 0.4, for: 3 },
+      /** Stasis field: enemies within `radius` move `slow` slower (their own speed share, not the slow status). */
+      stasis: { radius: 3, slow: 0.2 },
+    },
+    reaver: {
+      /** Bloodlust: each kill `rate` faster for `secs`, stacking `max`. */
+      bloodlust: { rate: 0.08, secs: 4, max: 5 },
+      /** Bloodbath: wounds bleed `dps` a second for status.bleed, stacking `max` (each stack from its own wounds). */
+      bloodbath: { dps: 1, max: 3 },
+      /** Overkill: damage past a kill goes to the nearest enemy within `radius`. */
+      overkill: { radius: 1.5 },
+    },
+    artillery: {
+      /** Lobbed: its shots splash on walkers within `radius` of the target, `max` of them, each saving; at flyers
+       *  they do `air` times and don't splash. Nothing closer than `min` cells. */
+      lob: { radius: 1.5, max: 6, air: 0.5, min: 2 },
+      /** Cluster: each hit also scatters `n` bomblets on walkers within `radius`, at `share`. */
+      cluster: { n: 3, radius: 2, share: 0.3 },
+      /** Incendiary: what a hit splashes burns `dps` × its damage a second for `secs`. */
+      incendiary: { share: 0.25, secs: 3 },
+    },
+    flyer: {
+      /** Strafe: every `every`th volley hits every enemy within `width` of the line to its target, at `share`. */
+      strafe: { every: 3, width: 0.5, share: 0.5, max: 8 },
+      /** Dogfighter: aims at flyers first; +`dmg` on them. */
+      dogfighter: { dmg: 0.6 },
+      /** Bomb run: every `secs`, a bomb on the densest walker group in reach: `dmg` × its best gun's hit to all within `radius`. */
+      bomb: { secs: 6, radius: 2, hits: 3, max: 10 },
+    },
+    fortress: {
+      /** Suppression: its hits slow for `slow` s; its guns reach `reach` cells further. */
+      suppression: { slow: 0.5, reach: 1 },
+      /** Killbox: enemies within `radius` of it take `dmg` more from every tower. */
+      killbox: { radius: 2, dmg: 0.2 },
+      /** Bastion: holds by units within `radius` of it last `hold` longer. */
+      bastion: { radius: 3, hold: 0.3 },
+    },
+    gunline: {
+      /** Focus fire: each hit in a row on the same enemy +`per`, up to +`max`. */
+      focus: { per: 0.1, max: 0.5 },
+    },
+    mystic: {
+      /** Chain bolt: a wound jumps to `shares.length` more enemies within `radius`, each at its share of the hit. */
+      chain: { radius: 2, shares: [0.7, 0.5] },
+      /** Miasma: enemies within `radius` (flyers too) take `dps` + `perUp` × its level-ups a second. */
+      miasma: { radius: 3, dps: 2, perUp: 1 },
+    },
+    skirmisher: {
+      /** Split shot: each shot also hits `n` more enemies near its target (within `radius`), at `share`; Fan: `fan`. */
+      split: { n: 1, share: 0.6, radius: 2.5 },
+      fan: { n: 2, share: 0.45 },
+    },
+    /** Rule extras on any class (archetype/extras.ts). Impact(X): every `secs`, X blows on the first enemy into its melee
+     *  reach. Furious: a unit's first blow on each enemy +`dmg`. A weapon's Suppressing Fire slows on a wound `suppress`
+     *  of the time, Shock dazes `shock` of the time, Quake blows slow walkers `quake` s. */
+    extras: { impact: { secs: 4 }, furious: { dmg: 0.25 }, suppress: 0.25, shock: 0.2, quake: 0.5 },
+  },
   /**
    * Sortie quirks count here too (habits.ts): each point of initiative attacks `rate` faster; Jumpy attacks
    * at `jumpyMul` for the first `jumpySecs` of a wave; Short-sighted is -1 to hit past `myopicFrom` of a gun's reach.

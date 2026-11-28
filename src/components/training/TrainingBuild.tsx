@@ -48,6 +48,7 @@ export function TowerBuild({ run, t, onChange, compact, noChoice }: { run: Train
           {t.spec ? <span><b>{t.spec.name}</b> <span className="muted">· {t.spec.text}</span></span> : <span className="muted">{t.specLine}</span>}
         </div>
       )}
+      {t.signature && <div className="muted training-build-sig"><b>{t.signature.name}</b> · {t.signature.text}</div>}
       {!noChoice && <SpecChoice run={run} t={t} onChange={onChange} />}
       {t.cards.map((c, i) => <CardLine key={i} c={c} />)}
       {t.live.length > 0 && <div className="training-build-live">{t.live.join(' · ')}</div>}

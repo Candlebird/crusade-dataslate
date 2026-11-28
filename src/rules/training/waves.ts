@@ -1,3 +1,4 @@
+import { stasisOn } from './kits';
 import { TRAINING, TRAINING_ENEMIES, type TrainingEnemyKind } from '../downtimeData';
 import { affixPace, affixPlan } from './affixes';
 import { BASE, dist, inTerrain, mapOf } from './board';
@@ -213,7 +214,7 @@ export function spawnDue(run: TrainingRun): void {
 }
 
 /** An enemy's speed now, in cells a second (earlyPace on the first waves; slow, daze; dangerous terrain underfoot; a nemesis's rage and
- *  Vengeful; a real lord's Surge; the Nexus's Swift, Warp Currents and Vengeful rushes). */
+ *  Vengeful; a real lord's Surge; a Support's Stasis field; the Nexus's Swift, Warp Currents and Vengeful rushes). */
 export function speedOf(run: TrainingRun, e: Enemy): number {
   const slow = (e.status.slow ?? 0) > 0 ? TRAINING.slowMul : 1;
   const daze = (e.status.daze ?? 0) > 0 ? TRAINING.dazeMul : 1;
@@ -223,7 +224,7 @@ export function speedOf(run: TrainingRun, e: Enemy): number {
   const T = TRAINING.terrain;
   const ground = !e.flies && !colossus && inTerrain(run, e.x, e.y) ? 1 - (TRAINING_ENEMIES[e.kind].spawn === 'boss' ? T.bossSlow : T.slow) : 1;
   return TRAINING_ENEMIES[e.kind].speed * TRAINING.walkMul * (W.earlyPace[run.wave - 1] ?? 1) * slow * daze * ground * (e.nem?.speed ?? 1) * surge
-    * affixPace(run, e) * (colossus ? TRAINING.finale.siegeSpeed : 1);
+    * affixPace(run, e) * (colossus ? TRAINING.finale.siegeSpeed : 1) * (1 - stasisOn(run, e));
 }
 
 /** Base HP an enemy costs if it gets through: its own leak, or leak.elite for an elite; a boss its leak × the share

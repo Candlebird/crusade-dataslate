@@ -2,7 +2,7 @@ import { TRAINING } from '../downtimeData';
 import { aceSteps, chainMax, cleaveCount, loneBonus, packCount, packLimit } from './harm';
 import { cardById, cardText, cardTower, isSpecial, type CardTower } from './cards';
 import { cardOpen } from './drill';
-import { roleOfTower, specById, specProgress, specReady, specsOf, type RoleId, type TrainingSpec } from './specs';
+import { roleOfTower, SIGNATURES, specById, specProgress, specReady, specsOf, type RoleId, type TrainingSpec } from './specs';
 import { TROPHY_PREFIX, trophyById } from './trophies';
 import type { TrainingRun } from './types';
 
@@ -23,6 +23,8 @@ export interface BuildTower {
   kind: 'unit' | 'default';
   role?: RoleId;
   spec?: TrainingSpec;
+  /** Its class's signature, on from its craft. */
+  signature?: { name: string; text: string };
   /** Spec progress in words, and the two it may pick (when ready and not yet picked). */
   specLine?: string;
   specChoice?: TrainingSpec[];
@@ -74,7 +76,7 @@ export function buildOf(run: TrainingRun): BuildView {
     const role = roleOfTower(t);
     const spec = specById(t.spec);
     return {
-      ...base, role, spec,
+      ...base, role, spec, signature: SIGNATURES[role],
       ...(spec ? {} : { specLine: specProgress(t), ...(specReady(t) ? { specChoice: specsOf(role) } : {}) }),
       relics: (t.relics ?? []).map((r) => r.name),
       auras: t.skills.flatMap((s) => (s.effect.kind === 'aura' ? [`${s.source}: ${auraWords(s.effect.stat, s.effect.n)} within ${s.effect.radius} cells`] : [])),

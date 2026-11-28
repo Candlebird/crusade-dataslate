@@ -1,83 +1,90 @@
 import type { Unit } from '../../model/types';
 import type { Effect } from '../abilities';
 import { TRAINING } from '../downtimeData';
-import { roleOfUnit } from '../warpath/traits';
+import { fileUnit } from '../archetype/filing';
 import type { SquadRole } from '../warpath/types';
-import type { Enemy, TrainingRun, UnitTower } from './types';
+import type { TrainingRun, UnitTower } from './types';
 
-// Specialisations: a crafted unit's archetype (Warpath's roleOfUnit, set at its craft) offers two, and once it has
-// SPEC.level level-ups (or its cap, if lower) or SPEC.kills kills, the player picks one for good. Free, no credits.
-// Defaults and kept Shards have none. Static parts change the tower when picked; the rest is asked in combat
-// (specRate in combat.ts, specMul in harm.ts) or rides on a skill pushed at the pick (onHit, aura).
+// Classes and specialisations: a crafted unit's class (the shared filing, archetype/filing.ts; a hybrid's pick at
+// its craft) gives it a signature from the craft on (kits.ts), and two specs: once it has SPEC.level level-ups (or its
+// cap, if lower) or SPEC.kills kills, the player picks one for good. Free, no credits. Defaults and kept Shards have
+// none. A spec's work is in kits.ts, keyed by its id; the few that are plain numbers (a speed-up, an onHit status)
+// are here. Spec ids never change, so a pick in a saved run keeps its meaning.
 
 export type RoleId = SquadRole;
 
 /** When a unit may specialise: level-ups (its cap if lower) or kills this run. */
 export const SPEC = { level: 3, kills: 60 } as const;
 
-/** What a spec does. Every number is a share or a flat add, never something that grows with kills. */
-export interface SpecFx {
-  /** Attacks this share faster: always, while holding an enemy, or in a wave's first `openSecs`. */
-  rate?: number;
-  rateWhen?: 'holding' | 'opening';
-  /** Hits this share harder against: elites and bosses, an enemy being held, walkers, or one still at full wounds. */
-  dmg?: number;
-  vs?: 'big' | 'held' | 'walker' | 'fresh';
-  /** Flat adds made at the pick: to hit, AP, spill (blast), reach in cells, Tough, a share longer holds. */
-  hit?: number;
-  ap?: number;
-  blast?: number;
-  reach?: number;
-  tough?: number;
-  hold?: number;
-  /** A skill it gains (an onHit status or an aura). */
-  skill?: Effect;
-}
-
-export interface TrainingSpec extends SpecFx {
+export interface TrainingSpec {
   id: string;
   role: RoleId;
   name: string;
   text: string;
+  /** Attacks this share faster. */
+  rate?: number;
+  /** A skill it gains at the pick (an onHit status). */
+  skill?: Effect;
+  /** It only does anything for a unit that holds walkers (the bot's pick skips it otherwise). */
+  holds?: boolean;
 }
 
-/** Seconds of a wave Deep Strike's quick start lasts. */
-export const OPEN_SECS = 10;
+const KT = TRAINING.kits;
+const pc = (n: number) => `${Math.round(n * 100)}%`;
+
+/** Each class's signature, on from its craft (kits.ts does the work). */
+export const SIGNATURES: Record<RoleId, { name: string; text: string }> = {
+  charger: { name: 'Charge', text: 'A free blow on each enemy that comes into its reach.' },
+  ambusher: { name: 'Lie in wait', text: `After ${KT.ambusher.wait.idle} s with nothing to hit, its next attack can't miss and does ×${KT.ambusher.wait.mul}.` },
+  hunter: { name: 'Quarry', text: `Aims at the toughest enemy in reach; +${KT.hunter.quarry.ap} AP on elites and bosses.` },
+  phantom: { name: 'Phase blade', text: `A ${KT.phantom.phase.on}+ to hit ignores the save.` },
+  bulwark: { name: 'Hold fast', text: `Its holds last ${pc(KT.bulwark.holdFast.hold)} longer.` },
+  support: { name: 'Command aura', text: `Towers within ${KT.support.command.radius} cells (itself too) attack ${pc(KT.support.command.rate)} faster.` },
+  reaver: { name: 'Bloodlust', text: `Each kill: ${pc(KT.reaver.bloodlust.rate)} faster for ${KT.reaver.bloodlust.secs} s, stacking ${KT.reaver.bloodlust.max}.` },
+  artillery: { name: 'Lobbed', text: `Shots splash walkers within ${KT.artillery.lob.radius} cells of the target. Half damage to flyers; nothing closer than ${KT.artillery.lob.min} cells.` },
+  flyer: { name: 'Strafe', text: `Every ${KT.flyer.strafe.every}rd attack also hits each enemy on the line to its target, at ${pc(KT.flyer.strafe.share)}.` },
+  fortress: { name: 'Suppression', text: `Its shots slow for ${KT.fortress.suppression.slow} s; its guns reach ${KT.fortress.suppression.reach} cell further.` },
+  gunline: { name: 'Focus fire', text: `Each hit in a row on the same enemy +${pc(KT.gunline.focus.per)}, up to +${pc(KT.gunline.focus.max)}.` },
+  mystic: { name: 'Chain bolt', text: `A shot that wounds jumps to ${KT.mystic.chain.shares.length} more enemies within ${KT.mystic.chain.radius} cells, at ${KT.mystic.chain.shares.map(pc).join(' then ')}.` },
+  skirmisher: { name: 'Split shot', text: `Each shot also hits ${KT.skirmisher.split.n} more enemy near its target, at ${pc(KT.skirmisher.split.share)}.` },
+};
 
 export const SPECS: TrainingSpec[] = [
   { id: 'firingLine', role: 'gunline', name: 'Firing Line', text: 'Attacks 12% faster.', rate: 0.12 },
   { id: 'suppressing', role: 'gunline', name: 'Suppressing Fire', text: 'A shot that wounds has a 25% chance to slow the enemy.', skill: { kind: 'onHit', status: 'slow', chance: 0.25, only: 'shoot' } },
-  { id: 'heavyShells', role: 'artillery', name: 'Heavy Shells', text: '+1 AP on every shot.', ap: 1 },
-  { id: 'creeping', role: 'artillery', name: 'Creeping Barrage', text: 'Each shot that hits spills onto 1 more enemy close by.', blast: 1 },
-  { id: 'overwatch', role: 'fortress', name: 'Overwatch', text: 'Its guns reach 1 cell further.', reach: 1 },
-  { id: 'strongpoint', role: 'fortress', name: 'Strongpoint', text: '+2 Tough (holds walkers longer).', tough: 2 },
-  { id: 'gunship', role: 'flyer', name: 'Gunship', text: 'Attacks 12% faster.', rate: 0.12 },
-  { id: 'bombRun', role: 'flyer', name: 'Bomb Run', text: 'Hits walkers 15% harder.', dmg: 0.15, vs: 'walker' },
-  { id: 'momentum', role: 'charger', name: 'Momentum', text: 'Hits an enemy being held 20% harder.', dmg: 0.2, vs: 'held' },
-  { id: 'trample', role: 'charger', name: 'Trample', text: 'A wound has a 20% chance to daze the enemy.', skill: { kind: 'onHit', status: 'daze', chance: 0.2 } },
-  { id: 'reaper', role: 'phantom', name: 'Reaper', text: 'A wound has a 20% chance to mark the enemy.', skill: { kind: 'onHit', status: 'mark', chance: 0.2 } },
-  { id: 'wraith', role: 'phantom', name: 'Wraith', text: '+1 to hit with every attack.', hit: 1 },
-  { id: 'deepStrike', role: 'ambusher', name: 'Deep Strike', text: `Attacks 35% faster for the first ${OPEN_SECS} s of a wave.`, rate: 0.35, rateWhen: 'opening' },
-  { id: 'alphaStrike', role: 'ambusher', name: 'Alpha Strike', text: 'Hits an enemy still at full wounds 30% harder.', dmg: 0.3, vs: 'fresh' },
-  { id: 'adept', role: 'mystic', name: 'Adept', text: '+1 to hit with every attack.', hit: 1 },
-  { id: 'massSpell', role: 'mystic', name: 'Mass Spell', text: 'Each shot that hits spills onto 1 more enemy close by.', blast: 1 },
-  { id: 'fieldSurgeon', role: 'support', name: 'Field Surgeon', text: 'Towers within 3 cells (itself too) attack 6% faster.', skill: { kind: 'aura', stat: 'rate', n: 0.06, radius: 3 } },
-  { id: 'warBanner', role: 'support', name: 'War Banner', text: 'Towers within 3 cells (itself too) reach half a cell further.', skill: { kind: 'aura', stat: 'range', n: 0.5, radius: 3 } },
-  { id: 'marksman', role: 'hunter', name: 'Marksman', text: 'Hits elites and bosses 25% harder.', dmg: 0.25, vs: 'big' },
-  { id: 'spotter', role: 'hunter', name: 'Spotter', text: 'A shot that wounds has a 25% chance to mark the enemy.', skill: { kind: 'onHit', status: 'mark', chance: 0.25, only: 'shoot' } },
-  { id: 'outrider', role: 'skirmisher', name: 'Outrider', text: 'Its guns reach 1 cell further.', reach: 1 },
+  { id: 'heavyShells', role: 'artillery', name: 'Cluster', text: `Each hit also scatters ${KT.artillery.cluster.n} bomblets on walkers near it, at ${pc(KT.artillery.cluster.share)}.` },
+  { id: 'creeping', role: 'artillery', name: 'Incendiary', text: `What it hits burns for ${KT.artillery.incendiary.secs} s, ${pc(KT.artillery.incendiary.share)} of the hit a second.` },
+  { id: 'overwatch', role: 'fortress', name: 'Killbox', text: `Enemies within ${KT.fortress.killbox.radius} cells of it take ${pc(KT.fortress.killbox.dmg)} more from every tower.` },
+  { id: 'strongpoint', role: 'fortress', name: 'Bastion', text: `Holds by units within ${KT.fortress.bastion.radius} cells of it last ${pc(KT.fortress.bastion.hold)} longer.`, holds: true },
+  { id: 'gunship', role: 'flyer', name: 'Dogfighter', text: `Aims at flyers first; +${pc(KT.flyer.dogfighter.dmg)} on them.` },
+  { id: 'bombRun', role: 'flyer', name: 'Bomb Run', text: `Every ${KT.flyer.bomb.secs} s, a bomb on the thickest group of walkers in reach (${KT.flyer.bomb.radius} cells).` },
+  { id: 'momentum', role: 'charger', name: 'Stampede', text: `Every ${KT.charger.stampede.every}th blow also hits walkers within ${KT.charger.stampede.radius} cells at ${pc(KT.charger.stampede.share)}, and dazes them.` },
+  { id: 'trample', role: 'charger', name: 'Lance', text: `+${KT.charger.lance.ap} AP on elites and bosses; its first blow on a boss each ${KT.charger.lance.secs} s does ×${KT.charger.lance.mul}.` },
+  { id: 'reaper', role: 'phantom', name: 'Reaper', text: `A wound kills a non-boss under ${pc(KT.phantom.reaper.at)} of its wounds, and readies its next attack at once.` },
+  { id: 'wraith', role: 'phantom', name: 'Blink', text: `Every ${KT.phantom.blink.secs} s, a blow on the enemy furthest along within ${KT.phantom.blink.reach}× its reach.` },
+  { id: 'deepStrike', role: 'ambusher', name: 'Executioner', text: `A wound kills a non-boss under ${pc(KT.ambusher.executioner.at)} of its wounds (an elite under ${pc(KT.execute.eliteAt)}).` },
+  { id: 'alphaStrike', role: 'ambusher', name: 'Killzone', text: `Hits an enemy still at full wounds ${pc(KT.ambusher.killzone.dmg)} harder, and marks it.` },
+  { id: 'adept', role: 'mystic', name: 'Hex', text: 'Enemies its bolts jump to are slowed.' },
+  { id: 'massSpell', role: 'mystic', name: 'Miasma', text: `Enemies within ${KT.mystic.miasma.radius} cells, flyers too, take ${KT.mystic.miasma.dps} a second, +${KT.mystic.miasma.perUp} a level-up.` },
+  { id: 'fieldSurgeon', role: 'support', name: 'Overcharge', text: `Every ${KT.support.overcharge.secs} s, the top-damage tower within ${KT.support.overcharge.radius} cells attacks ${pc(KT.support.overcharge.rate)} faster for ${KT.support.overcharge.for} s.` },
+  { id: 'warBanner', role: 'support', name: 'Stasis Field', text: `Enemies within ${KT.support.stasis.radius} cells move ${pc(KT.support.stasis.slow)} slower.` },
+  { id: 'marksman', role: 'hunter', name: 'Piercing', text: `A shot that hits carries on to the next enemy behind at ${pc(KT.hunter.piercing.share)}, and slows it.` },
+  { id: 'spotter', role: 'hunter', name: 'Spotter', text: `A shot that wounds marks the enemy: +${TRAINING.markDmg} damage from every hit on it.`, skill: { kind: 'onHit', status: 'mark', chance: 1, only: 'shoot' } },
+  { id: 'outrider', role: 'skirmisher', name: 'Fan', text: `Each shot hits ${KT.skirmisher.fan.n} more enemies near its target instead, at ${pc(KT.skirmisher.fan.share)}.` },
   { id: 'harrier', role: 'skirmisher', name: 'Harrier', text: 'A wound has a 25% chance to slow the enemy.', skill: { kind: 'onHit', status: 'slow', chance: 0.25 } },
-  { id: 'shieldWall', role: 'bulwark', name: 'Shield Wall', text: '+2 Tough (holds walkers longer).', tough: 2 },
-  { id: 'retribution', role: 'bulwark', name: 'Retribution', text: 'Attacks 20% faster while it holds an enemy.', rate: 0.2, rateWhen: 'holding' },
-  { id: 'bloodbath', role: 'reaver', name: 'Bloodbath', text: 'Hits an enemy being held 20% harder.', dmg: 0.2, vs: 'held' },
-  { id: 'frenzy', role: 'reaver', name: 'Frenzy', text: 'Attacks 20% faster while it holds an enemy.', rate: 0.2, rateWhen: 'holding' },
+  { id: 'shieldWall', role: 'bulwark', name: 'Noxious Aura', text: `Walkers within ${KT.bulwark.noxious.radius} cells lose ${pc(KT.bulwark.noxious.share)} of their wounds a second (${pc(KT.bulwark.noxious.boss)} on bosses).` },
+  { id: 'retribution', role: 'bulwark', name: 'Backlash', text: `When a hold ends, walkers within ${KT.bulwark.backlash.radius} cells are knocked back ${KT.bulwark.backlash.cells} cell.`, holds: true },
+  { id: 'bloodbath', role: 'reaver', name: 'Bloodbath', text: `Its wounds bleed, stacking ${KT.reaver.bloodbath.max}.` },
+  { id: 'frenzy', role: 'reaver', name: 'Overkill', text: `Damage past a kill goes to the nearest enemy within ${KT.reaver.overkill.radius} cells.` },
 ];
 
 export const specById = (id: string | undefined) => SPECS.find((s) => s.id === id);
 export const specsOf = (role: RoleId | undefined): TrainingSpec[] => SPECS.filter((s) => s.role === role);
 
-/** A unit's archetype (set at its craft; an old save's unit, none: read from its category). */
-export const roleFor = (u: Unit): RoleId => roleOfUnit(u);
+/** A unit's class when nobody picks (set at its craft; an old save's unit, none: read from its category), and the
+ *  classes a hybrid may be crafted as. */
+export const roleFor = (u: Unit): RoleId => fileUnit(u).role;
+export const rolesFor = (u: Unit): RoleId[] => fileUnit(u).options;
 export function roleOfTower(t: UnitTower): RoleId {
   if (t.role) return t.role;
   return t.category === 'Aircraft' ? 'flyer' : t.category === 'Fortification' ? 'fortress' : t.category === 'Vehicle/Monster' ? 'bulwark' : 'gunline';
@@ -116,29 +123,9 @@ export function pickSpec(run: TrainingRun, id: number, spec: string): void {
   const t = run.pieces.find((p) => p.id === id) as UnitTower;
   const s = specById(spec)!;
   t.spec = s.id;
-  if (s.hit) { t.hitShoot += s.hit; t.hitMelee += s.hit; }
-  if (s.ap) t.guns.filter((g) => !g.melee).forEach((g) => { g.ap += s.ap!; });
-  if (s.blast) t.guns.filter((g) => !g.melee).forEach((g) => { g.blast = Math.max(1, g.blast) + s.blast!; });
-  if (s.reach) t.guns.filter((g) => !g.melee).forEach((g) => { g.range += s.reach! / TRAINING.rangeMul; });
-  if (s.tough) t.tough += s.tough;
-  if (s.hold) t.grit = (t.grit ?? 1) * (1 + s.hold);
   if (s.skill) t.skills.push({ source: s.name, effect: s.skill, cd: 0 });
   run.log.push(`${t.name} specialises: ${s.name}. ${s.text}`);
 }
 
 /** A unit's spec speed-up now (a share; 0 without one). */
-export function specRate(run: TrainingRun, t: UnitTower): number {
-  const s = specById(t.spec);
-  if (!s?.rate) return 0;
-  if (s.rateWhen === 'holding') return t.holding !== undefined ? s.rate : 0;
-  if (s.rateWhen === 'opening') return run.t < OPEN_SECS ? s.rate : 0;
-  return s.rate;
-}
-
-/** A unit's spec damage share against enemy `e` (1 without one). */
-export function specMul(t: UnitTower, e: Enemy, big: boolean): number {
-  const s = specById(t.spec);
-  if (!s?.dmg) return 1;
-  const on = s.vs === 'big' ? big || !!e.elite : s.vs === 'held' ? e.heldBy !== undefined : s.vs === 'walker' ? !e.flies : s.vs === 'fresh' ? e.hp >= e.maxHp : true;
-  return on ? 1 + s.dmg : 1;
-}
+export const specRate = (_run: TrainingRun, t: UnitTower): number => specById(t.spec)?.rate ?? 0;

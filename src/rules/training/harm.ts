@@ -7,7 +7,7 @@ import { payKill } from './economy';
 import { centre, remaining, upstream, WAYPOINTS } from './map';
 import { rand, saveChance } from './rng';
 import { lordDmg, lordOf } from './lords';
-import { specMul } from './specs';
+import { aimOf, controlFor, minReach, onKill } from './kits';
 import { TROPHY_PREFIX, trophyFor } from './trophies';
 import { tallyHarm } from './tally';
 import type { ShardType } from '../downtimeData';
@@ -62,13 +62,16 @@ export const enemiesNear = (run: TrainingRun, x: number, y: number, r: number) =
 /** Can gun `g` aim at enemy `e` at all (a Firepower gun only at flyers, a Blast one only at walkers)? */
 export const canAim = (g: TowerGun, e: Enemy): boolean => !g.only || (g.only === 'air') === e.flies;
 
-/** The enemy a gun aims at: the one in reach furthest along the route (least still to go), or the toughest for a Sniper. */
+/** The enemy a gun aims at: the one in reach furthest along the route (least still to go); a Hunter's the toughest, a
+ *  Dogfighter's a flyer first (kits.aimOf); Artillery's nothing closer than its least reach (kits.minReach). */
 export function targetFor(run: TrainingRun, t: Tower, g: TowerGun): Enemy | undefined {
   // Hot (every gun, every step, with waves of a hundred): no arrays, squared distances, the maze looked up once.
   const c = centreOf(t);
   const r = reach(t, g);
   const r2 = r * r;
-  const sniper = g.name.includes('Sniper');
+  const min = minReach(t, g);
+  const min2 = min * min;
+  const aim = aimOf(t);
   let m: ReturnType<typeof mapOf> | undefined;
   let best: Enemy | undefined;
   let score = Infinity;
@@ -76,8 +79,9 @@ export function targetFor(run: TrainingRun, t: Tower, g: TowerGun): Enemy | unde
     if (e.hp <= 0 || (g.only && (g.only === 'air') !== e.flies)) continue;
     const dx = e.x - c.x;
     const dy = e.y - c.y;
-    if (dx * dx + dy * dy > r2) continue;
-    const s = sniper ? -e.hp : remaining((m ??= mapOf(run)), e.leg, e.x, e.y);
+    const d2 = dx * dx + dy * dy;
+    if (d2 > r2 || d2 < min2) continue;
+    const s = aim === 'tough' ? -e.hp : remaining((m ??= mapOf(run)), e.leg, e.x, e.y) - (aim === 'air' && e.flies ? 1e6 : 0);
     if (s < score) { score = s; best = e; }
   }
   return best;
@@ -152,7 +156,6 @@ export function cardMul(run: TrainingRun, t: Tower, e: Enemy): number {
   const pinned = e.heldBy !== undefined;
   let m = t.crossfire && pinned ? 1 + t.crossfire : 1;
   if (!isUnit(t)) return m;
-  if (t.spec) m *= specMul(t, e, isBoss(e));
   if (t.pack) m *= 1 + t.pack * packCount(run, t);
   if (t.ace) m *= 1 + t.ace * aceSteps(t);
   return m;
@@ -173,6 +176,7 @@ export function hurt(run: TrainingRun, by: Tower | undefined, e: Enemy, dmg: num
   const before = e.hp;
   e.hp -= lordDmg(run, by, e, (dmg + mark) * mul, how);
   const dealt = before - Math.max(0, e.hp);
+  const over = Math.max(0, -e.hp);
   if (by) {
     by.dealt += dealt;
     by.waveDealt = (by.waveDealt ?? 0) + dealt;
@@ -184,6 +188,7 @@ export function hurt(run: TrainingRun, by: Tower | undefined, e: Enemy, dmg: num
     if (by.chain) by.chain = { ...by.chain, stacks: Math.min(chainMax(run), by.chain.stacks + 1), left: TRAINING.cards.chain.secs };
   }
   payKill(run, e);
+  onKill(run, by, e, over, how);
   onEchoDeath(run, e);
   if (chain) deathBlasts(run, e);
   if (def.spawn === 'boss') {
@@ -219,28 +224,34 @@ function deathBlasts(run: TrainingRun, dead: Enemy) {
   }
 }
 
-/** Leave a status on an enemy. A knock and an execute act at once; a bleed is a dot credited to `t`. */
+/** Leave a status on an enemy. A knock and an execute act at once; a bleed is a dot credited to `t`. Control (slow,
+ *  daze, stun, knock) goes through the enemy's control meter (archetype/control.ts), so a stream of it can't pin one. */
 export function afflict(run: TrainingRun, t: Tower, e: Enemy, status: Status): void {
   if (e.hp <= 0) return;
   if (status === 'knock') {
     // Bosses stand their ground: stacked knocks could hold one back for ever.
-    if (e.heldBy !== undefined || isBoss(e)) return;
-    if (e.flies) {
-      // Straight back toward the pad it left.
-      const from = centre(WAYPOINTS[e.leg]);
-      const d = dist(e.x, e.y, from.x, from.y);
-      const k = d ? Math.min(TRAINING.knock, d) / d : 0;
-      e.x += (from.x - e.x) * k;
-      e.y += (from.y - e.y) * k;
-    } else {
-      Object.assign(e, upstream(mapOf(run), e.leg, e.x, e.y, Math.round(TRAINING.knock)));
-    }
+    if (e.heldBy !== undefined || isBoss(e) || controlFor(e, 'knock', 1) <= 0) return;
+    knockBack(run, e, TRAINING.knock);
   } else if (status === 'execute') {
     if (!isBoss(e) && e.hp < e.maxHp * TRAINING.executeAt) hurt(run, t, e, e.hp, 'other');
   } else {
-    const secs = TRAINING.status[status] * (status === 'stun' && (isBoss(e) || e.final) ? TRAINING.bossStun : 1);
+    const secs = controlFor(e, status, TRAINING.status[status]);
+    if (secs <= 0) return;
     e.status[status] = Math.max(e.status[status] ?? 0, secs);
     if (status === 'bleed') addDot(e, t.id, TRAINING.bleedDps, TRAINING.status.bleed);
+  }
+}
+
+/** Push an enemy `cells` back the way it came: a flyer straight toward the pad it left, a walker up the route. */
+export function knockBack(run: TrainingRun, e: Enemy, cells: number): void {
+  if (e.flies) {
+    const from = centre(WAYPOINTS[e.leg]);
+    const d = dist(e.x, e.y, from.x, from.y);
+    const k = d ? Math.min(cells, d) / d : 0;
+    e.x += (from.x - e.x) * k;
+    e.y += (from.y - e.y) * k;
+  } else {
+    Object.assign(e, upstream(mapOf(run), e.leg, e.x, e.y, Math.round(cells)));
   }
 }
 

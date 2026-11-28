@@ -1,6 +1,7 @@
 import { TRAINING } from '../downtimeData';
 import { centreOf, unitTowers } from './board';
-import { enemiesNear, enemyDef, FX_COLOR, hurt, isBoss, skillsOf, toGo } from './harm';
+import { enemiesNear, enemyDef, FX_COLOR, hurt, isBoss, knockBack, skillsOf, toGo } from './harm';
+import { holdMul as kitHold, onRelease } from './kits';
 import { tallyHold } from './tally';
 import type { Enemy, TrainingRun, UnitTower } from './types';
 
@@ -13,12 +14,13 @@ const sheetTough = (t: UnitTower) => t.tough - t.up;
 export const canHold = (t: UnitTower) => t.category !== 'Aircraft' && sheetTough(t) > 1;
 
 /** How long unit `t` holds enemy `e` (0 if it can't: a flyer, a nemesis with Dread, or canHold fails). Bosses and big
- *  ones are held `bigMul` as long; hold cards, the unit's record and its habits (grit) lengthen every hold. */
+ *  ones are held `bigMul` as long; hold cards, the unit's record and its habits (grit) lengthen every hold, and so do
+ *  kits (a Bulwark's Hold fast, a Fortress's Bastion near it). */
 export function holdTime(run: TrainingRun, t: UnitTower, e: Enemy): number {
   const H = TRAINING.holds;
   if (e.flies || e.nem?.free || !canHold(t)) return 0;
   const big = isBoss(e) || enemyDef(e).big ? H.bigMul : 1;
-  return Math.min(H.max, H.perTough * t.tough) * big * run.mods.holdMul * (t.grit ?? 1);
+  return Math.min(H.max, H.perTough * t.tough) * big * run.mods.holdMul * (t.grit ?? 1) * kitHold(run, t);
 }
 
 /** Seconds before an enemy let go can be grabbed again: `regrab[0]` at Defense 6+, straight down to `regrab[1]` at 2+. */
@@ -28,13 +30,14 @@ export function regrabTime(run: TrainingRun, e: Enemy): number {
   return lo + ((hi - lo) * (def - 2)) / 4 + run.mods.regrabAdd;
 }
 
-/** Let go of what it holds; the enemy can't be grabbed again for a while. */
+/** Let go of what it holds; the enemy can't be grabbed again for a while (a Bulwark's Backlash knocks those round it back). */
 function release(run: TrainingRun, t: UnitTower, e: Enemy | undefined) {
   t.holding = undefined;
   t.holdLeft = 0;
   if (!e) return;
   e.heldBy = undefined;
   e.regrab = regrabTime(run, e);
+  onRelease(run, t, e, (o, cells) => knockBack(run, o, cells));
 }
 
 /** The walker it would grab: free, off cooldown, in melee reach, the one furthest along. */

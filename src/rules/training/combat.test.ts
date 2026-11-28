@@ -24,12 +24,14 @@ const gun = (o: Partial<TowerGun> = {}): TowerGun => ({
 const armed = { hitShoot: 0, hitMelee: 0, atkBonus: 1, boost: { hit: 0, save: 0, rate: 0, range: 0 }, dmgBoost: { mul: 0, left: 0 }, kills: 0, dealt: 0 };
 
 let ids = 100;
+// A Charger: its kit only acts through Charge (kitTick) and its specs, so plain rolls stay plain here (kits.test.ts
+// tests each class's kit).
 function unit(o: Partial<UnitTower> = {}, skills: Effect[] = []): UnitTower {
   return {
     id: ids++, x: 20, y: 30, kind: 'unit', unitId: 'u', name: 'Squad', category: 'Infantry', points: 100, rank: 0, tough: 1, size: 5, impact: 0,
     quality: 4, guns: [gun()], ...armed, boost: { ...armed.boost }, dmgBoost: { ...armed.dmgBoost },
     skills: skills.map((effect) => ({ source: 'x', effect, cd: 0 })), up: 0, cap: 3, holdLeft: 0, frenzy: 0, frenzyMul: 1, craftedAt: 0, xp: 0,
-    init: 0, jumpy: false, myopic: false, ...o,
+    init: 0, jumpy: false, myopic: false, role: 'charger', ...o,
   };
 }
 function shard(o: Partial<ShardPiece> = {}): ShardPiece {

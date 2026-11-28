@@ -1,8 +1,10 @@
 import type { ForceSortie, Unit } from '../../model/types';
 import { TRAINING, TRAINING_ENEMIES } from '../downtimeData';
 import { pieceById, unitTowers } from './board';
-import { roleFor } from './specs';
-import { abilities, auras, fireAll, holds, reap, tickEnemies } from './combat';
+import { roleFor, rolesFor } from './specs';
+import { kitAtCraft } from './kits';
+import type { SquadRole } from '../warpath/types';
+import { abilities, auras, fireAll, holds, kits, reap, tickEnemies } from './combat';
 import { trainPoints, waveCredits } from './economy';
 import { canTrain, recipesFor, recipeUses, recipeValue, unitTower } from './recipes';
 import { crumbleDraft, drawDraft, toRubble } from './shards';
@@ -129,6 +131,7 @@ export function step(run: TrainingRun, dt: number): void {
   affixTick(run, dt);
   abilities(run, dt);
   relics(run, dt);
+  kits(run, dt);
   holds(run, dt);
   fireAll(run, dt);
   tickEnemies(run, dt);
@@ -200,11 +203,12 @@ function awardXp(run: TrainingRun): void {
   }
 }
 
-/** Why unit `unitId` can't be crafted from Shards `uses` onto Shard `onId`, or null. */
-export function craftProblem(run: TrainingRun, unitId: string, uses: number[], onId: number): string | null {
+/** Why unit `unitId` can't be crafted from Shards `uses` onto Shard `onId` (as class `role`, for a hybrid), or null. */
+export function craftProblem(run: TrainingRun, unitId: string, uses: number[], onId: number, role?: SquadRole, unit?: Unit): string | null {
   if (run.phase !== 'build') return 'Units are crafted between waves.';
   const recipe = run.recipes.find((r) => r.unitId === unitId);
   if (!recipe) return 'That unit has no recipe.';
+  if (role && unit && !rolesFor(unit).includes(role)) return 'It can’t play as that class.';
   if (run.crafted.includes(unitId)) return 'Already crafted this run.';
   if (!uses.includes(onId)) return 'The unit must stand on one of the Shards it uses.';
   if (new Set(uses).size !== uses.length || uses.length !== recipe.slots.length) return 'Those Shards don’t make the recipe.';
@@ -217,13 +221,15 @@ export function craftProblem(run: TrainingRun, unitId: string, uses: number[], o
 }
 
 /** Craft a unit: it stands where Shard `onId` stood (same piece id); the other used Shards become rubble. A craft
- *  with this draft's pieces stands in for its keep: the rest of the draft crumbles. Throws on a problem. */
-export function craft(run: TrainingRun, unit: Unit, uses: number[], onId: number): void {
-  const why = craftProblem(run, unit.id, uses, onId);
+ *  with this draft's pieces stands in for its keep: the rest of the draft crumbles. A hybrid plays as `role` (one of
+ *  rolesFor), else its best class. Throws on a problem. */
+export function craft(run: TrainingRun, unit: Unit, uses: number[], onId: number, role?: SquadRole): void {
+  const why = craftProblem(run, unit.id, uses, onId, role, unit);
   if (why) throw new Error(why);
   const used = uses.map((id) => pieceById(run, id) as ShardPiece);
   const on = used.find((p) => p.id === onId)!;
-  const t: UnitTower = { ...unitTower(unit, on.id, on, run.cleared, recipeValue(run.recipes.find((r) => r.unitId === unit.id)!)), role: roleFor(unit) };
+  const t: UnitTower = { ...unitTower(unit, on.id, on, run.cleared, recipeValue(run.recipes.find((r) => r.unitId === unit.id)!)), role: role ?? roleFor(unit) };
+  kitAtCraft(t);
   run.pieces[run.pieces.indexOf(on)] = t;
   toRubble(run, uses.filter((id) => id !== onId));
   if (used.some((p) => p.draft)) crumbleDraft(run, []);

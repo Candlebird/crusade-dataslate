@@ -37,6 +37,9 @@ export interface Dot {
 
 export interface Enemy {
   id: number;
+  /** The control meter (archetype/control.ts): seconds of control taken lately, and seconds it shrugs control off. */
+  ctl?: number;
+  immune?: number;
   kind: TrainingEnemyKind;
   x: number;
   y: number;

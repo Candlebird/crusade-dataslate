@@ -124,9 +124,12 @@ export interface UnitTower extends PieceBase, Armed {
   pack?: number;
   /** The Ace card: a share more damage per TRAINING.cards.ace.per kills this run (at most ace.max times). */
   ace?: number;
-  /** Its Warpath archetype (specs.ts; set at its craft) and the specialisation it picked, for good. */
+  /** Its class (the shared filing, or a hybrid's pick at its craft) and the specialisation it picked, for good. */
   role?: import('../warpath/types').SquadRole;
   spec?: string;
+  /** Its rule extras (archetype/extras.ts) and its kit's clocks (kits.ts). */
+  extras?: import('../archetype/extras').Extras;
+  kit?: import('./kits').KitState;
   /** Level-ups bought this run, and the most it may have (by its points). */
   up: number;
   cap: number;
@@ -251,7 +254,7 @@ export interface Fx {
   melee?: boolean;
   miss?: boolean;
   /** heal: a line (bleed-field / boost link); bolt: a barrage shot; pulse: a ring of `r` cells; hold: a grab line. */
-  kind?: 'heal' | 'bolt' | 'pulse' | 'hold';
+  kind?: 'heal' | 'bolt' | 'pulse' | 'hold' | 'lob';
   r?: number;
 }
 

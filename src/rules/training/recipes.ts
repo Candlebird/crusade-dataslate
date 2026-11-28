@@ -1,3 +1,4 @@
+import { extrasOf } from '../archetype/extras';
 import type { Unit } from '../../model/types';
 import { fighter, type Fighter } from '../autoBattle';
 import { abilitiesOf } from '../abilities';
@@ -239,6 +240,7 @@ export function unitTower(u: Unit, id: number, at: Tile, craftedAt: number, valu
     ...(massOf(f.tough) ? { mass: massOf(f.tough) } : {}),
     ...(u.quirks?.length ? { quirks: [...u.quirks] } : {}),
     ...(h.terrain ? { terrainHit: h.terrain } : {}),
+    ...(Object.keys(extrasOf(u)).length ? { extras: extrasOf(u) } : {}),
     ...(hasRule(u.rules, 'Scout') ? { scout: true } : {}), ...(hasRule(u.rules, 'Ambush') ? { ambush: true } : {}),
   };
   t.atkBonus *= floorMul(t, value);
