@@ -126,11 +126,11 @@ function RecipeRow({ run, recipe, portrait, progress, uses, active, onCraft, onC
       {/* Crafting: the banner over the map has the one Cancel. */}
       {uses && active && <span className="training-recipe-crafting">Crafting…</span>}
       {!uses && (run.pin === recipe.unitId
-        ? <span className="tag gold" data-tip="The next draft leans toward its Shards">Pinned</span>
+        ? <span className="tag gold" data-tip="The next draft holds one of its missing Shards">Pinned</span>
         : (
           <button
             disabled={!!pinProblem(run, recipe.unitId)}
-            data-tip={pinProblem(run, recipe.unitId) ?? `${pinCost(run)} credits: the next draft leans toward the Shards it still needs (one draft; nothing is sure).`}
+            data-tip={pinProblem(run, recipe.unitId) ?? `${pinCost(run)} credits: the next draft holds one of the Shards it still needs (one draft).`}
             onClick={() => act(() => pinRecipe(run, recipe.unitId), onChange)}
           >
             Pin · {pinCost(run)}

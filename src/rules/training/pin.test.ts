@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { TRAINING } from '../downtimeData';
-import { counterScore, leanDraw, missingSlots, pinCost, pinProblem, pinRecipe } from './pin';
+import { counterScore, missingSlots, pinCost, pinProblem, pinRecipe } from './pin';
 import { drawDraft } from './shards';
 import { blankRun } from './testRun';
-import { planFor, previewWaves, themeOf } from './waves';
+import { previewWaves, themeOf } from './waves';
 import { waveTheme } from './waveKinds';
 import { levelCap } from './economy';
 import type { Recipe, ShardPiece } from './types';
 
-// Pass 2's choices: pinning a recipe, the waves ahead (themed, then mixed), soft counters and the level caps.
+// Pass 2's choices: pinning a recipe, the waves ahead (one kind each), soft counters and the level caps.
 
 const recipe: Recipe = { unitId: 'u1', name: 'Squad', points: 120, slots: [{ type: 'firepower', grade: 2 }, { type: 'command', grade: 3 }] };
 const withRecipe = () => {
@@ -33,36 +33,29 @@ describe('pinning a recipe', () => {
     expect(pinProblem(run, 'u1')).toMatch(/Already crafted/);
   });
 
-  it('leans a draft toward the Shards still missing, then is used up', () => {
-    const run = withRecipe();
+  it('puts one of the missing Shards in the next draft, every time, then is used up', () => {
     const on: ShardPiece = { id: 1, x: 0, y: 0, kind: 'shard', type: 'firepower', grade: 2, draft: false } as ShardPiece;
-    run.pieces = [on];
     expect(missingSlots(recipe.slots, [on])).toEqual([{ type: 'command', grade: 3 }]);
-    run.pin = 'u1';
-    let leaned = 0;
-    for (let i = 0; i < 400; i++) {
-      const s = leanDraw(run, run);
-      if (s) { leaned++; expect(s).toEqual({ type: 'command', grade: 3 }); }
+    for (let seed = 1; seed <= 200; seed++) {
+      const run = withRecipe();
+      run.rng = seed;
+      run.pieces = [on];
+      run.pin = 'u1';
+      drawDraft(run);
+      expect(run.draft!.hand.some((s) => s.type === 'command' && s.grade === 3), `seed ${seed}`).toBe(true);
+      expect(run.pin).toBeUndefined();
     }
-    expect(leaned / 400).toBeGreaterThan(TRAINING.pin.lean * 0.6);
-    expect(leaned / 400).toBeLessThan(TRAINING.pin.lean * 1.4);
-    drawDraft(run);
-    expect(run.pin).toBeUndefined();
   });
 });
 
 describe('the waves ahead', () => {
-  it('come themed (one kind) early and two kinds mixed from wave.mix.from; a flying wave stays one', () => {
+  it('each bring one kind, early and late, walking or flying', () => {
     for (let s = 1; s < 30; s++) {
-      expect(waveTheme({ rng: s }, TRAINING.wave.mix.from - 1, false)).toHaveLength(1);
-      expect(waveTheme({ rng: s }, TRAINING.wave.mix.from + 1, false)).toHaveLength(2);
-      expect(waveTheme({ rng: s }, TRAINING.wave.mix.from + 1, true)).toHaveLength(1);
+      for (const w of [3, 11, 13, 30]) {
+        expect(waveTheme({ rng: s }, w, false)).toHaveLength(1);
+        expect(waveTheme({ rng: s }, w, true)).toHaveLength(1);
+      }
     }
-  });
-
-  it('a mixed wave brings both its kinds', () => {
-    const plans = planFor({ rng: 3 }, 1500, 13, TRAINING.finale.from, ['swarm', 'carapace']);
-    expect(new Set(plans.map((p) => p.kind))).toEqual(new Set(['swarm', 'carapace']));
   });
 
   it('the preview shows the next three, and what it shows for a wave is what that wave brings', () => {

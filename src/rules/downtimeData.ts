@@ -331,16 +331,15 @@ export const TRAINING = {
     /** A wide force's waves (waves.ts wideMul), from wave `fromWave`: `per` more budget for each unit that can train
      *  past `from`, up to `max`. */
     wide: { from: 3, per: 0.04, max: 8, fromWave: 4 },
-    /** Waves before `from` bring one kind (their theme); from it, two, each half the budget (a flying wave stays one).
-     *  The kinds come from each wave's own dice, so the `preview` waves ahead show what will come. */
-    mix: { from: 12 },
+    /** Every wave brings one kind (a boss wave: its boss and one kind), from the wave's own dice, so the `preview`
+     *  waves ahead show what will come. */
     preview: 3,
   },
   /**
-   * Pinning a recipe (pin.ts): for `base` + `perWave` × the wave credits, the next draft leans toward it: each Shard
-   * drawn has a `lean` chance to be one of the recipe's (its type and grade). One draft only; nothing is guaranteed.
+   * Pinning a recipe (pin.ts): for `base` + `perWave` × the wave credits, the next draft holds one of the Shards the
+   * recipe still needs (its type and grade). One draft only.
    */
-  pin: { base: 8, perWave: 2, lean: 0.3 },
+  pin: { base: 8, perWave: 2 },
   /** What counters each kind of Echo (soft: a force without it loses base HP, not the run): the classes whose kits
    *  answer it best. Shown on the wave preview; the bot's planner reads it. */
   counters: {

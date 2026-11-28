@@ -1,7 +1,7 @@
 import { SHARD_TYPES, TRAINING, type ShardType } from '../downtimeData';
-import { hitChance, pick, saveChance, weighted, type Rng } from './rng';
+import { hitChance, pick, rand, saveChance, weighted, type Rng } from './rng';
 import { draftDice } from './siege';
-import { leanDraw } from './pin';
+import { pinnedShard } from './pin';
 import { pieceById, placeProblem } from './board';
 import { nexusStart } from './nexus';
 import type { Grade, KeepOption, Piece, RubblePiece, ShardPiece, Tile, TowerGun, TrainingRun } from './types';
@@ -30,16 +30,16 @@ export function rollGrade(run: TrainingRun, r: Rng = run): Grade {
 export const drawSize = (_run: TrainingRun) => TRAINING.shards.draw;
 
 /** Start the build phase's draft: draw drawSize Shards into run.draft.hand, step 'place' (a siege's from the week's dice);
- *  a pin leans it and is used up. */
+ *  a pin puts one of its recipe's missing Shards in the hand and is used up. */
 export function drawDraft(run: TrainingRun): void {
   const r = draftDice(run);
   const hand = Array.from({ length: drawSize(run) }, () => {
-    // A pinned recipe leans the draw toward its Shards (pin.ts).
-    const lean = run.pin ? leanDraw(run, r) : undefined;
-    if (lean) return { ...lean };
     const type = pick(r, SHARD_KINDS);
     return { type, grade: rollGrade(run, r) };
   });
+  // A pinned recipe (pin.ts): one draw, at random, is one of its missing Shards.
+  const sure = pinnedShard(run, r);
+  if (sure) hand[Math.floor(rand(r) * hand.length)] = { ...sure };
   run.pin = undefined;
   run.draft = { step: 'place', hand, placed: [] };
 }

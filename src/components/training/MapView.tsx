@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EmblemLayer } from '../../model/types';
-import { ghostSpots, N, placeProblem, type DrawnShard, type Tile, type TrainingRun } from '../../rules/training';
+import { ghostSpots, N, pieceAt, placeProblem, type DrawnShard, type Tile, type TrainingRun } from '../../rules/training';
 import { drawBoard, drawVeil, type BlueprintMark, type Overlay } from './draw';
 import { drawEnemies, drawFx } from './drawLive';
 import { burstsLive, drawBursts, trackBursts } from './fxBursts';
@@ -79,7 +79,7 @@ export function MapView(props: MapViewProps) {
   const [pending, setPending] = useState<{ cell: Tile; place: Tile; ok: boolean } | null>(null);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
-  /** The spot a piece just went down on: no ghost there until the pointer moves on. */
+  /** The spot a piece just went down on: no ghost there until the pointer moves on, or the piece is gone. */
   const justPlaced = useRef('');
   dirty.current = true;
 
@@ -165,7 +165,9 @@ export function MapView(props: MapViewProps) {
       ctx.translate(v.ox, v.oy);
       let ghost: Overlay['ghost'];
       const at = p.placing && run.phase !== 'over' && hover.current ? cellsAt(hover.current.x, hover.current.y) : null;
-      if (at && `${at.place.x},${at.place.y}` !== justPlaced.current) {
+      // No ghost over the piece that just went down there (until the pointer moves on); once it's gone (a rock
+      // destroyed, a Shard taken back), the spot shows a ghost again.
+      if (at && (`${at.place.x},${at.place.y}` !== justPlaced.current || !pieceAt(run, at.place.x, at.place.y))) {
         // Legality walks the whole maze, so only ask again when the spot or the pieces change.
         const key = `${at.place.x},${at.place.y},${run.pieces.length},${run.nextId},${p.placeWhy ? 'w' : ''}`;
         if (key !== ghostKey) { ghostKey = key; ghostOk = !whyAt(p, at.place.x, at.place.y); }
@@ -273,6 +275,8 @@ export function MapView(props: MapViewProps) {
         confirm();
         return;
       }
+      // A tap is a fresh aim: show its ghost even on the spot a piece last went down.
+      justPlaced.current = '';
       setPending({ ...hit, ok: !whyAt(p, hit.place.x, hit.place.y) });
       const v = view.current;
       // Zoom in on it, with the ghost brought to the middle (an edge tap would leave it under the bar).

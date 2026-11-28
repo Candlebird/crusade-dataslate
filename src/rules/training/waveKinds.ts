@@ -1,7 +1,7 @@
 import { TRAINING, TRAINING_ENEMIES, type TrainingEnemyKind } from '../downtimeData';
 import { weighted, type Rng } from './rng';
 
-// A wave's kinds (Gem TD: one, its theme; two mixed later), how many the budget buys, and which of them are elites.
+// A wave's kind (Gem TD: one a wave), how many the budget buys, and which of them are elites.
 
 const W = TRAINING.wave;
 
@@ -20,13 +20,9 @@ export function waveKind(r: Rng, w: number, flies: boolean): TrainingEnemyKind {
   return pool[weighted(r, pool.map((k) => W.kinds[k] ?? 0))];
 }
 
-/** Wave `w`'s kinds, rolling `r` (the wave's own dice, siege.siegeDice 'kind'): one before wave.mix.from (its theme),
- *  two from it (two themes mixed); a flying wave, one. */
+/** Wave `w`'s kind, rolling `r` (the wave's own dice, siege.siegeDice 'kind'): always one, as a list for the preview. */
 export function waveTheme(r: Rng, w: number, flies: boolean): TrainingEnemyKind[] {
-  const first = waveKind(r, w, flies);
-  if (flies || w < W.mix.from) return [first];
-  const pool = kindPool(w, false).filter((k) => k !== first);
-  return pool.length ? [first, pool[weighted(r, pool.map((k) => W.kinds[k] ?? 0))]] : [first];
+  return [waveKind(r, w, flies)];
 }
 
 /** What one `kind` costs a wave's budget: its cost / TRAINING.wave.crowd (waves come that many times as thick). */

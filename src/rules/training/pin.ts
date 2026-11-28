@@ -3,8 +3,8 @@ import type { SquadRole } from '../warpath/types';
 import { rand, type Rng } from './rng';
 import type { RecipeSlot, ShardPiece, TrainingRun } from './types';
 
-// Pinning a recipe: credits now (more each wave) for a next draft that leans toward the Shards a chosen unit still
-// needs. One draft, then it's gone; nothing is guaranteed. And the soft counters: which classes answer which Echoes
+// Pinning a recipe: credits now (more each wave) for a next draft that holds one of the Shards a chosen unit still
+// needs. One draft, then it's gone. And the soft counters: which classes answer which Echoes
 // (TRAINING.counters), for the wave preview and the bot's planner.
 
 const P = TRAINING.pin;
@@ -22,13 +22,13 @@ export function pinProblem(run: TrainingRun, unitId: string): string | null {
   return null;
 }
 
-/** Pin recipe `unitId`: the next draft leans toward its missing Shards. Throws on a problem. */
+/** Pin recipe `unitId`: the next draft holds one of its missing Shards. Throws on a problem. */
 export function pinRecipe(run: TrainingRun, unitId: string): void {
   const why = pinProblem(run, unitId);
   if (why) throw new Error(why);
   run.credits -= pinCost(run);
   run.pin = unitId;
-  run.log.push(`Pinned ${run.recipes.find((r) => r.unitId === unitId)!.name}: the next draft leans toward its Shards.`);
+  run.log.push(`Pinned ${run.recipes.find((r) => r.unitId === unitId)!.name}: the next draft holds one of its Shards.`);
 }
 
 /** The slots of a recipe no Shard on the map fills yet (each Shard counted once, exact type and grade). */
@@ -41,11 +41,11 @@ export function missingSlots(slots: RecipeSlot[], shards: ShardPiece[]): RecipeS
   });
 }
 
-/** A pinned draft's lean on one draw: a missing Shard of the pinned recipe, `lean` of the time (else undefined: draw
- *  as usual). Rolls `r` once, and once more when it leans. */
-export function leanDraw(run: TrainingRun, r: Rng): RecipeSlot | undefined {
+/** The Shard a pinned draft is sure to hold: one of the pinned recipe's missing Shards, rolled on `r` (any of its
+ *  slots when none is missing), or undefined with no pin. */
+export function pinnedShard(run: TrainingRun, r: Rng): RecipeSlot | undefined {
   const recipe = run.pin ? run.recipes.find((x) => x.unitId === run.pin) : undefined;
-  if (!recipe || rand(r) >= P.lean) return undefined;
+  if (!recipe) return undefined;
   const shards = run.pieces.filter((p): p is ShardPiece => p.kind === 'shard');
   const need = missingSlots(recipe.slots, shards);
   const from = need.length ? need : recipe.slots;

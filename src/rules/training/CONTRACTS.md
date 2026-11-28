@@ -372,10 +372,10 @@ Numbers in `TRAINING.finale` (from, step, to, bars, climb, endless, rise, riseEv
 - `SPECS`, `specById`, `specsOf(role)`, `specReady`, `specDue(run)`, `specProgress(t)`, `specProblem(run, id, spec)`, `pickSpec(run, id, spec)` (adds a skill spec's skill), `specRate(run, t)` (combat.rateOf). Every other spec's work is in kits.ts, keyed by spec id.
 
 ### pin.ts
-- `pinCost(run)` (pin.base + pin.perWave × wave), `pinProblem`, `pinRecipe(run, unitId)` sets `run.pin`; `shards.drawDraft` leans each draw (`leanDraw`: `pin.lean` of the time a missing Shard of the recipe) and clears it. `missingSlots(slots, shards)`, `counterScore(role, waves)` over `TRAINING.counters`.
+- `pinCost(run)` (pin.base + pin.perWave × wave), `pinProblem`, `pinRecipe(run, unitId)` sets `run.pin`; `shards.drawDraft` puts one of the recipe's missing Shards (`pinnedShard`) in the hand at random and clears it. `missingSlots(slots, shards)`, `counterScore(role, waves)` over `TRAINING.counters`.
 
 ### Wave themes and the preview (waves.ts, waveKinds.ts)
-- `themeOf(run, w)`: a wave's kinds from its own dice (`siegeDice(run, 'kind', w)`: the run's seed, the week's in a siege), so they're fixed from the start. `waveTheme`: one kind before `wave.mix.from`, two after (a flying wave, one). `planFor(..., kinds)` splits budget and count between them. `previewWaves(run, n = wave.preview)` for the panel and the bot (`comingKinds`, `botRole`, `botPin`).
+- `themeOf(run, w)`: a wave's kinds from its own dice (`siegeDice(run, 'kind', w)`: the run's seed, the week's in a siege), so they're fixed from the start. `waveTheme`: always one kind (a boss wave: its boss and that one kind). `previewWaves(run, n = wave.preview)` for the panel and the bot (`comingKinds`, `botRole`, `botPin`).
 
 ### kits.ts (not in index.ts; import directly)
 - Class signatures and specs, all numbers in `TRAINING.kits`, keyed by class and spec id, never by unit or force. Combat asks at fixed points: `aimOf`/`minReach` (harm.targetFor), `springAmbush`, `kitAp`, `kitBoost` (capped at `kits.boostCap`), `kitMul`, `phased` (combat.fire), `onHit`/`onWound` (after a landed hit / a wound), `onKill` (harm.hurt), `kitRate` (combat.rateOf), `holdMul`/`onRelease` (holds.ts), `kitAuras` (skills.auras), `stasisOn` (waves.speedOf), `kitTick` (run.step via combat.kits), `kitAtCraft` (run.craft). `controlFor(e, status, secs)`: every slow, daze, stun and knock goes through the control meter.
