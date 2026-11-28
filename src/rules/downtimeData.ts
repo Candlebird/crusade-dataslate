@@ -467,7 +467,7 @@ export const TRAINING = {
     },
     phantom: {
       /** Phase blade: a roll of `on`+ to hit ignores the save, and its blows reach `reach` cells further. */
-      phase: { on: 4, reach: 1 },
+      phase: { on: 3, reach: 1 },
       /** Reaper: a wound kills a non-boss below `at`; a kill so made readies its next attack at once. */
       reaper: { at: 0.2 },
       /** Blink: every `secs`, a blow on the enemy furthest along within `reach` times its reach. */
@@ -500,7 +500,7 @@ export const TRAINING = {
     artillery: {
       /** Lobbed: its shots splash on walkers within `radius` of the target, `max` of them, each saving; at flyers
        *  they do `air` times and don't splash. Nothing closer than `min` cells. */
-      lob: { radius: 1.5, max: 5, air: 0.5, min: 2 },
+      lob: { radius: 1.5, max: 4, air: 0.5, min: 2 },
       /** Cluster: each hit also scatters `n` bomblets on walkers within `radius`, at `share`. */
       cluster: { n: 3, radius: 2, share: 0.3 },
       /** Incendiary: what a hit splashes burns `dps` × its damage a second for `secs`. */
@@ -508,7 +508,7 @@ export const TRAINING = {
     },
     flyer: {
       /** Strafe: every `every`th volley hits every enemy within `width` of the line to its target, at `share`. */
-      strafe: { every: 2, width: 0.8, share: 0.8, max: 10 },
+      strafe: { every: 2, width: 0.8, share: 1, max: 10 },
       /** Dogfighter: aims at flyers first; +`dmg` on them. */
       dogfighter: { dmg: 0.6 },
       /** Bomb run: every `secs`, a bomb on the densest walker group in reach: `dmg` × its best gun's hit to all within `radius`. */
@@ -528,7 +528,7 @@ export const TRAINING = {
     },
     mystic: {
       /** Chain bolt: a wound jumps to `shares.length` more enemies within `radius`, each at its share of the hit. */
-      chain: { radius: 2, shares: [0.8, 0.6, 0.4] },
+      chain: { radius: 2.5, shares: [0.8, 0.6, 0.4] },
       /** Miasma: enemies within `radius` (flyers too) take `dps` + `perUp` × its level-ups a second. */
       miasma: { radius: 3, dps: 2, perUp: 1 },
     },
