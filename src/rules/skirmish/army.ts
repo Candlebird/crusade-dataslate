@@ -1,0 +1,109 @@
+import type { EmblemLayer, Force, Unit } from '../../model/types';
+import { unitPortrait } from '../../model/emblem';
+import { fighter } from '../autoBattle';
+import { unitName } from '../battle';
+import { hasRule } from '../engine';
+import { SKIRMISH } from './data';
+
+// A side's list, frozen when it's sent: each unit's numbers from the shared auto-battle core (fighter(): weapons, AP,
+// Blast, Deadly, saves, everything it has earned), plus what the field needs (how far it moves, whether it flies). The
+// snapshot travels with the match, so later changes to the force don't change a game in progress.
+
+export interface SkGun {
+  name: string;
+  melee: boolean;
+  /** Inches. */
+  range: number;
+  /** All the unit's attacks with it at full strength. */
+  attacks: number;
+  ap: number;
+  blast: number;
+  deadly: number;
+  rending: boolean;
+  reliable: boolean;
+  bane: boolean;
+  /** Guided: no wind. */
+  indirect: boolean;
+  /** No wobble. */
+  sniper: boolean;
+}
+
+export interface SkUnit {
+  id: string;
+  name: string;
+  type: string;
+  points: number;
+  size: number;
+  tough: number;
+  quality: number;
+  defense: number;
+  defMod: number;
+  fortified: boolean;
+  /** Share of wounds ignored. */
+  ignore: number;
+  evasive: number;
+  impact: number;
+  hitShoot: number;
+  hitMelee: number;
+  atkBonus: number;
+  defBonus: number;
+  /** Inches a turn. */
+  move: number;
+  flying: boolean;
+  guns: SkGun[];
+  face: EmblemLayer[];
+}
+
+export interface Army {
+  owner: string;
+  /** The player's name, as shown to the other side. */
+  player: string;
+  force: string;
+  forceId: string;
+  color: string;
+  units: SkUnit[];
+}
+
+/** Units that can be brought: those still in the force. */
+export const fieldable = (f: Force) => f.units.filter((u) => u.status === 'active');
+
+export const listPoints = (units: Pick<Unit, 'points'>[]) => units.reduce((n, u) => n + (u.points || 0), 0);
+
+/** Why this pick can't be sent, if it can't. */
+export function listProblem(units: Unit[]): string | undefined {
+  if (!units.length) return 'Pick at least one unit.';
+  const pts = listPoints(units);
+  if (pts > SKIRMISH.points) return `${pts} pts is over the ${SKIRMISH.points} pt limit.`;
+  return undefined;
+}
+
+const flagOf = (w: { rules: string[]; traits: { name: string }[] }, n: string) => hasRule([...w.rules, ...w.traits.map((t) => t.name)], n);
+
+export function skUnit(u: Unit, force?: Force): SkUnit {
+  const tough = Math.max(1, u.tough || 1);
+  const size = Math.max(1, u.size || 1);
+  const f = fighter(u, { id: u.id, name: unitName(u), wounds: size * tough, maxWounds: size * tough, points: u.points }, 's', 'A');
+  const names = [...u.rules, ...u.upgrades.map((x) => x.name)];
+  const has = (n: string) => hasRule(names, n);
+  const flying = has('Flying') || has('Aircraft');
+  const move = flying ? SKIRMISH.move.flying : has('Fast') || has('Swift') ? SKIRMISH.move.fast : has('Slow') ? SKIRMISH.move.slow : SKIRMISH.move.normal;
+  const byName = new Map(u.weapons.map((w) => [w.name, w]));
+  const guns: SkGun[] = f.guns.map((g) => {
+    const w = byName.get(g.name);
+    return {
+      name: g.name, melee: g.melee, range: g.range, attacks: g.attacks, ap: g.ap, blast: g.blast, deadly: g.deadly,
+      rending: g.rending, reliable: g.reliable, bane: g.bane,
+      indirect: !!w && flagOf(w, 'Indirect'), sniper: !!w && flagOf(w, 'Sniper'),
+    };
+  });
+  return {
+    id: u.id, name: unitName(u), type: u.unitType, points: u.points, size, tough, quality: f.quality, defense: f.defense,
+    defMod: f.defMod, fortified: f.fortified, ignore: f.ignore, evasive: f.evasive, impact: f.impact, hitShoot: f.hitShoot,
+    hitMelee: f.hitMelee, atkBonus: f.atkBonus, defBonus: f.defBonus, move, flying, guns,
+    face: unitPortrait(u, force),
+  };
+}
+
+export function armyOf(force: Force, units: Unit[], owner: string, player: string, color: string): Army {
+  return { owner, player, force: force.name, forceId: force.id, color, units: units.map((u) => skUnit(u, force)) };
+}

@@ -1903,3 +1903,32 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .review-log ol { max-height: 22rem; overflow-y: auto; margin: 0.3rem 0; padding-left: 2.6rem; }
 .review-modes { display: flex; flex-direction: column; }
 .review-checks { margin: 0.5rem 0 0.75rem; }
+
+/* Skirmish (components/skirmish): the duel's field fills the screen like Warpath's; its controls sit along the edges. */
+.sk-screen .warpath-canvas { cursor: crosshair; }
+.sk-top { position: absolute; left: 0; right: 0; top: 0; padding: max(6px, env(safe-area-inset-top)) 8px 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; background: linear-gradient(rgba(10, 12, 18, 0.85), rgba(10, 12, 18, 0)); font-size: 0.8rem; color: #f0ead8; }
+.sk-icon { min-width: 34px; padding: 4px 8px; font-weight: 700; }
+.sk-side { display: flex; flex-direction: column; gap: 2px; min-width: 90px; flex: 0 1 140px; opacity: 0.75; }
+.sk-side.up { opacity: 1; }
+.sk-side.up .sk-name::after { content: ' ●'; }
+.sk-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; }
+.sk-bar { height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.6); overflow: hidden; }
+.sk-bar > span { display: block; height: 100%; }
+.sk-wind, .sk-turn { font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.sk-notes { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); max-width: min(92vw, 520px); padding: 6px 10px; border-radius: 6px; background: rgba(10, 12, 18, 0.8); color: #f0ead8; font-size: 0.8rem; }
+.sk-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 8px max(8px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 5px; background: linear-gradient(rgba(10, 12, 18, 0), rgba(10, 12, 18, 0.9) 30%); color: #f0ead8; font-size: 0.85rem; }
+.sk-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sk-row .grow { flex: 1; min-width: 0; }
+.sk-chips { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.sk-chip { white-space: nowrap; padding: 4px 9px; font-size: 0.8rem; }
+.sk-chip.on { border-color: #ffe08a; color: #ffe08a; }
+.sk-seg { display: inline-flex; }
+.sk-seg > button { border-radius: 0; padding: 4px 10px; }
+.sk-seg > button:first-child { border-radius: 6px 0 0 6px; }
+.sk-seg > button:last-child { border-radius: 0 6px 6px 0; }
+.sk-seg > button.on { border-color: #ffe08a; color: #ffe08a; }
+.sk-aim { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.sk-aim button { padding: 2px 7px; }
+.sk-pick { max-height: 40vh; overflow-y: auto; margin: 0.25rem 0 0.5rem; }
+.sk-pick .bad, p.bad { color: #ff9d92; }
+.sk-due { background: rgba(255, 224, 138, 0.06); }

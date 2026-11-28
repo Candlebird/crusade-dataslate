@@ -1,12 +1,13 @@
 /** Everything that touches the Firebase SDK. Loaded on demand so the app starts without it. */
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore';
 import { firebaseConfig } from './config';
 import { imageRefs } from './docs';
 import type { LocalDoc, RemoteDoc } from './sync';
 import type { Declared, OrderRound, PlayerOrders } from '../rules/orders';
 import type { RunLog } from '../rules/runLog';
+import type { SkirmishDoc } from '../rules/skirmish/cloud';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -154,3 +155,29 @@ export async function fetchRunLogs(n = 500): Promise<RunLog[]> {
 }
 
 export const deleteRunLog = (id: string) => deleteDoc(doc(db, 'runlogs', id));
+
+// ---- Skirmish duels (rules/skirmish): each is read and written only by its two players (firestore.rules) ----
+
+export function watchSkirmishes(email: string, cb: (docs: SkirmishDoc[]) => void, onError: (err: Error) => void): () => void {
+  return onSnapshot(
+    query(collection(db, 'skirmishes'), where('players', 'array-contains', email)),
+    (snap) => cb(snap.docs.map((d) => ({ ...(d.data() as SkirmishDoc), id: d.id }))),
+    onError,
+  );
+}
+
+export const createSkirmish = (d: SkirmishDoc) => setDoc(doc(db, 'skirmishes', d.id), d);
+
+/** Write a change to a duel only if no other turn landed first (`turns` is still what this device last saw). */
+export async function updateSkirmish(id: string, turns: number, next: (cur: SkirmishDoc) => SkirmishDoc): Promise<void> {
+  await runTransaction(db, async (tx) => {
+    const ref = doc(db, 'skirmishes', id);
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('That game is gone.');
+    const cur = { ...(snap.data() as SkirmishDoc), id };
+    if (cur.turns !== turns) throw new Error('The game has moved on since: try again.');
+    tx.set(ref, next(cur));
+  });
+}
+
+export const deleteSkirmish = (id: string) => deleteDoc(doc(db, 'skirmishes', id));

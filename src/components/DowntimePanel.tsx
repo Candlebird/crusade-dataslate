@@ -14,6 +14,10 @@ import UnitTaskModal from './UnitTaskModal';
 import TrainingModal from './TrainingModal';
 import WarpathModal from './warpath/WarpathModal';
 import SortieModal from './SortieModal';
+import SkirmishModal from './skirmish/SkirmishModal';
+import { useSkirmishes, waitingOn } from './skirmish/useSkirmishes';
+import { useCloud } from '../cloud/CloudSync';
+import { SKIRMISH as SKIRMISH_RULES } from '../rules/skirmish/data';
 import { Icon, type IconName } from './Icon';
 import { Panel, toast } from './ui';
 
@@ -49,7 +53,9 @@ export default function DowntimePanel({ f }: { f: Force }) {
   const c = state.campaign;
   const faction = c && f.nexus && c.factions.find((x) => x.id === f.nexus!.factionId);
   const nexus = faction ? c : undefined;
-  const [open, setOpen] = useState<'expedition' | 'task' | 'patrol' | 'training' | 'sortie' | 'warpath' | null>(null);
+  const [open, setOpen] = useState<'expedition' | 'task' | 'patrol' | 'training' | 'sortie' | 'warpath' | 'skirmish' | null>(null);
+  const duels = useSkirmishes();
+  const due = waitingOn(duels.games, useCloud().email);
   const blocks = downtimeBlocks(f, nexus, state.forces);
   const tasks = nexus ? tasksOf(f, nexus) : {};
   const busy = Object.entries(tasks).flatMap(([id, t]) => {
@@ -115,6 +121,11 @@ export default function DowntimePanel({ f }: { f: Force }) {
         Lead the force as its hero across an endless field: walk, and every unit you call in fights on its own. A captain every 3 minutes,
         an Echo Lord every 15. Each boss slain is XP for the hero.
       </Mode>
+      <Mode icon="g:cannon" name="Skirmish" button="Skirmish…" onOpen={() => setOpen('skirmish')}
+        status={due ? <b>{due} waiting on you</b> : undefined}>
+        A turn-based artillery duel against another player: {SKIRMISH_RULES.points} pts a side on a field you can blow apart, a turn whenever you like,
+        as many games at once as you want. Or practise against the bot. Earns no XP.
+      </Mode>
       <p className="muted small" style={{ margin: '0.5rem 0 0' }}>
         <Icon name="g:upgrade" /> Training, free Sorties and Warpath together bank at most {OFF_TABLE_XP.perWeek} XP per unit a week.
       </p>
@@ -125,6 +136,7 @@ export default function DowntimePanel({ f }: { f: Force }) {
       {open === 'training' && <TrainingModal force={f} c={c} onClose={close} />}
       {open === 'sortie' && <SortieModal force={f} c={c} onClose={close} />}
       {open === 'warpath' && <WarpathModal force={f} c={c} onClose={close} />}
+      {open === 'skirmish' && <SkirmishModal force={f} c={c} onClose={close} />}
     </Panel>
   );
 }

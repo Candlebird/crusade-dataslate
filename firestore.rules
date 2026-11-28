@@ -122,6 +122,32 @@ service cloud.firestore {
       allow delete: if inList('editors') || (owns() && !('members' in resource.data));
     }
 
+    // Skirmish duels (src/rules/skirmish/cloud.ts): only the two players in one see it or change it. The challenger sends
+    // it; the challenged accepts (adding their list) or declines; then only the player whose move it is may write, one
+    // turn at a time; either may resign, which hands the other the win. A challenge not yet under way can be withdrawn.
+    function skIn() { return player() && email() in resource.data.players; }
+    function skKeeps() {
+      return request.resource.data.a == resource.data.a && request.resource.data.b == resource.data.b
+        && request.resource.data.players == resource.data.players
+        && request.resource.data.data is string && request.resource.data.data.size() < 900000;
+    }
+    match /skirmishes/{id} {
+      allow read: if skIn();
+      allow create: if player() && request.resource.data.a == email() && request.resource.data.b != email()
+        && isPlayer(request.resource.data.b) && request.resource.data.players == [email(), request.resource.data.b]
+        && request.resource.data.status == 'invited' && request.resource.data.next == request.resource.data.b
+        && request.resource.data.turns == 0 && request.resource.data.data is string && request.resource.data.data.size() < 900000;
+      allow update: if skIn() && skKeeps() && (
+        (resource.data.status == 'invited' && email() == resource.data.b && request.resource.data.status in ['active', 'declined']
+          && request.resource.data.turns == 0)
+        || (resource.data.status == 'active' && resource.data.next == email() && request.resource.data.turns == resource.data.turns + 1
+          && request.resource.data.status in ['active', 'done'])
+        || (resource.data.status == 'active' && request.resource.data.status == 'done' && request.resource.data.turns == resource.data.turns
+          && request.resource.data.winner in resource.data.players && request.resource.data.winner != email())
+      );
+      allow delete: if skIn() && resource.data.status in ['invited', 'declined'];
+    }
+
     // House rules are the GM's; core rule texts anyone can import.
     match /shared/{id} {
       allow read: if player();
