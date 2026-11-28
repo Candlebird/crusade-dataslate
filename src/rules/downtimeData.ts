@@ -1157,6 +1157,20 @@ export const SORTIE = {
    */
   burstCap: 0.35,
   /**
+   * Rule extras (archetype/extras.ts) in Sortie numbers, on any squad. Impact(X): X impact hits a model when it charges.
+   * Furious: a squad's first melee strike on each enemy squad in a fight makes `furious` more attacks. A weapon's marks,
+   * each this likely for a model's worth of wounds it deals: Suppressing Fire slows (`suppress`), Shock dazes
+   * (`shock`), Quake slows in melee (`quake`).
+   */
+  extras: { furious: 0.5, suppress: 0.25, shock: 0.2, quake: 0.5 },
+  /**
+   * The control meter (archetype/control.ts) on Echo squads: each round of slow, daze, stun or knock-back counts
+   * `round` seconds on it, and it wears `round` seconds a round. The lord and an elite fight's Echoes are big.
+   */
+  control: { round: 1.5 },
+  /** An execute finishes off a model under this share of its wounds; never the lord. */
+  executeAt: 0.25,
+  /**
    * Camp: rest mends this share of each model's wounds and brings back `raise` of the squad's fallen (at least one).
    * After a fight, patching up mends `patch` and brings one back.
    */
