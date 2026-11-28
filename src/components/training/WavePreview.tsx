@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { TRAINING, TRAINING_ENEMIES, type TrainingEnemyDef } from '../../rules/downtimeData';
-import { checkWaves, finalBoss, finalOf, hasChecks, inEndless, isNemesisWave, lordIndex, lordLine, nemesisTricks, previewGroups, previewWave, waveTags, type PreviewGroup, type TrainingRun } from '../../rules/training';
+import { checkWaves, finalBoss, finalOf, hasChecks, inEndless, isNemesisWave, lordIndex, lordLine, nemesisTricks, previewGroups, previewWave, previewWaves, waveTags, type PreviewGroup, type TrainingRun } from '../../rules/training';
 import { nextBoss } from '../../rules/training/nextRound';
 import { enemyShape } from './drawLive';
+import { ROLES } from '../../rules/warpath/data';
 
 export interface WavePreviewProps {
   run: TrainingRun;
@@ -51,6 +52,7 @@ export function WaveStatus({ run }: WavePreviewProps) {
             : <span data-tip="A wave with none through pays bonus credits">none through yet</span>}
         </div>
       ) : <WavePreview run={run} />}
+      {!live && <LaterWaves run={run} />}
       {!live && <NextBossNote run={run} />}
       {!live && waveTags(n).some((t) => tagText(t, n)) && (
         <div className="training-status-note muted">{waveTags(n).map((t) => tagText(t, n)).filter(Boolean).join(' ')}</div>
@@ -93,6 +95,26 @@ export function WavePreview({ run }: WavePreviewProps) {
   );
 }
 
+/** The waves after the next (wave.preview in all): each one's number and its kinds, small. Their kinds are fixed from
+ *  the run's start, so they can be planned for. */
+function LaterWaves({ run }: WavePreviewProps) {
+  const later = useMemo(() => previewWaves(run).slice(1).map(({ w, plans }) => ({ w, groups: previewGroups(plans) })), [run, run.wave, run.rng]);
+  if (!later.length) return null;
+  return (
+    <div className="training-status-note small row" style={{ gap: 10, flexWrap: 'wrap' }} aria-label="The waves after">
+      <span className="muted">Then:</span>
+      {later.map(({ w, groups }) => (
+        <span key={w} className="row" style={{ gap: 2 }}>
+          <span className="muted">W{w}</span>
+          {groups.map((g) => (
+            <span key={g.kind} data-tip={enemyRundown(TRAINING_ENEMIES[g.kind], g)}><EnemyIcon def={TRAINING_ENEMIES[g.kind]} elite={g.elites > 0} /></span>
+          ))}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function EnemyIcon({ def, elite }: { def: TrainingEnemyDef; elite: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -118,6 +140,8 @@ export function enemyRundown(d: TrainingEnemyDef, g: PreviewGroup): string {
   if (d.meleeMul !== undefined && d.meleeMul !== 1) lines.push(`Takes ×${d.meleeMul} damage in melee`);
   if (d.big) lines.push('Held half as long.');
   lines.push(`Costs the base ${d.leak} HP if it gets through.`);
+  const counters = TRAINING.counters[g.flies ? 'flyers' : g.kind];
+  if (counters?.length) lines.push(`Countered by: ${counters.map((r) => ROLES[r].name).join(', ')}.`);
   if (g.elites) lines.push(`${g.elites} of them elites (gold outline): ×${TRAINING.wave.eliteHp} wounds, cost the base ${Math.max(d.leak, TRAINING.leak.elite)}.`);
   return lines.join('\n');
 }

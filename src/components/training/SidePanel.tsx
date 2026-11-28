@@ -58,7 +58,7 @@ export function SidePanel(p: SidePanelProps) {
         <DraftPanel run={run} pick={p.pick} sel={p.sel} onPick={p.onPick} onFocus={p.onFocus} onChange={p.onChange} onTab={p.onTab} />
       </div>
       <div className={sec('units')}>
-        {!over && <RecipeBook run={run} units={p.units} portraits={p.portraits} crafting={p.crafting} onCraft={p.onCraft} />}
+        {!over && <RecipeBook run={run} units={p.units} portraits={p.portraits} crafting={p.crafting} onCraft={p.onCraft} onChange={p.onChange} />}
       </div>
       <div className={sec('shop')}>
         {!over && <ShopPanel run={run} onChange={p.onChange} />}

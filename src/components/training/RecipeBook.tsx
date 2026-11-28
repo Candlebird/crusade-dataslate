@@ -1,6 +1,6 @@
 import type { EmblemLayer, Unit } from '../../model/types';
 import { SHARD_TYPES } from '../../rules/downtimeData';
-import { craft, craftDefault, craftProblem, gradeName, readyRecipes, unitTower, type Recipe, type TrainingRun } from '../../rules/training';
+import { craft, craftDefault, craftProblem, gradeName, pinCost, pinProblem, pinRecipe, readyRecipes, unitTower, type Recipe, type TrainingRun } from '../../rules/training';
 import { rolesFor, SIGNATURES } from '../../rules/training/specs';
 import { ROLES } from '../../rules/warpath/data';
 import type { SquadRole } from '../../rules/warpath/types';
@@ -33,6 +33,8 @@ export interface RecipeBookProps {
   crafting: Crafting | null;
   /** Start a craft; the map then asks for a tap on one of `uses` (its banner cancels, with null). */
   onCraft: (c: Crafting | null) => void;
+  /** The run changed (a pin). */
+  onChange: () => void;
 }
 
 /**
@@ -48,7 +50,7 @@ export function finishCraft(run: TrainingRun, units: Unit[], c: Crafting, pieceI
 
 /** Every unit's recipe: the Shards it takes, which are on the map already, and a Craft button on the ready ones; then
  *  the default towers (DefaultsBook). */
-export function RecipeBook({ run, units, portraits, crafting, onCraft }: RecipeBookProps) {
+export function RecipeBook({ run, units, portraits, crafting, onCraft, onChange }: RecipeBookProps) {
   const ready = new Map(readyRecipes(run).map((r) => [r.unitId, r.uses]));
   const shards = countable(run);
   const open = run.recipes.filter((r) => !run.crafted.includes(r.unitId));
@@ -72,6 +74,7 @@ export function RecipeBook({ run, units, portraits, crafting, onCraft }: RecipeB
           uses={ready.get(r.unitId)}
           active={crafting?.unitId === r.unitId}
           onCraft={onCraft}
+          onChange={onChange}
           unit={units.find((u) => u.id === r.unitId)}
         />
       ))}
@@ -85,7 +88,7 @@ export function RecipeBook({ run, units, portraits, crafting, onCraft }: RecipeB
   );
 }
 
-function RecipeRow({ run, recipe, portrait, progress, uses, active, onCraft, unit }: {
+function RecipeRow({ run, recipe, portrait, progress, uses, active, onCraft, onChange, unit }: {
   run: TrainingRun;
   recipe: Recipe;
   portrait?: EmblemLayer[];
@@ -93,6 +96,7 @@ function RecipeRow({ run, recipe, portrait, progress, uses, active, onCraft, uni
   uses?: number[];
   active: boolean;
   onCraft: (c: Crafting | null) => void;
+  onChange: () => void;
   /** The unit (its datasheet, and its record's badges); a craft needs it. */
   unit?: Unit;
 }) {
@@ -121,6 +125,17 @@ function RecipeRow({ run, recipe, portrait, progress, uses, active, onCraft, uni
       </span>
       {/* Crafting: the banner over the map has the one Cancel. */}
       {uses && active && <span className="training-recipe-crafting">Crafting…</span>}
+      {!uses && (run.pin === recipe.unitId
+        ? <span className="tag gold" data-tip="The next draft leans toward its Shards">Pinned</span>
+        : (
+          <button
+            disabled={!!pinProblem(run, recipe.unitId)}
+            data-tip={pinProblem(run, recipe.unitId) ?? `${pinCost(run)} credits: the next draft leans toward the Shards it still needs (one draft; nothing is sure).`}
+            onClick={() => act(() => pinRecipe(run, recipe.unitId), onChange)}
+          >
+            Pin · {pinCost(run)}
+          </button>
+        ))}
       {uses && !active && (unit ? rolesFor(unit) : [undefined]).map((role) => (
         <button
           key={role ?? 'craft'}

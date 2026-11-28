@@ -6,11 +6,11 @@ import { LEGS, N, WAYPOINTS, centre, heading, mapFor, route, type MapState } fro
 import { budgetMul } from './nexus';
 import { pick, rand, randInt, type Rng } from './rng';
 import { finalOf } from './finaleCore';
-import { waveDice } from './siege';
+import { siegeDice, waveDice } from './siege';
 import { modePlan } from './modes';
 import { noteMet } from './tally';
 import type { Enemy, SpawnPlan, Tile, TrainingRun } from './types';
-import { costOf, countFor, isElite, waveKind } from './waveKinds';
+import { costOf, countFor, isElite, waveKind, waveTheme } from './waveKinds';
 
 // Waves: what comes (budget by force points, one kind a wave, elites, flyers, bosses, scouts, ambushers, HP scaling),
 // spawning and walking.
@@ -81,28 +81,35 @@ export const bossHpAt = (w: number) => W.bossHp[Math.min(W.bossHp.length, Math.m
  *  elite; a boss wave's escorts take `escorts` of the budget (finale.escorts from finale.from, the boss keeping its old
  *  share, so the wave after is no cliff). A flying wave brings flyShare of the budget, its flyers flyHpAt as tough (a
  *  boss wave never flies: isFlyWave). Past finale.from a
- *  wave is planned at its level (levelOf) and climbAt times as tough, for a run whose Final is `final`. */
-export function planFor(r: Rng, power: number, w: number, final: number = F.from): SpawnPlan[] {
+ *  wave is planned at its level (levelOf) and climbAt times as tough, for a run whose Final is `final`. `kinds`: the
+ *  wave's kinds (themeOf; two split the budget and the count), else one rolled on `r`. */
+export function planFor(r: Rng, power: number, w: number, final: number = F.from, kinds?: TrainingEnemyKind[]): SpawnPlan[] {
   const lv = levelOf(w);
   const boss = isBossWave(w);
   // Flyers skip the maze, so a flying wave brings only flyShare of the budget.
   const flies = isFlyWave(w);
   const budget = waveBudget(power, lv) * (flies ? W.flyShare : 1);
   const minions = boss ? budget * (w >= F.from ? F.escorts : W.escorts) : budget;
-  const kind = waveKind(r, w, flies);
-  const { n, hpMul } = countFor(kind, minions, (flies ? W.flyMax : W.maxCount) - (boss ? 1 : 0));
+  const theme = kinds?.length ? kinds : [waveKind(r, w, flies)];
   const tough = climbHp(w, final) * groundHpAt(w, lv) * TRAINING.enemyHp;
   // Endless lords and flyers climb faster still (a wave's walking escorts are what keeps the climb free of cliffs).
   const deep = Math.max(0, w - final);
-  const hp = hpMul * tough * minionHpAt(lv) * (flies ? flyHpAt(lv) * F.endlessFly ** deep : 1);
+  const each = tough * minionHpAt(lv) * (flies ? flyHpAt(lv) * F.endlessFly ** deep : 1);
   const bossMul = Math.max(W.bossMin, (budget * (1 - W.escorts)) / costOf('lord'));
 
   const out: SpawnPlan[] = [];
   let at = 0;
-  for (let i = 0; i < n; i++) {
-    out.push(spawnPlan(r, kind, at, hp, flies, isElite(w, i)));
-    at += W.gap * (0.7 + 0.6 * rand(r));
-  }
+  // Two kinds come interleaved: each its share of the budget and of the count, each spaced twice as wide.
+  const max = Math.max(1, Math.floor(((flies ? W.flyMax : W.maxCount) - (boss ? 1 : 0)) / theme.length));
+  theme.forEach((kind, j) => {
+    const { n, hpMul } = countFor(kind, minions / theme.length, max);
+    let t = (j * W.gap) / 2;
+    for (let i = 0; i < n; i++) {
+      out.push(spawnPlan(r, kind, t, hpMul * each, flies, isElite(w, i)));
+      t += theme.length * W.gap * (0.7 + 0.6 * rand(r));
+    }
+    at = Math.max(at, t);
+  });
   if (boss) {
     const s = spawnPlan(r, 'lord', at / 2, 1, false, false);
     s.hp = TRAINING_ENEMIES.lord.hp * tough * bossMul * bossHpAt(w) * F.endlessBoss ** deep;
@@ -132,7 +139,19 @@ export const wideMul = (run: Pick<TrainingRun, 'recipes'>, w: number) =>
 /** Wave `w`'s spawns, sorted by time, rolling `r`: the force's width, the Nexus's budget and affixes on them (nexus.ts,
  *  affixes.ts), and a Hard or Insane mode's wounds (modes.ts). */
 const nexusWave = (r: Rng, run: TrainingRun, w: number) =>
-  modePlan(run, w, affixPlan(r, run, planFor(r, wavePoints(run.power) * wideMul(run, w) * budgetMul(run), w, finalOf(run))));
+  modePlan(run, w, affixPlan(r, run, planFor(r, wavePoints(run.power) * wideMul(run, w) * budgetMul(run), w, finalOf(run), themeOf(run, w))));
+
+/** Wave `w`'s kinds, from its own dice (the week's in a siege): fixed from the run's start, so the preview holds. */
+export const themeOf = (run: TrainingRun, w: number): TrainingEnemyKind[] => waveTheme(siegeDice(run, 'kind', w), w, isFlyWave(w));
+
+/** The next `n` waves (wave.preview by default) as they will come, each with its number (copies of the dice; the
+ *  ones past the next may differ in where and when, never in what). */
+export function previewWaves(run: TrainingRun, n: number = W.preview): { w: number; plans: SpawnPlan[] }[] {
+  return Array.from({ length: n }, (_, i) => {
+    const w = run.wave + 1 + i;
+    return { w, plans: nexusWave(waveDice(run, w, { rng: run.rng }), run, w) };
+  });
+}
 
 /** Wave `w`'s spawns, sorted by time (rolls the run's dice; a siege's own for the wave). */
 export const planWave = (run: TrainingRun, w: number): SpawnPlan[] => nexusWave(waveDice(run, w, run), run, w);

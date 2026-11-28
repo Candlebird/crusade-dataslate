@@ -128,10 +128,10 @@ describe('training unit towers', () => {
   it('fights with its datasheet: guns, Tough, rules as skills, cap by points', () => {
     const t = unitTower(UNITS.tank(), 7, { x: 12, y: 30 }, 3);
     expect(t).toMatchObject({ kind: 'unit', id: 7, x: 12, y: 30, unitId: 'tank', tough: 6, impact: 3, quality: 4, craftedAt: 3, up: 0, xp: 0 });
-    expect(t.cap).toBe(3);
+    expect(t.cap).toBe(4);
     const cannon = t.guns.find((g) => g.name === 'Cannon')!;
     expect(cannon).toMatchObject({ range: 30, ap: 2, blast: 3, deadly: 3, cd: 0, pending: 0 });
-    expect(unitTower(UNITS.hero(), 1, { x: 0, y: 0 }, 0).cap).toBe(5);
+    expect(unitTower(UNITS.hero(), 1, { x: 0, y: 0 }, 0).cap).toBe(2);
     expect(JSON.parse(JSON.stringify(t))).toEqual(t);
   });
 

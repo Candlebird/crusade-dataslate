@@ -19,8 +19,8 @@ const unit = (points: number, up = 0): UnitTower => ({
 const enemy = (kind: Enemy['kind']): Enemy => ({ id: 1, kind, x: 0, y: 0, leg: 0, hp: 1, maxHp: 1, flies: false, status: {}, dots: [], regrab: 0 });
 
 describe('levels', () => {
-  it('caps by points', () => {
-    expect([50, 100, 101, 200, 250, 350, 401, 900].map(levelCap)).toEqual([5, 5, 4, 4, 3, 2, 1, 1]);
+  it('caps by points: a cheap unit fewest, so it fades late', () => {
+    expect([50, 100, 101, 200, 250, 350, 401, 900].map(levelCap)).toEqual([2, 2, 3, 3, 4, 4, 5, 5]);
   });
 
   it('cost slides with points (×1.1) and grows with level, never under minCost', () => {
@@ -33,7 +33,7 @@ describe('levels', () => {
 
   it('buys a level: credits, up and Tough; stops at the cap', () => {
     const run = blankRun();
-    const t = unit(450);
+    const t = { ...unit(450), cap: 1 };
     run.pieces.push(t);
     expect(levelProblem(run, t.id)).toMatch(/credits/);
     run.credits = 1000;

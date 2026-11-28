@@ -1,13 +1,16 @@
 import type { Unit } from '../../model/types';
-import { SHARD_TYPES, TRAINING, type ShardType } from '../downtimeData';
+import { SHARD_TYPES, TRAINING, type ShardType, type TrainingEnemyKind } from '../downtimeData';
 import { centreOf, placeProblem, routeOf, shardsOnMap, unitTowers } from './board';
 import { pickCard } from './cards';
-import { pickSpec, roleOfTower, specDue, specsOf, type TrainingSpec } from './specs';
+import { pickSpec, roleOfTower, rolesFor, specDue, specsOf, type TrainingSpec } from './specs';
 import { TROPHY_PREFIX } from './trophies';
 import { buyLevel, buyLuck, buyMend, levelCost, levelProblem, luckProblem, mendProblem } from './economy';
 import { N } from './map';
 import { craftDefault, defaultByKey, defaultUpgradeCost, defaultUpgradeProblem, readyDefaults, upgradeDefault } from './emplacements';
 import { readyRecipes } from './recipes';
+import { counterScore, missingSlots, pinProblem, pinRecipe } from './pin';
+import { previewWaves } from './waves';
+import type { SquadRole } from '../warpath/types';
 import { continueEndless, craft, createRun, endRun, startWave, step } from './run';
 import { keep, keepOptions, placeDraft, shardGun } from './shards';
 import type { DefaultTower, Grade, KeepOption, RunDrill, RunNexus, ShardPiece, Tile, TrainingRun, UnitTower } from './types';
@@ -143,7 +146,7 @@ function* craftAll(run: TrainingRun, units: Unit[]): Generator<string, void> {
   for (let ready = readyRecipes(run); ready.length; ready = readyRecipes(run)) {
     const { unitId, uses } = ready[0];
     const u = units.find((x) => x.id === unitId)!;
-    craft(run, u, uses, nearest(run, uses).id);
+    craft(run, u, uses, nearest(run, uses).id, botRole(run, u));
     yield `crafts ${u.name}`;
   }
   // Never a defence that shoots only flyers when it would eat a Shard that shoots walkers (nor at all on the opening
@@ -161,11 +164,47 @@ function* craftAll(run: TrainingRun, units: Unit[]): Generator<string, void> {
 /** Credits the bot keeps back when it upgrades a defence (for the next unit's levels and the base's mending). */
 const UPGRADE_RESERVE = 100;
 
-/** Spend: mend when low, then levels cheapest first, then luck, then defences' upgrades; a move a yield. */
-function* spend(run: TrainingRun): Generator<string, void> {
+/** What the next waves bring, each as its kinds (a flying wave as 'flyers'), from the preview. */
+export const comingKinds = (run: TrainingRun): (TrainingEnemyKind | 'flyers')[][] =>
+  previewWaves(run).map(({ plans }) => [...new Set(plans.map((p) => (p.flies ? 'flyers' as const : p.kind)))]);
+
+/** The class the bot crafts a unit as: of its options, the one that counters most of the next waves (ties: its best). */
+export function botRole(run: TrainingRun, u: Unit): SquadRole {
+  const opts = rolesFor(u);
+  if (opts.length < 2) return opts[0];
+  const coming = comingKinds(run);
+  return opts.reduce((b, r) => (counterScore(r, coming) > counterScore(b, coming) ? r : b), opts[0]);
+}
+
+/** The recipe the bot pins, if any: one with a Shard or three still to find, the fewest missing, and among those the
+ *  class (best of a hybrid's) that counters most of the next waves. */
+export function botPin(run: TrainingRun, units: Unit[]): string | undefined {
+  if (run.wave < 2) return undefined;
+  const shards = shardsOnMap(run, false);
+  const coming = comingKinds(run);
+  let best: { id: string; score: number } | undefined;
+  for (const r of run.recipes) {
+    const u = units.find((x) => x.id === r.unitId);
+    if (!u || pinProblem(run, r.unitId)) continue;
+    const miss = missingSlots(r.slots, shards).length;
+    if (miss < 1 || miss > 3) continue;
+    const score = Math.max(...rolesFor(u).map((role) => counterScore(role, coming))) - miss;
+    if (!best || score > best.score) best = { id: r.unitId, score };
+  }
+  return best?.id;
+}
+
+/** Spend: mend when low, pin a recipe (botPin), then levels cheapest first, then luck, then defences' upgrades; a move
+ *  a yield. */
+function* spend(run: TrainingRun, units: Unit[]): Generator<string, void> {
   while (run.baseHp <= MEND_AT && !mendProblem(run)) {
     buyMend(run);
     yield 'mends the base';
+  }
+  const pin = botPin(run, units);
+  if (pin) {
+    pinRecipe(run, pin);
+    yield 'pins a recipe';
   }
   for (;;) {
     // Levels cheapest first, then luck, then defences' upgrades (cheapest first).
@@ -242,7 +281,7 @@ export function* botMoves(run: TrainingRun, units: Unit[], maze: MazeSpot[], cur
     yield 'keeps a Shard';
   }
   yield* craftAll(run, units);
-  yield* spend(run);
+  yield* spend(run, units);
   yield* specAll(run);
   return cursor;
 }

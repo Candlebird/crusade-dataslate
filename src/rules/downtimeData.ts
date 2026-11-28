@@ -244,7 +244,7 @@ export const TRAINING = {
   immobileSurcharge: 1.125,
   longRange: { from: 30, surcharge: 1.25 },
   levels: {
-    caps: [{ upTo: 100, cap: 5 }, { upTo: 200, cap: 4 }, { upTo: 300, cap: 3 }, { upTo: 400, cap: 2 }, { upTo: Infinity, cap: 1 }],
+    caps: [{ upTo: 100, cap: 2 }, { upTo: 200, cap: 3 }, { upTo: 350, cap: 4 }, { upTo: Infinity, cap: 5 }],
     base: 30,
     perPoints: 100,
     costMul: 1.1,
@@ -330,7 +330,30 @@ export const TRAINING = {
     /** A wide force's waves (waves.ts wideMul), from wave `fromWave`: `per` more budget for each unit that can train
      *  past `from`, up to `max`. */
     wide: { from: 3, per: 0.04, max: 8, fromWave: 4 },
+    /** Waves before `from` bring one kind (their theme); from it, two, each half the budget (a flying wave stays one).
+     *  The kinds come from each wave's own dice, so the `preview` waves ahead show what will come. */
+    mix: { from: 12 },
+    preview: 3,
   },
+  /**
+   * Pinning a recipe (pin.ts): for `base` + `perWave` × the wave credits, the next draft leans toward it: each Shard
+   * drawn has a `lean` chance to be one of the recipe's (its type and grade). One draft only; nothing is guaranteed.
+   */
+  pin: { base: 8, perWave: 2, lean: 0.3 },
+  /** What counters each kind of Echo (soft: a force without it loses base HP, not the run): the classes whose kits
+   *  answer it best. Shown on the wave preview; the bot's planner reads it. */
+  counters: {
+    swarm: ['artillery', 'mystic', 'skirmisher', 'flyer'],
+    drone: ['gunline', 'skirmisher', 'artillery'],
+    spitter: ['gunline', 'skirmisher', 'reaver'],
+    outrider: ['fortress', 'support', 'hunter'],
+    carapace: ['hunter', 'charger', 'phantom'],
+    mirror: ['charger', 'reaver', 'phantom', 'bulwark'],
+    stalker: ['ambusher', 'fortress', 'support'],
+    brute: ['hunter', 'ambusher', 'bulwark'],
+    lord: ['hunter', 'charger'],
+    flyers: ['flyer', 'gunline', 'hunter'],
+  } as Record<TrainingEnemyKind | 'flyers', import('./warpath/types').SquadRole[]>,
   /**
    * Default towers (emplacements.ts): generic emplacements any force can build from Shards of exactly these types and
    * grades (Flawed means Flawed). Between them the recipes use each of the 40 Shard kinds once. Each slot brings its

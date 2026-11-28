@@ -12,7 +12,7 @@ import type { TrainingRun } from './types';
 // each of them (damage checks): run.checks holds each one's damage, and each has its own board (siegeBoard.ts).
 
 /** A salt for each thing a siege's seeds roll, so the drafts and the waves don't share dice. */
-const SALT = { draft: 0x2545f491, wave: 0x5bd1e995 } as const;
+const SALT = { draft: 0x2545f491, wave: 0x5bd1e995, kind: 0x27d4eb2f } as const;
 
 const S = TRAINING.siege;
 
@@ -42,7 +42,7 @@ export const isSiege = (run: TrainingRun): boolean => !!run.siege;
 /** Fresh dice for wave `w`'s `what`, the same however the run is played: the waves from the week's seed (every
  *  attempt meets the same enemies), the drafts from the run's own. */
 export const siegeDice = (run: TrainingRun, what: keyof typeof SALT, w: number): Rng =>
-  ({ rng: ((what === 'wave' && run.siege ? weekSeed(run.siege) : run.seed) ^ Math.imul(w + 1, SALT[what])) | 0 });
+  ({ rng: ((what !== 'draft' && run.siege ? weekSeed(run.siege) : run.seed) ^ Math.imul(w + 1, SALT[what])) | 0 });
 
 /** The dice a draft is drawn with: the week's in a siege, else the run's own. */
 export const draftDice = (run: TrainingRun): Rng => (run.siege ? siegeDice(run, 'draft', run.wave) : run);

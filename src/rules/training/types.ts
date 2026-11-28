@@ -324,6 +324,8 @@ export interface TrainingRun {
   luck: number;
   /** Base mends bought this run (each dearer). */
   mends: number;
+  /** A recipe pinned for the next draft (pin.ts), by unit id; the draft uses it up. */
+  pin?: string;
   /** Enemies that reached the base this wave. */
   leaked: number;
   /** Base HP lost this wave (TRAINING.leak.waveCap). */

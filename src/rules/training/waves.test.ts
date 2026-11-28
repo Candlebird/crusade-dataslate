@@ -153,11 +153,11 @@ describe('planWave', () => {
     } finally { (W as { minionGrowth: number }).minionGrowth = was; }
   });
 
-  it('brings one kind a wave (a boss wave: the boss and one escort kind)', () => {
+  it('brings one kind a wave before wave.mix.from (a boss wave: the boss and one escort kind), two from it (a flying wave, one)', () => {
     for (let seed = 1; seed <= 10; seed++) {
-      for (const w of [1, 3, 4, 5, 9, 10, 12, 20]) {
+      for (const w of [1, 3, 4, 5, 9, 10, 11, 12, 13, 15, 16, 20]) {
         const kinds = new Set(planWave(blankRun(seed), w).filter((s) => s.kind !== 'lord').map((s) => s.kind));
-        expect(kinds.size).toBe(1);
+        expect(kinds.size).toBe(w < W.mix.from || isFlyWave(w) ? 1 : 2);
       }
     }
   });
