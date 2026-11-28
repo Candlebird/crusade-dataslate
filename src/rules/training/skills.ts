@@ -115,7 +115,7 @@ function useSkill(run: TrainingRun, t: UnitTower, s: TowerSkill): boolean {
   return true;
 }
 
-/** A unit's skills on their clocks. Heals are bleed fields (always on; their pulse shown each field tick), fields
+/** A unit's skills on their clocks. Heals are bleeds its hits leave (kits.ts), fields
  *  slow or daze what's in them. Revive, redeploy and the rest do nothing here. */
 function unitSkills(run: TrainingRun, t: UnitTower, dt: number) {
   const c = centreOf(t);
@@ -123,12 +123,8 @@ function unitSkills(run: TrainingRun, t: UnitTower, dt: number) {
   for (const s of t.skills) {
     const e = s.effect;
     s.cd -= dt;
-    if (e.kind === 'heal') {
-      const show = s.cd <= 0;
-      if (show) s.cd = TRAINING.abilityRound / 4;
-      bleedField(run, t, TRAINING.bleedField.radius + grown(t), (e.n * TRAINING.bleedField.dmg) / Math.max(1, e.every), show);
-      continue;
-    }
+    // A heal is a bleed its hits leave (kits.ts onWound), not a skill on a clock.
+    if (e.kind === 'heal') continue;
     if (s.cd > 0) continue;
     if (e.kind === 'field') {
       s.cd = TRAINING.abilityRound / 4;

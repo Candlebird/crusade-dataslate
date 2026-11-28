@@ -5,7 +5,7 @@ import { centreOf, dist, towers, unitTowers } from './board';
 import { hitChance, rand } from './rng';
 import { roleOfTower } from './specs';
 import {
-  addDot, busy, canAim, dmgMul, enemiesNear, enemyDef, FX_COLOR, FX_TIME, hurt, isBoss, isUnit, levelDmg, pulse, reach, toGo, unsaved,
+  addDot, busy, canAim, skillsOf, dmgMul, enemiesNear, enemyDef, FX_COLOR, FX_TIME, hurt, isBoss, isUnit, levelDmg, pulse, reach, toGo, unsaved,
   type Harm,
 } from './harm';
 import type { Enemy, Tower, TowerGun, TrainingRun, UnitTower } from './types';
@@ -241,6 +241,8 @@ export function onWound(run: TrainingRun, t: Tower, g: TowerGun, e: Enemy, raw: 
   if (r === 'fortress' && !g.melee) afflict2(run, t, e, 'slow', K.fortress.suppression.slow);
   if (r === 'ambusher' && t.spec === 'alphaStrike' && e.hp > 0) afflict2(run, t, e, 'mark');
   if (r === 'reaver' && t.spec === 'bloodbath' && e.hp > 0) bleed(t, e);
+  const heal = healBleed(t);
+  if (heal && e.hp > 0 && (g.melee || !t.guns.some((x) => x.melee))) addDot(e, t.id, heal, TRAINING.bleedHit.secs);
   if (r === 'mystic' && !g.melee) {
     const C = K.mystic.chain;
     let from = e;
@@ -262,6 +264,10 @@ export function onWound(run: TrainingRun, t: Tower, g: TowerGun, e: Enemy, raw: 
     if (r === 'phantom') g.cd = 0;
   }
 }
+
+/** A unit's heal skills as the bleed its hits leave, a second (0 without one). */
+export const healBleed = (t: UnitTower): number =>
+  skillsOf(t, 'heal').reduce((n, s) => n + (s.effect.n / Math.max(1, s.effect.every)) * TRAINING.bleedHit.dps, 0);
 
 /** Bloodbath: a bleed of its own from this wound, up to `max` from this unit on one enemy (the oldest refreshed). */
 function bleed(t: UnitTower, e: Enemy) {

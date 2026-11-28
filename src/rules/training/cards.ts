@@ -60,7 +60,6 @@ const skillCard = (
   apply: (_, n, t) => { (t as UnitTower).skills.push({ source: name, effect: effect(n), cd: 0 }); },
 });
 
-const B = TRAINING.bleedField;
 const RAPID = ['', 'another attack', 'another attack and 1 more damage', 'another attack, 1 more damage, and it ignores armour'];
 
 export const CARDS: TrainingCard[] = [
@@ -110,7 +109,7 @@ export const CARDS: TrainingCard[] = [
     (n) => ({ kind: 'onHit', status: 'mark', chance: n, only: 'shoot' }),
     (n) => `{unit}: a shot that hits has a ${pct(n)} chance to mark the enemy (it takes ${TRAINING.markDmg} more damage from every hit).`, shoots),
   skillCard('medic', 'Field medic', { Common: 1, Rare: 2, Legendary: 3 }, (n) => ({ kind: 'heal', n, every: 1 }),
-    (n) => `{unit}: enemies within ${B.radius} cells bleed ${n * B.dmg} over ${B.secs} s, every ability round.`),
+    (n) => `{unit}: every enemy it hits in melee bleeds ${n * TRAINING.bleedHit.dps} a second for ${TRAINING.bleedHit.secs} s after its last hit (what it shoots, if it has no melee weapon).`),
   skillCard('drill', 'Shield drill', { Common: 2, Rare: 3, Legendary: 5 }, (n) => ({ kind: 'shield', n, every: 2 }),
     (n) => `{unit}: every other ability round, another tower hits ${pct(n * TRAINING.shieldBoost.perN)} harder for a round.`),
   skillCard('thirst', 'Bloodthirst', { Common: 1, Rare: 2, Legendary: 3 }, (n) => ({ kind: 'leech', n }),

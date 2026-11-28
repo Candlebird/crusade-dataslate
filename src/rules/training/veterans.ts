@@ -119,9 +119,8 @@ export const rangeBonus = (u: Unit, gun: string): number =>
 
 /** What a rule's effect does here, in a few words (heals and shields work differently in Training). */
 export function hereText(e: Effect): string {
-  const B = TRAINING.bleedField;
   switch (e.kind) {
-    case 'heal': return `Enemies within ${B.radius} cells bleed`;
+    case 'heal': return `Enemies it hits in melee bleed ${Math.round((e.n / Math.max(1, e.every)) * TRAINING.bleedHit.dps * 10) / 10} a second for ${TRAINING.bleedHit.secs} s`;
     case 'shield': return `Every ${e.every} round${e.every === 1 ? '' : 's'}, another tower deals +${Math.round(e.n * TRAINING.shieldBoost.perN * 100)}% for a round`;
     case 'barrage': return `${e.hits} extra hit${e.hits === 1 ? '' : 's'} at AP(${e.ap}) every ${e.every} round${e.every === 1 ? '' : 's'}${e.radius ? `, blasting ${e.radius} cells round` : ''}`;
     case 'thorns': return `While holding: ${e.n * e.chance} damage a second to the held enemy`;

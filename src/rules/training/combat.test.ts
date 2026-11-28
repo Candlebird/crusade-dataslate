@@ -13,6 +13,7 @@ vi.mock('./cards', async (orig) => ({ ...(await orig<typeof import('./cards')>()
 
 const { abilities, afflict, auras, fire, fireAll, holds, holdTime, hurt, reach, reap, regrabTime, targetFor, tickEnemies } = await import('./combat');
 const { dmgMul, toGo } = await import('./harm');
+const { onWound } = await import('./kits');
 const { payKill } = await import('./economy');
 const { offerCards } = await import('./cards');
 const { speedOf } = await import('./waves');
@@ -282,15 +283,26 @@ describe('skills and auras', () => {
     auras(run, TRAINING.abilityRound);
     expect(dmgMul(o)).toBe(1);
   });
-  it('a heal is a bleed field on enemies within reach of it', () => {
-    const t = unit({}, [{ kind: 'heal', n: 1, every: 1 }]);
-    const near = enemy({ x: 22.5 });
-    const far = enemy({ x: 30.5 });
+  it('a heal makes every enemy it hits in melee bleed for a while after; no field on a clock', () => {
+    const blade = gun({ name: 'Blade', melee: true, range: 0 });
+    const rifle = gun();
+    const t = unit({ guns: [rifle, blade] }, [{ kind: 'heal', n: 2, every: 1 }]);
+    const a = enemy({ x: 22.5 });
+    const b = enemy({ x: 23.5 });
     run.pieces = [t];
-    run.enemies = [near, far];
+    run.enemies = [a, b];
     abilities(run, 0.05);
-    expect(near.dots).toHaveLength(1);
-    expect(far.dots).toHaveLength(0);
+    expect(a.dots).toHaveLength(0);
+    onWound(run, t, blade, a, 1, 0);
+    onWound(run, t, blade, b, 1, 0);
+    for (const e of [a, b]) expect(e.dots).toEqual([{ by: t.id, dps: 2 * TRAINING.bleedHit.dps, left: TRAINING.bleedHit.secs }]);
+    // Its shots don't bleed while it has a blade; a unit with only guns bleeds what it shoots.
+    const c = enemy({ x: 24.5 });
+    onWound(run, t, rifle, c, 1, 0);
+    expect(c.dots).toHaveLength(0);
+    const gunner = unit({ guns: [rifle] }, [{ kind: 'heal', n: 1, every: 1 }]);
+    onWound(run, gunner, rifle, c, 1, 0);
+    expect(c.dots).toHaveLength(1);
   });
   it('a Hero gives +1 to hit near it; a death-blast makes a kill near it explode', () => {
     const h = unit({ category: 'Hero' }, [{ kind: 'deathBlast', dmg: 4, radius: 2 }]);

@@ -426,8 +426,13 @@ export const TRAINING = {
   markDmg: 1,
   /** A bleeding enemy loses this much a second, credited to whoever made it bleed. */
   bleedDps: 1,
-  /** A heal skill is a bleed field instead: `n` × `dmg` over `secs` to every enemy within `radius` cells, every ability round it would heal. */
+  /** A bleed field (Vigor Shards, a relic's heal): `n` × `dmg` over `secs` to every enemy within `radius` cells, every ability round. */
   bleedField: { dmg: 2, secs: 2, radius: 2 },
+  /**
+   * A unit's heal skill is a bleed on what it strikes instead: every enemy it hits in melee bleeds `dps` a second for each
+   * point of the heal (n, a round), for `secs` after its latest hit. A unit with no melee weapon bleeds what it shoots.
+   */
+  bleedHit: { dps: 1, secs: 5 },
   /** A shield skill instead gives a random other tower +n × `perN` damage for one ability round. */
   shieldBoost: { perN: 0.1 },
   /** A knock pushes an enemy this many cells back up its route. */
