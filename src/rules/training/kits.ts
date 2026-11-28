@@ -23,7 +23,8 @@ export interface KitState {
   seen?: number[];
   /** Charger: blows struck, for Stampede. Flyer: attacks made, for Strafe. */
   blows?: number;
-  /** Seconds until the next: Lance on a boss, Blink, Impact, Bomb run, Overcharge. */
+  /** Seconds until the next: Charge, Lance on a boss, Blink, Impact, Bomb run, Overcharge. */
+  charge?: number;
   lance?: number;
   blink?: number;
   impact?: number;
@@ -349,9 +350,14 @@ export function kitTick(run: TrainingRun, dt: number, fire: Fire): void {
       const live = new Set(run.enemies.map((e) => e.id));
       k.seen = (k.seen ?? []).filter((id) => live.has(id));
       const fresh = enemiesNear(run, c.x, c.y, TRAINING.meleeReach).filter((e) => !k.seen!.includes(e.id));
-      for (const e of fresh) {
-        k.seen.push(e.id);
-        if (r === 'charger' && blade) fire(run, t, blade, false, e, true);
+      for (const e of fresh) k.seen.push(e.id);
+      if (r === 'charger' && blade) {
+        k.charge = Math.max(0, (k.charge ?? 0) - dt);
+        const first = [...fresh].sort((a, b) => toGo(run, a) - toGo(run, b))[0];
+        if (first && k.charge <= 0) {
+          k.charge = K.charger.charge.every;
+          fire(run, t, blade, false, first, true);
+        }
       }
       if (t.extras?.impact) {
         k.impact = Math.max(0, (k.impact ?? 0) - dt);

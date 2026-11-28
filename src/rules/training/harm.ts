@@ -31,7 +31,7 @@ export const rangeCells = (inches: number) => inches * TRAINING.rangeMul;
 
 /** How far a gun reaches, in cells: its range by TRAINING.rangeMul, + levels (a default's upgrade) and range boosts; melee TRAINING.meleeReach. */
 export function reach(t: Tower, g: TowerGun): number {
-  if (g.melee) return TRAINING.meleeReach;
+  if (g.melee) return TRAINING.meleeReach + (isUnit(t) && t.role === 'phantom' ? TRAINING.kits.phantom.phase.reach : 0);
   const up = isUnit(t) ? t.up * TRAINING.levels.range : t.kind === 'default' && t.upgraded ? TRAINING.defaults.upgrade.reach : 0;
   return rangeCells(g.range) + up + t.boost.range;
 }

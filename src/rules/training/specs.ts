@@ -36,10 +36,10 @@ const nth = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th',
 
 /** Each class's signature, on from its craft (kits.ts does the work). */
 export const SIGNATURES: Record<RoleId, { name: string; text: string }> = {
-  charger: { name: 'Charge', text: 'A free blow on each enemy that comes into its reach.' },
+  charger: { name: 'Charge', text: `A free blow on an enemy as it comes into its reach, at most one each ${KT.charger.charge.every} s.` },
   ambusher: { name: 'Lie in wait', text: `After ${KT.ambusher.wait.idle} s with nothing to hit, its next attack can't miss and does ×${KT.ambusher.wait.mul}.` },
   hunter: { name: 'Quarry', text: `Aims at the toughest enemy in reach; +${KT.hunter.quarry.ap} AP on elites and bosses.` },
-  phantom: { name: 'Phase blade', text: `A ${KT.phantom.phase.on}+ to hit ignores the save.` },
+  phantom: { name: 'Phase blade', text: `A ${KT.phantom.phase.on}+ to hit ignores the save; its blows reach ${KT.phantom.phase.reach} cell further.` },
   bulwark: { name: 'Hold fast', text: `Its holds last ${pc(KT.bulwark.holdFast.hold)} longer.` },
   support: { name: 'Command aura', text: `Towers within ${KT.support.command.radius} cells (itself too) attack ${pc(KT.support.command.rate)} faster.` },
   reaver: { name: 'Bloodlust', text: `Each kill: ${pc(KT.reaver.bloodlust.rate)} faster for ${KT.reaver.bloodlust.secs} s, stacking ${KT.reaver.bloodlust.max}.` },

@@ -444,8 +444,8 @@ export const TRAINING = {
     boostCap: 0.6,
     execute: { eliteAt: 0.15 },
     charger: {
-      /** Charge: a free blow on each enemy that comes into its melee reach. */
-      charge: { max: 1 },
+      /** Charge: a free blow on an enemy as it comes into its melee reach, at most one each `every` s. */
+      charge: { every: 1 },
       /** Stampede: every `every`th blow also hits walkers within `radius` of the target for `share` of it, and dazes them. */
       stampede: { every: 5, radius: 1.5, share: 0.6, max: 4 },
       /** Lance: +`ap` AP on elites and bosses; the first blow on a boss each `secs` does `mul` times. */
@@ -453,7 +453,7 @@ export const TRAINING = {
     },
     ambusher: {
       /** Lie in wait: after `idle` s with nothing to hit, its next attack can't miss and does `mul` times. */
-      wait: { idle: 1.5, mul: 3 },
+      wait: { idle: 1.5, mul: 2.5 },
       /** Killzone: a hit on an enemy still at full wounds +`dmg`, and marks it. */
       killzone: { dmg: 0.5 },
       /** Executioner: a wound kills a non-boss below `at` of its wounds. */
@@ -466,8 +466,8 @@ export const TRAINING = {
       piercing: { share: 0.7, radius: 1.5 },
     },
     phantom: {
-      /** Phase blade: a roll of `on`+ to hit ignores the save. */
-      phase: { on: 4 },
+      /** Phase blade: a roll of `on`+ to hit ignores the save, and its blows reach `reach` cells further. */
+      phase: { on: 4, reach: 1 },
       /** Reaper: a wound kills a non-boss below `at`; a kill so made readies its next attack at once. */
       reaper: { at: 0.2 },
       /** Blink: every `secs`, a blow on the enemy furthest along within `reach` times its reach. */
@@ -508,7 +508,7 @@ export const TRAINING = {
     },
     flyer: {
       /** Strafe: every `every`th volley hits every enemy within `width` of the line to its target, at `share`. */
-      strafe: { every: 2, width: 0.5, share: 0.8, max: 10 },
+      strafe: { every: 2, width: 0.8, share: 0.8, max: 10 },
       /** Dogfighter: aims at flyers first; +`dmg` on them. */
       dogfighter: { dmg: 0.6 },
       /** Bomb run: every `secs`, a bomb on the densest walker group in reach: `dmg` × its best gun's hit to all within `radius`. */
@@ -528,7 +528,7 @@ export const TRAINING = {
     },
     mystic: {
       /** Chain bolt: a wound jumps to `shares.length` more enemies within `radius`, each at its share of the hit. */
-      chain: { radius: 2, shares: [0.8, 0.6] },
+      chain: { radius: 2, shares: [0.8, 0.6, 0.4] },
       /** Miasma: enemies within `radius` (flyers too) take `dps` + `perUp` × its level-ups a second. */
       miasma: { radius: 3, dps: 2, perUp: 1 },
     },
