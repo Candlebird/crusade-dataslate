@@ -238,8 +238,9 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
         <>
           <p className="small muted">
             A turn-based artillery duel: {SKIRMISH.points} pts a side on a field you can blow apart. Each turn, one of your
-            units moves and fires. All its models shoot, and it loses models as it takes wounds. Wind pushes every shot
-            except Indirect ones. Better Quality aims truer. Falls hurt, the water drowns, and from turn {SKIRMISH.sudden.turn} the water rises.
+            units walks, jumps or flies, then fires or lunges. All its models shoot, and it loses models as it takes wounds. Wind
+            pushes every shot except Indirect ones; melee blows fly straight, out to twice the unit's Move. Better Quality aims
+            truer. Long falls hurt, the water drowns, and from turn {SKIRMISH.sudden.turn} the water rises.
           </p>
           {!online && <p className="small">Sign in to the campaign to challenge other players. You can still practise here.</p>}
           {error && <p className="small bad">{error}</p>}

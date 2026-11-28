@@ -24,14 +24,19 @@ export interface PlayProps {
   onClose: () => void;
 }
 
-type Mode = 'move' | 'aim';
+/** Walk along the ground, leap (or fly, for a flier) to a point, or aim. */
+type Mode = 'move' | 'jump' | 'aim';
 
-/** An angle facing the nearest enemy, for a melee strike. */
+/** An angle straight at the nearest enemy, for a melee lunge. */
 const faceFoe = (w: World, b: Body) => {
-  const foes = w.bodies.filter((o) => !o.out && o.side !== b.side).sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x));
-  return foes[0] && foes[0].x < b.x ? 1800 : 0;
+  const f = w.bodies.filter((o) => !o.out && o.side !== b.side).sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0];
+  if (!f) return b.face > 0 ? 0 : 1800;
+  const a = Math.round((Math.atan2(b.y - f.y, f.x - b.x) * 1800) / Math.PI);
+  return a < 0 ? a + 3600 : a;
 };
 const SPEED = { normal: 2, fast: 8 };
+/** Zoom: each button press, the most in (times filling the screen), and the margin round the whole field at the most out. */
+const ZOOM = { step: 1.25, max: 3, margin: 0.92 };
 
 export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClose }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -52,12 +57,14 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
   matchRef.current = match;
   const cam = useRef<Cam>({ x: 0, y: 0, s: 1 });
   const zoom = useRef(1);
+  const topBar = useRef<HTMLDivElement>(null);
+  const bottomBar = useRef<HTMLDivElement>(null);
   const speed = useRef(SPEED.normal);
   const [, bump] = useState(0);
   const redraw = () => bump((n) => n + 1);
   const [notes, setNotes] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
-  const [mode, setMode] = useState<Mode>('move');
+  const [rawMode, setMode] = useState<Mode>('move');
   const [sel, setSel] = useState<number | null>(null);
   /** The weapon picked; -1 = the unit's first ranged one. */
   const [gun, setGun] = useState(-1);
@@ -77,6 +84,8 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
   const pickable = myTurn ? w.bodies.filter((b) => b.side === side && !b.out && !restProblem(w, side, b.i)) : [];
   const selBody = myTurn ? (sel !== null && pickable.some((b) => b.i === sel) ? bodyOf(w, side, sel) : pickable[0]) : undefined;
   const selUnit = selBody ? unitOf(w, selBody) : undefined;
+  // A flier has no walk: it flies.
+  const mode: Mode = selUnit?.flying && rawMode === 'move' ? 'jump' : rawMode;
   const g = selUnit ? (gun < 0 ? Math.max(0, selUnit.guns.findIndex((x) => !x.melee)) : Math.min(gun, selUnit.guns.length - 1)) : 0;
 
   // Where it ends its move, played out on a copy of the field.
@@ -92,9 +101,10 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
   const aim = useMemo(() => {
     if (!preview || !selUnit || mode !== 'aim') return undefined;
     const gn = selUnit.guns[g];
-    if (!gn || gn.melee) return undefined;
-    // The first stretch of a true shot's flight: enough to aim by, not where it lands.
-    return trace(preview.w, preview.b, gn, ang, pow, 3).path.slice(0, 16);
+    if (!gn) return undefined;
+    // A lunge's whole line; the first stretch of a true shot's flight (enough to aim by, not where it lands).
+    const p = trace(preview.w, preview.b, gn, ang, pow, 3).path;
+    return gn.melee ? p : p.slice(0, 16);
   }, [preview, selUnit, g, ang, pow, mode]);
 
   // New turns: play each out in order.
@@ -135,8 +145,9 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
   }, [w.turn]);
 
   // The loop: advance any turn being played, follow the action, draw.
-  const view = useRef({ sel: selBody, ghost: preview?.b, aim, reach: selUnit && selBody ? { x: selBody.x, y: selBody.y, r: moveBudget(selUnit), flying: selUnit.flying } : undefined });
-  view.current = { sel: selBody, ghost: preview?.b, aim, reach: selUnit && selBody && mode === 'move' ? { x: selBody.x, y: selBody.y, r: moveBudget(selUnit), flying: selUnit.flying } : undefined };
+  const reach = selUnit && selBody && mode !== 'aim' ? { x: selBody.x, y: selBody.y, r: moveBudget(selUnit), flying: mode === 'jump' } : undefined;
+  const view = useRef({ sel: selBody, ghost: preview?.b, aim, reach });
+  view.current = { sel: selBody, ghost: preview?.b, aim, reach };
   const follow = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     let raf = 0;
@@ -189,7 +200,11 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const cm = cam.current;
-      cm.s = Math.max(vh / SKIRMISH.h, vw / SKIRMISH.w) * zoom.current;
+      // Zoom 1 fills the screen with field; zooming out goes as far as the whole field with a margin round it.
+      const fill = Math.max(vh / SKIRMISH.h, vw / SKIRMISH.w);
+      const whole = Math.min(vh / SKIRMISH.h, vw / SKIRMISH.w) * ZOOM.margin;
+      zoom.current = Math.max(whole / fill, Math.min(ZOOM.max, zoom.current));
+      cm.s = fill * zoom.current;
       const f = follow.current;
       if (f) {
         const tx = f.x - vw / 2 / cm.s;
@@ -197,8 +212,17 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
         cm.x += (tx - cm.x) * 0.12;
         cm.y += (ty - cm.y) * 0.12;
       }
-      cm.x = Math.max(-40, Math.min(SKIRMISH.w + 40 - vw / cm.s, cm.x));
-      cm.y = Math.max(-200, Math.min(SKIRMISH.h - vh / cm.s, cm.y));
+      // A field narrower than the screen sits in the middle of it, and one shorter between the bars.
+      if (SKIRMISH.w * cm.s <= vw) cm.x = (SKIRMISH.w - vw / cm.s) / 2;
+      else cm.x = Math.max(-40, Math.min(SKIRMISH.w + 40 - vw / cm.s, cm.x));
+      if (SKIRMISH.h * cm.s <= vh) {
+        // Centred in what the bars leave clear (or in the whole screen, if that's too small for it).
+        const top = topBar.current?.offsetHeight ?? 0;
+        const clear = vh - top - (bottomBar.current?.offsetHeight ?? 0);
+        const mid = SKIRMISH.h * cm.s <= clear ? top + clear / 2 : vh / 2;
+        cm.y = SKIRMISH.h / 2 - mid / cm.s;
+      }
+      else cm.y = Math.max(-200, Math.min(SKIRMISH.h - vh / cm.s, cm.y));
       const v = view.current;
       const dim = new Set<Body>(ww.bodies.filter((b) => !b.out && restProblem(ww, b.side, b.i) !== undefined && b.side === moverOf(m, ww.turn)));
       drawField(ctx, ww, cm, vw, vh, painter.current, {
@@ -220,7 +244,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
   // Pointer: in Move, a tap sends the unit there (or picks another of yours) and a drag pans; in Aim, a drag aims.
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean; aiming: boolean } | null>(null);
   const toWorld = (px: number, py: number) => ({ x: px / cam.current.s + cam.current.x, y: py / cam.current.s + cam.current.y });
-  const local = (e: React.PointerEvent) => {
+  const local = (e: { clientX: number; clientY: number }) => {
     const rect = canvas.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
@@ -236,7 +260,43 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     const full = Math.min(canvas.current!.clientWidth, canvas.current!.clientHeight) * 0.42;
     setPow(Math.max(5, Math.min(100, Math.round((d / full) * 100))));
   };
+  /** Zoom about a point on the screen (its centre by default), keeping what's under it in place. */
+  const zoomBy = (k: number, px?: number, py?: number) => {
+    const c = canvas.current;
+    if (!c) return;
+    const cx = px ?? c.clientWidth / 2;
+    const cy = py ?? c.clientHeight / 2;
+    const cm = cam.current;
+    const wx = cm.x + cx / cm.s;
+    const wy = cm.y + cy / cm.s;
+    const was = cm.s;
+    zoom.current *= k;
+    // The draw loop clamps the zoom; take the scale it will use.
+    const fill = Math.max(c.clientHeight / SKIRMISH.h, c.clientWidth / SKIRMISH.w);
+    const whole = Math.min(c.clientHeight / SKIRMISH.h, c.clientWidth / SKIRMISH.w) * ZOOM.margin;
+    zoom.current = Math.max(whole / fill, Math.min(ZOOM.max, zoom.current));
+    const s = fill * zoom.current;
+    if (s === was) return;
+    cm.s = s;
+    cm.x = wx - cx / s;
+    cm.y = wy - cy / s;
+    follow.current = null;
+  };
+  const onWheel = (e: React.WheelEvent) => {
+    const p = local(e);
+    zoomBy(e.deltaY < 0 ? ZOOM.step : 1 / ZOOM.step, p.x, p.y);
+  };
+  /** Fingers on the field, for a pinch. */
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<number | null>(null);
   const onDown = (e: React.PointerEvent) => {
+    touches.current.set(e.pointerId, local(e));
+    if (touches.current.size === 2) {
+      const [a, b] = [...touches.current.values()];
+      pinch.current = Math.hypot(a.x - b.x, a.y - b.y);
+      drag.current = null;
+      return;
+    }
     const p = local(e);
     (e.target as Element).setPointerCapture?.(e.pointerId);
     const aiming = myTurn && mode === 'aim';
@@ -245,6 +305,14 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     if (aiming) aimAt(p.x, p.y);
   };
   const onMove = (e: React.PointerEvent) => {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, local(e));
+    if (pinch.current !== null && touches.current.size === 2) {
+      const [a, b] = [...touches.current.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch.current > 0 && d > 0) zoomBy(d / pinch.current, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      pinch.current = d;
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const p = local(e);
@@ -256,6 +324,13 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     }
   };
   const onUp = (e: React.PointerEvent) => {
+    touches.current.delete(e.pointerId);
+    if (pinch.current !== null) {
+      // The pinch ends with both fingers off; the one left doesn't tap or drag.
+      if (touches.current.size === 0) pinch.current = null;
+      drag.current = null;
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     if (!d || d.moved || d.aiming || !myTurn || !selBody || !selUnit) return;
@@ -268,8 +343,13 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
       setFly(undefined);
       return;
     }
-    if (selUnit.flying) {
-      setFly([Math.round(p.x), Math.round(p.y)]);
+    if (mode === 'jump') {
+      // Fly or leap there; no further than the unit's move.
+      const r = moveBudget(selUnit);
+      const dx = p.x - selBody.x;
+      const dy = p.y - selBody.y;
+      const k = Math.min(1, r / Math.max(1, Math.hypot(dx, dy)));
+      setFly([Math.round(selBody.x + dx * k), Math.round(selBody.y + dy * k)]);
       setTo(undefined);
     } else {
       const r = moveBudget(selUnit);
@@ -301,8 +381,9 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
 
   return (
     <div className="warpath-screen sk-screen">
-      <canvas ref={canvas} className="warpath-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => (drag.current = null)} />
-      <div className="sk-top">
+      <canvas ref={canvas} className="warpath-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}
+        onPointerCancel={(e) => { drag.current = null; touches.current.delete(e.pointerId); if (!touches.current.size) pinch.current = null; }} />
+      <div className="sk-top" ref={topBar}>
         <button className="ghost sk-icon" onClick={onClose} aria-label="Back"><Icon name="l:arrow-left" /></button>
         {(['a', 'b'] as Side[]).map((s) => (
           <div key={s} className={`sk-side${side === s && !over ? ' up' : ''}`}>
@@ -312,15 +393,15 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
         ))}
         <span className="sk-wind" title="Wind: it pushes every shot but Indirect ones">Wind {windArrows} {windPct}%</span>
         <span className="sk-turn">Turn {w.turn + 1}{sudden > 0 ? ` · water rises in ${sudden}` : ' · water rising'}</span>
-        <button className="ghost sk-icon" onClick={() => (zoom.current = Math.max(1, zoom.current / 1.25))} aria-label="Zoom out">−</button>
-        <button className="ghost sk-icon" onClick={() => (zoom.current = Math.min(3, zoom.current * 1.25))} aria-label="Zoom in">+</button>
+        <button className="ghost sk-icon" onClick={() => zoomBy(1 / ZOOM.step)} aria-label="Zoom out">−</button>
+        <button className="ghost sk-icon" onClick={() => zoomBy(ZOOM.step)} aria-label="Zoom in">+</button>
       </div>
 
       {notes.length > 0 && !moving && (
         <div className="sk-notes" onClick={() => setNotes([])}>{notes.map((n, i) => (i ? <div key={i}>{n}</div> : <b key={i}>{n}</b>))}</div>
       )}
 
-      <div className="sk-bottom">
+      <div className="sk-bottom" ref={bottomBar}>
         {moving && (
           <div className="sk-row">
             <span className="grow">{names[moverOf(match, w.turn)]}'s turn…</span>
@@ -355,19 +436,22 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
             </div>
             <div className="sk-chips">
               {selUnit.guns.map((gn, i) => (
-                <button key={i} className={`sk-chip${i === g ? ' on' : ''}`} onClick={() => { setGun(i); if (!gn.melee) setMode('aim'); else setAng(faceFoe(w, selBody)); }}>
-                  {gn.name} <span className="muted">{gn.melee ? 'melee' : `${gn.range}"`}{gn.ap ? ` AP${gn.ap}` : ''}{gn.blast > 1 ? ` B${gn.blast}` : ''}{gn.indirect ? ' ind.' : ''}</span>
+                <button key={i} className={`sk-chip${i === g ? ' on' : ''}`} onClick={() => { setGun(i); setMode('aim'); if (gn.melee) setAng(faceFoe(preview?.w ?? w, preview?.b ?? selBody)); }}>
+                  {gn.name} <span className="muted">{gn.melee ? `melee ${selUnit.move * SKIRMISH.melee.reachMul}"` : `${gn.range}"`}{gn.ap ? ` AP${gn.ap}` : ''}{gn.blast > 1 ? ` B${gn.blast}` : ''}{gn.indirect ? ' ind.' : ''}</span>
                 </button>
               ))}
             </div>
             <div className="sk-row">
               <span className="sk-seg">
-                <button className={mode === 'move' ? 'on' : ''} onClick={() => setMode('move')}>Move</button>
-                <button className={mode === 'aim' ? 'on' : ''} disabled={!!gunNow?.melee} onClick={() => setMode('aim')}>Aim</button>
+                {!selUnit.flying && <button className={mode === 'move' ? 'on' : ''} onClick={() => setMode('move')}>Walk</button>}
+                <button className={mode === 'jump' ? 'on' : ''} onClick={() => setMode('jump')}>{selUnit.flying ? 'Fly' : 'Jump'}</button>
+                <button className={mode === 'aim' ? 'on' : ''} onClick={() => setMode('aim')}>Aim</button>
               </span>
               {gunNow?.melee ? (
-                <span className="grow small">Strike {ang > 900 && ang < 2700 ? '◀ left' : 'right ▶'}
-                  <button className="ghost" onClick={() => setAng(ang > 900 && ang < 2700 ? 0 : 1800)}>Turn</button></span>
+                <span className="grow small sk-aim">
+                  <button className="ghost" onClick={() => setAng(ang + 10)}>↺</button>{(ang / 10).toFixed(0)}°<button className="ghost" onClick={() => setAng(ang - 10)}>↻</button>
+                  <button className="ghost" onClick={() => setAng(faceFoe(preview?.w ?? w, preview?.b ?? selBody))}>At nearest</button>
+                </span>
               ) : (
                 <span className="grow small sk-aim">
                   <button className="ghost" onClick={() => setAng(ang + 10)}>↺</button>{(ang / 10).toFixed(0)}°<button className="ghost" onClick={() => setAng(ang - 10)}>↻</button>
@@ -377,8 +461,10 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
               <button className="primary" disabled={sending} onClick={fire}>{gunNow?.melee ? 'Strike' : `Fire ${shotsNow > 1 ? `×${shotsNow}` : ''}`}</button>
             </div>
             <div className="sk-row muted small">
-              {mode === 'move'
-                ? (to !== undefined || fly ? 'Tap elsewhere to change the move. ' : `Tap where ${selUnit.name} should go (up to ${selUnit.move}"), or fire from here. `) + 'Drag to look around.'
+              {mode !== 'aim'
+                ? (to !== undefined || fly ? 'Tap elsewhere to change the move. '
+                  : `Tap where ${selUnit.name} should ${mode === 'move' ? 'walk' : selUnit.flying ? 'fly' : 'leap'} (up to ${selUnit.move * SKIRMISH.moveMul}"), or fire from here. `) + 'Drag to look around.'
+                : gunNow?.melee ? `Drag from the unit to point the lunge: each blow flies straight, up to ${selUnit.move * SKIRMISH.melee.reachMul}", and can miss.`
                 : 'Drag from the unit: the direction is the angle, the length the power.'}
             </div>
           </>

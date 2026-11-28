@@ -39,6 +39,8 @@ export interface Shot {
   wait: number;
   age: number;
   done: boolean;
+  /** A melee lunge: pixels it may still go, in a straight line. */
+  left?: number;
 }
 
 /** Something to draw for a moment: a blast, a splash, a blow, a number. */
@@ -56,7 +58,7 @@ export interface TurnInput {
   u: number;
   /** Walk to this x. */
   to?: number;
-  /** A flier's destination instead. */
+  /** A point to fly to (a flier) or jump to (any other unit), instead of walking. */
   fly?: [number, number];
   g: number;
   /** Tenths of a degree: 0 is right, 900 straight up, 1800 left. */
@@ -204,7 +206,7 @@ function land(w: World, b: Body) {
   b.peak = b.y;
   if (!unitOf(w, b).flying && drop > SKIRMISH.fall.safe) {
     w.notes.push(`${unitOf(w, b).name} takes a fall.`);
-    wound(w, b, (drop - SKIRMISH.fall.safe) / SKIRMISH.fall.per, null, null);
+    wound(w, b, Math.min((drop - SKIRMISH.fall.safe) / SKIRMISH.fall.per, b.max * SKIRMISH.fall.cap), null, null);
   }
 }
 
@@ -226,23 +228,26 @@ function drown(w: World, b: Body) {
 export function spreadOf(u: SkUnit, gun: SkGun): number {
   if (gun.sniper) return 0;
   const q = gun.reliable ? 2 : u.quality;
-  return Math.max(SKIRMISH.spread.min, SKIRMISH.spread.base + SKIRMISH.spread.perQuality * (q - 2) - 0.8 * u.hitShoot);
+  return Math.max(SKIRMISH.spread.min, SKIRMISH.spread.base + SKIRMISH.spread.perQuality * (q - 2) - (gun.melee ? 0 : 0.8 * u.hitShoot));
 }
+
+/** How far a melee lunge reaches, in pixels: twice the unit's Move. */
+export const meleeReach = (u: SkUnit) => u.move * SKIRMISH.melee.reachMul * SKIRMISH.inch;
 
 /** Launch speed at full draw: carries `reach` weapon ranges on the flat at 45°. */
 export const muzzle = (gun: SkGun) => root(SKIRMISH.gravity * Math.max(6, gun.range) * SKIRMISH.inch * SKIRMISH.reach);
 
 /** Shots in a volley at the unit's strength now. */
-export function volley(w: World, b: Body, gun: SkGun): { n: number; per: number } {
+export function volley(w: World, b: Body, gun: SkGun, extra = 0): { n: number; per: number } {
   const u = unitOf(w, b);
-  const total = (gun.attacks * modelsLeft(w, b)) / u.size;
+  const total = ((gun.attacks + extra) * modelsLeft(w, b)) / u.size;
   if (total <= 0) return { n: 0, per: 0 };
   const n = Math.max(1, Math.round(total));
   return n > SKIRMISH.maxShots ? { n: SKIRMISH.maxShots, per: total / SKIRMISH.maxShots } : { n, per: total / n };
 }
 
 /** How far a unit may go this turn, in pixels. */
-export const moveBudget = (u: SkUnit) => u.move * SKIRMISH.inch;
+export const moveBudget = (u: SkUnit) => u.move * SKIRMISH.moveMul * SKIRMISH.inch;
 
 export type Phase = 'move' | 'fire' | 'fly' | 'settle' | 'done';
 
@@ -256,6 +261,7 @@ export class TurnRunner {
   private readonly unit: SkUnit;
   private readonly rand: () => number;
   private flyDir: [number, number] | null = null;
+  private jump: { x0: number; y0: number; dx: number; dy: number; arc: number; len: number; t: number } | null = null;
   private moveTicks = 0;
 
   constructor(readonly w: World, readonly side: Side, readonly input: TurnInput) {
@@ -269,12 +275,23 @@ export class TurnRunner {
     w.fx = [];
     w.notes = [];
     w.wind = windOf(w.seed, w.turn);
-    if (input.fly && this.unit.flying) {
-      const dx = input.fly[0] - b.x;
-      const dy = input.fly[1] - b.y;
+    if (input.fly) {
+      let dx = input.fly[0] - b.x;
+      let dy = input.fly[1] - b.y;
       const d = root(dx * dx + dy * dy);
-      if (d > 0.5) this.flyDir = [dx / d, dy / d];
-      this.left = Math.min(this.left, d);
+      if (this.unit.flying) {
+        if (d > 0.5) this.flyDir = [dx / d, dy / d];
+        this.left = Math.min(this.left, d);
+      } else if (d > 0.5) {
+        // A jump: no further than its move.
+        if (d > this.left) {
+          dx = (dx * this.left) / d;
+          dy = (dy * this.left) / d;
+        }
+        const len = Math.min(d, this.left);
+        const J = SKIRMISH.jump;
+        this.jump = { x0: b.x, y0: b.y, dx, dy, arc: Math.max(J.arc, J.perLen * len, dy / 3 + 10), len, t: 0 };
+      }
     }
   }
 
@@ -287,7 +304,7 @@ export class TurnRunner {
     if (this.phase === 'move') this.walk();
     if (this.phase === 'fire') this.fire();
     if (this.phase === 'fly') this.flyShots();
-    bodies(w, this.flyDir ? this.body : undefined);
+    bodies(w, this.held);
     if (this.phase === 'fly' && this.shots.every((s) => s.done)) this.phase = 'settle';
     if (this.phase === 'settle' && w.bodies.every((b) => b.out || !b.air)) this.end();
     if (w.tick >= SKIRMISH.turnTicks && !this.done) this.end();
@@ -298,7 +315,7 @@ export class TurnRunner {
     while (this.phase === 'move' && this.w.tick < SKIRMISH.turnTicks) {
       this.w.tick++;
       this.walk();
-      bodies(this.w, this.flyDir ? this.body : undefined);
+      bodies(this.w, this.held);
     }
   }
 
@@ -307,12 +324,42 @@ export class TurnRunner {
     while (!this.done) this.step();
   }
 
+  /** The body while it flies or leaps, out of gravity's hands. */
+  private get held() { return this.flyDir || this.jump ? this.body : undefined; }
+
   private walk() {
     const b = this.body;
     const g = this.w.ground;
     this.moveTicks++;
     if (b.out) return void (this.phase = 'settle');
     if (this.moveTicks > 900) return void (this.phase = 'fire');
+    if (this.jump) {
+      const j = this.jump;
+      const t = Math.min(1, j.t + SKIRMISH.jump.speed / j.len);
+      const nx = j.x0 + j.dx * t;
+      const ny = j.y0 + j.dy * t - 4 * j.arc * t * (1 - t);
+      const blocked = overlaps(g, nx, ny, b.r);
+      // Landing on something on the way, or at the end: from here it drops (a fall counts from where the leap ended).
+      if (blocked || t >= 1) {
+        if (!blocked) {
+          b.x = nx;
+          b.y = ny;
+        }
+        this.jump = null;
+        b.air = true;
+        b.vx = 0;
+        b.vy = 0;
+        b.peak = b.y;
+        this.left = 0;
+        return;
+      }
+      if (j.dx) b.face = j.dx > 0 ? 1 : -1;
+      this.moved += root((nx - b.x) * (nx - b.x) + (ny - b.y) * (ny - b.y));
+      b.x = nx;
+      b.y = ny;
+      j.t = t;
+      return;
+    }
     if (this.flyDir) {
       const step = Math.min(3, this.left);
       const nx = b.x + this.flyDir[0] * step;
@@ -367,15 +414,11 @@ export class TurnRunner {
     if (b.air) return;
     const gun = this.unit.guns[this.input.g];
     if (b.out || !gun) return void (this.phase = 'settle');
-    if (gun.melee) {
-      b.face = cosDeg(this.input.ang / 10) >= 0 ? 1 : -1;
-      this.strike(gun);
-      this.phase = 'settle';
-      return;
-    }
-    const { n, per } = volley(w, b, gun);
+    // Impact: more blows after a charge of an inch or more.
+    const charged = gun.melee && this.moved >= SKIRMISH.inch && this.unit.impact > 0;
+    const { n, per } = volley(w, b, gun, charged ? this.unit.impact : 0);
     const spread = spreadOf(this.unit, gun);
-    const v0 = (muzzle(gun) * clamp(this.input.pow, 0, 100)) / 100;
+    const v0 = gun.melee ? SKIRMISH.melee.speed : (muzzle(gun) * clamp(this.input.pow, 0, 100)) / 100;
     const base = this.input.ang / 10;
     b.face = cosDeg(base) >= 0 ? 1 : -1;
     for (let k = 0; k < n; k++) {
@@ -383,32 +426,19 @@ export class TurnRunner {
       const v = v0 * (1 + (this.rand() * 2 - 1) * spread * 0.006);
       const c = cosDeg(a);
       const s = sinDeg(a);
-      this.shots.push({ x: b.x + c * (b.r + 3), y: b.y - s * (b.r + 3), vx: c * v, vy: -s * v, gun, from: w.bodies.indexOf(b), per, wait: k * SKIRMISH.shotGap, age: 0, done: false });
+      const shot: Shot = { x: b.x + c * (b.r + 3), y: b.y - s * (b.r + 3), vx: c * v, vy: -s * v, gun, from: w.bodies.indexOf(b), per, wait: k * SKIRMISH.shotGap, age: 0, done: false };
+      if (gun.melee) {
+        // A lunge: its pace never wobbles, only its line.
+        shot.vx = c * v0;
+        shot.vy = -s * v0;
+        shot.left = meleeReach(this.unit);
+      }
+      this.shots.push(shot);
     }
-    w.notes.push(`${this.unit.name} fires ${gun.name} (${n} shot${n === 1 ? '' : 's'}).`);
+    w.notes.push(gun.melee
+      ? `${this.unit.name} ${charged ? 'charges' : 'lunges'} with ${gun.name} (${n} blow${n === 1 ? '' : 's'}).`
+      : `${this.unit.name} fires ${gun.name} (${n} shot${n === 1 ? '' : 's'}).`);
     this.phase = 'fly';
-  }
-
-  private strike(gun: SkGun) {
-    const w = this.w;
-    const b = this.body;
-    const reach = SKIRMISH.reachMelee;
-    const foes = w.bodies.filter((t) => !t.out && t.side !== b.side && Math.abs(t.y - b.y) < 40 + t.r
-      && (t.x - b.x) * b.face >= -b.r && Math.abs(t.x - b.x) <= reach + b.r + t.r);
-    foes.sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x));
-    const t = foes[0];
-    fx(w, { k: 'strike', x: b.x + b.face * (b.r + reach / 2), y: b.y });
-    if (!t) {
-      w.notes.push(`${this.unit.name} swings at nothing.`);
-      return;
-    }
-    const share = modelsLeft(w, b) / this.unit.size;
-    const charged = this.moved >= SKIRMISH.inch;
-    const hits = gun.attacks * share + (charged ? this.unit.impact * share : 0);
-    w.notes.push(`${this.unit.name} ${charged ? 'charges' : 'strikes'} ${unitOf(w, t).name} with ${gun.name}.`);
-    wound(w, t, hits, gun, b);
-    const k = SKIRMISH.knock.melee * (1 + this.unit.impact / 6) * (charged ? 1.2 : 1);
-    knock(t, b.face * k, -k * 0.7);
   }
 
   private flyShots() {
@@ -418,8 +448,14 @@ export class TurnRunner {
       if (s.done) continue;
       if (s.wait > 0) { s.wait--; continue; }
       s.age++;
-      s.vy += SKIRMISH.gravity;
-      if (!s.gun.indirect) s.vx += w.wind;
+      if (s.left === undefined) {
+        s.vy += SKIRMISH.gravity;
+        if (!s.gun.indirect) s.vx += w.wind;
+      } else if ((s.left -= SKIRMISH.melee.speed) < 0) {
+        s.done = true;
+        fx(w, { k: 'miss', x: s.x, y: s.y });
+        continue;
+      }
       const n = Math.max(1, Math.ceil(Math.max(Math.abs(s.vx), Math.abs(s.vy))));
       for (let k = 0; k < n && !s.done; k++) {
         s.x += s.vx / n;
@@ -430,7 +466,7 @@ export class TurnRunner {
           fx(w, { k: 'splash', x: s.x, y: w.water });
           break;
         }
-        const hit = w.bodies.find((b, bi) => !b.out && (bi !== s.from || s.age > 10) && (s.x - b.x) * (s.x - b.x) + (s.y - b.y) * (s.y - b.y) <= b.r * b.r);
+        const hit = w.bodies.find((b, bi) => !b.out && (bi !== s.from || (s.age > 10 && s.left === undefined)) && (s.x - b.x) * (s.x - b.x) + (s.y - b.y) * (s.y - b.y) <= b.r * b.r);
         if (hit) this.impact(s, hit);
         else if (solidAt(g, s.x, s.y)) this.impact(s, null);
       }
@@ -442,6 +478,16 @@ export class TurnRunner {
     const w = this.w;
     s.done = true;
     const by = w.bodies[s.from];
+    if (s.left !== undefined) {
+      // A blow: no crater; what it strikes is knocked back, a share of the whole volley's push for each.
+      fx(w, { k: direct ? 'strike' : 'miss', x: s.x, y: s.y });
+      if (!direct) return;
+      wound(w, direct, s.per, s.gun, by);
+      const u = unitOf(w, by);
+      const k = (SKIRMISH.knock.melee * (1 + u.impact / 6) * s.per) / Math.max(1, s.gun.attacks);
+      knock(direct, (s.vx > 0 ? 1 : -1) * k, -k * 0.7);
+      return;
+    }
     const blast = s.gun.blast;
     if (blast > 1) {
       const R = SKIRMISH.crater.blast + SKIRMISH.crater.perBlast * blast;
@@ -499,7 +545,8 @@ export class TurnRunner {
 export function trace(w: World, b: Body, gun: SkGun, ang: number, pow: number, every = 0): { x: number; y: number; hit?: Body; path: [number, number][] } {
   const g = w.ground;
   const a = ang / 10;
-  const v = (muzzle(gun) * clamp(pow, 0, 100)) / 100;
+  const lunge = gun.melee ? meleeReach(unitOf(w, b)) : undefined;
+  const v = gun.melee ? SKIRMISH.melee.speed : (muzzle(gun) * clamp(pow, 0, 100)) / 100;
   const c = cosDeg(a);
   const s = sinDeg(a);
   let x = b.x + c * (b.r + 3);
@@ -509,14 +556,19 @@ export function trace(w: World, b: Body, gun: SkGun, ang: number, pow: number, e
   const path: [number, number][] = [[x, y]];
   const from = w.bodies.indexOf(b);
   for (let t = 1; t <= SKIRMISH.turnTicks; t++) {
-    vy += SKIRMISH.gravity;
-    if (!gun.indirect) vx += w.wind;
+    if (lunge === undefined) {
+      vy += SKIRMISH.gravity;
+      if (!gun.indirect) vx += w.wind;
+    } else if ((t - 1) * v >= lunge) {
+      path.push([x, y]);
+      return { x, y, path };
+    }
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy))));
     for (let k = 0; k < n; k++) {
       x += vx / n;
       y += vy / n;
       if (x < -50 || x > g.w + 50 || y >= w.water) return { x, y, path };
-      const hit = w.bodies.find((o, bi) => !o.out && (bi !== from || t > 10) && (x - o.x) * (x - o.x) + (y - o.y) * (y - o.y) <= o.r * o.r);
+      const hit = w.bodies.find((o, bi) => !o.out && (bi !== from || (t > 10 && lunge === undefined)) && (x - o.x) * (x - o.x) + (y - o.y) * (y - o.y) <= o.r * o.r);
       if (hit || solidAt(g, x, y)) {
         path.push([x, y]);
         return { x, y, hit, path };

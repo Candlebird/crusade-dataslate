@@ -1,10 +1,10 @@
-import { SKIRMISH, type Side } from './data';
+import type { Side } from './data';
 import { restProblem } from './game';
-import { blastRadius, modelsLeft, moveBudget, trace, unitOf, volley, type Body, type TurnInput, type World } from './sim';
+import { blastRadius, bodyOf, cloneWorld, modelsLeft, moveBudget, trace, TurnRunner, unitOf, volley, type Body, type TurnInput, type World } from './sim';
 
 // A plain opponent for practice (and the tests' long games): each of its units in turn tries a fan of aims with each
-// weapon, traces one true shot for each, and takes the one that lands nearest the most enemy strength. Melee units walk
-// in and swing when a foe is in reach. It doesn't move to shoot, and it doesn't read the wobble.
+// weapon, traces one true shot for each, and takes the one that lands nearest the most enemy strength. Melee units close
+// in (walking or leaping) and lunge along whichever line strikes a foe. It doesn't move to shoot, and it doesn't read the wobble.
 
 function value(w: World, b: Body): number {
   return modelsLeft(w, b) * unitOf(w, b).tough + 1;
@@ -20,13 +20,28 @@ export function botTurn(w: World, side: Side): TurnInput {
       const { n, per } = volley(w, b, gun);
       const punch = n * per * Math.max(1, gun.blast > 1 ? 2 : 1) * (1 + gun.ap * 0.3) * Math.min(gun.deadly, 3);
       if (gun.melee) {
-        const reach = moveBudget(u) + SKIRMISH.reachMelee;
-        for (const f of foes) {
-          const dx = f.x - b.x;
-          if (Math.abs(dx) > reach || Math.abs(f.y - b.y) > 60) continue;
-          const score = punch * value(w, f) * 1.1;
-          const to = Math.round(f.x - Math.sign(dx || 1) * (f.r + b.r + 2));
-          if (score > best.score) best = { score, t: { u: b.i, g, to, ang: dx > 0 ? 0 : 1800, pow: 0 } };
+        // Stay, or close in on the nearest foe (walking, and leaping), then lunge along a fan of lines.
+        const f = foes.slice().sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0];
+        if (!f) return;
+        const dir = f.x > b.x ? 1 : -1;
+        const step = Math.min(moveBudget(u), Math.max(0, Math.abs(f.x - b.x) - f.r - b.r - 30));
+        const moves: Partial<TurnInput>[] = [{}];
+        if (step > 10) moves.push({ to: Math.round(b.x + dir * step) }, { fly: [Math.round(b.x + dir * step), Math.round(f.y - 30)] });
+        for (const mv of moves) {
+          const copy = cloneWorld(w);
+          new TurnRunner(copy, side, { u: b.i, g, ang: 0, pow: 0, ...mv }).moveOnly();
+          const at = bodyOf(copy, side, b.i);
+          if (!at || at.out) continue;
+          // Nothing in reach: closing in is still worth a little (less than any shot that lands near a foe).
+          const gain = Math.abs(f.x - b.x) - Math.abs(f.x - at.x);
+          if (gain > 10 && 1e-3 * gain > best.score) best = { score: 1e-3 * gain, t: { u: b.i, g, ang: dir > 0 ? 0 : 1800, pow: 100, ...mv } };
+          for (let ang = -600; ang <= 600; ang += 50) {
+            const a = dir > 0 ? (ang + 3600) % 3600 : 1800 - ang;
+            const p = trace(copy, at, gun, a, 100);
+            if (!p.hit) continue;
+            const score = punch * value(w, p.hit) * (p.hit.side === side ? -1.5 : 1.1);
+            if (score > best.score) best = { score, t: { u: b.i, g, ang: a, pow: 100, ...mv } };
+          }
         }
         return;
       }

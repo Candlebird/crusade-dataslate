@@ -12,8 +12,14 @@ export const SKIRMISH = {
   gravity: 0.18,
   /** Most sideways push the wind gives a shot each tick (Indirect weapons are guided and ignore it). */
   wind: 0.012,
-  /** Inches a unit moves on its turn (Advance), by its rules. */
+  /** Inches a unit moves on its turn (Advance), by its rules; on the field it goes `moveMul` times that. */
   move: { slow: 4, normal: 6, fast: 9, flying: 12 },
+  moveMul: 1.5,
+  /**
+   * A jump (any unit that doesn't fly): a leap to a point within its move, arcing at least `arc` pixels (more for a
+   * longer or a downward leap), `speed` pixels of the leap a tick. A leap that ends in the air drops from there.
+   */
+  jump: { arc: 40, perLen: 0.3, speed: 3 },
   /** Walking pixels a tick; a ledge up to `climb` is stepped up, one up to `hop` scrambled over. */
   walk: 1.2,
   climb: 4,
@@ -31,10 +37,16 @@ export const SKIRMISH = {
   crater: { shot: 3, blast: 9, perBlast: 3.5 },
   /** Knockback speed: a Blast(3) at its heart, and a melee blow (Impact adds a sixth for each point). */
   knock: { blast: 3.4, melee: 3.6 },
-  /** Melee: reach beyond the body, in pixels. */
-  reachMelee: 24,
-  /** A fall of more than `safe` pixels deals a wound for each `per` beyond it (fliers never take it). */
-  fall: { safe: 70, per: 22 },
+  /**
+   * Melee: each attack is a straight lunge (no gravity, no wind) reaching `reachMul` times the unit's Move in inches,
+   * flying `speed` pixels a tick. It wobbles by Quality like a shot, so it can miss.
+   */
+  melee: { reachMul: 2, speed: 8 },
+  /**
+   * A fall of more than `safe` pixels deals a wound for each `per` beyond it, never more than `cap` of the unit's
+   * wounds (fliers never take it).
+   */
+  fall: { safe: 150, per: 50, cap: 0.25 },
   /** Damage multiplier on every wound dealt, so a match runs a sensible number of turns. */
   dmg: 2.5,
   /** A turn gives up and ends after this many ticks, whatever is still flying. */
