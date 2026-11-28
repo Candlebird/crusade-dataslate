@@ -5,8 +5,8 @@ import { normalizeBook } from '../armyforge/book';
 import { newUnit } from '../model/factory';
 import { fileUnit } from './archetype/filing';
 import { ARCHETYPE } from './archetype/data';
-import { SORTIE_SPECS, SORTIE_SPEC_AT } from './downtimeData';
-import { afflict, autoSpec, createRun, pickSpec, roleOfMember, specChoices, specDue, squadOf, startCombat, type SortieSquad } from './sortie';
+import { SORTIE, SORTIE_SPECS, SORTIE_SPEC_AT } from './downtimeData';
+import { afflict, autoSpec, createRun, fightBudget, pickSpec, roleOfMember, specChoices, specDue, squadOf, startCombat, type SortieSquad } from './sortie';
 
 // Sortie on the archetype core: hybrids pick their class with their speciality, rule extras come from extrasOf, and
 // control on Echo squads goes through the shared control meter.
@@ -62,6 +62,26 @@ describe('Sortie rule extras', () => {
     const s = squadOf(u, 'p');
     expect(s.impact).toBe(2);
     expect(s.extras).toEqual({ impact: 2, furious: true, marks: { Maul: ['shock'] } });
+  });
+});
+
+describe('Sortie fight size', () => {
+  it('a budget its three squads can’t spend swells them, wounds and attacks, up to SORTIE.swell', () => {
+    const at = (scale: number) => {
+      const run = createRun(party(), 11, 'free', 'short');
+      run.scale = { fight: scale };
+      run.row = 0;
+      startCombat(run, book, 'fight', undefined, false, false, 42);
+      const es = run.combat!.enemies;
+      return { budget: fightBudget(run, book, 'fight', 0), pts: es.reduce((n, e) => n + e.points, 0), atk: Math.max(...es.map((e) => e.atkBonus)), wounds: es.reduce((n, e) => n + e.models.reduce((x, m) => x + m.max, 0), 0) };
+    };
+    const small = at(0.3);
+    const big = at(SORTIE.sizeUp.max);
+    // Three squads can't spend the big budget: what's left over makes them bigger.
+    expect(big.pts).toBeLessThan(big.budget);
+    expect(big.wounds).toBeGreaterThan(small.wounds * 1.5);
+    expect(big.atk).toBeGreaterThan(small.atk * 1.5);
+    expect(big.atk).toBeLessThanOrEqual(small.atk * Math.sqrt(SORTIE.swell) + 1e-9);
   });
 });
 

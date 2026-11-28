@@ -1419,8 +1419,32 @@ export function echoSquads(book: CatalogBook, budget: number, kind: SortieFightK
 
 export const fightTitle: Record<SortieFightKind, string> = { fight: 'Echo pack', elite: 'Elite Echoes', boss: 'Echo lord' };
 
-/** How far a named lord's wounds stretch or shrink to take its share of the boss fight's budget. */
-const lordScale = (budget: number, cost: number) => clamp((budget * SORTIE.lordShare) / Math.max(1, cost), 0.3, 3);
+/**
+ * A fight its squads can't hold: at most SORTIE.squads squads, each a datasheet at most, can't spend a strong party's
+ * budget, so the Echoes swell to it. Every squad but the lord (its wounds have lordScale) takes more wounds and
+ * attacks, each the square root of the budget left over (so its worth grows with it), up to SORTIE.swell times.
+ */
+function swell(enemies: SortieSquad[], budget: number, lord?: SortieSquad) {
+  const rest = enemies.filter((e) => e !== lord);
+  const spent = rest.reduce((n, e) => n + e.points, 0);
+  if (!rest.length || spent <= 0) return;
+  const room = lord ? Math.max(budget * SORTIE.escortShare, budget - lord.points * lordScale(budget, lord.points)) : budget;
+  const k = Math.sqrt(clamp(room / spent, 1, SORTIE.swell));
+  if (k <= 1) return;
+  for (const e of rest) {
+    for (const m of e.models) m.hp = m.max = Math.max(1, Math.round(m.max * k));
+    e.atkBonus *= k;
+  }
+}
+
+/** How far a named lord's worth stretches or shrinks to take its share of the boss fight's budget (see lordSwell). */
+const lordScale = (budget: number, cost: number) => clamp((budget * SORTIE.lordShare) / Math.max(1, cost), 0.3, SORTIE.lordWounds * SORTIE.swell);
+/** A lord's worth as wounds and blows: wounds up to SORTIE.lordWounds times; past that it swells like any squad,
+ *  the rest going half into more wounds and half into harder blows. */
+const lordSwell = (scale: number) => {
+  const over = Math.sqrt(Math.max(1, scale / SORTIE.lordWounds));
+  return { wounds: Math.min(scale, SORTIE.lordWounds) * over, blows: over };
+};
 
 const log = (c: SortieCombat, text: string, tone: SortieTone = 'info') => c.log.push({ text, tone });
 const has = (run: SortieRun, b: SortieBoonId) => run.boons.includes(b);
@@ -1589,6 +1613,7 @@ export function startCombat(run: SortieRun, book: CatalogBook, kind: SortieFight
     if (marked(run, 'fierce')) s.atkBonus *= SORTIE.marks.fierce;
     return s;
   });
+  swell(enemies, budget, boss && enemies[0]?.unit.unitType === boss.unit ? enemies[0] : undefined);
   // Where they stand: Scouts and brawlers Close, short guns Mid, long guns Far.
   for (const s of enemies) {
     const longest = Math.max(0, ...s.models.flatMap((m) => m.guns.filter((g) => !g.melee).map((g) => g.range)));
@@ -1604,7 +1629,9 @@ export function startCombat(run: SortieRun, book: CatalogBook, kind: SortieFight
   if (boss && lord) {
     // The lord takes its share of the budget in wounds, less what the party's story choices took off it.
     // A nemesis comes back tougher for every party of the force it has beaten, and a Hardened rematch tougher still.
-    const mul = lordScale(budget, echoes[0].points) * (1 + SORTIE.nemesis.tough * (run.nemesis ?? 0)) * (cursed(run, 'grim') ? SORTIE.ascension.lord : 1)
+    const grown = lordSwell(lordScale(budget, echoes[0].points));
+    lord.atkBonus *= grown.blows;
+    const mul = grown.wounds * (1 + SORTIE.nemesis.tough * (run.nemesis ?? 0)) * (cursed(run, 'grim') ? SORTIE.ascension.lord : 1)
       * ((run.rematch ?? 0) >= 1 ? 1 + SORTIE.rematch.hp : 1);
     const short = 1 - Math.min(run.weaken, SORTIE.maxWeaken);
     for (const m of lord.models) {
