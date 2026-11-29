@@ -82,8 +82,9 @@ export default function GamesPage({ forceId }: { forceId: string }) {
           enemy castle by itself. Raise treasuries for gold, and towers to hold. Both sides give orders, then {MUSTER.roundTime}s of the war plays out.
         </Mode>
         <Mode icon="g:watchtower" name="Bastion" button="Bastion…" blocked={noUnits} onOpen={() => setOpen('bastion')} status={waiting(due('bastion'))}>
-          Lane defense. Put your units on a grid to hold your lane against {BASTION.waves} waves, and send raiders down the other
-          player's lane to make their next wave harder. A send costs gold but raises your income. Lose all {BASTION.lives} lives and you lose.
+          Lane defense as a tug of war. Put your units on a grid to hold your lane against {BASTION.waves} waves: clear each
+          wave sooner than the other player to take ground, and send raiders down their lane to slow them. What gets
+          through gives ground up. Run out of ground and you lose.
         </Mode>
         <Mode icon="g:cannon" name="Skirmish" button="Skirmish…" blocked={noUnits} onOpen={() => setOpen('skirmish')} status={waiting(due(undefined))}>
           A turn-based artillery duel: {SKIRMISH_RULES.points} pts a side on a field you can blow apart, a turn whenever you like.

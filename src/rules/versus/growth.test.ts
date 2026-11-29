@@ -160,15 +160,48 @@ describe('the core: fights', () => {
   });
 });
 
-describe('Bastion: lives ride on each wave', () => {
-  it('a wave that gets through whole costs BASTION.stake.wave lives, however many creeps it is', () => {
+describe('Bastion: a tug of war over ground', () => {
+  it('two lanes that fare alike change nothing: a whole wave through both gives up the same on each side', () => {
     const m = match<BOrder>('bastion');
     const s = BASTION_RULES.start(m);
     BASTION_RULES.apply(s, m, 'a', {});
     BASTION_RULES.apply(s, m, 'b', {});
     BASTION_RULES.run(s, m).finish();
-    expect(s.last!.leaked.a).toBe(BASTION.stake.wave);
-    expect(s.sides.a.lives).toBe(BASTION.lives - BASTION.stake.wave);
+    expect(s.last!.leaked).toEqual({ a: BASTION.stake.wave, b: BASTION.stake.wave });
+    expect(s.last!.moved).toBe(0);
+    expect(s.sides.a.ground).toBe(BASTION.ground);
+    expect(s.sides.b.ground).toBe(BASTION.ground);
+  });
+
+  it('the lane that holds takes ground from the one that leaks, and the one behind gets gold to rally with', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    s.sides.a.gold = 5000;
+    BASTION_RULES.apply(s, m, 'a', { p: [[2, 2, 2], [2, 4, 2], [2, 3, 4], [0, 3, 6], [0, 4, 6]] });
+    BASTION_RULES.apply(s, m, 'b', {});
+    const gold = s.sides.b.gold;
+    BASTION_RULES.run(s, m).finish();
+    expect(s.last!.leaked.a).toBeLessThan(s.last!.leaked.b);
+    expect(s.last!.moved).toBeGreaterThan(0);
+    expect(s.sides.a.ground).toBe(BASTION.ground + s.last!.moved);
+    expect(s.sides.a.ground + s.sides.b.ground).toBe(2 * BASTION.ground);
+    expect(s.last!.rally.b).toBe(Math.round(s.last!.moved * BASTION.rally));
+    expect(s.last!.rally.a).toBe(0);
+    expect(s.sides.b.gold).toBeGreaterThanOrEqual(gold + s.last!.rally.b);
+  });
+
+  it('later waves are worth more, and the one with no ground left has lost', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    s.wave = 10;
+    BASTION_RULES.apply(s, m, 'a', {});
+    BASTION_RULES.apply(s, m, 'b', {});
+    BASTION_RULES.run(s, m).finish();
+    expect(s.last!.leaked.a).toBe(Math.round(BASTION.stake.wave * (1 + BASTION.stake.grow * 10)));
+    expect(BASTION_RULES.outcome(s)).toBeUndefined();
+    s.sides.a.ground = 0;
+    s.sides.b.ground = 2 * BASTION.ground;
+    expect(BASTION_RULES.outcome(s)).toBe('b');
   });
 
   it('a warbeast wave is worth more, has one warbeast, and its creeps share the stake by weight', () => {
@@ -183,13 +216,69 @@ describe('Bastion: lives ride on each wave', () => {
     expect(beast.tag).toBeGreaterThan(BASTION.stake.boss / 2);
   });
 
-  it('a sent creep that gets through costs lives on top of the wave', () => {
+  it('a sent creep that gets through costs ground on top of the wave', () => {
     const m = match<BOrder>('bastion');
     const s = BASTION_RULES.start(m);
     const ogre = SENDS.findIndex((x) => x.name === 'Ogre');
     s.sides.a.incoming = [ogre];
     const f = laneFight(s, m, 'a');
     expect(f.agents.filter((x) => x.side === 'b').reduce((n, x) => n + (x.tag ?? 0), 0)).toBeGreaterThan(BASTION.stake.wave + 1);
+  });
+});
+
+describe('Muster: the battle line', () => {
+  it("the round's first muster forms up at the line, and both armies stand down when the round is over", () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = s.gold.b = 5000;
+    MUSTER_RULES.apply(s, m, 'a', { b: [[0, 4, 4]] });
+    MUSTER_RULES.apply(s, m, 'b', { b: [[0, 4, 4]] });
+    const run = MUSTER_RULES.run(s, m);
+    for (let k = 0; k < 25; k++) run.step();
+    const mine = s.fight.agents.find((x) => x.side === 'a' && !x.struct)!;
+    expect(Math.abs(mine.x - (MUSTER.w / 2 - MUSTER.form.gap))).toBeLessThan(2);
+    run.finish();
+    expect(s.fight.agents.some((x) => !x.struct && !x.out)).toBe(false);
+  });
+
+  it('the line moves a whole step towards the side that has nothing left after the clash', () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = 5000;
+    MUSTER_RULES.apply(s, m, 'a', { b: [[0, 4, 4], [2, 4, 5]] });
+    MUSTER_RULES.apply(s, m, 'b', {});
+    MUSTER_RULES.run(s, m).finish();
+    expect(s.line).toBeCloseTo(MUSTER.w / 2 + MUSTER.line.step, 6);
+    expect(s.last!.moved).toBeCloseTo(MUSTER.line.step, 6);
+    // It stops at the yard.
+    s.line = MUSTER.w - MUSTER.line.stop;
+    MUSTER_RULES.run(s, m).finish();
+    expect(s.line).toBe(MUSTER.w - MUSTER.line.stop);
+  });
+
+  it('home ground: an army pushed back fights harder for every inch lost', () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = s.gold.b = 5000;
+    MUSTER_RULES.apply(s, m, 'a', { b: [[0, 4, 4]] });
+    MUSTER_RULES.apply(s, m, 'b', { b: [[0, 4, 4]] });
+    s.line = MUSTER.w / 2 - 10;
+    const run = MUSTER_RULES.run(s, m);
+    for (let k = 0; k < 25; k++) run.step();
+    const at = (side: 'a' | 'b') => s.fight.dead.concat(s.fight.agents).find((x) => x.side === side && !x.struct)!;
+    expect(at('a').power).toBeCloseTo(1 + MUSTER.line.home * 10, 6);
+    expect(at('b').power).toBeCloseTo(1, 6);
+  });
+
+  it("posts and treasuries can't be attacked: a side that loses the field keeps its yard", () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = 20000;
+    MUSTER_RULES.apply(s, m, 'a', { b: [[2, 4, 3], [2, 4, 4], [2, 4, 5], [2, 4, 6], [0, 3, 4], [0, 3, 5]] });
+    MUSTER_RULES.apply(s, m, 'b', { b: [[-1, 0, 0], [1, 4, 4]] });
+    for (let k = 0; k < 4; k++) MUSTER_RULES.run(s, m).finish();
+    expect(s.buildings.filter((b) => b.side === 'b')).toHaveLength(2);
+    expect(castleOf(s, 'b').hp).toBeLessThan(MUSTER.castle.hp);
   });
 });
 

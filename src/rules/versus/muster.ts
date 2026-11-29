@@ -34,8 +34,6 @@ export const MUSTER = {
   /** Seconds a round plays out; seconds between a post's musters. */
   roundTime: 36,
   every: 18,
-  /** Most units a side has out at once (more wait at their post). */
-  cap: 45,
   /** A post's toughness: base plus this many for each gold it cost; a tower's, its unit's wounds times `tower`. */
   post: { hp: 120, perGold: 1.2 },
   tower: 3,
@@ -44,16 +42,23 @@ export const MUSTER = {
   refund: 0.5,
   /** A melee class's unit (Charger, Reaver, Phantom, Bulwark) has this many times its wounds here: it has to cross the field
    *  and fight what it touches while every gun not in the fight fires on it (Castle Fight's melee are its tough ones). */
-  melee: 1.75,
+  melee: 1.1,
   /** After this many rounds, the castle with more of its walls left wins. */
   rounds: 24,
   /** From this round on, every hit is worth `per` more each round, so a war of attrition ends. */
   fury: { from: 10, per: 0.12 },
   /** A post's levels (what its units get), copies and cards: growth.ts. Each player picks a card every `cardsEvery` rounds. */
   cardsEvery: 3,
-  /** Where an Ambusher comes in (inches from its own edge), and how far ahead of its post a Scout does. */
-  ambush: [28, 38] as [number, number],
-  scout: 8,
+  /** The battle line starts half way. After a round it moves up to `step` inches towards the side that came out of
+   *  the clash with less (the whole step when one side has nothing left); it stops `stop` inches short of either
+   *  edge, at the yard. Home ground: an army hits `home` harder, and has as many more wounds, for every inch of
+   *  ground it has lost, so the push slows the further it goes and the side pushed back can win it back. */
+  line: { step: 5, stop: 20, home: 0.02 },
+  /** Forming up at the line: the front rank stands `gap` inches back from it, each yard column behind `rank` further. */
+  form: { gap: 2, rank: 1.6 },
+  /** How far behind the enemy's side of the line an Ambusher comes in, and how far ahead of its rank a Scout starts. */
+  ambush: [5, 9] as [number, number],
+  scout: 2,
 };
 
 export type BuildKind = number | 'treasury';
@@ -78,8 +83,10 @@ export interface MState {
   gold: Record<Side, number>;
   buildings: Building[];
   castles: Record<Side, number>;
-  /** What the last round did. */
-  last?: { earned: Record<Side, number>; lost: Record<Side, number> };
+  /** The battle line: where the armies form up each round (inches from side a's edge). */
+  line: number;
+  /** What the last round did: gold for kills, walls lost, and how far the line moved (towards b is positive). */
+  last?: { earned: Record<Side, number>; lost: Record<Side, number>; moved: number };
   /** Cards taken, and the three on offer (picked with the next orders). */
   perks: Record<Side, Perk[]>;
   offer: Partial<Record<Side, Perk[]>>;
@@ -193,30 +200,30 @@ export function plannedGold(s: MState, m: MMatch, side: Side, o: MOrder): string
   return typeof r === 'string' ? r : r.gold;
 }
 
-function spawn(s: MState, m: MMatch, b: Building) {
-  if (b.kind === 'treasury') return;
+function spawn(s: MState, m: MMatch, b: Building, atLine: boolean): number {
+  if (b.kind === 'treasury') return 0;
   const u = armyOf(m, b.side).units[b.kind];
-  if (u.immobile) return; // A tower: it fights where it stands.
-  const out = s.fight.agents.filter((a) => a.side === b.side && !a.out && !a.struct).length;
-  if (out >= MUSTER.cap) return;
+  if (u.immobile) return 0; // A tower: it fights where it stands.
   const p = plotAt(b.side, b.c, b.r);
   const dir = b.side === 'a' ? 1 : -1;
   const foe = castleAt(other(b.side));
-  let x = p.x + dir * 1.5;
+  // The round's first muster forms up at the line, as the yard is laid out (front plots in front); the second marches
+  // up from its post. An Ambusher comes in behind their front; a Scout starts ahead of its own.
+  let x = atLine ? s.line - dir * (MUSTER.form.gap + (MUSTER.cols - 1 - b.c) * MUSTER.form.rank) : p.x + dir * 1.5;
   let y = p.y;
   const r = rng(mix(m.seed, b.id * 131 + Math.round(s.fight.t * 10)));
   if (u.ambush) {
-    const [lo, hi] = MUSTER.ambush;
-    const d = lo + r() * (hi - lo);
-    x = b.side === 'a' ? d : MUSTER.w - d;
+    x = s.line + dir * (MUSTER.ambush[0] + r() * (MUSTER.ambush[1] - MUSTER.ambush[0]));
     y = 2 + r() * (MUSTER.h - 4);
   } else if (u.scout) x += dir * MUSTER.scout;
+  x = Math.min(MUSTER.w - 5, Math.max(5, x));
   const k = levelPower(u, b.lvl);
   const pk = fielded(u, s.perks[b.side], b.kind);
-  addAgent(s.fight, {
-    side: b.side, u: pk.u, x, y, goal: { x: foe.x, y: foe.y }, sight: 9, bounty: Math.round(postCost(u) * MUSTER.bounty.unit),
-    power: k, max: u.size * u.tough * k * pk.hp,
-  });
+  const bounty = Math.round(postCost(u) * MUSTER.bounty.unit);
+  // Home ground: an army fights harder for every inch of ground it has lost.
+  const home = 1 + MUSTER.line.home * Math.max(0, b.side === 'a' ? MUSTER.w / 2 - s.line : s.line - MUSTER.w / 2);
+  addAgent(s.fight, { side: b.side, u: pk.u, x, y, goal: { x: foe.x, y: foe.y }, sight: 9, bounty, power: k * home, max: u.size * u.tough * k * pk.hp * home });
+  return bounty;
 }
 
 /** The classes (archetype/filing.ts) that only fight in melee: Chargers, Reavers, Phantoms and Bulwarks. */
@@ -240,6 +247,8 @@ function build(s: MState, m: MMatch, side: Side, kind: BuildKind, c: number, r: 
       ? addAgent(s.fight, { side, u: pk.u, x: p.x, y: p.y, still: true, struct: true, max: u.size * u.tough * MUSTER.tower * pk.hp, bounty: Math.round(spent * MUSTER.bounty.building) })
       : addAgent(s.fight, { side, u: postUnit(u, Math.round(MUSTER.post.hp + spent * MUSTER.post.perGold)), x: p.x, y: p.y, still: true, struct: true, r: 0.95, bounty: Math.round(spent * MUSTER.bounty.building) });
   }
+  // Posts and treasuries stand behind the walls: only towers and the castle can be attacked.
+  if (kind === 'treasury' || !armyOf(m, side).units[kind].immobile) agent.safe = true;
   // A new post musters soon after the round begins.
   s.buildings.push({ side, c, r, kind, spent, lvl: 0, id: agent.id, next: s.fight.t + 2 });
 }
@@ -251,7 +260,7 @@ export const MUSTER_RULES: ModeRules<MOrder, MState> = {
       const p = castleAt(side);
       addAgent(fight, { side, u: CASTLE, x: p.x, y: p.y, still: true, struct: true, r: MUSTER.castle.r, tag: -1, brawler: false });
     }
-    return { round: 0, fight, gold: { a: MUSTER.gold, b: MUSTER.gold }, buildings: [], castles: { a: MUSTER.castle.hp, b: MUSTER.castle.hp }, perks: { a: [], b: [] }, offer: {} };
+    return { round: 0, fight, gold: { a: MUSTER.gold, b: MUSTER.gold }, buildings: [], castles: { a: MUSTER.castle.hp, b: MUSTER.castle.hp }, line: MUSTER.w / 2, perks: { a: [], b: [] }, offer: {} };
   },
   problem(s, m, side, o) {
     const r = tryOrder(s, m, side, o);
@@ -308,17 +317,26 @@ export const MUSTER_RULES: ModeRules<MOrder, MState> = {
     let done = false;
     const over = () => castleOf(s, 'a').out || castleOf(s, 'b').out;
     f.fury = 1 + Math.max(0, s.round + 1 - MUSTER.fury.from) * MUSTER.fury.per;
+    const start = f.t;
+    const mustered = { a: 0, b: 0 };
     // The wall guns keep pace with the armies they face.
     for (const side of ['a', 'b'] as Side[]) castleOf(s, side).power = 1 + MUSTER.castle.grow * s.round;
+    // How much of what a side mustered is still standing (by its worth).
+    const left = (side: Side) => (mustered[side] ? f.agents.reduce((n, x) => n + (x.side === side && !x.out && !x.struct ? (x.bounty * x.hp) / x.max : 0), 0) / mustered[side] : 0);
+    let clash: Record<Side, number> | undefined;
+    const fielded0 = (side: Side) => f.agents.some((x) => x.side === side && !x.out && !x.struct);
     const tick = () => {
       if (f.t >= end - 1e-9 || over()) return false;
+      // The clash at the line is judged when one side has nothing left on the field, or else as the reserves muster:
+      // what each side still has standing then (so a winner that goes on to die at the walls still took the ground).
+      if (!clash && f.t - start >= 3 && (f.t - start >= MUSTER.every - 1e-9 || !fielded0('a') || !fielded0('b'))) clash = { a: left('a'), b: left('b') };
       for (const b of s.buildings) {
         if (f.t < b.next) continue;
         b.next += MUSTER.every;
-        spawn(s, m, b);
+        mustered[b.side] += spawn(s, m, b, f.t - start < MUSTER.every / 2);
       }
       stepFight(f, { ...bounds });
-      // Buildings that fell are gone for good.
+      // Towers that fell are gone for good.
       for (let i = s.buildings.length - 1; i >= 0; i--) {
         const a = f.agents.find((x) => x.id === s.buildings[i].id);
         if (!a || a.out) s.buildings.splice(i, 1);
@@ -336,13 +354,19 @@ export const MUSTER_RULES: ModeRules<MOrder, MState> = {
         s.gold[side] += earned[side] + incomeOf(s, side);
         s.castles[side] = castleOf(s, side).hp;
       }
-      s.last = { earned, lost: { a: walls0.a - s.castles.a, b: walls0.b - s.castles.b } };
+      // The line moves towards the side that had less of its army left standing after the clash, by up to `step` inches.
+      clash ??= { a: left('a'), b: left('b') };
+      const line0 = s.line;
+      s.line = Math.min(MUSTER.w - MUSTER.line.stop, Math.max(MUSTER.line.stop, s.line + MUSTER.line.step * (clash.a + clash.b > 0 ? (clash.a - clash.b) / (clash.a + clash.b) : 0)));
+      s.last = { earned, lost: { a: walls0.a - s.castles.a, b: walls0.b - s.castles.b }, moved: s.line - line0 };
       if (s.round % MUSTER.cardsEvery === 0 && !over()) {
         for (const side of ['a', 'b'] as Side[]) {
           const kinds = s.buildings.filter((b) => b.side === side && b.kind !== 'treasury').map((b) => b.kind as number);
           s.offer[side] = drawOffer(m.seed, 8000 + s.round * 3 + (side === 'a' ? 1 : 2), armyOf(m, side).units, kinds);
         }
       }
+      // The armies stand down: each round is fought by what is mustered for it.
+      for (const x of f.agents) if (!x.struct) x.out = true;
       f.agents = f.agents.filter((a) => !a.out || a.tag === -1);
       f.dead = [];
     };

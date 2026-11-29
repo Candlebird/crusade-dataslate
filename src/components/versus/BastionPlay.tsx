@@ -132,11 +132,19 @@ export function BastionPlay(props: Props) {
       top={(s) => (
         <>
           <span className="sk-turn">Wave {Math.min(BASTION.waves, s.wave + 1)}/{BASTION.waves}</span>
-          <span className="sk-turn">♥ {props.names[left]} {Math.max(0, s.sides[left].lives)} · {props.names[other(left)]} {Math.max(0, s.sides[other(left)].lives)}</span>
+          <span className="sk-turn">Ground: {props.names[left]} {Math.max(0, s.sides[left].ground)} · {props.names[other(left)]} {Math.max(0, s.sides[other(left)].ground)}</span>
+          <span className="vs-tug" style={{ background: army(other(left)).color }}><i style={{ width: `${Math.min(100, Math.max(0, (s.sides[left].ground / (2 * BASTION.ground)) * 100))}%`, background: army(left).color }} /></span>
         </>
       )}
       draw={draw} onTap={onTap} plan={() => planRef.current}
-      summary={(s) => s.last && `Last wave: ${mine.length === 1 ? 'you' : props.names[left]} lost ${s.last.leaked[left]} ${s.last.leaked[left] === 1 ? 'life' : 'lives'}, ${props.names[other(left)]} ${s.last.leaked[other(left)]}.`}
+      summary={(s) => {
+        if (!s.last) return undefined;
+        const l = s.last;
+        const mineIs = mine.length === 1 ? 'You' : props.names[left];
+        const got = left === 'a' ? l.moved : -l.moved;
+        const rally = l.rally[left] ? ` ${mineIs} got ${l.rally[left]} gold to rally with.` : l.rally[other(left)] ? ` ${props.names[other(left)]} got ${l.rally[other(left)]} gold to rally with.` : '';
+        return `Last wave: ${mineIs} cleared in ${Math.round(l.time[left])}s and let ${l.leaked[left]} through; ${props.names[other(left)]} in ${Math.round(l.time[other(left)])}s and ${l.leaked[other(left)]}. ${got === 0 ? 'No ground changed hands.' : `${got > 0 ? mineIs : props.names[other(left)]} took ${Math.abs(got)} ground.`}${rally}`;
+      }}
       planner={(s, side, send, sending) => (
         <BastionPlanner s={s} match={match} side={side} plan={plan} setPlan={setPlan} pick={pick} setPick={setPick} cell={cell} setCell={setCell} send={send} sending={sending} />
       )}
@@ -172,7 +180,7 @@ function BastionPlanner({ s, match, side, plan, setPlan, pick, setPick, cell, se
       </div>
       <div className="sk-row small vs-wave">
         <span className="grow">
-          <b>Wave {next}</b> <span className="muted">({next % BASTION.cardsEvery === 0 ? BASTION.stake.boss : BASTION.stake.wave} lives ride on it)</span><b>:</b>{' '}
+          <b>Wave {next}</b> <span className="muted">({Math.round((next % BASTION.cardsEvery === 0 ? BASTION.stake.boss : BASTION.stake.wave) * (1 + BASTION.stake.grow * (next - 1)))} ground rides on it)</span><b>:</b>{' '}
           {coming.map((g, i) => (
             <span key={i} className={g.sent ? 'sk-strike' : undefined}>
               {i ? ', ' : ''}{g.n} {g.name}{g.sent ? ' (sent at you)' : ''}{g.counter ? <span className="muted"> — {g.counter}</span> : null}

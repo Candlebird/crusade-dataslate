@@ -15,7 +15,7 @@ export type VersusMode = 'bastion' | 'muster';
  * how a round plays (or what an order may do) changes every match in progress: raise this with any such change, and a
  * match made under another version shows as made under older rules, ended, rather than quietly playing out otherwise.
  */
-export const VERSUS_V = 3;
+export const VERSUS_V = 4;
 
 export interface VMatch<O = unknown> {
   v: number;

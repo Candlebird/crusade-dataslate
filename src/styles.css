@@ -1949,3 +1949,5 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .vs-screen .sk-chip.vs-legend { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold-dim) inset; }
 .vs-screen .vs-stars { color: var(--gold); letter-spacing: 1px; }
 .vs-screen .vs-wave { line-height: 1.35; }
+.vs-tug { display: inline-block; flex: 1 1 60px; min-width: 60px; max-width: 160px; height: 6px; border-radius: 3px; overflow: hidden; }
+.vs-tug > i { display: block; height: 100%; }

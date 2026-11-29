@@ -63,6 +63,26 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const topBar = useRef<HTMLDivElement>(null);
   const bottomBar = useRef<HTMLDivElement>(null);
+  // The camera: the field as the mode draws it, zoomed `k` times and moved by (x, y) CSS pixels. Pinch or wheel zooms
+  // about the fingers or the cursor; a drag moves it; a tap is still a tap.
+  const cam = useRef({ k: 1, x: 0, y: 0 });
+  const touch = useRef<{ at: Map<number, { x: number; y: number }>; moved: boolean; span: number }>({ at: new Map(), moved: false, span: 0 });
+  const [zoomed, setZoomed] = useState(false);
+  const clampCam = (w: number, h: number) => {
+    const c = cam.current;
+    c.k = Math.min(5, Math.max(1, c.k));
+    c.x = Math.min(0, Math.max(w * (1 - c.k), c.x));
+    c.y = Math.min(0, Math.max(h * (1 - c.k), c.y));
+    setZoomed(c.k > 1.01);
+  };
+  const zoomAt = (px: number, py: number, by: number, w: number, h: number) => {
+    const c = cam.current;
+    const k = Math.min(5, Math.max(1, c.k * by));
+    c.x = px - ((px - c.x) / c.k) * k;
+    c.y = py - ((py - c.y) / c.k) * k;
+    c.k = k;
+    clampCam(w, h);
+  };
 
   // A round that finished since this screen last looked: play it out.
   useEffect(() => {
@@ -119,7 +139,11 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
         }
       }
       fit.ctx.clearRect(0, 0, fit.w, fit.h);
+      fit.ctx.save();
+      fit.ctx.translate(cam.current.x, cam.current.y);
+      fit.ctx.scale(cam.current.k, cam.current.k);
       L.draw(fit.ctx, { s: L.live ? L.live.s : L.settled, run: L.live?.run ?? null, w: fit.w, h: fit.h, top: topBar.current?.offsetHeight ?? 0, bottom: bottomBar.current?.offsetHeight ?? 0, frame });
+      fit.ctx.restore();
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
@@ -137,10 +161,49 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
     }
   };
 
-  const tap = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!myOrders || !p.onTap) return;
+  const spanOf = (at: Map<number, { x: number; y: number }>) => {
+    const [a, b] = [...at.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const t = touch.current;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (!t.at.size) t.moved = false;
+    t.at.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (t.at.size === 2) { t.span = spanOf(t.at).d; t.moved = true; }
+  };
+  const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const t = touch.current;
+    const was = t.at.get(e.pointerId);
+    if (!was) return;
     const r = e.currentTarget.getBoundingClientRect();
-    p.onTap(e.clientX - r.left, e.clientY - r.top, settled, { w: r.width, h: r.height, top: topBar.current?.offsetHeight ?? 0, bottom: bottomBar.current?.offsetHeight ?? 0 });
+    if (t.at.size === 1) {
+      const dx = e.clientX - was.x;
+      const dy = e.clientY - was.y;
+      if (!t.moved && Math.hypot(dx, dy) < 8) return;
+      t.moved = true;
+      t.at.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      cam.current.x += dx;
+      cam.current.y += dy;
+      clampCam(r.width, r.height);
+    } else if (t.at.size === 2) {
+      t.at.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = spanOf(t.at);
+      if (t.span > 0) zoomAt(now.x - r.left, now.y - r.top, now.d / t.span, r.width, r.height);
+      t.span = now.d;
+    }
+  };
+  const up = (e: React.PointerEvent<HTMLCanvasElement>, tapped: boolean) => {
+    const t = touch.current;
+    if (!t.at.delete(e.pointerId)) return;
+    if (!tapped || t.moved || t.at.size || !myOrders || !p.onTap) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const c = cam.current;
+    p.onTap((e.clientX - r.left - c.x) / c.k, (e.clientY - r.top - c.y) / c.k, settled, { w: r.width, h: r.height, top: topBar.current?.offsetHeight ?? 0, bottom: bottomBar.current?.offsetHeight ?? 0 });
+  };
+  const wheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.2 : 1 / 1.2, r.width, r.height);
   };
 
   const result = over ? (over === 'draw' ? 'A draw.' : `${names[over]}${mine.length === 1 && mine[0] === over ? ' (you)' : ''} won.`) : null;
@@ -149,13 +212,14 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
 
   return (
     <div className="warpath-screen sk-screen vs-screen">
-      <canvas ref={canvas} className="warpath-canvas" onPointerUp={tap} />
+      <canvas ref={canvas} className="warpath-canvas" style={{ touchAction: 'none' }} onPointerDown={down} onPointerMove={move} onPointerUp={(e) => up(e, true)} onPointerCancel={(e) => up(e, false)} onWheel={wheel} />
       <div className="sk-top" ref={topBar}>
         <button className="ghost sk-icon" onClick={p.onClose} aria-label="Back"><Icon name="l:arrow-left" /></button>
         {(['a', 'b'] as Side[]).map((s) => (
           <span key={s} className={`sk-name${!live && !over && side === s ? ' vs-up' : ''}`} style={{ color: (s === 'a' ? match.a : match.b ?? match.a).color }}>{names[s]}</span>
         ))}
         {p.top(shown)}
+        {zoomed && <button className="ghost sk-icon" onClick={() => { cam.current = { k: 1, x: 0, y: 0 }; setZoomed(false); }} aria-label="Fit the field">Fit</button>}
       </div>
       <div className="sk-bottom" ref={bottomBar}>
         {live && (

@@ -79,29 +79,37 @@ export function ModeRulesText({ mode }: { mode: VersusMode }): ReactNode {
   if (mode === 'bastion') {
     return (
       <>
-        Two lanes, one each, and the same waves of creeps march down both. A wave that gets through whole costs
-        {' '}{BASTION.stake.wave} lives ({BASTION.stake.boss} with a warbeast in it); part of it costs its share, and a leak
-        always costs at least 1. You see
-        each wave before it comes, and what beats it: armoured brutes want AP, swarms want Blast, the warbeast every 5th wave
-        wants Deadly. Between waves you spend gold putting your list's units on your grid; each copy of a unit costs more than
-        the last, so level up what you have (cheap units level cheaply) and build a mix. Defenders are back at their posts for
-        the next wave. After every warbeast wave you pick one of three cards that makes one of your units better. You can
-        also send raiders ({SENDS.map((s) => s.name).join(', ')}) into the other lane's next wave: they cost gold (more as the
-        waves grow) but raise your income for good, and each that gets through costs lives on top. Run out of your {BASTION.lives} lives and you lose. After wave
-        {' '}{BASTION.waves}, whoever has more lives left wins.
+        Two lanes, one each, the same waves of creeps down both, and a tug of war over ground: you each start with
+        {' '}{BASTION.ground}, and what one loses the other takes. Each wave is a race: the lane that finishes its wave sooner
+        takes ground, more the bigger the gap. Whatever gets through your lane gives ground up: a whole wave is worth
+        {' '}{BASTION.stake.wave} ({BASTION.stake.boss} with a warbeast), and every wave is worth more than the last. Whoever
+        is behind gets extra gold to rally with. You see each wave before it comes, and what beats it: armoured brutes
+        want AP, swarms want Blast, the warbeast every {BASTION.cardsEvery}th wave wants Deadly. Between waves you spend gold
+        putting your list's units on your grid; each copy of a unit costs more than the last, so level up what you have
+        and build a mix. Defenders are back at their posts for the next wave. After every warbeast wave you pick one of
+        three cards that makes one of your units better. Send raiders ({SENDS.map((s) => s.name).join(', ')}) into the
+        other lane's next wave to slow it and break through: they cost gold (more as the waves grow) but raise your
+        income for good. Run out of ground and you lose; after wave {BASTION.waves}, whoever holds more wins.
       </>
     );
   }
   return (
     <>
-      A castle each, at either end of a field, and a yard of plots in front of it. Between rounds you spend gold on buildings.
-      A post sends out one of your list's units every {MUSTER.every}s, and that unit marches on the enemy castle by itself.
-      Immobile units go up as towers instead. Every post and tower adds {Math.round(MUSTER.perPost * 100)}% of what you've spent on it (levels too) to your income each round, and kills pay too; a treasury adds more,
-      but each one costs more than the last. Each copy of a unit costs more too, so level up your posts and towers and build a mix that
-      answers what you see in their yard. Every {MUSTER.cardsEvery} rounds you pick one of three cards that makes one of
-      your units better. Your castle's guns cover your half of the field and hit harder every round, melee classes (Charger, Reaver, Phantom, Bulwark) have {MUSTER.melee}× their wounds here (they cross the field under fire), and Artillery hits buildings twice as hard. Each
-      round plays out {MUSTER.roundTime}s of the war, which picks up where it left off. From round {MUSTER.fury.from},
-      every hit lands harder. Bring their castle down. After round {MUSTER.rounds}, the castle with more of its walls left wins; if they're level, whoever has won more in kills.
+      A castle each, at either end of a field, a yard of plots in front of it, and a battle line between. Between rounds
+      you spend gold on buildings. A post musters one of your list's units twice a round: first at the line, formed up
+      as your yard is laid out (front plots in front), then again from the post as reserves. Immobile units go up as
+      towers instead. The armies fight, and the line moves up to {MUSTER.line.step}" towards whoever came out of the
+      clash with less; what is left of the winner goes on to raid the castle. Then both armies stand down. The further
+      the line is pushed into your half, the harder your army fights ({Math.round(MUSTER.line.home * 100)}% an inch) and the
+      nearer your castle's guns are, so ground lost can be won back. Every post and tower adds
+      {' '}{Math.round(MUSTER.perPost * 100)}% of what you've spent on it (levels too) to your income each round, and kills
+      pay too; a treasury adds more, but each one costs more than the last. Each copy of a unit costs more too, so level
+      up and build a mix that answers what you see in their yard. Every {MUSTER.cardsEvery} rounds you pick one of three
+      cards that makes one of your units better. Only towers and the castle can be attacked; the castle's guns hit
+      harder every round, melee classes (Charger, Reaver, Phantom, Bulwark) have {Math.round((MUSTER.melee - 1) * 100)}% more
+      wounds, and Artillery hits towers and castles twice as hard. From round {MUSTER.fury.from}, every hit lands harder.
+      Bring their castle down. After round {MUSTER.rounds}, the castle with more of its walls left wins; if they're
+      level, whoever has won more in kills.
     </>
   );
 }

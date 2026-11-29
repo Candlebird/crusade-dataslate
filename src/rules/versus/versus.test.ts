@@ -97,7 +97,7 @@ describe('Bastion', () => {
     BASTION_RULES.apply(s, m, 'b', {});
     BASTION_RULES.run(s, m).finish();
     expect(s.wave).toBe(1);
-    expect(s.sides.b.lives).toBeLessThan(BASTION.lives);
+    expect(s.sides.b.ground).toBeLessThan(BASTION.ground);
     expect(s.last!.leaked.a).toBeLessThan(s.last!.leaked.b);
     expect(s.last!.earned.a).toBeGreaterThan(0);
   });

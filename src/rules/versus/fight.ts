@@ -80,6 +80,8 @@ export interface Agent {
   still?: boolean;
   /** A building or castle: no guns of its own unless given some, and units may target it. */
   struct?: boolean;
+  /** Can't be attacked. */
+  safe?: boolean;
   /** Goes where it's sent, fighting whatever it meets: the point it heads for when nothing is in sight. */
   goal?: { x: number; y: number };
   /** Holds a post: fights what comes within `leash` of it, then goes back. */
@@ -365,7 +367,7 @@ export function stepFight(f: Fight, bounds: { w: number; h: number }) {
     if (!live(a)) continue;
     byId.set(a.id, a);
     const them = a.side === 'a' ? 'b' : 'a';
-    foes[them].push(a);
+    if (!a.safe) foes[them].push(a);
     friends[a.side].push(a);
     if (a.u.role === 'bulwark') guards[them].push(a);
   }

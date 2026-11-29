@@ -81,6 +81,8 @@ export function MusterPlay(props: Props) {
         }
       }
     }
+    // The battle line.
+    fieldRect(ctx, v, f.s.line - 0.12, 0, 0.24, MUSTER.h, 'rgba(255, 224, 138, 0.55)');
     const fight = f.s.fight;
     const sold = new Set((planning ? planRef.current.sell ?? [] : []).map(([c, r]) => {
       const b = f.s.buildings.find((x) => x.side === planner && x.c === c && x.r === r);
@@ -142,7 +144,15 @@ export function MusterPlay(props: Props) {
         </>
       )}
       draw={draw} onTap={onTap} plan={() => planRef.current}
-      summary={(s) => s.last && `Last round: ${mine.length === 1 ? 'your' : `${props.names[me]}'s`} castle lost ${Math.round(s.last.lost[me])}, ${props.names[other(me)]}'s ${Math.round(s.last.lost[other(me)])}. Kills so far: ${Math.round(s.fight.earned[me])} to ${Math.round(s.fight.earned[other(me)])} (breaks a tie at the end).`}
+      summary={(s) => {
+        if (!s.last) return undefined;
+        const who = (side: Side) => (mine.length === 1 && side === me ? 'you' : props.names[side]);
+        const push = me === 'a' ? s.last.moved : -s.last.moved;
+        const held = me === 'a' ? s.line - MUSTER.w / 2 : MUSTER.w / 2 - s.line;
+        const line = Math.abs(push) < 0.05 ? 'The line held.' : `${push > 0 ? who(me) : who(other(me))} pushed the line ${Math.abs(push).toFixed(1)}".`;
+        const where = Math.abs(held) < 0.5 ? '' : ` It is ${Math.abs(held).toFixed(0)}" into ${held > 0 ? `${props.names[other(me)]}'s` : mine.length === 1 ? 'your' : `${props.names[me]}'s`} half (that army fights ${Math.round(Math.abs(held) * MUSTER.line.home * 100)}% harder for it).`;
+        return `Last round: ${line}${where} Walls lost: ${who(me)} ${Math.round(s.last.lost[me])}, ${who(other(me))} ${Math.round(s.last.lost[other(me)])}.`;
+      }}
       planner={(s, side, send, sending) => (
         <MusterPlanner s={s} match={match} side={side} plan={plan} setPlan={setPlan} pick={pick} setPick={setPick} plot={plot} setPlot={setPlot} send={send} sending={sending} />
       )}
@@ -212,7 +222,7 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
       ) : (
         <div className="sk-row small muted">
           {pick !== null ? `Tap a plot of your yard to build ${pick === 'treasury' ? 'a Treasury' : `a ${units[pick].name} ${units[pick].immobile ? 'tower' : 'post'}`} there.`
-            : `Pick what to build, then tap your yard. A post sends out its unit every ${MUSTER.every}s; Immobile units go up as towers. Each copy costs more; levels are the cheap way to grow. Tap a building to level it up or sell it.`}
+            : `Pick what to build, then tap your yard. A post musters its unit at the line each round (front plots stand in front), then once more as reserves; Immobile units go up as towers. Each copy costs more; levels are the cheap way to grow. Tap a building to level it up or sell it.`}
         </div>
       )}
       <PerkLine perks={s.perks[side]} units={units} />

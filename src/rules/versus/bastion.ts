@@ -7,8 +7,9 @@ import { botPick, copyCost, drawOffer, levelCap, levelCost, levelPower, perked, 
 
 // Bastion: lane defense. Each player holds a lane; between waves they spend gold putting their list's units on its
 // grid (as many of each as they can pay for), upgrading them, and sending raiders into the other player's next wave,
-// which raises their own income. Every wave comes down both lanes alike; what gets past the defenders costs lives.
-// Defenders stand back up after each wave. The last player with lives left wins.
+// which raises their own income. Every wave comes down both lanes alike, and the two lanes are a tug of war over
+// ground: the lane that deals with its wave sooner takes some, and what gets past the defenders gives it up.
+// Defenders stand back up after each wave. Out of ground, or behind after the last wave, loses.
 
 export const BASTION = {
   /** The lane, in inches: creeps come in at the top and leave at the bottom. */
@@ -19,11 +20,18 @@ export const BASTION = {
   cols: 8,
   rows: 12,
   top: 8,
-  lives: 30,
-  /** Lives riding on a wave: one that gets through whole costs `wave` (`boss` with a warbeast in it), shared among its
-   *  creeps by their weight, so a swarm of forty is worth what ten grunts are. A sent creep costs `sent` times its
-   *  weight on top. What gets through is rounded to whole lives, and never to none. */
-  stake: { wave: 5, boss: 8, sent: 0.5 },
+  /** A tug of war over ground: each player starts with `ground`, and what one loses the other takes. */
+  ground: 100,
+  /** What rides on a wave: `wave` ground (`boss` with a warbeast in it), and `grow` more of that for each wave before
+   *  it, so the war comes to a head.
+   *  - The race: the lane that finishes its wave sooner takes `race` of the stake, times how much sooner (the gap
+   *    between the two times over their sum).
+   *  - Leaks: a wave that gets through whole gives up the whole stake, shared among its creeps by their weight (a
+   *    swarm of forty is worth what ten grunts are); a sent creep costs `sent` times its weight on top. Rounded to
+   *    whole ground, and never to none. */
+  stake: { wave: 25, boss: 40, sent: 2.5, grow: 0.1, race: 1 },
+  /** Rallying: after each wave the player behind gets this much gold for each point of ground they are behind by. */
+  rally: 2,
   /** From wave `from` on, an ordinary wave brings `crowd` times as many, and every creep but a warbeast is `base` plus
    *  `per` a wave stronger again than `strength` makes it, so the waves between the warbeasts ask something too. A
    *  warbeast is `boss[k]` times `strength` at the k-th boss wave: the first is a test, the last a wall. */
@@ -39,13 +47,13 @@ export const BASTION = {
   refund: 0.5,
   /** A wave gives up after this many seconds: whatever is still in the lane gets through. */
   waveTime: 80,
-  /** After this many waves, the one with more lives left wins. */
-  waves: 30,
+  /** After this many waves, the one holding more ground wins. */
+  waves: 20,
   /** Most sends one player may order in a wave. */
   maxSends: 8,
 };
 
-/** A kind of creep, at wave 1 strength: its stats, its weight in the lives its wave costs (BASTION.stake), gold for killing it, seconds
+/** A kind of creep, at wave 1 strength: its stats, its weight in the ground its wave costs (BASTION.stake), gold for killing it, seconds
  *  between its arrivals (a swarm comes packed), and what beats it (shown with the wave, as Legion TD shows its next
  *  wave: knowing what comes is what makes building for it a choice). */
 interface Creep { u: SkUnit; leak: number; bounty: number; gap?: number; counter?: string }
@@ -124,7 +132,8 @@ export interface Def {
 }
 
 export interface BSide {
-  lives: number;
+  /** Ground held (the two always add up to twice BASTION.ground). */
+  ground: number;
   gold: number;
   /** Income added by sends, for good. */
   bonus: number;
@@ -141,8 +150,9 @@ export interface BState {
   /** Waves fought. */
   wave: number;
   sides: Record<Side, BSide>;
-  /** What the last wave did: lives lost and gold won, each side. */
-  last?: { leaked: Record<Side, number>; earned: Record<Side, number> };
+  /** What the last wave did: ground given up to leaks and gold won, each side; seconds each lane took; ground a took
+   *  from b in all (negative: gave up); and the rallying gold paid. */
+  last?: { leaked: Record<Side, number>; earned: Record<Side, number>; time: Record<Side, number>; moved: number; rally: Record<Side, number> };
 }
 
 export interface BOrder {
@@ -244,7 +254,7 @@ export function laneFight(s: BState, m: BMatch, side: Side): Fight {
   const w = s.wave + 1;
   const foe = other(side);
   const wave = waveOf(m.seed, w);
-  // Each wave creep's share of the lives riding on the wave; a sent creep's own.
+  // Each wave creep's share of the ground riding on the wave (before `grow`); a sent creep's own.
   const share = (wave.some((g) => g.kind === 'boss') ? BASTION.stake.boss : BASTION.stake.wave) / wave.reduce((t, g) => t + CREEPS[g.kind].leak * g.n, 0);
   const list = [...wave.map((g) => ({ ...g, per: share })), ...s.sides[side].incoming.map((k) => ({ kind: SENDS[k].kind, n: SENDS[k].n, per: BASTION.stake.sent }))];
   const r = rng(mix(m.seed, 5000 + w * 7 + (side === 'a' ? 1 : 2)));
@@ -268,7 +278,7 @@ export function laneFight(s: BState, m: BMatch, side: Side): Fight {
 /** Whether a lane's wave is over: every creep dead or through, or out of time. */
 const laneDone = (f: Fight, foe: Side) => f.t >= BASTION.waveTime || !f.agents.some((a) => a.side === foe && !a.out);
 
-/** Creeps past the bottom get through: out, and their lives counted. */
+/** Creeps past the bottom get through: out, and their share of the stake counted. */
 function leaks(f: Fight, foe: Side): number {
   let n = 0;
   for (const a of f.agents) {
@@ -283,7 +293,7 @@ function leaks(f: Fight, foe: Side): number {
 
 export const BASTION_RULES: ModeRules<BOrder, BState> = {
   start: () => {
-    const side = (): BSide => ({ lives: BASTION.lives, gold: BASTION.gold, bonus: 0, defs: [], incoming: [], ordered: [], perks: [] });
+    const side = (): BSide => ({ ground: BASTION.ground, gold: BASTION.gold, bonus: 0, defs: [], incoming: [], ordered: [], perks: [] });
     return { wave: 0, sides: { a: side(), b: side() } };
   },
   problem(s, m, side, o) {
@@ -320,12 +330,11 @@ export const BASTION_RULES: ModeRules<BOrder, BState> = {
       if (done) return;
       done = true;
       s.wave++;
+      const grow = 1 + BASTION.stake.grow * (s.wave - 1);
+      const stake = (s.wave % BASTION.cardsEvery === 0 ? BASTION.stake.boss : BASTION.stake.wave) * grow;
       for (const side of ['a', 'b'] as Side[]) {
         const p = s.sides[side];
-        // Whole lives, and never none for a leak. Lives can go below 0: if both fall on the same wave, the one that
-        // fell less far wins.
-        leaked[side] = leaked[side] > 1e-9 ? Math.max(1, Math.round(leaked[side])) : 0;
-        p.lives -= leaked[side];
+        leaked[side] = leaked[side] > 1e-9 ? Math.max(1, Math.round(leaked[side] * grow)) : 0;
         p.gold += fights[side].earned[side] + incomeOf(s, side);
         p.incoming = p.ordered;
         p.ordered = [];
@@ -333,7 +342,18 @@ export const BASTION_RULES: ModeRules<BOrder, BState> = {
           p.offer = drawOffer(m.seed, 7000 + s.wave * 3 + (side === 'a' ? 1 : 2), armyOf(m, side).units, p.defs.map((d) => d.u));
         }
       }
-      s.last = { leaked: { ...leaked }, earned: { a: fights.a.earned.a, b: fights.b.earned.b } };
+      // The tug: the sooner lane takes its share of the stake, and each gives up what it let through.
+      const time = { a: fights.a.t, b: fights.b.t };
+      const race = Math.round(stake * BASTION.stake.race * ((time.b - time.a) / (time.a + time.b)));
+      const moved = race + leaked.b - leaked.a;
+      s.sides.a.ground += moved;
+      s.sides.b.ground -= moved;
+      // Rallying: gold for the one behind.
+      const rally = { a: 0, b: 0 };
+      const behind: Side = s.sides.a.ground < s.sides.b.ground ? 'a' : 'b';
+      rally[behind] = Math.round((Math.abs(s.sides.a.ground - s.sides.b.ground) / 2) * BASTION.rally);
+      s.sides[behind].gold += rally[behind];
+      s.last = { leaked: { ...leaked }, earned: { a: fights.a.earned.a, b: fights.b.earned.b }, time, moved, rally };
     };
     return {
       fights,
@@ -351,9 +371,9 @@ export const BASTION_RULES: ModeRules<BOrder, BState> = {
   },
   outcome(s) {
     const { a, b } = s.sides;
-    if (a.lives <= 0 || b.lives <= 0 || s.wave >= BASTION.waves) {
-      if (a.lives === b.lives) return 'draw';
-      return a.lives > b.lives ? 'a' : 'b';
+    if (a.ground <= 0 || b.ground <= 0 || s.wave >= BASTION.waves) {
+      if (a.ground === b.ground) return 'draw';
+      return a.ground > b.ground ? 'a' : 'b';
     }
     return undefined;
   },
