@@ -338,7 +338,13 @@ export const MUSTER_RULES: ModeRules<MOrder, MState> = {
     if (a.out && b.out) return 'draw';
     if (a.out) return 'b';
     if (b.out) return 'a';
-    if (s.round >= MUSTER.rounds) return a.hp === b.hp ? 'draw' : a.hp > b.hp ? 'a' : 'b';
+    if (s.round >= MUSTER.rounds) {
+      // The castle with more walls left; level (most often both untouched), whoever won more in kills (their gold worth).
+      if (a.hp !== b.hp) return a.hp > b.hp ? 'a' : 'b';
+      const ka = s.fight.earned.a;
+      const kb = s.fight.earned.b;
+      return ka === kb ? 'draw' : ka > kb ? 'a' : 'b';
+    }
     return undefined;
   },
   rounds: (s) => s.round,

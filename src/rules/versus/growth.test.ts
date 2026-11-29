@@ -176,6 +176,21 @@ describe('Muster: melee units', () => {
   });
 });
 
+describe('Muster: the round limit', () => {
+  it('level walls at the last round go to whoever won more in kills', () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.round = MUSTER.rounds;
+    s.fight.earned.a = 500;
+    s.fight.earned.b = 300;
+    expect(MUSTER_RULES.outcome(s)).toBe('a');
+    s.fight.earned.b = 500;
+    expect(MUSTER_RULES.outcome(s)).toBe('draw');
+    castleOf(s, 'a').hp -= 1;
+    expect(MUSTER_RULES.outcome(s)).toBe('b');
+  });
+});
+
 describe('the core: matches that no longer fit the rules', () => {
   it('a match made under another rules version shows as ended, and takes no orders', () => {
     const m = match<BOrder>('bastion');

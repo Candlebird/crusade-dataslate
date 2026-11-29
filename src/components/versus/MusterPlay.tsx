@@ -142,7 +142,7 @@ export function MusterPlay(props: Props) {
         </>
       )}
       draw={draw} onTap={onTap} plan={() => planRef.current}
-      summary={(s) => s.last && `Last round: ${mine.length === 1 ? 'your' : `${props.names[me]}'s`} castle lost ${Math.round(s.last.lost[me])}, ${props.names[other(me)]}'s ${Math.round(s.last.lost[other(me)])}.`}
+      summary={(s) => s.last && `Last round: ${mine.length === 1 ? 'your' : `${props.names[me]}'s`} castle lost ${Math.round(s.last.lost[me])}, ${props.names[other(me)]}'s ${Math.round(s.last.lost[other(me)])}. Kills so far: ${Math.round(s.fight.earned[me])} to ${Math.round(s.fight.earned[other(me)])} (breaks a tie at the end).`}
       planner={(s, side, send, sending) => (
         <MusterPlanner s={s} match={match} side={side} plan={plan} setPlan={setPlan} pick={pick} setPick={setPick} plot={plot} setPlot={setPlot} send={send} sending={sending} />
       )}
