@@ -17,6 +17,7 @@ const BooksPage = lazyPage(() => import('./components/BooksPage'));
 const CampaignPage = lazyPage(() => import('./components/CampaignPage'));
 const ListPage = lazyPage(() => import('./components/ListPage'));
 const LedgerPage = lazyPage(() => import('./components/Ledger'));
+const GamesPage = lazyPage(() => import('./components/GamesPage'));
 const SettingsPage = lazyPage(() => import('./components/SettingsPage'));
 const BattleTracker = lazyPage(() => import('./components/BattleTracker'));
 const SideSheet = lazyPage(() => import('./components/SideSheet'));
@@ -26,7 +27,7 @@ const RulesPage = lazyPage(() => import('./components/RulesPage'));
 const ReviewPage = lazyPage(() => import('./components/review/ReviewPage'));
 const PlaytestPage = lazyPage(() => import('./components/review/PlaytestPage'));
 
-const FORCE_PAGES = ['forces', 'force', 'unit', 'battle', 'list', 'ledger'];
+const FORCE_PAGES = ['forces', 'force', 'unit', 'battle', 'list', 'ledger', 'games'];
 const BATTLE_PAGES = ['tracker', 'sideSheet', 'missions'];
 // On a phone these three fold into one "More" menu so the top bar stays on one line of links.
 const MORE = [
@@ -117,6 +118,7 @@ export default function App() {
           {route.page === 'battle' && <BattleWizard key={`${route.forceId}/${route.battleId}/${route.sideId}`} forceId={route.forceId} battleId={route.battleId} sideId={route.sideId} />}
           {route.page === 'list' && <ListPage forceId={route.forceId} listId={route.listId} />}
           {route.page === 'ledger' && <LedgerPage forceId={route.forceId} />}
+          {route.page === 'games' && <GamesPage forceId={route.forceId} />}
           {route.page === 'tracker' && <BattleTracker key={`${route.sectorId}/${route.attacker}/${route.forceId}/${route.raid}/${route.crisis}/${route.past}`} crisis={route.crisis} past={route.past} sectorId={route.sectorId} attacker={route.attacker} forceId={route.forceId} raid={route.raid} />}
           {route.page === 'sideSheet' && <SideSheet sideId={route.sideId} />}
           {route.page === 'missions' && <MissionLibrary />}

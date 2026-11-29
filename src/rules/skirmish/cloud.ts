@@ -10,6 +10,8 @@ export type SkirmishStatus = 'invited' | 'active' | 'done' | 'declined';
 
 export interface SkirmishDoc {
   id: string;
+  /** A wave mode's match (rules/versus); left out, a Skirmish duel. */
+  mode?: 'bastion' | 'muster';
   /** Challenger and challenged, by email. */
   a: string;
   b: string;

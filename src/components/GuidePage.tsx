@@ -127,8 +127,9 @@ export default function GuidePage() {
         </Step>
         <Step n={6} title="Play between games" where="Between games">
           <p>
-            Under the force's stats: <b>Solo patrol</b>, the <b>Training sim</b> and <b>Sortie</b>, plus <b>Expedition</b> and{' '}
-            <b>Unit task</b> in a Nexus War. A greyed-out button says why it can't start yet.
+            Under the force's stats: <b>Solo patrol</b>, plus <b>Expedition</b> and <b>Unit task</b> in a Nexus War. A greyed-out
+            button says why it can't start yet. <b>Custom games</b> opens the rest: the Training sim, Sortie and Warpath on your own,
+            and Muster, Bastion and Skirmish against another player, a turn whenever suits you.
           </p>
         </Step>
         <Step n={7} title="Check what's waiting on you" where="Top of the force page">

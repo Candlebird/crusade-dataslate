@@ -1,0 +1,211 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { other, type Side } from '../../rules/skirmish/data';
+import {
+  BASTION, BASTION_RULES, SENDS, cellAt, defCost, incomeOf, planned, upCost, waveOf, type BMatch, type BOrder, type BState,
+} from '../../rules/versus/bastion';
+import { addAgent, newFight } from '../../rules/versus/fight';
+import { toOrder } from '../../rules/versus/game';
+import { toast } from '../ui';
+import { RoleBadge } from '../warpath/RoleBadge';
+import { drawAgent, drawGround, drawShots, fieldRect, fitView, type View } from './drawFight';
+import { VersusShell, type Frame } from './VersusShell';
+
+// Bastion on screen: both lanes side by side (yours on the left), creeps coming down from the top. Between waves:
+// pick one of your list's units and tap a cell of your grid to put it there; tap a defender to upgrade or sell it;
+// send raiders at the other player's next wave; then Ready.
+
+const GAP = 3;
+const CREEP_COLOR = '#c9a0ff';
+type Box = Pick<Frame<unknown>, 'w' | 'h' | 'top' | 'bottom'>;
+
+interface Props {
+  match: BMatch;
+  mine: Side[];
+  bot?: Side;
+  names: Record<Side, string>;
+  onOrder: (o: BOrder) => Promise<void>;
+  onResign?: () => void;
+  onClose: () => void;
+}
+
+const laneView = (v: View, ox: number): View => ({
+  s: v.s,
+  to: (x, y) => v.to(x + ox, y + 1),
+  from: (px, py) => {
+    const [fx, fy] = v.from(px, py);
+    return [fx - ox, fy - 1];
+  },
+});
+
+const layout = (f: Box) => fitView(BASTION.w * 2 + GAP, BASTION.h + 2, 4, f.top, f.w - 8, Math.max(80, f.h - f.top - f.bottom));
+
+const CREEP_NAMES: Record<string, string> = { grunt: 'Grunts', runner: 'Runners', spitter: 'Spitters', brute: 'Brutes', flyer: 'Flyers', boss: 'Warbeast', ogre: 'Ogre', wyrm: 'Wyrm' };
+
+export function BastionPlay(props: Props) {
+  const { match, mine } = props;
+  const [plan, setPlan] = useState<BOrder>({});
+  const [pick, setPick] = useState<number | null>(null);
+  const [cell, setCell] = useState<[number, number] | null>(null);
+  const planRef = useRef(plan);
+  planRef.current = plan;
+  const selRef = useRef(cell);
+  selRef.current = cell;
+  // A new round: start a fresh plan.
+  useEffect(() => {
+    setPlan({});
+    setCell(null);
+  }, [match.orders.length]);
+  const planner = toOrder(match);
+  // The lane shown on the left: yours (or, passing the phone, the side giving orders).
+  const left: Side = mine.length === 1 ? mine[0] : planner;
+  const army = (s: Side) => (s === 'a' ? match.a : match.b ?? match.a);
+
+  const drawLane = (ctx: CanvasRenderingContext2D, v: View, s: BState, side: Side, f: Frame<BState>, planning: boolean) => {
+    drawGround(ctx, v, BASTION.w, BASTION.h, '#1d2a1f', 4);
+    // Where creeps come in, and where they get through.
+    fieldRect(ctx, v, 0, -1, BASTION.w, 1, 'rgba(201, 160, 255, 0.25)');
+    fieldRect(ctx, v, 0, BASTION.h - 1, BASTION.w, 1, 'rgba(255, 110, 90, 0.35)');
+    const run = f.run?.fights[side];
+    const sel = selRef.current;
+    if (planning) {
+      for (let c = 0; c < BASTION.cols; c++) {
+        for (let r = 0; r < BASTION.rows; r++) {
+          const on = !!sel && sel[0] === c && sel[1] === r;
+          fieldRect(ctx, v, c * BASTION.cell, BASTION.top + r * BASTION.cell, BASTION.cell, BASTION.cell, on ? 'rgba(255, 224, 138, 0.25)' : undefined, 'rgba(255,255,255,0.08)');
+        }
+      }
+    }
+    if (run) {
+      for (const a of run.agents) if (!a.out && !(a.wait! > 0)) drawAgent(ctx, v, a, a.side === side ? army(side).color : CREEP_COLOR);
+      drawShots(ctx, v, run, { a: side === 'a' ? army('a').color : CREEP_COLOR, b: side === 'b' ? army('b').color : CREEP_COLOR });
+      return;
+    }
+    // Between waves: the defenders at their posts (the plan, on your own lane while you make it).
+    const st = planning ? planned(s, match, side, planRef.current) : s.sides[side];
+    const defs = typeof st === 'string' ? s.sides[side].defs : st.defs;
+    const fake = newFight();
+    const units = army(side).units;
+    for (const d of defs) {
+      const p = cellAt(d.c, d.r);
+      const a = addAgent(fake, { side, u: units[d.u], x: p.x, y: p.y });
+      const fresh = planning && !s.sides[side].defs.some((x) => x.c === d.c && x.r === d.r);
+      const on = planning && !!sel && sel[0] === d.c && sel[1] === d.r;
+      drawAgent(ctx, v, a, army(side).color, { ghost: fresh, sel: on, label: d.lvl ? '★'.repeat(d.lvl) : undefined });
+    }
+  };
+
+  const draw = (ctx: CanvasRenderingContext2D, f: Frame<BState>) => {
+    const v = layout(f);
+    const planning = !f.run && !BASTION_RULES.outcome(f.s) && !!match.b && mine.includes(planner) && props.bot !== planner;
+    drawLane(ctx, laneView(v, 0), f.s, left, f, planning && left === planner);
+    drawLane(ctx, laneView(v, BASTION.w + GAP), f.s, other(left), f, false);
+  };
+
+  const onTap = (px: number, py: number, s: BState, box: Box) => {
+    if (left !== planner) return;
+    const [x, y] = laneView(layout(box), 0).from(px, py);
+    const c = Math.floor(x / BASTION.cell);
+    const r = Math.floor((y - BASTION.top) / BASTION.cell);
+    if (c < 0 || r < 0 || c >= BASTION.cols || r >= BASTION.rows) {
+      setCell(null);
+      return;
+    }
+    const now = planned(s, match, planner, plan);
+    const there = typeof now !== 'string' && now.defs.find((d) => d.c === c && d.r === r);
+    if (there || pick === null) {
+      setCell(there ? [c, r] : null);
+      return;
+    }
+    const next: BOrder = { ...plan, p: [...(plan.p ?? []), [pick, c, r]] };
+    const why = planned(s, match, planner, next);
+    if (typeof why === 'string') toast(why, 'error');
+    else {
+      setPlan(next);
+      setCell(null);
+    }
+  };
+
+  return (
+    <VersusShell<BOrder, BState>
+      rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} onClose={props.onClose}
+      top={(s) => (
+        <>
+          <span className="sk-turn">Wave {Math.min(BASTION.waves, s.wave + 1)}/{BASTION.waves}</span>
+          <span className="sk-turn">♥ {props.names[left]} {Math.max(0, s.sides[left].lives)} · {props.names[other(left)]} {Math.max(0, s.sides[other(left)].lives)}</span>
+        </>
+      )}
+      draw={draw} onTap={onTap} plan={() => planRef.current}
+      summary={(s) => s.last && `Last wave: ${mine.length === 1 ? 'you' : props.names[left]} lost ${s.last.leaked[left]} ${s.last.leaked[left] === 1 ? 'life' : 'lives'}, ${props.names[other(left)]} ${s.last.leaked[other(left)]}.`}
+      planner={(s, side, send, sending) => (
+        <BastionPlanner s={s} match={match} side={side} plan={plan} setPlan={setPlan} pick={pick} setPick={setPick} cell={cell} setCell={setCell} send={send} sending={sending} />
+      )}
+    />
+  );
+}
+
+function BastionPlanner({ s, match, side, plan, setPlan, pick, setPick, cell, setCell, send, sending }: {
+  s: BState; match: BMatch; side: Side; plan: BOrder; setPlan: (o: BOrder) => void; pick: number | null; setPick: (n: number | null) => void;
+  cell: [number, number] | null; setCell: (c: [number, number] | null) => void; send: () => Promise<void>; sending: boolean;
+}) {
+  const units = (side === 'a' ? match.a : match.b!).units;
+  const now = planned(s, match, side, plan);
+  const after = typeof now === 'string' ? s.sides[side] : now;
+  const tryPlan = (next: BOrder) => {
+    const r = planned(s, match, side, next);
+    if (typeof r === 'string') toast(r, 'error');
+    else setPlan(next);
+  };
+  const def = cell && after.defs.find((d) => d.c === cell[0] && d.r === cell[1]);
+  const isNew = !!def && !s.sides[side].defs.some((d) => d.c === def.c && d.r === def.r);
+  const sends = plan.send ?? [];
+  const next = s.wave + 1;
+  const coming = useMemo(() => waveOf(match.seed, next).map((g) => `${g.n} ${CREEP_NAMES[g.kind]}`).join(', '), [match.seed, next]);
+  const incoming = s.sides[side].incoming.length;
+  const ups = (c: number, r: number) => (plan.up ?? []).filter(([x, y]) => x === c && y === r).length;
+  const anything = !!(plan.p?.length || plan.up?.length || plan.sell?.length || sends.length);
+  return (
+    <>
+      <div className="sk-row small">
+        <span className="grow"><b>{after.gold}</b> gold · +{incomeOf(s, side) + (after.bonus - s.sides[side].bonus)} a wave · Wave {next}: {coming}{incoming ? <b className="sk-strike"> + {incoming} sent at you</b> : ''}</span>
+      </div>
+      <div className="sk-chips">
+        {units.map((u, i) => (
+          <button key={i} className={`sk-chip${pick === i ? ' on' : ''}`} onClick={() => { setPick(pick === i ? null : i); setCell(null); }}>
+            {u.role && <RoleBadge role={u.role} bare />} {u.name} <span className="muted">{defCost(u)}g{u.immobile ? ' · Immobile' : ''}</span>
+          </button>
+        ))}
+      </div>
+      {def ? (
+        <div className="sk-row small">
+          <span className="grow">{units[def.u].name}{def.lvl ? ` ${'★'.repeat(def.lvl)}` : ''}</span>
+          {isNew ? (
+            <button onClick={() => { setPlan({ ...plan, p: (plan.p ?? []).filter(([, c, r]) => c !== def.c || r !== def.r), up: (plan.up ?? []).filter(([c, r]) => c !== def.c || r !== def.r) }); setCell(null); }}>Remove</button>
+          ) : (
+            <button onClick={() => { tryPlan({ ...plan, sell: [...(plan.sell ?? []), [def.c, def.r]], up: (plan.up ?? []).filter(([c, r]) => c !== def.c || r !== def.r) }); setCell(null); }}>
+              Sell +{Math.floor((def.spent - ups(def.c, def.r) * upCost(units[def.u])) * BASTION.refund)}g
+            </button>
+          )}
+          {def.lvl < BASTION.upgrade.max && <button className="primary" onClick={() => tryPlan({ ...plan, up: [...(plan.up ?? []), [def.c, def.r]] })}>Upgrade {upCost(units[def.u])}g</button>}
+        </div>
+      ) : (
+        <div className="sk-row small muted">{pick !== null ? `Tap a cell of your grid to put ${units[pick].name} there (${defCost(units[pick])}g).` : 'Pick a unit, then tap your grid to place it. Tap a defender to upgrade or sell it.'}</div>
+      )}
+      <div className="sk-chips">
+        {SENDS.map((x, k) => {
+          const n = sends.filter((y) => y === k).length;
+          return (
+            <button key={k} className={`sk-chip${n ? ' on' : ''}`} onClick={() => tryPlan({ ...plan, send: [...sends, k] })}>
+              Send {x.name} <span className="muted">{x.cost}g, +{x.income}/wave{n ? ` ×${n}` : ''}</span>
+            </button>
+          );
+        })}
+        {sends.length > 0 && <button className="sk-chip ghost" onClick={() => setPlan({ ...plan, send: [] })}>Clear sends</button>}
+      </div>
+      <div className="sk-row">
+        <span className="grow small muted">Sends join the other lane's next wave and raise your income for good.</span>
+        {anything && <button className="ghost" onClick={() => { setPlan({}); setCell(null); }}>Reset</button>}
+        <button className="primary" disabled={sending} onClick={send}>Ready</button>
+      </div>
+    </>
+  );
+}

@@ -1936,3 +1936,8 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .sk-due { background: rgba(255, 224, 138, 0.06); }
 .sk-chip.held { opacity: 0.55; text-decoration: line-through; }
 .sk-strike { color: #ffd27a; }
+/* Bastion and Muster: the same screen as Skirmish; the player whose orders the match waits on is underlined, and the
+   planning controls keep to the bottom third so the field stays in view. */
+.vs-screen .sk-name.vs-up { text-decoration: underline; text-underline-offset: 3px; }
+.vs-screen .sk-bottom { max-height: 46vh; overflow-y: auto; }
+.vs-screen .sk-chip .muted { font-size: 0.72rem; }

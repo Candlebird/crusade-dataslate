@@ -2,7 +2,10 @@ import type { EmblemLayer, Force, Unit } from '../../model/types';
 import { unitPortrait } from '../../model/emblem';
 import { fighter } from '../autoBattle';
 import { unitName } from '../battle';
-import { hasRule } from '../engine';
+import { hasRule, ruleRating } from '../engine';
+import { fileUnit } from '../archetype/filing';
+import { extrasOf, type Extras } from '../archetype/extras';
+import type { SquadRole } from '../warpath/types';
 import { SKIRMISH } from './data';
 
 // A side's list, frozen when it's sent: each unit's numbers from the shared auto-battle core (fighter(): weapons, AP,
@@ -58,6 +61,11 @@ export interface SkUnit {
   immobile?: boolean;
   guns: SkGun[];
   face: EmblemLayer[];
+  /** Its class, filed the same way in every mode (archetype/filing), and its rule extras (archetype/extras). */
+  role?: SquadRole;
+  extras?: Extras;
+  /** Caster(X): X. */
+  cast?: number;
 }
 
 export interface Army {
@@ -108,6 +116,9 @@ export function skUnit(u: Unit, force?: Force): SkUnit {
     hitMelee: f.hitMelee, atkBonus: f.atkBonus, defBonus: f.defBonus, move, flying, guns,
     ...(has('Ambush') ? { ambush: true } : {}), ...(has('Scout') ? { scout: true } : {}), ...(has('Immobile') ? { immobile: true } : {}),
     face: unitPortrait(u, force),
+    role: fileUnit(u).role,
+    extras: extrasOf(u),
+    ...(ruleRating(names, 'Caster') ? { cast: ruleRating(names, 'Caster')! } : {}),
   };
 }
 

@@ -10,6 +10,9 @@ import { DEPLOY, SKIRMISH, other, type Side } from '../../rules/skirmish/data';
 import { newMatch, type Match } from '../../rules/skirmish/game';
 import type { Placement, TurnInput } from '../../rules/skirmish/sim';
 import { Modal, toast } from '../ui';
+import { Portrait } from '../Emblem';
+import { RoleBadge } from '../warpath/RoleBadge';
+import { roleOfUnit } from '../../rules/archetype/filing';
 import { SkirmishPlay } from './SkirmishPlay';
 import { firebase, useSkirmishes } from './useSkirmishes';
 
@@ -51,6 +54,8 @@ function UnitPicker({ force, picked, onChange }: { force: Force; picked: string[
       {units.map((u) => (
         <label key={u.id} className="list-item small">
           <input type="checkbox" checked={picked.includes(u.id)} onChange={(e) => onChange(e.target.checked ? [...picked, u.id] : picked.filter((x) => x !== u.id))} />
+          <Portrait unit={u} size={22} />
+          <RoleBadge role={roleOfUnit(u)} bare />
           <span className="grow">{unitName(u)} <span className="muted">{u.size > 1 ? `${u.size} models, ` : ''}Q{u.quality}+ D{u.defense}+{u.tough > 1 ? ` Tough(${u.tough})` : ''}</span></span>
           <span>{u.points} pts</span>
         </label>
@@ -77,7 +82,10 @@ type View =
 export default function SkirmishModal({ force, c, onClose }: { force: Force; c?: Campaign; onClose: () => void }) {
   const { state } = useStore();
   const cloud = useCloud();
-  const { games, ready, error, online } = useSkirmishes();
+  const all = useSkirmishes();
+  // The wave modes keep their games in the same place; they have their own lobbies.
+  const games = useMemo(() => all.games.filter((g) => !g.mode), [all.games]);
+  const { ready, error, online } = all;
   const me = cloud.email;
   const myName = cloud.name || (me ? me.split('@')[0] : 'You');
   const faction = c && force.nexus && c.factions.find((x) => x.id === force.nexus!.factionId);
