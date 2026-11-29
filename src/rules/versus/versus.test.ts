@@ -141,7 +141,7 @@ describe('Muster', () => {
     MUSTER_RULES.apply(s, m, 'a', { b: [[-1, 0, 0], [0, 4, 4]] });
     expect(s.gold.a).toBe(MUSTER.gold - MUSTER.treasury.cost - postCost(m.a.units[0]));
     // Every post adds a share of its price to income too (Castle Fight's rule, changed on purpose from treasuries only).
-    expect(incomeOf(s, 'a', m)).toBe(MUSTER.income + MUSTER.treasury.income + postIncome(m.a.units[0]));
+    expect(incomeOf(s, 'a')).toBe(MUSTER.income + MUSTER.treasury.income + postIncome({ spent: postCost(m.a.units[0]) }));
     expect(MUSTER_RULES.problem(s, m, 'a', { sell: [[4, 4]] })).toBeUndefined();
   });
 

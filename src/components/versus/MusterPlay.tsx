@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { other, type Side } from '../../rules/skirmish/data';
 import { toOrder } from '../../rules/versus/game';
 import {
-  MUSTER, MUSTER_RULES, capOf, castleOf, kindCost, plannedGold, plotAt, postIncome, treasuryCost, upCostOf, type BuildKind, type MMatch, type MOrder, type MState,
+  MUSTER, MUSTER_RULES, capOf, castleOf, kindCost, plannedGold, plotAt, plannedIncome, treasuryCost, upCostOf, type BuildKind, type MMatch, type MOrder, type MState,
 } from '../../rules/versus/muster';
 import { CardPick, PerkLine, stars } from './VsGrowth';
 import { made } from '../../rules/versus/game';
@@ -173,7 +173,7 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
     .concat((plan.b ?? []).map(([k]) => (k === -1 ? 'treasury' : k) as BuildKind));
   const have = (k: number) => standing.filter((x) => x === k).length;
   const treasuries = standing.filter((x) => x === 'treasury').length;
-  const income = MUSTER.income + standing.reduce<number>((n, k) => n + (k === 'treasury' ? MUSTER.treasury.income : postIncome(units[k])), 0);
+  const income = plannedIncome(s, match, side, plan);
   const offer = s.offer[side];
   const anything = !!(plan.b?.length || plan.up?.length || plan.sell?.length || plan.card !== undefined);
   return (

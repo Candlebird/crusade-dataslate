@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { newForce, newUnit } from '../../model/factory';
 import type { Unit, Weapon } from '../../model/types';
 import { armyOf } from '../skirmish/army';
-import { BASTION, BASTION_RULES, SENDS, defCost, laneFight, placeCost, sendCost, upCost, wavePreview, type BOrder } from './bastion';
+import { BASTION, BASTION_RULES, SENDS, defCost, laneFight, placeCost, sendCost, upCost, waveOf, wavePreview, type BOrder } from './bastion';
 import { vStale } from './cloud';
 import { addAgent, FIGHT, newFight, stepFight } from './fight';
 import { newVMatch, OLDER_RULES, orderProblem, replayWith, VERSUS_V, type VMatch } from './game';
 import { CARDS, GROWTH, drawOffer, levelCap, levelCost, levelPower, perked } from './growth';
-import { MUSTER, MUSTER_RULES, castleOf, treasuryCost, type MOrder } from './muster';
+import { MUSTER, MUSTER_RULES, castleOf, incomeOf, plannedIncome, postCost, treasuryCost, upCostOf, type MOrder } from './muster';
 
 const gun = (name: string, range: number, attacks: number, rules: string[] = [], count = 1): Weapon => ({ id: name, name, count, range, attacks, rules, traits: [] });
 const unit = (o: Partial<Unit>): Unit => newUnit({ status: 'active', quality: 4, defense: 4, size: 5, tough: 1, points: 100, ...o });
@@ -157,6 +157,62 @@ describe('the core: fights', () => {
     expect(art).toBeGreaterThan(0);
     expect(art / Math.max(1e-9, line)).toBeGreaterThan(1.5);
     expect(FIGHT.roles.siege).toBe(2);
+  });
+});
+
+describe('Bastion: lives ride on each wave', () => {
+  it('a wave that gets through whole costs BASTION.stake.wave lives, however many creeps it is', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    BASTION_RULES.apply(s, m, 'a', {});
+    BASTION_RULES.apply(s, m, 'b', {});
+    BASTION_RULES.run(s, m).finish();
+    expect(s.last!.leaked.a).toBe(BASTION.stake.wave);
+    expect(s.sides.a.lives).toBe(BASTION.lives - BASTION.stake.wave);
+  });
+
+  it('a warbeast wave is worth more, has one warbeast, and its creeps share the stake by weight', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    for (const w of [5, 20, 30]) expect(waveOf(m.seed, w).find((g) => g.kind === 'boss')!.n).toBe(1);
+    s.wave = 4;
+    const f = laneFight(s, m, 'a');
+    const creeps = f.agents.filter((x) => x.side === 'b');
+    expect(creeps.reduce((n, x) => n + (x.tag ?? 0), 0)).toBeCloseTo(BASTION.stake.boss, 6);
+    const beast = creeps.find((x) => x.u.name === 'Warbeast')!;
+    expect(beast.tag).toBeGreaterThan(BASTION.stake.boss / 2);
+  });
+
+  it('a sent creep that gets through costs lives on top of the wave', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    const ogre = SENDS.findIndex((x) => x.name === 'Ogre');
+    s.sides.a.incoming = [ogre];
+    const f = laneFight(s, m, 'a');
+    expect(f.agents.filter((x) => x.side === 'b').reduce((n, x) => n + (x.tag ?? 0), 0)).toBeGreaterThan(BASTION.stake.wave + 1);
+  });
+});
+
+describe('Muster: holding at home, and what levels pay', () => {
+  it("the castle's wall guns hit harder every round", () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    for (let k = 0; k < 3; k++) {
+      MUSTER_RULES.run(s, m).finish();
+      expect(castleOf(s, 'a').power).toBeCloseTo(1 + MUSTER.castle.grow * k, 6);
+    }
+  });
+
+  it("a post's income is a share of all the gold spent on it, its levels too", () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = 5000;
+    MUSTER_RULES.apply(s, m, 'a', { b: [[0, 4, 4]] });
+    const before = incomeOf(s, 'a');
+    expect(before).toBe(MUSTER.income + Math.round(postCost(m.a.units[0]) * MUSTER.perPost));
+    MUSTER_RULES.apply(s, m, 'a', { up: [[4, 4]] });
+    expect(incomeOf(s, 'a')).toBe(MUSTER.income + Math.round((postCost(m.a.units[0]) + upCostOf(m, { side: 'a', kind: 0, lvl: 0 })) * MUSTER.perPost));
+    expect(plannedIncome(s, m, 'a', { up: [[4, 4]] })).toBeGreaterThan(incomeOf(s, 'a'));
   });
 });
 

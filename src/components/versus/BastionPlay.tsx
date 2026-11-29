@@ -172,7 +172,7 @@ function BastionPlanner({ s, match, side, plan, setPlan, pick, setPick, cell, se
       </div>
       <div className="sk-row small vs-wave">
         <span className="grow">
-          <b>Wave {next}:</b>{' '}
+          <b>Wave {next}</b> <span className="muted">({next % BASTION.cardsEvery === 0 ? BASTION.stake.boss : BASTION.stake.wave} lives ride on it)</span><b>:</b>{' '}
           {coming.map((g, i) => (
             <span key={i} className={g.sent ? 'sk-strike' : undefined}>
               {i ? ', ' : ''}{g.n} {g.name}{g.sent ? ' (sent at you)' : ''}{g.counter ? <span className="muted"> — {g.counter}</span> : null}

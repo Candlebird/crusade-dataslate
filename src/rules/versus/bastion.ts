@@ -19,7 +19,15 @@ export const BASTION = {
   cols: 8,
   rows: 12,
   top: 8,
-  lives: 20,
+  lives: 30,
+  /** Lives riding on a wave: one that gets through whole costs `wave` (`boss` with a warbeast in it), shared among its
+   *  creeps by their weight, so a swarm of forty is worth what ten grunts are. A sent creep costs `sent` times its
+   *  weight on top. What gets through is rounded to whole lives, and never to none. */
+  stake: { wave: 5, boss: 8, sent: 0.5 },
+  /** From wave `from` on, an ordinary wave brings `crowd` times as many, and every creep but a warbeast is `base` plus
+   *  `per` a wave stronger again than `strength` makes it, so the waves between the warbeasts ask something too. A
+   *  warbeast is `boss[k]` times `strength` at the k-th boss wave: the first is a test, the last a wall. */
+  creeps: { from: 4, crowd: 1.5, base: 1.1, per: 0.02, boss: [0.9, 1, 1.1, 1.35, 1.55, 1.75] },
   gold: 300,
   /** Gold after each wave (and before the first): base plus `per` a wave fought, plus what sends have added. */
   income: { base: 100, per: 12 },
@@ -37,7 +45,7 @@ export const BASTION = {
   maxSends: 8,
 };
 
-/** A kind of creep, at wave 1 strength: its stats, lives it costs if it gets through, gold for killing it, seconds
+/** A kind of creep, at wave 1 strength: its stats, its weight in the lives its wave costs (BASTION.stake), gold for killing it, seconds
  *  between its arrivals (a swarm comes packed), and what beats it (shown with the wave, as Legion TD shows its next
  *  wave: knowing what comes is what makes building for it a choice). */
 interface Creep { u: SkUnit; leak: number; bounty: number; gap?: number; counter?: string }
@@ -66,13 +74,17 @@ export const SENDS: { name: string; cost: number; income: number; kind: keyof ty
 
 /** How much stronger creeps are at wave w (from 1), in wounds and in hitting power. */
 export const strength = (w: number) => 1 + 0.17 * (w - 1) + 0.012 * (w - 1) * (w - 1);
+/** How strong a creep of this kind is at wave w: `strength`, and BASTION.creeps on top. */
+const creepStrength = (kind: string, w: number) => strength(w) * (kind === 'boss'
+  ? BASTION.creeps.boss[Math.min(BASTION.creeps.boss.length, Math.max(1, Math.floor(w / BASTION.cardsEvery))) - 1]
+  : BASTION.creeps.base + BASTION.creeps.per * w);
 
 /** What send k costs to join wave w: its price grows with the waves' strength, as what it sends does. */
 export const sendCost = (k: number, w: number) => Math.round((SENDS[k].cost * strength(w)) / 5) * 5;
 
 /** Wave w (from 1): what comes, the same down both lanes. */
 export function waveOf(seed: number, w: number): { kind: keyof typeof CREEPS; n: number }[] {
-  if (w % 5 === 0) return [{ kind: 'boss', n: w >= 20 ? 2 : 1 }, { kind: 'grunt', n: 4 + (w >> 2) }];
+  if (w % BASTION.cardsEvery === 0) return [{ kind: 'boss', n: 1 }, { kind: 'grunt', n: 4 + (w >> 2) }];
   const themes: { kind: keyof typeof CREEPS; n: number }[][] = [
     [{ kind: 'grunt', n: 10 + (w >> 1) }],
     [{ kind: 'runner', n: 12 + (w >> 1) }],
@@ -85,6 +97,7 @@ export function waveOf(seed: number, w: number): { kind: keyof typeof CREEPS; n:
   // The first waves ease in; then the seed picks.
   if (w <= 2) return themes[0];
   if (w === 3) return themes[1];
+  if (w >= BASTION.creeps.from) for (const t of themes) for (const g of t) g.n = Math.round(g.n * BASTION.creeps.crowd);
   return themes[Math.floor(rng(mix(seed, 101 + w))() * themes.length)];
 }
 
@@ -229,9 +242,11 @@ export function laneFight(s: BState, m: BMatch, side: Side): Fight {
     });
   }
   const w = s.wave + 1;
-  const str = strength(w);
   const foe = other(side);
-  const list = [...waveOf(m.seed, w), ...s.sides[side].incoming.map((k) => ({ kind: SENDS[k].kind, n: SENDS[k].n }))];
+  const wave = waveOf(m.seed, w);
+  // Each wave creep's share of the lives riding on the wave; a sent creep's own.
+  const share = (wave.some((g) => g.kind === 'boss') ? BASTION.stake.boss : BASTION.stake.wave) / wave.reduce((t, g) => t + CREEPS[g.kind].leak * g.n, 0);
+  const list = [...wave.map((g) => ({ ...g, per: share })), ...s.sides[side].incoming.map((k) => ({ kind: SENDS[k].kind, n: SENDS[k].n, per: BASTION.stake.sent }))];
   const r = rng(mix(m.seed, 5000 + w * 7 + (side === 'a' ? 1 : 2)));
   let n = 0;
   let at = 0;
@@ -240,8 +255,8 @@ export function laneFight(s: BState, m: BMatch, side: Side): Fight {
     for (let i = 0; i < g.n; i++) {
       const x = 1.5 + r() * (BASTION.w - 3);
       addAgent(f, {
-        side: foe, u: c.u, x, y: -1.5, max: c.u.size * c.u.tough * str, power: str, goal: { x, y: BASTION.h + 3 },
-        bounty: c.bounty, tag: c.leak, wait: at, sight: 5,
+        side: foe, u: c.u, x, y: -1.5, max: c.u.size * c.u.tough * creepStrength(g.kind, w), power: creepStrength(g.kind, w), goal: { x, y: BASTION.h + 3 },
+        bounty: c.bounty, tag: c.leak * g.per, wait: at, sight: 5,
       });
       at += c.gap ?? 0.55;
       n++;
@@ -307,7 +322,9 @@ export const BASTION_RULES: ModeRules<BOrder, BState> = {
       s.wave++;
       for (const side of ['a', 'b'] as Side[]) {
         const p = s.sides[side];
-        // Lives can go below 0: if both fall on the same wave, the one that fell less far wins.
+        // Whole lives, and never none for a leak. Lives can go below 0: if both fall on the same wave, the one that
+        // fell less far wins.
+        leaked[side] = leaked[side] > 1e-9 ? Math.max(1, Math.round(leaked[side])) : 0;
         p.lives -= leaked[side];
         p.gold += fights[side].earned[side] + incomeOf(s, side);
         p.incoming = p.ordered;
@@ -381,19 +398,21 @@ export function bastionBot(s: BState, m: BMatch, side: Side): BOrder {
     gold -= pick.cost;
   }
   for (let guard = 0; guard < 40; guard++) {
-    const wantUp = me.defs.length + o.p!.length >= 10 && r() < 0.5;
-    if (wantUp) {
-      const lv = (x: Def) => x.lvl + o.up!.filter(([c, rr]) => c === x.c && rr === x.r).length;
-      const d = me.defs.find((x) => lv(x) < levelCap(units[x.u]) && upCost(units[x.u], lv(x)) <= gold);
-      if (d) {
-        gold -= upCost(units[d.u], lv(d));
-        o.up!.push([d.c, d.r]);
+    const lv = (x: Def) => x.lvl + o.up!.filter(([c, rr]) => c === x.c && rr === x.r).length;
+    // What adds most for its gold: a new defender (copies dearer each), or the next level of one already there (its
+    // hits and its wounds both grow, so its worth grows by the square).
+    const buy = ranked.map((x) => ({ ...x, cost: placeCost(x.u, have(x.i)) })).filter((x) => x.cost <= gold)
+      .sort((x, y) => (y.v * defCost(y.u)) / y.cost - (x.v * defCost(x.u)) / x.cost)[0];
+    {
+      const up = me.defs.filter((x) => lv(x) < levelCap(units[x.u]) && upCost(units[x.u], lv(x)) <= gold)
+        .map((x) => { const l = lv(x); const k = ranked.find((y) => y.i === x.u)!; const cost = upCost(units[x.u], l); return { x, cost, per: (k.v * defCost(k.u) * (levelPower(k.u, l + 1) ** 2 - levelPower(k.u, l) ** 2)) / cost }; })
+        .sort((x, y) => y.per - x.per)[0];
+      if (up && (!buy || up.per > ((buy.v * defCost(buy.u)) / buy.cost) * 1.5)) {
+        gold -= up.cost;
+        o.up!.push([up.x.c, up.x.r]);
         continue;
       }
     }
-    // What's worth most for its price now, copies dearer each.
-    const buy = ranked.map((x) => ({ ...x, cost: placeCost(x.u, have(x.i)) })).filter((x) => x.cost <= gold)
-      .sort((x, y) => (y.v * defCost(y.u)) / y.cost - (x.v * defCost(x.u)) / x.cost)[0];
     if (!buy) break;
     const list = buy.u.guns.some((g) => !g.melee && g.range >= 12) && !(buy.u.guns.some((g) => g.melee) && value(buy.u) > 0 && buy.u.tough >= 3) ? back : front;
     const cell = list.find(([c, row]) => !taken.has(c * 100 + row)) ?? cells.find(([c, row]) => !taken.has(c * 100 + row));

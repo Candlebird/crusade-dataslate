@@ -14,7 +14,7 @@ import { mix, rng } from '../skirmish/math';
 
 export const GROWTH = {
   /** A level's price: `cost` of the unit's price, `growth` times more each level; what a level of a top-cap unit adds. */
-  levels: { cost: 0.35, growth: 1.2, gain: 0.14 },
+  levels: { cost: 0.35, growth: 1.2, gain: 0.2 },
   /** Each copy of a unit past the first costs this much more of its price. */
   copy: 0.25,
   /** Cards on offer at once. */
