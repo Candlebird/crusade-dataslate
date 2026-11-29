@@ -1,5 +1,5 @@
 import type { Army, SkGun, SkUnit } from './army';
-import { SKIRMISH, type Side } from './data';
+import { SKIRMISH, type Side, DEPLOY, other } from './data';
 import { clamp, cosDeg, mix, rng, root, sinDeg } from './math';
 import { carve, makeGround, solidAt, surfaceY, type Ground } from './terrain';
 
@@ -23,7 +23,17 @@ export interface Body {
   /** Highest point of the current fall. */
   peak: number;
   face: 1 | -1;
-  out?: 'slain' | 'drowned' | 'lost';
+  /** Gone from the field, or ('reserve') not yet deployed. */
+  out?: 'slain' | 'drowned' | 'lost' | 'reserve';
+}
+
+/** Where one unit is put during deployment: [unit index, x, y]. The unit stands on the first ground under (x, y). */
+export type Placement = [number, number, number];
+
+/** A step of deployment: a side placing its units ('deploy'), or its Ambushers and Scouts ('late'). */
+export interface SetupStep {
+  side: Side;
+  kind: 'deploy' | 'late';
 }
 
 export interface Shot {
@@ -85,6 +95,47 @@ export interface World {
   dirty: [number, number, number, number][];
   /** What happened this turn, in words. */
   notes: string[];
+  /**
+   * Rounds (newer matches): each unit acts once a round; the sides take turns, and a side with no unit left to act
+   * waits while the other finishes. Then every unit is fresh again, and the side that ran out first leads the next
+   * round. Left out, the sides simply alternate turns (older matches).
+   */
+  rounds?: Rounds;
+}
+
+export interface Rounds {
+  /** Rounds finished so far. */
+  n: number;
+  /** Who took the round's first turn. */
+  lead: Side;
+  /** Each side's units that have acted this round. */
+  done: Record<Side, number[]>;
+  /** The side that ran out of units to act first this round, once one has. */
+  out?: Side;
+  /** Whose turn it is. */
+  mover: Side;
+}
+
+/** Whether a side still has a unit that may act this round. */
+export const canAct = (w: World, s: Side) => w.bodies.some((b) => b.side === s && !b.out && !w.rounds?.done[s].includes(b.i));
+
+/** After `side`'s turn (with unit `u`): whose turn is next, and a new round when neither side has a unit left to act. */
+export function nextMover(w: World, side: Side, u: number | undefined): void {
+  const r = w.rounds;
+  if (!r) return;
+  if (u !== undefined && !r.done[side].includes(u)) r.done[side].push(u);
+  for (const s of [side, other(side)]) if (!r.out && !canAct(w, s)) r.out = s;
+  const o = other(side);
+  if (canAct(w, o)) r.mover = o;
+  else if (canAct(w, side)) r.mover = side;
+  else {
+    r.n++;
+    r.lead = r.out ?? o;
+    r.done = { a: [], b: [] };
+    r.out = undefined;
+    r.mover = r.lead;
+    w.notes.push(`Round ${r.n + 1} begins: every unit may act again.`);
+  }
 }
 
 const OFFSETS = Array.from({ length: 12 }, (_, k) => [cosDeg(k * 30), sinDeg(k * 30)] as const);
@@ -108,8 +159,94 @@ const grounded = (g: Ground, b: Body) => solidAt(g, b.x, b.y + b.r + 1) || solid
 /** Turn `n`'s wind, from the match seed: the same for both players. */
 export const windOf = (seed: number, n: number) => (rng(mix(seed, 7919 + n))() * 2 - 1) * SKIRMISH.wind;
 
+/**
+ * Where a body of radius `r` comes to rest from (x, y): lifted clear of any ground it's in, then let down onto what's
+ * under it. Undefined if there's nowhere (off the field, or only water below).
+ */
+export function standSpot(g: Ground, x: number, y: number, r: number, water: number): { x: number; y: number } | undefined {
+  if (!(x >= r && x <= g.w - r)) return undefined;
+  let cy = Math.round(y);
+  for (let k = 0; overlaps(g, x, cy, r); k++) {
+    if (k > 400 || cy < r) return undefined;
+    cy--;
+  }
+  while (!overlaps(g, x, cy + 1, r)) {
+    cy++;
+    if (cy + r > water - 4) return undefined;
+  }
+  if (cy + r > water - 4) return undefined;
+  return { x, y: cy };
+}
+
+/** Each side's deployment zone, [from x, to x]. */
+export const zoneOf = (side: Side): [number, number] =>
+  side === 'a' ? [0, SKIRMISH.w * DEPLOY.zone] : [SKIRMISH.w * (1 - DEPLOY.zone), SKIRMISH.w];
+
+/** The units a step places. */
+export function stepUnits(w: World, step: SetupStep): number[] {
+  return w.armies[step.side].units.map((u, i) => ((step.kind === 'deploy' ? !u.ambush : u.ambush || u.scout) ? i : -1)).filter((i) => i >= 0);
+}
+
+const gapOf = (a: { x: number; y: number; r: number }, b: { x: number; y: number }, r: number) => root((a.x - b.x) ** 2 + (a.y - b.y) ** 2) - a.r - r;
+
+/** Where unit `i` of the step's side would stand if put at (x, y), or why it can't go there. */
+export function placeAt(w: World, step: SetupStep, i: number, x: number, y: number): { x: number; y: number } | string {
+  const b = bodyOf(w, step.side, i);
+  const u = w.armies[step.side].units[i];
+  if (!b || !u || !stepUnits(w, step).includes(i)) return "That unit isn't placed now.";
+  const spot = standSpot(w.ground, x, y, b.r, w.water);
+  if (!spot) return "It can't stand there.";
+  const foes = w.bodies.filter((o) => !o.out && o.side !== step.side);
+  const clear = (inch: number) => foes.every((o) => gapOf(o, spot, b.r) >= inch * SKIRMISH.inch);
+  const [e0, e1] = zoneOf(other(step.side));
+  const inEnemy = spot.x >= e0 && spot.x <= e1;
+  const free = step.kind === 'late' ? u.ambush : u.immobile;
+  if (free) {
+    if (inEnemy) return "Not in the enemy's deployment zone.";
+    if (!clear(DEPLOY.gap)) return `At least ${DEPLOY.gap}" from every enemy.`;
+  } else if (step.kind === 'deploy') {
+    const [z0, z1] = zoneOf(step.side);
+    if (spot.x < z0 || spot.x > z1) return 'Inside your deployment zone.';
+  } else {
+    // A Scout's move.
+    if (root((spot.x - b.x) ** 2 + (spot.y - b.y) ** 2) > DEPLOY.scout * SKIRMISH.inch) return `Within ${DEPLOY.scout}" of where it stands.`;
+    if (!clear(DEPLOY.near)) return `At least ${DEPLOY.near}" from every enemy.`;
+  }
+  if (w.bodies.some((o) => o !== b && !o.out && gapOf(o, spot, b.r) < 2)) return 'Something is already there.';
+  return spot;
+}
+
+/**
+ * Play a step of deployment: its units come onto the field (where they spawned, unless placed), then each placement
+ * in order, each checked against the field as it then stands. One that can't go where it's put stays where it was.
+ * Returns, for each placement, where it went or why not.
+ */
+export function applySetup(w: World, step: SetupStep, list: Placement[]): ({ x: number; y: number } | string)[] {
+  const units = stepUnits(w, step);
+  const mine = (i: number) => bodyOf(w, step.side, i);
+  // A deploy step brings its units on at once; Ambushers come on as each is placed (and the rest at the end).
+  if (step.kind === 'deploy') for (const i of units) { const b = mine(i); if (b && b.out === 'reserve') b.out = undefined; }
+  const done = new Set<number>();
+  const res = list.map(([i, x, y]) => {
+    if (done.has(i)) return 'Placed already.';
+    const b = mine(i);
+    const was = b?.out;
+    if (b && was === 'reserve') b.out = undefined;
+    const at = placeAt(w, step, i, x, y);
+    if (typeof at === 'string') {
+      if (b && was === 'reserve') b.out = 'reserve';
+      return at;
+    }
+    done.add(i);
+    Object.assign(b!, { x: at.x, y: at.y, vx: 0, vy: 0, air: false, peak: at.y });
+    return at;
+  });
+  for (const i of units) { const b = mine(i); if (b && b.out === 'reserve') b.out = undefined; }
+  return res;
+}
+
 /** Spread the side's units over its third of the field, each on the ground. */
-function spawn(g: Ground, side: Side, units: SkUnit[], seed: number): Body[] {
+function spawn(g: Ground, side: Side, units: SkUnit[], seed: number, careful = false): Body[] {
   const r = rng(mix(seed, side === 'a' ? 11 : 13));
   const lo = side === 'a' ? 110 : g.w * 0.64;
   const hi = side === 'a' ? g.w * 0.36 : g.w - 110;
@@ -119,16 +256,30 @@ function spawn(g: Ground, side: Side, units: SkUnit[], seed: number): Body[] {
     let x = lo + ((i + 0.5) / n) * (hi - lo) + (r() - 0.5) * ((hi - lo) / n) * 0.6;
     // Not over a drop into the water.
     for (let k = 0; k < 400 && surfaceY(g, x) > SKIRMISH.water - 30; k++) x += side === 'a' ? 3 : -3;
-    const y = surfaceY(g, x) - rad - 1;
+    let y = surfaceY(g, x) - rad - 1;
+    // Not in the rock: on a slope or by a boulder, lift it clear and let it down (newer matches; older ones replay as they were).
+    if (careful) {
+      for (let k = 0; k < 200; k++, x += side === 'a' ? 3 : -3) {
+        const s = standSpot(g, x, surfaceY(g, x) - rad - 1, rad, SKIRMISH.water - 26);
+        if (s) { y = s.y; break; }
+      }
+    }
     return { side, i, x, y, vx: 0, vy: 0, r: rad, hp: u.size * u.tough, max: u.size * u.tough, air: false, peak: y, face: side === 'a' ? 1 : -1 };
   });
 }
 
-/** A fresh field. `style` picks the ground generator (see makeGround); a match stores the one it began on. */
-export function newWorld(seed: number, a: Army, b: Army, style: 1 | 2 = 1): World {
+/**
+ * A fresh field. `style` picks the ground generator (see makeGround); a match stores the one it began on. With
+ * `deploy`, every unit starts off the field, waiting to be deployed (see applySetup).
+ */
+export function newWorld(seed: number, a: Army, b: Army, style: 1 | 2 = 1, deploy = false, rounds?: Side): World {
   const ground = makeGround(seed, style);
-  const bodies = [...spawn(ground, 'a', a.units, seed), ...spawn(ground, 'b', b.units, seed)];
-  return { seed, ground, armies: { a, b }, bodies, water: SKIRMISH.water, turn: 0, wind: windOf(seed, 0), last: { a: -1, b: -1 }, tick: 0, fx: [], dirty: [], notes: [] };
+  const bodies = [...spawn(ground, 'a', a.units, seed, deploy), ...spawn(ground, 'b', b.units, seed, deploy)];
+  if (deploy) for (const x of bodies) x.out = 'reserve';
+  return {
+    seed, ground, armies: { a, b }, bodies, water: SKIRMISH.water, turn: 0, wind: windOf(seed, 0), last: { a: -1, b: -1 }, tick: 0, fx: [], dirty: [], notes: [],
+    ...(rounds ? { rounds: { n: 0, lead: rounds, done: { a: [], b: [] }, mover: rounds } } : {}),
+  };
 }
 
 const fx = (w: World, f: Omit<Fx, 'tick'>) => w.fx.push({ ...f, tick: w.tick });
@@ -310,7 +461,8 @@ export class TurnRunner {
     w.fx = [];
     w.notes = [];
     w.wind = windOf(w.seed, w.turn);
-    if (input.fly && this.unit.flying) {
+    if (this.unit.immobile) this.left = 0;
+    else if (input.fly && this.unit.flying) {
       const dx = input.fly[0] - b.x;
       const dy = input.fly[1] - b.y;
       const d = root(dx * dx + dy * dy);
@@ -559,6 +711,7 @@ export class TurnRunner {
       b.vy = 0;
     }
     w.last[this.side] = this.input.u;
+    nextMover(w, this.side, this.input.u);
     w.turn++;
     if (w.turn >= SKIRMISH.sudden.turn) {
       w.water -= SKIRMISH.sudden.rise;
@@ -632,6 +785,7 @@ export const blastRadius = (gun: SkGun) => (gun.blast > 1 ? SKIRMISH.crater.blas
 export function cloneWorld(w: World): World {
   return {
     ...w, ground: { ...w.ground, solid: w.ground.solid.slice() }, bodies: w.bodies.map((b) => ({ ...b })), last: { ...w.last },
+    ...(w.rounds ? { rounds: { ...w.rounds, done: { a: [...w.rounds.done.a], b: [...w.rounds.done.b] } } } : {}),
     fx: [], dirty: [], notes: [],
   };
 }

@@ -15,6 +15,10 @@ export interface Overlay {
   /** How far it can go: a ring for a flier, a band for a walker. */
   reach?: { x: number; y: number; r: number; flying: boolean };
   aim?: [number, number][];
+  /** Deployment zones, shaded across the field's height. */
+  zones?: { x0: number; x1: number; color: string }[];
+  /** Rings on the field: how near an enemy a unit may go, how far a Scout may move. */
+  rings?: { x: number; y: number; r: number; color: string }[];
   /** The aim handle, on the screen: a line from the body to a knob to drag (dim until an aim is set). */
   handle?: { x0: number; y0: number; x: number; y: number; set: boolean };
   shots: Shot[];
@@ -203,6 +207,21 @@ export function drawField(ctx: CanvasRenderingContext2D, w: World, cam: Cam, vw:
     ctx.setLineDash([4, 5]);
     ctx.beginPath();
     o.aim.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Deployment.
+  for (const z of o.zones ?? []) {
+    ctx.fillStyle = z.color;
+    ctx.fillRect(X(z.x0), Y(0), (z.x1 - z.x0) * cam.s, w.ground.h * cam.s);
+  }
+  for (const r of o.rings ?? []) {
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.arc(X(r.x), Y(r.y), r.r * cam.s, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   }

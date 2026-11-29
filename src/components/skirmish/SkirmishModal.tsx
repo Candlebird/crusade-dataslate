@@ -5,10 +5,10 @@ import { useStore } from '../../model/store';
 import { useCloud } from '../../cloud/CloudSync';
 import { unitName } from '../../rules/battle';
 import { armyOf, fieldable, listPoints, listProblem } from '../../rules/skirmish/army';
-import { acceptDoc, challengeDoc, declineDoc, matchOf, resignDoc, sideOf, turnDoc, type SkirmishDoc } from '../../rules/skirmish/cloud';
-import { SKIRMISH, other, type Side } from '../../rules/skirmish/data';
+import { acceptDoc, challengeDoc, declineDoc, matchOf, resignDoc, setupDoc, sideOf, turnDoc, type SkirmishDoc } from '../../rules/skirmish/cloud';
+import { DEPLOY, SKIRMISH, other, type Side } from '../../rules/skirmish/data';
 import { newMatch, type Match } from '../../rules/skirmish/game';
-import type { TurnInput } from '../../rules/skirmish/sim';
+import type { Placement, TurnInput } from '../../rules/skirmish/sim';
 import { Modal, toast } from '../ui';
 import { SkirmishPlay } from './SkirmishPlay';
 import { firebase, useSkirmishes } from './useSkirmishes';
@@ -146,6 +146,19 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     const fb = await firebase();
     await fb.updateSkirmish(playing.id, playing.turns, (cur) => turnDoc(cur, t));
   }, [playing]);
+  const onCloudSetup = useCallback(async (list: Placement[]) => {
+    if (!playing) return;
+    const fb = await firebase();
+    await fb.updateSkirmish(playing.id, playing.turns, (cur) => setupDoc(cur, list));
+  }, [playing]);
+  const onPracticeSetup = useCallback(async (list: Placement[]) => {
+    setPractice((p) => {
+      if (!p) return p;
+      const next = { ...p, match: { ...p.match, deploy: [...(p.match.deploy ?? []), list] } };
+      savePractice(force.id, next);
+      return next;
+    });
+  }, [force.id]);
   const onPracticeTurn = useCallback(async (t: TurnInput) => {
     setPractice((p) => {
       if (!p) return p;
@@ -158,7 +171,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
   if (view.k === 'play' && playing && playMatch?.b && me) {
     const mySide = sideOf(playing, me)!;
     return (
-      <SkirmishPlay match={playMatch} mine={[mySide]} names={{ a: playing.names.a, b: playing.names.b }} onTurn={onCloudTurn}
+      <SkirmishPlay match={playMatch} mine={[mySide]} names={{ a: playing.names.a, b: playing.names.b }} onTurn={onCloudTurn} onSetup={onCloudSetup}
         onResign={playing.status === 'active' ? () => act(async () => {
           const fb = await firebase();
           await fb.updateSkirmish(playing.id, playing.turns, (cur) => resignDoc(cur, me));
@@ -170,7 +183,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     const m = practice.match;
     return (
       <SkirmishPlay match={m} mine={practice.bot ? ['a'] : ['a', 'b']} bot={practice.bot ? 'b' : undefined}
-        names={{ a: m.a.player, b: practice.bot ? 'Bot' : m.b!.player }} onTurn={onPracticeTurn}
+        names={{ a: m.a.player, b: practice.bot ? 'Bot' : m.b!.player }} onTurn={onPracticeTurn} onSetup={onPracticeSetup}
         onClose={() => setView({ k: 'lobby' })} />
     );
   }
@@ -243,8 +256,12 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
       {view.k === 'lobby' && (
         <>
           <p className="small muted">
-            A turn-based artillery duel: {SKIRMISH.points} pts a side on a field you can blow apart. Each turn, one of your
-            units walks, flies, or leaps (aimed like a shot), then every ranged weapon fires on its own aim. Melee weapons strike
+            A turn-based artillery duel: {SKIRMISH.points} pts a side on a field you can blow apart. First both sides deploy in
+            their own zone. Ambushers then go anywhere outside the enemy zone, at least {DEPLOY.gap}" from every enemy, and Scouts
+            move up to {DEPLOY.scout}". Immobile units deploy like Ambushers but never move. Play goes in rounds: the sides take
+            turns, and each unit acts once a round. A side with no unit left waits until the other side has used all of its
+            units. Each turn, one of your units walks, flies, or leaps (aimed like a shot), then every ranged weapon fires on its
+            own aim. Melee weapons strike
             whatever enemy it lands on or walks into. All its models fight, and it loses models as it takes wounds. Wind pushes
             every shot except Indirect ones. Long falls hurt, the water drowns, and from turn {SKIRMISH.sudden.turn} the water rises.
           </p>

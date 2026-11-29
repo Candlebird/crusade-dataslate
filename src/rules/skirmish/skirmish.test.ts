@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { newForce, newUnit } from '../../model/factory';
 import type { Unit, Weapon } from '../../model/types';
 import { armyOf, listProblem, skUnit } from './army';
-import { botTurn } from './bot';
-import { SKIRMISH } from './data';
-import { moverOf, newMatch, outcome, replay, restProblem, playTurn, turnProblem, type Match } from './game';
+import { botSetup, botTurn } from './bot';
+import { DEPLOY, SKIRMISH } from './data';
+import { moverIn, moverOf, newMatch, outcome, pendingSetup, replay, restProblem, playTurn, setupSteps, toMove, turnProblem, type Match } from './game';
 import { cosDeg, root, sinDeg } from './math';
-import { blastRadius, bodyOf, contactFoe, leapSpeed, modelsLeft, newWorld, outOfReach, trace, TurnRunner, volley, type Body, type World } from './sim';
+import { applySetup, placeAt, zoneOf, blastRadius, bodyOf, contactFoe, leapSpeed, modelsLeft, newWorld, outOfReach, trace, TurnRunner, volley, type Body, type World } from './sim';
 import { fieldKind, FIELDS, makeGround, solidAt, surfaceY } from './terrain';
 
 const gun = (name: string, range: number, attacks: number, rules: string[] = [], count = 1): Weapon => ({ id: name, name, count, range, attacks, rules, traits: [] });
@@ -24,8 +24,43 @@ function match(seed = 42, ground: 1 | 2 = 1): Match {
   const m = newMatch(armyOf(fa, [rifles, mortar, brutes, flyer], 'a@x', 'Ann', '#8fc7ff'), seed);
   m.b = armyOf(fb, [rifles, mortar, brutes, flyer], 'b@x', 'Bo', '#ff8a6a');
   if (ground === 1) delete m.ground;
+  // The older tests play without deployment or rounds (the sides alternating); those have tests of their own below.
+  delete m.deploy;
+  delete m.rounds;
   return m;
 }
+
+/** A new match as players get one: varied ground, deployment, rounds. */
+function fresh(seed: number, a: Unit[] = [rifles, mortar, brutes, flyer], b: Unit[] = [rifles, mortar, brutes, flyer]): Match {
+  const m = newMatch(armyOf(newForce('Alpha'), a, 'a@x', 'Ann', '#8fc7ff'), seed);
+  m.b = armyOf(newForce('Beta'), b, 'b@x', 'Bo', '#ff8a6a');
+  return m;
+}
+
+/** Play a whole match by the bot, deployment and all. */
+function botGame(m: Match, cap = 300) {
+  for (let k = 0; k < 6; k++) {
+    const st = pendingSetup(m);
+    if (!st) break;
+    m.deploy!.push(botSetup(replay(m), st));
+  }
+  const w = replay(m);
+  while (!outcome(w) && m.turns.length < cap) {
+    const t = botTurn(w, moverIn(w, m));
+    m.turns.push(t);
+    playTurn(w, m, t);
+  }
+  return w;
+}
+
+const inRock = (w: World, b: Body) => {
+  if (solidAt(w.ground, b.x, b.y)) return true;
+  for (let k = 0; k < 12; k++) {
+    const a = (k * Math.PI) / 6;
+    if (solidAt(w.ground, b.x + Math.cos(a) * b.r * 0.8, b.y + Math.sin(a) * b.r * 0.8)) return true;
+  }
+  return false;
+};
 
 /** A fingerprint of a field: every body and a sample of the ground. */
 function print(w: World): string {
@@ -341,6 +376,183 @@ describe('skirmish reach', () => {
     expect(outOfReach(w, b, spit)).toBe(false);
   });
 });
+
+const ambushers = unit({ id: 'am', name: 'Stalkers', size: 3, rules: ['Ambush'], weapons: [gun('Blades', 0, 2, [], 3)] });
+const scouts = unit({ id: 'sc', name: 'Rangers', size: 3, rules: ['Scout'], weapons: [gun('Carbine', 18, 1, [], 3)] });
+const gunline = unit({ id: 'gl', name: 'Battery', size: 1, tough: 3, rules: ['Immobile'], weapons: [gun('Cannon', 36, 2, ['Blast(3)'])] });
+
+describe('skirmish deployment', () => {
+  it('reads Ambush, Scout and Immobile from the unit', () => {
+    expect(skUnit(ambushers).ambush).toBe(true);
+    expect(skUnit(scouts).scout).toBe(true);
+    expect(skUnit(gunline).immobile).toBe(true);
+    expect(skUnit(rifles).ambush).toBeUndefined();
+  });
+
+  it('nobody starts in the rock', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const m = fresh(seed);
+      for (const st of setupSteps(m)) { void st; m.deploy!.push([]); }
+      const w = replay(m);
+      for (const b of w.bodies) {
+        expect(b.out).toBeUndefined();
+        expect(inRock(w, b)).toBe(false);
+      }
+    }
+  });
+
+  it('the side going second deploys first, then the other; then each places Ambushers and moves Scouts', () => {
+    const m = fresh(5, [rifles, ambushers], [rifles, scouts]);
+    const second = m.first === 'a' ? 'b' : 'a';
+    const steps = setupSteps(m);
+    expect(steps.map((x) => x.kind)).toEqual(['deploy', 'deploy', 'late', 'late']);
+    expect(steps[0].side).toBe(second);
+    expect(steps[1].side).toBe(m.first);
+    expect(steps[2].side).toBe(second);
+    expect(toMove(m)).toBe(second);
+    // Before deploying, a side's units aren't on the field; ambushers wait for the late step.
+    let w = replay(m);
+    expect(w.bodies.every((b) => b.out === 'reserve')).toBe(true);
+    m.deploy!.push([], []);
+    w = replay(m);
+    expect(bodyOf(w, 'a', 1)!.out).toBe('reserve');
+    expect(bodyOf(w, 'a', 0)!.out).toBeUndefined();
+    m.deploy!.push([], []);
+    expect(pendingSetup(m)).toBeUndefined();
+    expect(toMove(m)).toBe(m.first);
+    expect(bodyOf(replay(m), 'a', 1)!.out).toBeUndefined();
+    // A side with no Ambushers or Scouts skips the late step.
+    expect(setupSteps(fresh(5, [rifles], [rifles])).length).toBe(2);
+  });
+
+  it('most units deploy in their own zone; Ambushers and Immobile units anywhere outside the enemy zone, clear of enemies', () => {
+    const m = fresh(9, [rifles, ambushers, gunline], [rifles, scouts]);
+    const st = (side: 'a' | 'b', kind: 'deploy' | 'late') => ({ side, kind });
+    // Get both sides on the field.
+    const order = setupSteps(m);
+    const w = replay(m);
+    applySetup(w, order[0], []);
+    applySetup(w, order[1], []);
+    const top = (x: number) => surfaceY(w.ground, x) - 40;
+    const [, a1] = zoneOf('a');
+    const [b0] = zoneOf('b');
+    const mid = Math.round((a1 + b0) / 2);
+    // A regular unit: in its zone, not out of it.
+    expect(typeof placeAt(w, st('a', 'deploy'), 0, 200, top(200))).toBe('object');
+    expect(placeAt(w, st('a', 'deploy'), 0, mid, top(mid))).toMatch(/zone/);
+    // Immobile: anywhere outside the enemy zone, but not in it.
+    expect(placeAt(w, st('a', 'deploy'), 2, b0 + 60, top(b0 + 60))).toMatch(/enemy/);
+    const gl = placeAt(w, st('a', 'deploy'), 2, mid, top(mid));
+    if (typeof gl === 'string') expect(gl).toMatch(/from every enemy|stand/);
+    // An Ambusher: not near an enemy.
+    const foe = w.bodies.find((b) => b.side === 'b' && !b.out)!;
+    for (const o of w.bodies) if (o.side === 'b' && o !== foe) o.out = 'lost';
+    foe.x = mid;
+    foe.y = standSpotY(w, mid, foe.r);
+    expect(placeAt(w, st('a', 'late'), 1, mid + 60, top(mid + 60))).toMatch(/from every enemy/);
+    const far = Math.round(mid - (DEPLOY.gap + 3) * SKIRMISH.inch);
+    const ok = placeAt(w, st('a', 'late'), 1, far, top(far));
+    if (typeof ok === 'string') expect(ok).toMatch(/stand|already/);
+    else expect(Math.abs(ok.x - foe.x)).toBeGreaterThan(DEPLOY.gap * SKIRMISH.inch);
+    // A regular unit has nothing to do in the late step.
+    expect(placeAt(w, st('a', 'late'), 0, 200, top(200))).toMatch(/isn't placed/);
+  });
+
+  it('a Scout moves a short way before the game, no further', () => {
+    const m = fresh(13, [rifles], [rifles, scouts]);
+    const steps = setupSteps(m);
+    const w = replay(m);
+    applySetup(w, steps[0], []);
+    applySetup(w, steps[1], []);
+    const late = steps[2];
+    expect(late).toEqual({ side: 'b', kind: 'late' });
+    const b = bodyOf(w, 'b', 1)!;
+    const near = Math.round(b.x - 5 * SKIRMISH.inch);
+    const farX = Math.round(b.x - (DEPLOY.scout + 4) * SKIRMISH.inch);
+    expect(placeAt(w, late, 1, farX, surfaceY(w.ground, farX) - 40)).toMatch(/Within/);
+    const r = applySetup(w, late, [[1, near, surfaceY(w.ground, near) - 40]]);
+    if (typeof r[0] !== 'string') expect(b.x).toBeCloseTo(near, 5);
+  });
+
+  it('an Immobile unit fires but never moves', () => {
+    const m = fresh(3, [gunline, rifles], [rifles]);
+    for (const st of setupSteps(m)) { void st; m.deploy!.push([]); }
+    const w = replay(m);
+    const side = 'a';
+    expect(turnProblem(w, side, { u: 0, to: 300, aims: [] })).toMatch(/can't move/);
+    expect(turnProblem(w, side, { u: 0, leap: [450, 80], aims: [] })).toMatch(/can't move/);
+    expect(turnProblem(w, side, { u: 0, aims: [[0, 450, 60]] })).toBeUndefined();
+    // The bot never tries to move it.
+    const b = bodyOf(w, 'a', 0)!;
+    w.rounds!.mover = 'a';
+    const t = botTurn(w, 'a');
+    if (t.u === 0) expect(t.to === undefined && t.leap === undefined && t.fly === undefined).toBe(true);
+    void b;
+  });
+
+  it('bot games with deployment and rounds replay the same and finish, and the cloud counts each step', async () => {
+    for (const seed of [2, 17]) {
+      const m = fresh(seed, [rifles, ambushers, gunline, scouts], [rifles, mortar, brutes, flyer]);
+      const w = botGame(m);
+      expect(outcome(w)).toBeTruthy();
+      expect(print(replay(JSON.parse(JSON.stringify(m)) as Match))).toBe(print(w));
+    }
+    const { acceptDoc, challengeDoc, setupDoc, turnDoc } = await import('./cloud');
+    const m = fresh(21);
+    const b = m.b!;
+    delete m.b;
+    let d = acceptDoc(challengeDoc('x', m, 'b@x', 'Bo'), b);
+    const mm = { ...m, b };
+    const second = mm.first === 'a' ? 'b' : 'a';
+    expect(d.next).toBe(second === 'a' ? 'a@x' : 'b@x');
+    expect(() => turnDoc(d, { u: 0, aims: [] })).toThrow(/Deployment/);
+    d = setupDoc(d, []);
+    expect(d.turns).toBe(1);
+    expect(d.next).toBe(mm.first === 'a' ? 'a@x' : 'b@x');
+    d = setupDoc(d, []);
+    expect(() => setupDoc(d, [])).toThrow(/over/);
+    d = turnDoc(d, { u: 0, aims: [] });
+    expect(d.turns).toBe(3);
+  });
+});
+
+describe('skirmish rounds', () => {
+  it('every unit acts once a round; a side that runs out waits, and leads the next round', () => {
+    const m = fresh(31, [rifles, mortar, brutes], [rifles]);
+    for (const st of setupSteps(m)) { void st; m.deploy!.push([]); }
+    const w = replay(m);
+    const r = w.rounds!;
+    const order: string[] = [];
+    // Each turn, the side up uses its first unit that may still act, and does nothing else.
+    const go = () => {
+      const s = moverIn(w, m);
+      const u = w.bodies.find((b) => b.side === s && !b.out && !restProblem(w, s, b.i))!;
+      order.push(s);
+      const t = { u: u.i, aims: [] };
+      m.turns.push(t);
+      playTurn(w, m, t);
+    };
+    for (let k = 0; k < 4; k++) go();
+    // Round one: four turns, a's three units and b's one; b ran out after its one turn and waited.
+    expect(order.filter((x) => x === 'a').length).toBe(3);
+    expect(order.filter((x) => x === 'b').length).toBe(1);
+    expect(r.n).toBe(1);
+    // b ran out first, so b leads round two.
+    expect(r.lead).toBe('b');
+    expect(moverIn(w, m)).toBe('b');
+    expect(r.done.a).toEqual([]);
+    // A unit that has acted can't act again this round.
+    go();
+    expect(restProblem(w, 'b', 0)).toMatch(/this round/);
+    expect(moverIn(w, m)).toBe('a');
+    expect(print(replay(m))).toBe(print(w));
+  });
+});
+
+/** The y a body of radius r would stand at in column x (top surface). */
+function standSpotY(w: World, x: number, r: number) {
+  return surfaceY(w.ground, x) - r - 1;
+}
 
 describe('skirmish turns', () => {
   it('turns alternate, and a unit rests a turn unless it is its side last', () => {

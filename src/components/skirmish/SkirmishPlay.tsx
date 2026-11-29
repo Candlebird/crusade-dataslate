@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { SKIRMISH, type Side } from '../../rules/skirmish/data';
-import { moverOf, outcome, replay, restProblem, strength, type Match } from '../../rules/skirmish/game';
-import { botTurn } from '../../rules/skirmish/bot';
+import { DEPLOY, SKIRMISH, other, type Side } from '../../rules/skirmish/data';
+import { moverIn, outcome, pendingSetup, replay, restProblem, strength, type Match } from '../../rules/skirmish/game';
+import { botSetup, botTurn } from '../../rules/skirmish/bot';
 import { fieldKind } from '../../rules/skirmish/terrain';
+import { applySetup, canAct, stepUnits, zoneOf, type Placement } from '../../rules/skirmish/sim';
 import { bodyOf, cloneWorld, contactFoe, gunNames, modelsLeft, outOfReach, moveBudget, trace, TurnRunner, unitOf, volley, type Body, type TurnInput, type World } from '../../rules/skirmish/sim';
 import { Icon } from '../Icon';
 import { toast } from '../ui';
@@ -22,6 +23,8 @@ export interface PlayProps {
   names: Record<Side, string>;
   /** Send a turn: the parent stores it and hands back the match with it added. */
   onTurn: (t: TurnInput) => Promise<void>;
+  /** Send a deployment step. */
+  onSetup: (list: Placement[]) => Promise<void>;
   onResign?: () => void;
   onClose: () => void;
 }
@@ -39,12 +42,12 @@ const NOTES_KEY = 'skirmish.notesHidden';
 /** Zoom: each button press, the most in (times filling the screen), and the margin round the whole field at the most out. */
 const ZOOM = { step: 1.25, max: 3, margin: 0.92 };
 
-export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClose }: PlayProps) {
+export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResign, onClose }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // The field shows the turns before the newest one, so that one plays out on opening (unless it was this device's).
   const startAt = useMemo(() => {
     const n = match.turns.length;
-    return n > 0 && !mine.includes(moverOf(match, n - 1)) ? n - 1 : n;
+    return n > 0 && !mine.includes(moverIn(replay(match, n - 1), match)) ? n - 1 : n;
     // Only on opening.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -86,15 +89,32 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
   const w = world.current;
   const over = outcome(w);
   const moving = runner.current !== null || applied.current < match.turns.length;
-  const side = moverOf(match, w.turn);
-  const myTurn = !over && !moving && mine.includes(side) && bot !== side;
+  // Deployment first (newer matches), then turns.
+  const step = pendingSetup(match);
+  const side = step ? step.side : moverIn(w, match);
+  const myTurn = !step && !over && !moving && mine.includes(side) && bot !== side;
+  const mySetup = !!step && !over && mine.includes(step.side) && bot !== step.side;
+  // This deployment step as planned so far: [unit, x, y], applied in order to a copy of the field.
+  const [placed, setPlaced] = useState<Placement[]>([]);
+  const [placing, setPlacing] = useState<number | null>(null);
+  const [placeWhy, setPlaceWhy] = useState('');
+  const stepKey = match.deploy?.length ?? 0;
+  const setupW = useMemo(() => {
+    if (!step) return null;
+    const copy = cloneWorld(w);
+    applySetup(copy, step, mySetup ? placed : []);
+    return copy;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step?.side, step?.kind, stepKey, placed, mySetup, w]);
+  const toPlace = step && mySetup ? stepUnits(w, step) : [];
+  const placingNow = placing !== null && toPlace.includes(placing) ? placing : (toPlace[0] ?? null);
 
   // The unit to act: the first that may, until the player picks another.
   const pickable = myTurn ? w.bodies.filter((b) => b.side === side && !b.out && !restProblem(w, side, b.i)) : [];
   const selBody = myTurn ? (sel !== null && pickable.some((b) => b.i === sel) ? bodyOf(w, side, sel) : pickable[0]) : undefined;
   const selUnit = selBody ? unitOf(w, selBody) : undefined;
-  // A flier has no walk: it flies.
-  const mode: Mode = selUnit?.flying && rawMode === 'move' ? 'jump' : rawMode;
+  // A flier has no walk: it flies. An Immobile unit only aims.
+  const mode: Mode = selUnit?.immobile ? 'aim' : selUnit?.flying && rawMode === 'move' ? 'jump' : rawMode;
   const ranged = selUnit ? selUnit.guns.map((x, i) => (x.melee ? -1 : i)).filter((i) => i >= 0) : [];
   const blades = selUnit ? selUnit.guns.filter((x) => x.melee) : [];
   const g = ranged.includes(gun) ? gun : (ranged[0] ?? -1);
@@ -126,6 +146,19 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     return trace(preview.w, preview.b, selUnit.guns[g], cur.ang, cur.pow, 3).path.slice(0, 16);
   }, [preview, selUnit, g, cur.ang, cur.pow, cur.hold, mode, leap]);
 
+  // A new deployment step: build the field again with it (nothing has been blown away yet).
+  const setupSeen = useRef(stepKey);
+  useEffect(() => {
+    if (setupSeen.current === stepKey) return;
+    setupSeen.current = stepKey;
+    world.current = replay(match, applied.current);
+    painter.current = null;
+    setPlaced([]);
+    setPlacing(null);
+    setPlaceWhy('');
+    redraw();
+  }, [stepKey, match]);
+
   // New turns: play each out in order.
   useEffect(() => {
     if (match.turns.length < applied.current) {
@@ -144,14 +177,16 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     return () => { document.body.style.overflow = was; };
   }, []);
 
-  // The bot's move, a moment after the field settles.
+  // The bot's move (or deployment), a moment after the field settles.
   useEffect(() => {
     if (!bot || over || moving || side !== bot) return;
+    const st = pendingSetup(matchRef.current);
     const t = setTimeout(() => {
-      void onTurn(botTurn(world.current, bot));
+      if (st) void onSetup(botSetup(world.current, st));
+      else void onTurn(botTurn(world.current, bot));
     }, 500);
     return () => clearTimeout(t);
-  }, [bot, over, moving, side, onTurn, match.turns.length]);
+  }, [bot, over, moving, side, onTurn, onSetup, match.turns.length, stepKey]);
 
   // Reset the plan when the turn changes hands.
   useEffect(() => {
@@ -172,8 +207,20 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     : mode === 'jump' && !selUnit.flying && selBody
       ? { ox: selBody.x, oy: selBody.y, ang: leap?.[0] ?? (side === 'a' ? 450 : 1350), pow: leap?.[1] ?? 50, set: !!leap }
       : undefined;
-  const view = useRef({ sel: selBody, ghost: preview?.b, aim, reach, handle });
-  view.current = { sel: selBody, ghost: preview?.b, aim, reach, handle };
+  // Deployment: the zones, and rings for how near the enemy the unit being placed may go (or how far a Scout may move).
+  const placeBody = setupW && placingNow !== null ? bodyOf(setupW, step!.side, placingNow) : undefined;
+  const placeUnit = placingNow !== null && step ? w.armies[step.side].units[placingNow] : undefined;
+  const zones = step && mySetup ? (['a', 'b'] as Side[]).map((s) => {
+    const [x0, x1] = zoneOf(s);
+    return { x0, x1, color: s === step.side ? 'rgba(120, 220, 140, 0.10)' : 'rgba(255, 110, 90, 0.10)' };
+  }) : undefined;
+  const free = !!placeUnit && (step?.kind === 'late' ? placeUnit.ambush : placeUnit.immobile);
+  const rings = !step || !mySetup || !setupW || !placeUnit ? undefined
+    : free ? setupW.bodies.filter((o) => !o.out && o.side !== step.side).map((o) => ({ x: o.x, y: o.y, r: o.r + DEPLOY.gap * SKIRMISH.inch, color: 'rgba(255, 140, 110, 0.6)' }))
+    : step.kind === 'late' && placeUnit.scout ? (() => { const b0 = bodyOf(w, step.side, placingNow!); return b0 ? [{ x: b0.x, y: b0.y, r: DEPLOY.scout * SKIRMISH.inch, color: 'rgba(140, 230, 160, 0.7)' }] : undefined; })()
+    : undefined;
+  const view = useRef({ sel: selBody, ghost: preview?.b, aim, reach, handle, setupW, zones, rings, placeBody });
+  view.current = { sel: selBody, ghost: preview?.b, aim, reach, handle, setupW, zones, rings, placeBody };
   const follow = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     let raf = 0;
@@ -189,7 +236,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
       const m = matchRef.current;
       if (!runner.current && applied.current < m.turns.length && !outcome(ww)) {
         const t = m.turns[applied.current];
-        const s = moverOf(m, ww.turn);
+        const s = moverIn(ww, m);
         try {
           runner.current = new TurnRunner(ww, s, t);
         } catch {
@@ -258,9 +305,12 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
       }
       else cm.y = Math.max(-200, Math.min(SKIRMISH.h - vh / cm.s, cm.y));
       const v = view.current;
-      const dim = new Set<Body>(ww.bodies.filter((b) => !b.out && restProblem(ww, b.side, b.i) !== undefined && b.side === moverOf(m, ww.turn)));
-      drawField(ctx, ww, cm, vw, vh, painter.current, {
-        sel: r ? undefined : v.sel, ghost: r ? undefined : v.ghost, aim: r ? undefined : v.aim, reach: r ? undefined : v.reach,
+      // During deployment the field shown is the step as planned.
+      const shown = !r && v.setupW ? v.setupW : ww;
+      const dim = new Set<Body>(shown.bodies.filter((b) => !b.out && !v.setupW && restProblem(shown, b.side, b.i) !== undefined && b.side === moverIn(shown, m)));
+      drawField(ctx, shown, cm, vw, vh, painter.current, {
+        zones: r ? undefined : v.zones, rings: r ? undefined : v.rings,
+        sel: r ? undefined : v.setupW ? v.placeBody : v.sel, ghost: r ? undefined : v.ghost, aim: r ? undefined : v.aim, reach: r ? undefined : v.reach,
         handle: r || !v.handle ? undefined : handleAt(v.handle, vw, vh),
         shots: r?.shots ?? [], colors: { a: ww.armies.a.color, b: ww.armies.b.color }, dim, frame,
       });
@@ -392,6 +442,21 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     }
     const d = drag.current;
     drag.current = null;
+    if (d && !d.moved && mySetup && step && setupW) {
+      const p = toWorld(local(e).x, local(e).y);
+      // A tap on one of the units being placed picks it; anywhere else puts the picked one there.
+      const hit = setupW.bodies.find((b) => b.side === step.side && !b.out && toPlace.includes(b.i) && (b.x - p.x) ** 2 + (b.y - p.y) ** 2 <= (b.r + 6) ** 2);
+      if (hit && hit.i !== placingNow) { setPlacing(hit.i); setPlaceWhy(''); return; }
+      if (placingNow === null) return;
+      const list: Placement[] = [...placed.filter((q) => q[0] !== placingNow), [placingNow, Math.round(p.x), Math.round(p.y)]];
+      const res = applySetup(cloneWorld(w), step, list);
+      const last = res[res.length - 1];
+      if (typeof last === 'string') { setPlaceWhy(last); return; }
+      setPlaceWhy('');
+      // Keep only what still goes (moving one unit can block another's spot).
+      setPlaced(list.filter((_, k) => typeof res[k] !== 'string'));
+      return;
+    }
     if (!d || d.moved || d.aiming || !myTurn || !selBody || !selUnit) return;
     const p = toWorld(local(e).x, local(e).y);
     const other = pickable.find((b) => (b.x - p.x) ** 2 + (b.y - p.y) ** 2 <= (b.r + 6) ** 2);
@@ -438,6 +503,29 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
     }
   };
 
+  const sendSetup = async () => {
+    if (!step || sending) return;
+    setSending(true);
+    try {
+      await onSetup(placed);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setSending(false);
+    }
+  };
+  const tagsOf = (u: { ambush?: boolean; scout?: boolean; immobile?: boolean }) => [u.ambush && 'Ambush', u.scout && 'Scout', u.immobile && 'Immobile'].filter(Boolean).join(', ');
+  const setupHint = !step || !placeUnit ? ''
+    : step.kind === 'deploy'
+      ? placeUnit.immobile
+        ? `${placeUnit.name} is Immobile: put it anywhere outside the enemy's zone (red), at least ${DEPLOY.gap}" from every enemy. It never moves in play.`
+        : `Tap where ${placeUnit.name} goes, inside your zone (green). Units you don't place stay where they are.`
+      : placeUnit.ambush
+        ? `${placeUnit.name} is an Ambusher: put it anywhere outside the enemy's zone, outside the rings (${DEPLOY.gap}" from every enemy).`
+        : `${placeUnit.name} is a Scout: move it up to ${DEPLOY.scout}" (inside its ring), at least ${DEPLOY.near}" from every enemy.`;
+  // In rounds, the side waiting while the other finishes its units.
+  const outNow = w.rounds && !step && !over ? (['a', 'b'] as Side[]).find((s) => !canAct(w, s) && canAct(w, other(s))) : undefined;
+
   const windPct = Math.round((Math.abs(w.wind) / SKIRMISH.wind) * 100);
   const windArrows = w.wind === 0 ? '·' : (w.wind > 0 ? '▶' : '◀').repeat(1 + Math.min(2, Math.floor(windPct / 34)));
   const sudden = SKIRMISH.sudden.turn - w.turn;
@@ -459,7 +547,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
           </div>
         ))}
         <span className="sk-wind" title="Wind: it pushes every shot but Indirect ones">Wind {windArrows} {windPct}%</span>
-        <span className="sk-turn">Turn {w.turn + 1}{match.ground === 2 ? ` · ${fieldKind(match.seed)}` : ''}{sudden > 0 ? ` · water rises in ${sudden}` : ' · water rising'}</span>
+        <span className="sk-turn">{step ? 'Deployment' : w.rounds ? `Round ${w.rounds.n + 1}` : `Turn ${w.turn + 1}`}{match.ground === 2 ? ` · ${fieldKind(match.seed)}` : ''}{sudden > 0 ? ` · water rises in ${sudden}` : ' · water rising'}</span>
         <button className="ghost sk-icon" onClick={() => zoomBy(1 / ZOOM.step)} aria-label="Zoom out">−</button>
         <button className="ghost sk-icon" onClick={() => zoomBy(ZOOM.step)} aria-label="Zoom in">+</button>
       </div>
@@ -478,7 +566,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
       <div className="sk-bottom" ref={bottomBar}>
         {moving && (
           <div className="sk-row">
-            <span className="grow">{names[moverOf(match, w.turn)]}'s turn…</span>
+            <span className="grow">{names[moverIn(w, match)]}'s turn…</span>
             <button onClick={() => { speed.current = SPEED.fast; }}>Faster</button>
             <button onClick={() => { runner.current?.finish(); }}>Skip</button>
           </div>
@@ -486,9 +574,31 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
         {!moving && result && (
           <div className="sk-row"><b className="grow">{result}</b><button className="primary" onClick={onClose}>Done</button></div>
         )}
-        {!moving && !over && !myTurn && (
+        {mySetup && step && (
+          <>
+            {mine.length > 1 && <div className="sk-row small"><b>{names[step.side]}</b>&nbsp;to deploy. Pass the phone.</div>}
+            <div className="sk-row small"><b>{step.kind === 'deploy' ? 'Deploy your units' : 'Ambushers and Scouts'}</b></div>
+            <div className="sk-chips">
+              {toPlace.map((i) => {
+                const u = w.armies[step.side].units[i];
+                const tags = tagsOf(u);
+                return (
+                  <button key={i} className={`sk-chip${i === placingNow ? ' on' : ''}`} onClick={() => { setPlacing(i); setPlaceWhy(''); }}>
+                    {placed.some((q) => q[0] === i) ? '✓ ' : ''}{u.name}{tags && <span className="muted"> {tags}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="sk-row">
+              <span className="grow small">{placeWhy ? <b className="sk-strike">{placeWhy}</b> : setupHint}</span>
+              {placed.length > 0 && <button className="ghost" onClick={() => { setPlaced([]); setPlaceWhy(''); }}>Reset</button>}
+              <button className="primary" disabled={sending} onClick={sendSetup}>Done</button>
+            </div>
+          </>
+        )}
+        {!moving && !over && !myTurn && !mySetup && (
           <div className="sk-row">
-            <span className="grow">{bot === side ? `${names[side]} is thinking…` : `Waiting for ${names[side]} to take their turn.`}</span>
+            <span className="grow">{bot === side ? `${names[side]} is thinking…` : step ? `Waiting for ${names[side]} to deploy.` : `Waiting for ${names[side]} to take their turn.`}</span>
             {onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}
             {onResign && confirmResign && <button className="danger" onClick={onResign}>Resign: they win</button>}
           </div>
@@ -496,6 +606,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
         {myTurn && selBody && selUnit && (
           <>
             {mine.length > 1 && <div className="sk-row small"><b>{names[side]}</b>&nbsp;to play. Pass the phone.</div>}
+            {outNow && <div className="sk-row small muted">{names[outNow]} has no unit left to act this round: {names[other(outNow)]} goes on until the round ends.</div>}
             <div className="sk-chips">
               {w.bodies.filter((b) => b.side === side && !b.out).map((b) => {
                 const why = restProblem(w, side, b.i);
@@ -530,8 +641,8 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onResign, onClos
             )}
             <div className="sk-row">
               <span className="sk-seg">
-                {!selUnit.flying && <button className={mode === 'move' ? 'on' : ''} onClick={() => setMode('move')}>Walk</button>}
-                <button className={mode === 'jump' ? 'on' : ''} onClick={() => setMode('jump')}>{selUnit.flying ? 'Fly' : 'Leap'}</button>
+                {!selUnit.flying && !selUnit.immobile && <button className={mode === 'move' ? 'on' : ''} onClick={() => setMode('move')}>Walk</button>}
+                {!selUnit.immobile && <button className={mode === 'jump' ? 'on' : ''} onClick={() => setMode('jump')}>{selUnit.flying ? 'Fly' : 'Leap'}</button>}
                 {ranged.length > 0 && <button className={mode === 'aim' ? 'on' : ''} onClick={() => setMode('aim')}>Aim</button>}
               </span>
               {mode === 'aim' && g >= 0 ? (

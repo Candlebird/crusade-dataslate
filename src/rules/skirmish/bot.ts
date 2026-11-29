@@ -1,6 +1,6 @@
 import type { Side } from './data';
 import { restProblem } from './game';
-import { blastRadius, bodyOf, cloneWorld, contactFoe, modelsLeft, moveBudget, trace, TurnRunner, unitOf, volley, type Body, type TurnInput, type World } from './sim';
+import { applySetup, blastRadius, bodyOf, cloneWorld, contactFoe, modelsLeft, moveBudget, placeAt, stepUnits, trace, TurnRunner, unitOf, volley, type Body, type Placement, type SetupStep, type TurnInput, type World } from './sim';
 
 // A plain opponent for practice (and the tests' long games). For each unit that may act it tries a few moves: stay,
 // walk toward the nearest foe, and (a unit with melee weapons) a fan of leaps at it. From where each move ends it aims
@@ -52,12 +52,12 @@ export function botTurn(w: World, side: Side): TurnInput {
     const ranged = u.guns.map((g, i) => (g.melee ? -1 : i)).filter((i) => i >= 0);
     const moves: { mv: Partial<TurnInput>; coarse: boolean }[] = [{ mv: {}, coarse: false }];
     const step = Math.min(moveBudget(u), Math.max(0, Math.abs(f.x - b.x) - f.r - b.r - 4));
-    if (step > 10) {
+    if (step > 10 && !u.immobile) {
       moves.push(u.flying
         ? { mv: { fly: [Math.round(b.x + dir * step), Math.round(f.y - f.r - b.r - 2)] }, coarse: true }
         : { mv: { to: Math.round(b.x + dir * step) }, coarse: true });
     }
-    if (melee && !u.flying) {
+    if (melee && !u.flying && !u.immobile) {
       for (const a of [150, 300, 450, 600, 750]) for (const pow of [40, 55, 70, 85, 100]) {
         moves.push({ mv: { leap: [dir > 0 ? a : 1800 - a, pow] }, coarse: true });
       }
@@ -90,4 +90,41 @@ export function botTurn(w: World, side: Side): TurnInput {
     }
   }
   return best.t;
+}
+
+/**
+ * The bot's deployment: most units stay where they spawned; an Immobile unit takes the highest ground it may; an
+ * Ambusher goes as close to an enemy as it may; a Scout moves as far toward the enemy as it may.
+ */
+export function botSetup(w: World, step: SetupStep): Placement[] {
+  const copy = cloneWorld(w);
+  const out: Placement[] = [];
+  const toward = step.side === 'a' ? 1 : -1;
+  // Try the step on a copy so each pick sees the ones before it.
+  const tryAt = (i: number, x: number, y: number) => {
+    const c = cloneWorld(copy);
+    const res = applySetup(c, step, [...out, [i, x, y]]);
+    const at = res[res.length - 1];
+    return typeof at === 'string' ? undefined : at;
+  };
+  for (const i of stepUnits(w, step)) {
+    const u = w.armies[step.side].units[i];
+    const b = bodyOf(w, step.side, i)!;
+    const free = step.kind === 'late' ? u.ambush : u.immobile;
+    if (!free && !(step.kind === 'late' && u.scout)) continue;
+    let best: { score: number; p: Placement } | undefined;
+    const xs: number[] = [];
+    if (free) for (let x = 30; x <= w.ground.w - 30; x += 16) xs.push(x);
+    else for (let d = -240; d <= 240; d += 12) xs.push(Math.round(b.x + d));
+    for (const x of xs) {
+      const at = tryAt(i, x, free ? 0 : Math.round(b.y - 240));
+      if (!at || typeof placeAt(cloneWorld(copy), step, i, x, free ? 0 : Math.round(b.y - 240)) === 'string') continue;
+      const foes = copy.bodies.filter((o) => !o.out && o.side !== step.side);
+      const near = Math.min(...foes.map((o) => Math.abs(o.x - at.x) + Math.abs(o.y - at.y) * 0.5), 1e9);
+      const score = u.immobile && !u.ambush ? -at.y - near * 0.2 : step.kind === 'late' && u.ambush ? -near - at.y * 0.3 : (at.x - b.x) * toward - at.y * 0.2;
+      if (!best || score > best.score) best = { score, p: [i, x, free ? 0 : Math.round(b.y - 240)] };
+    }
+    if (best) out.push(best.p);
+  }
+  return out;
 }

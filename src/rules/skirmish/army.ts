@@ -50,6 +50,12 @@ export interface SkUnit {
   /** Inches a turn. */
   move: number;
   flying: boolean;
+  /** Deployed late, anywhere outside the enemy's zone and clear of enemies. */
+  ambush?: boolean;
+  /** Moves a short way after deployment, before the first turn. */
+  scout?: boolean;
+  /** Deployed anywhere outside the enemy's zone and clear of enemies, but never moves in play. */
+  immobile?: boolean;
   guns: SkGun[];
   face: EmblemLayer[];
 }
@@ -100,6 +106,7 @@ export function skUnit(u: Unit, force?: Force): SkUnit {
     id: u.id, name: unitName(u), type: u.unitType, points: u.points, size, tough, quality: f.quality, defense: f.defense,
     defMod: f.defMod, fortified: f.fortified, ignore: f.ignore, evasive: f.evasive, impact: f.impact, hitShoot: f.hitShoot,
     hitMelee: f.hitMelee, atkBonus: f.atkBonus, defBonus: f.defBonus, move, flying, guns,
+    ...(has('Ambush') ? { ambush: true } : {}), ...(has('Scout') ? { scout: true } : {}), ...(has('Immobile') ? { immobile: true } : {}),
     face: unitPortrait(u, force),
   };
 }

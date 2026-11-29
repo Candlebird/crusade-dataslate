@@ -1,7 +1,7 @@
 import type { Army } from './army';
 import { other, type Side } from './data';
-import { moverOf, outcome, replay, turnProblem, type Match } from './game';
-import type { TurnInput } from './sim';
+import { outcome, pendingSetup, replay, setupProblem, toMove, turnProblem, type Match } from './game';
+import type { Placement, TurnInput } from './sim';
 
 // A duel as it sits in Firestore (skirmishes/<id>): who's in it and whose move it is as plain fields (the security
 // rules check them), the match itself as JSON. firestore.rules lets only the player to move add a turn, one at a time.
@@ -50,7 +50,7 @@ export function acceptDoc(d: SkirmishDoc, army: Army, at = new Date().toISOStrin
   const m = matchOf(d);
   if (!m) throw new Error("That challenge can't be read.");
   const withB: Match = { ...m, b: army };
-  return { ...d, status: 'active', next: emailOf(d, moverOf(withB, 0)), names: { ...d.names, b: army.player || d.names.b }, updatedAt: at, data: JSON.stringify(withB) };
+  return { ...d, status: 'active', next: emailOf(d, toMove(withB)), names: { ...d.names, b: army.player || d.names.b }, updatedAt: at, data: JSON.stringify(withB) };
 }
 
 export const declineDoc = (d: SkirmishDoc, at = new Date().toISOString()): SkirmishDoc => ({ ...d, status: 'declined', next: '', updatedAt: at });
@@ -59,14 +59,26 @@ export const declineDoc = (d: SkirmishDoc, at = new Date().toISOString()): Skirm
 export function turnDoc(d: SkirmishDoc, t: TurnInput, at = new Date().toISOString()): SkirmishDoc {
   const m = matchOf(d);
   if (!m?.b) throw new Error("That game can't be read.");
+  if (pendingSetup(m)) throw new Error('Deployment is not over yet.');
   const w = replay(m);
-  const why = turnProblem(w, moverOf(m, m.turns.length), t);
+  const why = turnProblem(w, toMove(m), t);
   if (why) throw new Error(why);
   const after: Match = { ...m, turns: [...m.turns, t] };
   const end = outcome(replay(after));
-  const base = { ...d, turns: after.turns.length, updatedAt: at, data: JSON.stringify(after) };
+  // The count goes up one a move (deployment steps and turns alike), as the rules want.
+  const base = { ...d, turns: d.turns + 1, updatedAt: at, data: JSON.stringify(after) };
   if (end) return { ...base, status: 'done', next: '', winner: end === 'draw' ? 'draw' : emailOf(d, end) };
-  return { ...base, next: emailOf(d, moverOf(after, after.turns.length)) };
+  return { ...base, next: emailOf(d, toMove(after)) };
+}
+
+/** The duel with one more deployment step. */
+export function setupDoc(d: SkirmishDoc, list: Placement[], at = new Date().toISOString()): SkirmishDoc {
+  const m = matchOf(d);
+  if (!m?.b) throw new Error("That game can't be read.");
+  const why = setupProblem(m, list);
+  if (why) throw new Error(why);
+  const after: Match = { ...m, deploy: [...(m.deploy ?? []), list] };
+  return { ...d, turns: d.turns + 1, updatedAt: at, data: JSON.stringify(after), next: emailOf(d, toMove(after)) };
 }
 
 export function resignDoc(d: SkirmishDoc, email: string, at = new Date().toISOString()): SkirmishDoc {

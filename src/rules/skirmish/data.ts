@@ -59,4 +59,15 @@ export const SKIRMISH = {
 };
 
 export type Side = 'a' | 'b';
+export const DEPLOY = {
+  /** Each side's deployment zone: this share of the field from its edge. */
+  zone: 0.36,
+  /** Ambushers and Immobile units go anywhere outside the enemy's zone, at least this many inches from any enemy. */
+  gap: 9,
+  /** How far a Scout may move before the game starts, in inches. */
+  scout: 12,
+  /** A Scout ends its move at least this far from any enemy, in inches. */
+  near: 3,
+};
+
 export const other = (s: Side): Side => (s === 'a' ? 'b' : 'a');
