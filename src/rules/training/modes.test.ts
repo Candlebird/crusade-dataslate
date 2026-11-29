@@ -48,11 +48,14 @@ describe('mode multipliers', () => {
     expect(at15(1)[0].hp).toBe(100);
   });
 
-  it('are tuned apart for the siege and other runs, Insane twice Hard', () => {
+  // The siege's Insane was twice Hard; since 2026-11-29 each is tuned to its own win rate (about 50% and 10% of
+  // attempts reach the last check), which isn't linear in the multiplier, so the siege's only needs to be above Hard's.
+  it('are tuned apart for the siege and other runs, Insane twice Hard in Training and above it in the siege', () => {
     expect(modeHpOf(undefined, true)).toBe(1);
     expect(modeHpOf('hard', true)).toBe(M.hard.siege);
     expect(modeHpOf('insane', false)).toBe(M.insane.train);
-    expect(M.insane.siege).toBe(2 * M.hard.siege);
+    expect(M.insane.siege).toBeGreaterThan(M.hard.siege);
+    expect(M.hard.siege).toBeGreaterThan(1);
     expect(M.insane.train).toBe(2 * M.hard.train);
   });
 
