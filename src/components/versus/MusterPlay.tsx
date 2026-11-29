@@ -199,13 +199,13 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
         </div>
       ) : b ? (
         <div className="sk-row small">
-          <span className="grow">{kindName(b.kind)}{b.kind !== 'treasury' && !units[b.kind].immobile ? <span className="vs-stars"> {stars(b.lvl + ups(b.c, b.r), capOf(match, b))}</span> : null}{sold(b.c, b.r) ? ' (to sell)' : ''}</span>
+          <span className="grow">{kindName(b.kind)}{b.kind !== 'treasury' ? <span className="vs-stars"> {stars(b.lvl + ups(b.c, b.r), capOf(match, b))}</span> : null}{sold(b.c, b.r) ? ' (to sell)' : ''}</span>
           {!sold(b.c, b.r) && (
             <button onClick={() => { tryPlan({ ...plan, sell: [...(plan.sell ?? []), [b.c, b.r]], up: (plan.up ?? []).filter(([c, r]) => c !== b.c || r !== b.r) }); setPlot(null); }}>
               Sell +{Math.floor(b.spent * MUSTER.refund)}g
             </button>
           )}
-          {b.kind !== 'treasury' && !units[b.kind].immobile && b.lvl + ups(b.c, b.r) < capOf(match, b) && !sold(b.c, b.r) && (
+          {b.kind !== 'treasury' && b.lvl + ups(b.c, b.r) < capOf(match, b) && !sold(b.c, b.r) && (
             <button className="primary" onClick={() => tryPlan({ ...plan, up: [...(plan.up ?? []), [b.c, b.r]] })}>Level up {upCostOf(match, b, ups(b.c, b.r))}g</button>
           )}
         </div>

@@ -176,6 +176,23 @@ describe('Muster: melee units', () => {
   });
 });
 
+describe('Muster: towers', () => {
+  it('a tower levels up where it stands: harder hits and more wounds', () => {
+    const battery = unit({ id: 'gl', name: 'Battery', size: 1, tough: 3, rules: ['Immobile'], points: 100, weapons: [gun('Cannon', 36, 2, ['Blast(3)'])] });
+    const m = newVMatch<MOrder>('muster', armyOf(newForce('A'), [battery], 'a@x', 'A', '#fff'), 3);
+    m.b = armyOf(newForce('B'), [battery], 'b@x', 'B', '#000');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = 5000;
+    MUSTER_RULES.apply(s, m, 'a', { b: [[0, 4, 4]] });
+    const t = s.fight.agents.find((x) => x.side === 'a' && x.struct && x.u.name === 'Battery')!;
+    const max = t.max;
+    expect(MUSTER_RULES.problem(s, m, 'a', { up: [[4, 4]] })).toBeUndefined();
+    MUSTER_RULES.apply(s, m, 'a', { up: [[4, 4]] });
+    expect(t.power).toBeCloseTo(levelPower(m.a.units[0], 1), 6);
+    expect(t.max).toBeCloseTo(max * levelPower(m.a.units[0], 1), 6);
+  });
+});
+
 describe('Muster: the round limit', () => {
   it('level walls at the last round go to whoever won more in kills', () => {
     const m = match<MOrder>('muster');

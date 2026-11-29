@@ -95,7 +95,7 @@ export function ModeRulesText({ mode }: { mode: VersusMode }): ReactNode {
       A castle each, at either end of a field, and a yard of plots in front of it. Between rounds you spend gold on buildings.
       A post sends out one of your list's units every {MUSTER.every}s, and that unit marches on the enemy castle by itself.
       Immobile units go up as towers instead. Every building adds to your income, and kills pay too; a treasury adds more,
-      but each one costs more than the last. Each copy of a unit costs more too, so level up your posts and build a mix that
+      but each one costs more than the last. Each copy of a unit costs more too, so level up your posts and towers and build a mix that
       answers what you see in their yard. Every {MUSTER.cardsEvery} rounds you pick one of three cards that makes one of
       your units better. Your castle's guns cover your half of the field, melee classes (Charger, Reaver, Phantom, Bulwark) have {MUSTER.melee}× their wounds here (they cross the field under fire), and Artillery hits buildings twice as hard. Each
       round plays out {MUSTER.roundTime}s of the war, which picks up where it left off. From round {MUSTER.fury.from},

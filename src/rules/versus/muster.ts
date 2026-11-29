@@ -146,7 +146,7 @@ function tryOrder(s: MState, m: MMatch, side: Side, o: MOrder): string | { gold:
   const ups: [Building, number][] = [];
   for (const [c, r] of o.up ?? []) {
     const b = mine.find((x) => x.c === c && x.r === r && !sold.includes(x));
-    if (!b || b.kind === 'treasury' || armyOf(m, side).units[b.kind].immobile) return 'No post there to upgrade.';
+    if (!b || b.kind === 'treasury') return 'No post or tower there to upgrade.';
     const extra = ups.filter(([x]) => x === b).length;
     if (b.lvl + extra >= capOf(m, b)) return 'That post is at its top level.';
     const cost = upCostOf(m, b, extra);
@@ -252,6 +252,15 @@ export const MUSTER_RULES: ModeRules<MOrder, MState> = {
     for (const [b, cost] of r.ups) {
       b.lvl++;
       b.spent += cost;
+      // A tower levels where it stands: harder hits and more wounds, as a post's units get as they come out.
+      const u = armyOf(m, side).units[b.kind as number];
+      const a = u?.immobile ? s.fight.agents.find((x) => x.id === b.id) : undefined;
+      if (a && !a.out) {
+        const k = levelPower(u, b.lvl) / levelPower(u, b.lvl - 1);
+        a.power = levelPower(u, b.lvl);
+        a.max *= k;
+        a.hp *= k;
+      }
     }
     if (r.perk) {
       s.perks[side] = [...s.perks[side], r.perk];
@@ -391,7 +400,7 @@ export function musterBot(s: MState, m: MMatch, side: Side): MOrder {
     // A full yard (or now and then, a strong post): upgrade instead.
     if (!p || (s.round >= 4 && r() < 0.35)) {
       const extra = (b: Building) => (o.up ?? []).filter(([c, row]) => c === b.c && row === b.r).length;
-      const up = s.buildings.find((b) => b.side === side && b.kind !== 'treasury' && !units[b.kind].immobile
+      const up = s.buildings.find((b) => b.side === side && b.kind !== 'treasury'
         && b.lvl + extra(b) < capOf(m, b) && upCostOf(m, b, extra(b)) <= gold);
       if (up) {
         gold -= upCostOf(m, up, extra(up));
