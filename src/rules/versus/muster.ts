@@ -39,6 +39,9 @@ export const MUSTER = {
   /** Gold for kills: this share of a unit's (or building's) price. */
   bounty: { unit: 0.06, building: 0.12 },
   refund: 0.5,
+  /** A melee class's unit (Charger, Reaver, Phantom, Bulwark) has this many times its wounds here: it has to cross the field
+   *  and fight what it touches while every gun not in the fight fires on it (Castle Fight's melee are its tough ones). */
+  melee: 2,
   /** After this many rounds, the castle with more of its walls left wins. */
   rounds: 24,
   /** From this round on, every hit is worth `per` more each round, so a war of attrition ends. */
@@ -192,11 +195,21 @@ function spawn(s: MState, m: MMatch, b: Building) {
     y = 2 + r() * (MUSTER.h - 4);
   } else if (u.scout) x += dir * MUSTER.scout;
   const k = levelPower(u, b.lvl);
-  const pk = perked(u, s.perks[b.side], b.kind);
+  const pk = fielded(u, s.perks[b.side], b.kind);
   addAgent(s.fight, {
     side: b.side, u: pk.u, x, y, goal: { x: foe.x, y: foe.y }, sight: 9, bounty: Math.round(postCost(u) * MUSTER.bounty.unit),
     power: k, max: u.size * u.tough * k * pk.hp,
   });
+}
+
+/** The classes (archetype/filing.ts) that only fight in melee: Chargers, Reavers, Phantoms and Bulwarks. */
+const MELEE_CLASSES = new Set<string>(['charger', 'reaver', 'phantom', 'bulwark']);
+
+/** A unit as it takes this field: its cards, and a melee unit's extra wounds. */
+function fielded(u: SkUnit, perks: Perk[], kind: number): { u: SkUnit; hp: number } {
+  const pk = perked(u, perks, kind);
+  const tough = u.role && MELEE_CLASSES.has(u.role) ? MUSTER.melee : 1;
+  return { u: pk.u, hp: pk.hp * tough };
 }
 
 function build(s: MState, m: MMatch, side: Side, kind: BuildKind, c: number, r: number, spent: number) {
@@ -205,7 +218,7 @@ function build(s: MState, m: MMatch, side: Side, kind: BuildKind, c: number, r: 
   if (kind === 'treasury') agent = addAgent(s.fight, { side, u: TREASURY, x: p.x, y: p.y, still: true, struct: true, r: 0.95, bounty: Math.round(spent * MUSTER.bounty.building) });
   else {
     const u = armyOf(m, side).units[kind];
-    const pk = perked(u, s.perks[side], kind);
+    const pk = fielded(u, s.perks[side], kind);
     agent = u.immobile
       ? addAgent(s.fight, { side, u: pk.u, x: p.x, y: p.y, still: true, struct: true, max: u.size * u.tough * MUSTER.tower * pk.hp, bounty: Math.round(spent * MUSTER.bounty.building) })
       : addAgent(s.fight, { side, u: postUnit(u, Math.round(MUSTER.post.hp + spent * MUSTER.post.perGold)), x: p.x, y: p.y, still: true, struct: true, r: 0.95, bounty: Math.round(spent * MUSTER.bounty.building) });
@@ -246,8 +259,8 @@ export const MUSTER_RULES: ModeRules<MOrder, MState> = {
       // Towers already up take the card now (posts' units take it as they come out).
       const u = armyOf(m, side).units[r.perk.u];
       if (u?.immobile) {
-        const before = perked(u, s.perks[side].slice(0, -1), r.perk.u);
-        const after = perked(u, s.perks[side], r.perk.u);
+        const before = fielded(u, s.perks[side].slice(0, -1), r.perk.u);
+        const after = fielded(u, s.perks[side], r.perk.u);
         for (const b of s.buildings) {
           if (b.side !== side || b.kind !== r.perk.u) continue;
           const a = s.fight.agents.find((x) => x.id === b.id);

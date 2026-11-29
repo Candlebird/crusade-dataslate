@@ -160,6 +160,22 @@ describe('the core: fights', () => {
   });
 });
 
+describe('Muster: melee units', () => {
+  it("a melee class's unit takes the field with MUSTER.melee times its wounds; a shooter (with a CCW) with its own", () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = 5000;
+    MUSTER_RULES.apply(s, m, 'a', { b: [[0, 4, 2], [2, 4, 4]] });
+    MUSTER_RULES.apply(s, m, 'b', {});
+    const run = MUSTER_RULES.run(s, m);
+    for (let k = 0; k < 40; k++) run.step();
+    const out = (name: string) => s.fight.agents.find((x) => x.side === 'a' && !x.struct && x.u.name === name)!;
+    const wounds = (name: string) => { const u = m.a.units.find((x) => x.name === name)!; return u.size * u.tough; };
+    expect(out('Knights').max).toBeCloseTo(wounds('Knights') * MUSTER.melee, 6);
+    expect(out('Rifles').max).toBeCloseTo(wounds('Rifles'), 6);
+  });
+});
+
 describe('the core: matches that no longer fit the rules', () => {
   it('a match made under another rules version shows as ended, and takes no orders', () => {
     const m = match<BOrder>('bastion');
