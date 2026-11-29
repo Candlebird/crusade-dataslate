@@ -10,8 +10,15 @@ import type { Fight } from './fight';
 
 export type VersusMode = 'bastion' | 'muster';
 
+/**
+ * The rules version new matches are made under. A match is only its orders, replayed by today's rules, so a change to
+ * how a round plays (or what an order may do) changes every match in progress: raise this with any such change, and a
+ * match made under another version shows as made under older rules, ended, rather than quietly playing out otherwise.
+ */
+export const VERSUS_V = 2;
+
 export interface VMatch<O = unknown> {
-  v: 1;
+  v: number;
   mode: VersusMode;
   seed: number;
   /** Orders first in round 1 (then every other round). */
@@ -59,14 +66,29 @@ export function toOrder(m: Pick<VMatch, 'first' | 'orders'>): Side {
  * until the other's are in). With `live`, the last finished round is left unplayed, ready to watch: the state as it
  * stood with both players' orders in, and the run.
  */
-export function replayWith<O, S>(r: ModeRules<O, S>, m: VMatch<O>, live = false): { s: S; run?: RoundRun } {
+export interface Replay<S> {
+  s: S;
+  run?: RoundRun;
+  /** Why the match can't go on under these rules: made under another version, or an order that doesn't fit (the
+   *  replay stops before it). */
+  broken?: string;
+}
+
+export const OLDER_RULES = 'This game was made under older rules and can\'t go on. Resign it or hide it, and start a new one.';
+
+export function replayWith<O, S>(r: ModeRules<O, S>, m: VMatch<O>, live = false): Replay<S> {
   const s = r.start(m);
+  if (m.v !== VERSUS_V) return { s, broken: OLDER_RULES };
   const full = m.orders.length >> 1;
   for (let k = 0; k < full; k++) {
     if (r.outcome(s)) break;
     const lead = leadOf(m, k);
-    r.apply(s, m, lead, m.orders[2 * k]);
-    r.apply(s, m, other(lead), m.orders[2 * k + 1]);
+    const o1 = m.orders[2 * k];
+    const o2 = m.orders[2 * k + 1];
+    // Both checked against the round as it stood (as each player's device checked them before sending).
+    if (r.problem(s, m, lead, o1) || r.problem(s, m, other(lead), o2)) return { s, broken: OLDER_RULES };
+    r.apply(s, m, lead, o1);
+    r.apply(s, m, other(lead), o2);
     const run = r.run(s, m);
     if (live && k === full - 1) return { s, run };
     run.finish();
@@ -78,13 +100,14 @@ export function replayWith<O, S>(r: ModeRules<O, S>, m: VMatch<O>, live = false)
 export function orderProblem<O, S>(r: ModeRules<O, S>, m: VMatch<O>, side: Side, o: O): string | undefined {
   if (!m.b) return 'The challenge has not been accepted.';
   if (toOrder(m) !== side) return "It's not your turn to give orders.";
-  const { s } = replayWith(r, m);
+  const { s, broken } = replayWith(r, m);
+  if (broken) return broken;
   if (r.outcome(s)) return 'The game is over.';
   return r.problem(s, m, side, o);
 }
 
 export function newVMatch<O>(mode: VersusMode, a: Army, seed = (Math.random() * 2 ** 31) >>> 0): VMatch<O> {
-  return { v: 1, mode, seed, first: rng(mix(seed, 1))() < 0.5 ? 'a' : 'b', a, orders: [] };
+  return { v: VERSUS_V, mode, seed, first: rng(mix(seed, 1))() < 0.5 ? 'a' : 'b', a, orders: [] };
 }
 
 /** A stat line for a unit the mode makes itself (creeps, buildings), with everything a list unit has. */

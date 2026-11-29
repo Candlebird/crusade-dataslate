@@ -18,8 +18,11 @@ export const FIGHT = {
   /** Seconds between a weapon's volleys: one OPR round of shooting, or of melee. */
   shootEvery: 3,
   meleeEvery: 2.5,
-  /** Field inches a second for each inch of Move a round. */
+  /** Field inches a second for each inch of Move a round: marching on (`speed`), closing into gun range while
+   *  shooting (`advance`: Move a round of shooting), and closing to melee (`charge`: twice Move, as a Rush or Charge). */
   speed: 0.45,
+  advance: 1 / 3,
+  charge: 2 / 3,
   /** Within this many inches of edges, melee weapons strike. */
   reach: 0.6,
   /** A Blast(X) hit also catches up to X-1 more enemies within this many inches of its target. */
@@ -34,7 +37,7 @@ export const FIGHT = {
     kite: 5, shy: 4,
     /** Charger: rushes at `dash`x speed for `rushTime` s at foes within `rushLeash`, every `rushCd` s; after the blow
      *  lands, its melee comes `chargeRate` faster for `fight` s. */
-    dash: 2.4, rushTime: 1.2, rushLeash: 16, rushCd: 4, fight: 4, chargeRate: 0.25,
+    dash: 1.8, rushTime: 1.2, rushLeash: 16, rushCd: 4, fight: 4, chargeRate: 0.25,
     /** Phantom: every `blinkEvery` s it blinks next to a foe within `blinkSeek`. */
     blinkEvery: 9, blinkSeek: 18,
     /** Ambusher: its first `firstBlows` s of fighting hit `firstMul` as hard. */
@@ -49,7 +52,12 @@ export const FIGHT = {
     mendEvery: 3, mendReach: 10,
     /** Mystic: every `castEvery` s a spell of `castAttacks` x Caster(X) hits, AP(1) Blast(3), at the thickest pack within `castReach`. */
     castEvery: 6, castReach: 18, castAttacks: 2,
+    /** Artillery: its hits on buildings and castles count this much more (the siege that cracks a castle). */
+    siege: 2,
   },
+  /** Provoked: a unit on the march hit by a foe it hadn't seen turns on it for `secs` (if it is within `reach`), as a
+   *  unit under fire charges its shooters, unless it has something to fight where it stands. */
+  provoke: { secs: 6, reach: 30 },
   /** Rule extras. Impact: a charge after `calm` s out of melee lands X hits a model at 2+. Marks: seconds of control a volley puts on what it hits. */
   extras: { calm: 3, suppress: 1.5, shock: 0.35, quake: 1 },
 };
@@ -90,6 +98,9 @@ export interface Agent {
   tag?: number;
   /** Seconds before it joins the field (a staggered wave). */
   wait?: number;
+  /** The foe that provoked it, and for how long more it goes after it. */
+  foe?: number;
+  foeT?: number;
   // Class and control clocks, in seconds (all start empty).
   /** Rushing (Charger), and until it may again; hitting harder after a charge. */
   rush?: number;
@@ -194,8 +205,14 @@ export const gap = (a: Agent, b: Agent) => dist(a, b) - a.r - b.r;
 /** Deal `hits` of `gun` (from `by`) to `to`; true if it was destroyed. */
 function harm(f: Fight, by: Agent, to: Agent, hits: number, gun: SkGun, mul = 1) {
   if (to.out || hits <= 0) return false;
-  to.hp -= hits * perHit(by.u, to.u, gun) * by.power * mul * FIGHT.dmg * (f.fury ?? 1);
+  if (!(hits * mul > 0)) return false; // nothing (or a stray NaN) lands
+  const siege = to.struct && by.u.role === 'artillery' ? R.siege : 1;
+  to.hp -= hits * perHit(by.u, to.u, gun) * by.power * mul * siege * FIGHT.dmg * (f.fury ?? 1);
   mark(by, to, gun);
+  if (to.goal && !to.still && !to.struct && !by.struct && gap(to, by) > to.sight) {
+    to.foe = by.id;
+    to.foeT = FIGHT.provoke.secs;
+  }
   if (to.hp > 1e-6) return false;
   to.hp = 0;
   to.out = true;
@@ -343,8 +360,10 @@ export function stepFight(f: Fight, bounds: { w: number; h: number }) {
   const foes: Record<Side, Agent[]> = { a: [], b: [] };
   const friends: Record<Side, Agent[]> = { a: [], b: [] };
   const guards: Record<Side, Agent[]> = { a: [], b: [] };
+  const byId = new Map<number, Agent>();
   for (const a of f.agents) {
     if (!live(a)) continue;
+    byId.set(a.id, a);
     const them = a.side === 'a' ? 'b' : 'a';
     foes[them].push(a);
     friends[a.side].push(a);
@@ -372,14 +391,22 @@ export function stepFight(f: Fight, bounds: { w: number; h: number }) {
     const far = Math.max(FIGHT.reach, reachG, a.home ? 0 : a.sight);
     let near = (guards[a.side].length ? nearest(guards[a.side], a, R.taunt) : undefined) ?? (role === 'hunter' ? toughest(list, a, Math.max(FIGHT.reach, reachG)) : undefined);
     near ??= nearest(list, a, far);
+    // Provoked, with nothing to fight where it stands: after whoever hit it.
+    a.foeT = tick(a.foeT);
+    const pv = a.foeT ? byId.get(a.foe!) : undefined;
+    const provoked = !!pv && (!near || near.d > Math.max(FIGHT.reach, reachG)) && gap(a, pv) <= FIGHT.provoke.reach;
+    if (provoked) near = { t: pv!, d: gap(a, pv!) };
     // Gun clocks: a Gunline still a moment fires faster, a suppressed unit slower, a Charger after its charge strikes faster.
     const shootRate = (a.supp ? 0.5 : 1) * (role === 'gunline' && (a.stillT ?? 0) >= R.holdAfter ? 1 + R.holdRate : 1);
     const meleeRate = (a.supp ? 0.5 : 1) * (a.charged ? 1 + R.chargeRate : 1);
+    const hasMelee = a.u.guns.some((g) => g.melee);
     for (let i = 0; i < a.u.guns.length; i++) {
       const g = a.u.guns[i];
       a.cd[i] -= dt * (g.melee ? meleeRate : shootRate);
       if (a.cd[i] > 0 || !near || near.t.out) continue;
       if (near.d > (g.melee ? FIGHT.reach : g.range)) continue;
+      // Locked in melee, a unit fights with its melee weapons, as in OPR (one with none still shoots).
+      if (!g.melee && near.d <= FIGHT.reach && hasMelee) continue;
       let to = near.t;
       let mul = role === 'hunter' ? R.huntMul : 1;
       if (g.melee) {
@@ -429,7 +456,7 @@ export function stepFight(f: Fight, bounds: { w: number; h: number }) {
     let speed = a.u.move * FIGHT.speed * (a.slow ? 0.5 : 1);
     const holds = role === 'gunline' || role === 'artillery';
     const reachOut = a.brawler || !reachG ? FIGHT.reach : reachG * (holds ? 1 : 0.9);
-    const foe = a.home ? nearest(list, a.home, a.home.leash)?.t : near && !near.t.out && near.d <= a.sight ? near.t : undefined;
+    const foe = a.home ? nearest(list, a.home, a.home.leash)?.t : near && !near.t.out && (near.d <= a.sight || provoked) ? near.t : undefined;
     if (foe) {
       const d = gap(a, foe);
       const shy = role === 'skirmisher' ? R.kite : role === 'artillery' ? R.shy : 0;
@@ -437,6 +464,7 @@ export function stepFight(f: Fight, bounds: { w: number; h: number }) {
         // Skirmishers and Artillery back away from what would close with them.
         moveToward(a, a.x - (foe.x - a.x), a.y - (foe.y - a.y), speed);
       } else if (d > reachOut) {
+        speed = a.u.move * (reachOut === FIGHT.reach ? FIGHT.charge : FIGHT.advance) * (a.slow ? 0.5 : 1);
         if (role === 'phantom' && (a.blink = (a.blink ?? R.blinkEvery / 3) - dt) <= 0 && d <= R.blinkSeek) {
           // Phantom: blinks to its foe's edge.
           const k = (foe.r + a.r + 0.1) / Math.max(1e-6, d + foe.r + a.r);

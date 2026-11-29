@@ -1940,4 +1940,12 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
    planning controls keep to the bottom third so the field stays in view. */
 .vs-screen .sk-name.vs-up { text-decoration: underline; text-underline-offset: 3px; }
 .vs-screen .sk-bottom { max-height: 46vh; overflow-y: auto; }
+.vs-screen .sk-bottom > * { flex-shrink: 0; }
 .vs-screen .sk-chip .muted { font-size: 0.72rem; }
+.vs-screen .vs-cards { flex-wrap: wrap; flex-shrink: 0; overflow: visible; }
+.vs-screen .sk-chip.vs-card { display: flex; height: auto; min-height: 0; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1 1 9.5rem; max-width: 100%; white-space: normal; text-align: left; }
+.vs-screen .vs-card-text { font-size: 0.78rem; line-height: 1.25; }
+.vs-screen .sk-chip.vs-rare { border-color: #4a7fc9; }
+.vs-screen .sk-chip.vs-legend { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold-dim) inset; }
+.vs-screen .vs-stars { color: var(--gold); letter-spacing: 1px; }
+.vs-screen .vs-wave { line-height: 1.35; }

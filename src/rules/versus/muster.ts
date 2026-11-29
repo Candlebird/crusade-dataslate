@@ -3,6 +3,7 @@ import { other, type Side } from '../skirmish/data';
 import { mix, rng } from '../skirmish/math';
 import { addAgent, newFight, stepFight, type Agent, type Fight } from './fight';
 import { made, weapon, type ModeRules, type RoundRun, type VMatch } from './game';
+import { botPick, copyCost, drawOffer, levelCap, levelCost, levelPower, perked, type Perk } from './growth';
 
 // Muster: a building war. Each player has a castle at one end of the field and a yard of build plots in front of it.
 // Between rounds they spend gold on buildings: a muster post for one of their list's units sends out a copy of it
@@ -21,9 +22,12 @@ export const MUSTER = {
   rows: 10,
   from: 7,
   gold: 350,
-  /** Gold each round: base plus each treasury's share (and gold for kills). */
+  /** Gold each round: base, plus each treasury's share, plus `perPost` of every post's and tower's price (Castle
+   *  Fight's rule: building is investing, so a war chest of treasuries alone falls behind), and gold for kills. */
   income: 120,
-  treasury: { cost: 120, income: 35, hp: 220 },
+  perPost: 0.1,
+  /** A treasury: its price (each one more you have costs `step` more), income and toughness. */
+  treasury: { cost: 120, step: 60, income: 35, hp: 220 },
   /** Seconds a round plays out; seconds between a post's musters. */
   roundTime: 36,
   every: 18,
@@ -39,8 +43,8 @@ export const MUSTER = {
   rounds: 24,
   /** From this round on, every hit is worth `per` more each round, so a war of attrition ends. */
   fury: { from: 10, per: 0.12 },
-  /** A post's upgrades: how many, what each costs (of its price), and how much harder and tougher its units get. */
-  upgrade: { max: 3, cost: 0.6, gain: 0.3 },
+  /** A post's levels (what its units get), copies and cards: growth.ts. Each player picks a card every `cardsEvery` rounds. */
+  cardsEvery: 3,
   /** Where an Ambusher comes in (inches from its own edge), and how far ahead of its post a Scout does. */
   ambush: [28, 38] as [number, number],
   scout: 8,
@@ -70,6 +74,9 @@ export interface MState {
   castles: Record<Side, number>;
   /** What the last round did. */
   last?: { earned: Record<Side, number>; lost: Record<Side, number> };
+  /** Cards taken, and the three on offer (picked with the next orders). */
+  perks: Record<Side, Perk[]>;
+  offer: Partial<Record<Side, Perk[]>>;
 }
 
 export interface MOrder {
@@ -77,6 +84,8 @@ export interface MOrder {
   b?: [number, number, number][];
   /** Sold, by plot (done first). */
   sell?: [number, number][];
+  /** The card picked from those on offer. */
+  card?: number;
   /** Posts upgraded, by plot. */
   up?: [number, number][];
 }
@@ -85,10 +94,19 @@ export type MMatch = VMatch<MOrder>;
 
 const armyOf = (m: MMatch, side: Side) => (side === 'a' ? m.a : m.b!);
 export const postCost = (u: Pick<SkUnit, 'points'>) => Math.max(40, Math.round(u.points));
-export const kindCost = (m: MMatch, side: Side, k: BuildKind) => (k === 'treasury' ? MUSTER.treasury.cost : postCost(armyOf(m, side).units[k]));
+/** What the next treasury costs with `owned` already standing (or planned). */
+export const treasuryCost = (owned: number) => MUSTER.treasury.cost + MUSTER.treasury.step * owned;
+export const treasuriesOf = (s: MState, side: Side) => s.buildings.filter((b) => b.side === side && b.kind === 'treasury').length;
+/** What one more post (or tower) of list unit k costs with `have` of them already up. */
+export const kindCost = (m: MMatch, side: Side, k: number, have = 0) => copyCost(postCost(armyOf(m, side).units[k]), have);
 /** What the next upgrade of a post costs. */
-export const upCostOf = (m: MMatch, b: Pick<Building, 'side' | 'kind'>) => (b.kind === 'treasury' ? 0 : Math.round(postCost(armyOf(m, b.side).units[b.kind]) * MUSTER.upgrade.cost));
-export const incomeOf = (s: MState, side: Side) => MUSTER.income + MUSTER.treasury.income * s.buildings.filter((b) => b.side === side && b.kind === 'treasury').length;
+export const upCostOf = (m: MMatch, b: Pick<Building, 'side' | 'kind' | 'lvl'>, extra = 0) => (b.kind === 'treasury' ? 0 : levelCost(postCost(armyOf(m, b.side).units[b.kind]), b.lvl + extra));
+/** The most levels a post can have. */
+export const capOf = (m: MMatch, b: Pick<Building, 'side' | 'kind'>) => (b.kind === 'treasury' ? 0 : levelCap(armyOf(m, b.side).units[b.kind]));
+export const incomeOf = (s: MState, side: Side, m: MMatch) => MUSTER.income + s.buildings.reduce((n, b) => n + (b.side !== side ? 0
+  : b.kind === 'treasury' ? MUSTER.treasury.income : postIncome(armyOf(m, side).units[b.kind])), 0);
+/** What a post or tower adds to its side's income each round. */
+export const postIncome = (u: Pick<SkUnit, 'points'>) => Math.round(postCost(u) * MUSTER.perPost);
 
 /** Centre of a build plot; column 0 is nearest the castle. */
 export function plotAt(side: Side, c: number, r: number) {
@@ -98,15 +116,22 @@ export function plotAt(side: Side, c: number, r: number) {
 const inYard = (c: number, r: number) => Number.isInteger(c) && Number.isInteger(r) && c >= 0 && r >= 0 && c < MUSTER.cols && r < MUSTER.rows;
 export const castleAt = (side: Side) => ({ x: side === 'a' ? MUSTER.castle.x : MUSTER.w - MUSTER.castle.x, y: MUSTER.h / 2 });
 
-const CASTLE = made('Castle', { quality: 4, defense: 2, tough: MUSTER.castle.hp, move: 0, guns: [weapon('Wall guns', 12, 6, { ap: 1 })] });
+const CASTLE = made('Castle', { quality: 3, defense: 2, tough: MUSTER.castle.hp, move: 0, guns: [weapon('Wall guns', MUSTER.w / 2 - MUSTER.castle.x - MUSTER.castle.r, 24, { ap: 1 })] });
 const TREASURY = made('Treasury', { quality: 6, defense: 4, tough: MUSTER.treasury.hp, move: 0 });
 const postUnit = (u: SkUnit, hp: number) => made(`${u.name} post`, { quality: 6, defense: 4, tough: hp, move: 0, face: u.face });
 
 /** The castle agent of a side. */
 export const castleOf = (s: MState, side: Side) => s.fight.agents.find((a) => a.struct && a.side === side && a.tag === -1)!;
 
-function tryOrder(s: MState, m: MMatch, side: Side, o: MOrder): string | { gold: number; sold: Building[]; built: [BuildKind, number, number][]; ups: Building[] } {
+function tryOrder(s: MState, m: MMatch, side: Side, o: MOrder): string | { gold: number; sold: Building[]; built: [BuildKind, number, number, number][]; ups: [Building, number][]; perk?: Perk } {
   let gold = s.gold[side];
+  let perk: Perk | undefined;
+  const offer = s.offer[side];
+  if (offer?.length) {
+    if (o.card === undefined) return 'Pick a card first.';
+    perk = offer[o.card];
+    if (!perk) return 'No such card.';
+  } else if (o.card !== undefined) return 'There is no card to pick.';
   const mine = s.buildings.filter((b) => b.side === side);
   const sold: Building[] = [];
   for (const [c, r] of o.sell ?? []) {
@@ -115,28 +140,31 @@ function tryOrder(s: MState, m: MMatch, side: Side, o: MOrder): string | { gold:
     sold.push(b);
     gold += Math.floor(b.spent * MUSTER.refund);
   }
-  const ups: Building[] = [];
+  const ups: [Building, number][] = [];
   for (const [c, r] of o.up ?? []) {
     const b = mine.find((x) => x.c === c && x.r === r && !sold.includes(x));
     if (!b || b.kind === 'treasury' || armyOf(m, side).units[b.kind].immobile) return 'No post there to upgrade.';
-    if (b.lvl + ups.filter((x) => x === b).length >= MUSTER.upgrade.max) return 'That post is fully upgraded.';
-    const cost = upCostOf(m, b);
+    const extra = ups.filter(([x]) => x === b).length;
+    if (b.lvl + extra >= capOf(m, b)) return 'That post is at its top level.';
+    const cost = upCostOf(m, b, extra);
     if (cost > gold) return 'Not enough gold.';
     gold -= cost;
-    ups.push(b);
+    ups.push([b, cost]);
   }
-  const built: [BuildKind, number, number][] = [];
+  const built: [BuildKind, number, number, number][] = [];
+  let owned = mine.filter((b) => b.kind === 'treasury' && !sold.includes(b)).length;
   for (const [k, c, r] of o.b ?? []) {
     const kind: BuildKind = k === -1 ? 'treasury' : k;
     if (kind !== 'treasury' && !armyOf(m, side).units[kind]) return "That unit isn't in your list.";
     if (!inYard(c, r)) return 'Off your yard.';
     if (mine.some((x) => x.c === c && x.r === r && !sold.includes(x)) || built.some(([, bc, br]) => bc === c && br === r)) return 'That plot is taken.';
-    const cost = kindCost(m, side, kind);
+    const have = kind === 'treasury' ? 0 : mine.filter((x) => x.kind === kind && !sold.includes(x)).length + built.filter(([k2]) => k2 === kind).length;
+    const cost = kind === 'treasury' ? treasuryCost(owned++) : kindCost(m, side, kind, have);
     if (cost > gold) return 'Not enough gold.';
     gold -= cost;
-    built.push([kind, c, r]);
+    built.push([kind, c, r, cost]);
   }
-  return { gold, sold, built, ups };
+  return { gold, sold, built, ups, perk };
 }
 
 /** The gold left after these orders, or why they don't go. */
@@ -163,10 +191,11 @@ function spawn(s: MState, m: MMatch, b: Building) {
     x = b.side === 'a' ? d : MUSTER.w - d;
     y = 2 + r() * (MUSTER.h - 4);
   } else if (u.scout) x += dir * MUSTER.scout;
-  const k = 1 + MUSTER.upgrade.gain * b.lvl;
+  const k = levelPower(u, b.lvl);
+  const pk = perked(u, s.perks[b.side], b.kind);
   addAgent(s.fight, {
-    side: b.side, u, x, y, goal: { x: foe.x, y: foe.y }, sight: 9, bounty: Math.round(postCost(u) * MUSTER.bounty.unit),
-    power: k, max: u.size * u.tough * k,
+    side: b.side, u: pk.u, x, y, goal: { x: foe.x, y: foe.y }, sight: 9, bounty: Math.round(postCost(u) * MUSTER.bounty.unit),
+    power: k, max: u.size * u.tough * k * pk.hp,
   });
 }
 
@@ -176,8 +205,9 @@ function build(s: MState, m: MMatch, side: Side, kind: BuildKind, c: number, r: 
   if (kind === 'treasury') agent = addAgent(s.fight, { side, u: TREASURY, x: p.x, y: p.y, still: true, struct: true, r: 0.95, bounty: Math.round(spent * MUSTER.bounty.building) });
   else {
     const u = armyOf(m, side).units[kind];
+    const pk = perked(u, s.perks[side], kind);
     agent = u.immobile
-      ? addAgent(s.fight, { side, u, x: p.x, y: p.y, still: true, struct: true, max: u.size * u.tough * MUSTER.tower, bounty: Math.round(spent * MUSTER.bounty.building) })
+      ? addAgent(s.fight, { side, u: pk.u, x: p.x, y: p.y, still: true, struct: true, max: u.size * u.tough * MUSTER.tower * pk.hp, bounty: Math.round(spent * MUSTER.bounty.building) })
       : addAgent(s.fight, { side, u: postUnit(u, Math.round(MUSTER.post.hp + spent * MUSTER.post.perGold)), x: p.x, y: p.y, still: true, struct: true, r: 0.95, bounty: Math.round(spent * MUSTER.bounty.building) });
   }
   // A new post musters soon after the round begins.
@@ -191,7 +221,7 @@ export const MUSTER_RULES: ModeRules<MOrder, MState> = {
       const p = castleAt(side);
       addAgent(fight, { side, u: CASTLE, x: p.x, y: p.y, still: true, struct: true, r: MUSTER.castle.r, tag: -1, brawler: false });
     }
-    return { round: 0, fight, gold: { a: MUSTER.gold, b: MUSTER.gold }, buildings: [], castles: { a: MUSTER.castle.hp, b: MUSTER.castle.hp } };
+    return { round: 0, fight, gold: { a: MUSTER.gold, b: MUSTER.gold }, buildings: [], castles: { a: MUSTER.castle.hp, b: MUSTER.castle.hp }, perks: { a: [], b: [] }, offer: {} };
   },
   problem(s, m, side, o) {
     const r = tryOrder(s, m, side, o);
@@ -206,11 +236,29 @@ export const MUSTER_RULES: ModeRules<MOrder, MState> = {
       s.buildings.splice(s.buildings.indexOf(b), 1);
     }
     s.gold[side] = r.gold;
-    for (const b of r.ups) {
+    for (const [b, cost] of r.ups) {
       b.lvl++;
-      b.spent += upCostOf(m, b);
+      b.spent += cost;
     }
-    for (const [kind, c, row] of r.built) build(s, m, side, kind, c, row, kindCost(m, side, kind));
+    if (r.perk) {
+      s.perks[side] = [...s.perks[side], r.perk];
+      delete s.offer[side];
+      // Towers already up take the card now (posts' units take it as they come out).
+      const u = armyOf(m, side).units[r.perk.u];
+      if (u?.immobile) {
+        const before = perked(u, s.perks[side].slice(0, -1), r.perk.u);
+        const after = perked(u, s.perks[side], r.perk.u);
+        for (const b of s.buildings) {
+          if (b.side !== side || b.kind !== r.perk.u) continue;
+          const a = s.fight.agents.find((x) => x.id === b.id);
+          if (!a || a.out) continue;
+          a.u = after.u;
+          a.max = (a.max / before.hp) * after.hp;
+          a.hp = (a.hp / before.hp) * after.hp;
+        }
+      }
+    }
+    for (const [kind, c, row, cost] of r.built) build(s, m, side, kind, c, row, cost);
   },
   run(s, m): RoundRun {
     const f = s.fight;
@@ -244,10 +292,16 @@ export const MUSTER_RULES: ModeRules<MOrder, MState> = {
       s.round++;
       const earned = { a: f.earned.a - earned0.a, b: f.earned.b - earned0.b };
       for (const side of ['a', 'b'] as Side[]) {
-        s.gold[side] += earned[side] + incomeOf(s, side);
+        s.gold[side] += earned[side] + incomeOf(s, side, m);
         s.castles[side] = castleOf(s, side).hp;
       }
       s.last = { earned, lost: { a: walls0.a - s.castles.a, b: walls0.b - s.castles.b } };
+      if (s.round % MUSTER.cardsEvery === 0 && !over()) {
+        for (const side of ['a', 'b'] as Side[]) {
+          const kinds = s.buildings.filter((b) => b.side === side && b.kind !== 'treasury').map((b) => b.kind as number);
+          s.offer[side] = drawOffer(m.seed, 8000 + s.round * 3 + (side === 'a' ? 1 : 2), armyOf(m, side).units, kinds);
+        }
+      }
       f.agents = f.agents.filter((a) => !a.out || a.tag === -1);
       f.dead = [];
     };
@@ -290,6 +344,9 @@ export function musterBot(s: MState, m: MMatch, side: Side): MOrder {
   const r = rng(mix(m.seed, 700 + s.round * 17 + (side === 'a' ? 0 : 1)));
   let gold = s.gold[side];
   const o: MOrder = { b: [] };
+  const posts = s.buildings.filter((b) => b.side === side && b.kind !== 'treasury').map((b) => b.kind as number);
+  if (s.offer[side]?.length) o.card = botPick(s.offer[side]!, posts);
+  const have = (k: number) => posts.filter((x) => x === k).length + o.b!.filter(([x]) => x === k).length;
   const taken = new Set(s.buildings.filter((b) => b.side === side).map((b) => b.c * 100 + b.r));
   const plots: [number, number][] = [];
   for (let c = MUSTER.cols - 1; c >= 0; c--) for (let row = 0; row < MUSTER.rows; row++) plots.push([c, row]);
@@ -302,32 +359,34 @@ export function musterBot(s: MState, m: MMatch, side: Side): MOrder {
   const ranked = units.map((u, i) => ({ u, i, v: value(u) * (0.75 + r() * 0.5) })).sort((x, y) => y.v - x.v);
   let t = treasuries;
   for (let guard = 0; guard < 30; guard++) {
-    if (t < wantT && gold >= MUSTER.treasury.cost && (s.round > 0 || t === 0)) {
+    if (t < wantT && gold >= treasuryCost(t) && (s.round > 0 || t === 0)) {
       const p = free(back);
       if (!p) break;
       taken.add(p[0] * 100 + p[1]);
       o.b!.push([-1, p[0], p[1]]);
-      gold -= MUSTER.treasury.cost;
+      gold -= treasuryCost(t);
       t++;
       continue;
     }
     const p = free(front);
     // A full yard (or now and then, a strong post): upgrade instead.
     if (!p || (s.round >= 4 && r() < 0.35)) {
+      const extra = (b: Building) => (o.up ?? []).filter(([c, row]) => c === b.c && row === b.r).length;
       const up = s.buildings.find((b) => b.side === side && b.kind !== 'treasury' && !units[b.kind].immobile
-        && b.lvl + (o.up ?? []).filter(([c, row]) => c === b.c && row === b.r).length < MUSTER.upgrade.max && upCostOf(m, b) <= gold);
+        && b.lvl + extra(b) < capOf(m, b) && upCostOf(m, b, extra(b)) <= gold);
       if (up) {
+        gold -= upCostOf(m, up, extra(up));
         (o.up ??= []).push([up.c, up.r]);
-        gold -= upCostOf(m, up);
         continue;
       }
       if (!p) break;
     }
-    const buy = ranked.find((x) => postCost(x.u) <= gold);
+    const buy = ranked.map((x) => ({ ...x, cost: kindCost(m, side, x.i, have(x.i)) })).filter((x) => x.cost <= gold)
+      .sort((x, y) => (y.v * postCost(y.u)) / y.cost - (x.v * postCost(x.u)) / x.cost)[0];
     if (!buy) break;
     taken.add(p[0] * 100 + p[1]);
     o.b!.push([buy.i, p[0], p[1]]);
-    gold -= postCost(buy.u);
+    gold -= buy.cost;
   }
   return o;
 }

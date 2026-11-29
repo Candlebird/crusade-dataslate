@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { other, type Side } from '../../rules/skirmish/data';
 import {
-  BASTION, BASTION_RULES, SENDS, cellAt, defCost, incomeOf, planned, upCost, waveOf, type BMatch, type BOrder, type BState,
+  BASTION, BASTION_RULES, SENDS, cellAt, incomeOf, placeCost, planned, sendCost, upCost, wavePreview, type BMatch, type BOrder, type BState,
 } from '../../rules/versus/bastion';
+import { levelCap } from '../../rules/versus/growth';
+import { CardPick, PerkLine, stars } from './VsGrowth';
 import { addAgent, newFight } from '../../rules/versus/fight';
 import { toOrder } from '../../rules/versus/game';
 import { toast } from '../ui';
@@ -39,7 +41,6 @@ const laneView = (v: View, ox: number): View => ({
 
 const layout = (f: Box) => fitView(BASTION.w * 2 + GAP, BASTION.h + 2, 4, f.top, f.w - 8, Math.max(80, f.h - f.top - f.bottom));
 
-const CREEP_NAMES: Record<string, string> = { grunt: 'Grunts', runner: 'Runners', spitter: 'Spitters', brute: 'Brutes', flyer: 'Flyers', boss: 'Warbeast', ogre: 'Ogre', wyrm: 'Wyrm' };
 
 export function BastionPlay(props: Props) {
   const { match, mine } = props;
@@ -148,63 +149,75 @@ function BastionPlanner({ s, match, side, plan, setPlan, pick, setPick, cell, se
   cell: [number, number] | null; setCell: (c: [number, number] | null) => void; send: () => Promise<void>; sending: boolean;
 }) {
   const units = (side === 'a' ? match.a : match.b!).units;
+  const me = s.sides[side];
   const now = planned(s, match, side, plan);
-  const after = typeof now === 'string' ? s.sides[side] : now;
+  const after = typeof now === 'string' ? me : now;
   const tryPlan = (next: BOrder) => {
     const r = planned(s, match, side, next);
     if (typeof r === 'string') toast(r, 'error');
     else setPlan(next);
   };
   const def = cell && after.defs.find((d) => d.c === cell[0] && d.r === cell[1]);
-  const isNew = !!def && !s.sides[side].defs.some((d) => d.c === def.c && d.r === def.r);
+  const was = def && me.defs.find((d) => d.c === def.c && d.r === def.r);
   const sends = plan.send ?? [];
   const next = s.wave + 1;
-  const coming = useMemo(() => waveOf(match.seed, next).map((g) => `${g.n} ${CREEP_NAMES[g.kind]}`).join(', '), [match.seed, next]);
-  const incoming = s.sides[side].incoming.length;
-  const ups = (c: number, r: number) => (plan.up ?? []).filter(([x, y]) => x === c && y === r).length;
-  const anything = !!(plan.p?.length || plan.up?.length || plan.sell?.length || sends.length);
+  const coming = useMemo(() => wavePreview(match.seed, next, me.incoming), [match.seed, next, me.incoming]);
+  const have = (u: number) => after.defs.filter((d) => d.u === u).length;
+  const anything = !!(plan.p?.length || plan.up?.length || plan.sell?.length || sends.length || plan.card !== undefined);
   return (
     <>
+      {me.offer?.length ? <CardPick offer={me.offer} units={units} picked={plan.card} onPick={(card) => setPlan({ ...plan, card })} /> : null}
       <div className="sk-row small">
-        <span className="grow"><b>{after.gold}</b> gold · +{incomeOf(s, side) + (after.bonus - s.sides[side].bonus)} a wave · Wave {next}: {coming}{incoming ? <b className="sk-strike"> + {incoming} sent at you</b> : ''}</span>
+        <span className="grow"><b>{after.gold}</b> gold · +{incomeOf(s, side) + (after.bonus - me.bonus)} a wave</span>
+      </div>
+      <div className="sk-row small vs-wave">
+        <span className="grow">
+          <b>Wave {next}:</b>{' '}
+          {coming.map((g, i) => (
+            <span key={i} className={g.sent ? 'sk-strike' : undefined}>
+              {i ? ', ' : ''}{g.n} {g.name}{g.sent ? ' (sent at you)' : ''}{g.counter ? <span className="muted"> — {g.counter}</span> : null}
+            </span>
+          ))}
+        </span>
       </div>
       <div className="sk-chips">
         {units.map((u, i) => (
           <button key={i} className={`sk-chip${pick === i ? ' on' : ''}`} onClick={() => { setPick(pick === i ? null : i); setCell(null); }}>
-            {u.role && <RoleBadge role={u.role} bare />} {u.name} <span className="muted">{defCost(u)}g{u.immobile ? ' · Immobile' : ''}</span>
+            {u.role && <RoleBadge role={u.role} bare />} {u.name} <span className="muted">{placeCost(u, have(i))}g{have(i) ? ` · ${have(i)} out` : ''}{u.immobile ? ' · Immobile' : ''}</span>
           </button>
         ))}
       </div>
       {def ? (
         <div className="sk-row small">
-          <span className="grow">{units[def.u].name}{def.lvl ? ` ${'★'.repeat(def.lvl)}` : ''}</span>
-          {isNew ? (
+          <span className="grow">{units[def.u].name} <span className="vs-stars">{stars(def.lvl, levelCap(units[def.u]))}</span></span>
+          {!was ? (
             <button onClick={() => { setPlan({ ...plan, p: (plan.p ?? []).filter(([, c, r]) => c !== def.c || r !== def.r), up: (plan.up ?? []).filter(([c, r]) => c !== def.c || r !== def.r) }); setCell(null); }}>Remove</button>
           ) : (
             <button onClick={() => { tryPlan({ ...plan, sell: [...(plan.sell ?? []), [def.c, def.r]], up: (plan.up ?? []).filter(([c, r]) => c !== def.c || r !== def.r) }); setCell(null); }}>
-              Sell +{Math.floor((def.spent - ups(def.c, def.r) * upCost(units[def.u])) * BASTION.refund)}g
+              Sell +{Math.floor(was.spent * BASTION.refund)}g
             </button>
           )}
-          {def.lvl < BASTION.upgrade.max && <button className="primary" onClick={() => tryPlan({ ...plan, up: [...(plan.up ?? []), [def.c, def.r]] })}>Upgrade {upCost(units[def.u])}g</button>}
+          {def.lvl < levelCap(units[def.u]) && <button className="primary" onClick={() => tryPlan({ ...plan, up: [...(plan.up ?? []), [def.c, def.r]] })}>Level up {upCost(units[def.u], def.lvl)}g</button>}
         </div>
       ) : (
-        <div className="sk-row small muted">{pick !== null ? `Tap a cell of your grid to put ${units[pick].name} there (${defCost(units[pick])}g).` : 'Pick a unit, then tap your grid to place it. Tap a defender to upgrade or sell it.'}</div>
+        <div className="sk-row small muted">{pick !== null ? `Tap a cell of your grid to put ${units[pick].name} there (${placeCost(units[pick], have(pick))}g).` : 'Pick a unit, then tap your grid to place it. Each copy of a unit costs more; levels are the cheap way to grow. Tap a defender to level it up or sell it.'}</div>
       )}
+      <PerkLine perks={me.perks} units={units} />
       <div className="sk-chips">
         {SENDS.map((x, k) => {
           const n = sends.filter((y) => y === k).length;
           return (
             <button key={k} className={`sk-chip${n ? ' on' : ''}`} onClick={() => tryPlan({ ...plan, send: [...sends, k] })}>
-              Send {x.name} <span className="muted">{x.cost}g, +{x.income}/wave{n ? ` ×${n}` : ''}</span>
+              Send {x.name} <span className="muted">{sendCost(k, next)}g, +{x.income}/wave{n ? ` ×${n}` : ''}</span>
             </button>
           );
         })}
         {sends.length > 0 && <button className="sk-chip ghost" onClick={() => setPlan({ ...plan, send: [] })}>Clear sends</button>}
       </div>
       <div className="sk-row">
-        <span className="grow small muted">Sends join the other lane's next wave and raise your income for good.</span>
+        <span className="grow small muted">Sends join the other lane's next wave and raise your income for good; they cost more as the waves grow.</span>
         {anything && <button className="ghost" onClick={() => { setPlan({}); setCell(null); }}>Reset</button>}
-        <button className="primary" disabled={sending} onClick={send}>Ready</button>
+        <button className="primary" disabled={sending || (!!me.offer?.length && plan.card === undefined)} onClick={send}>Ready</button>
       </div>
     </>
   );

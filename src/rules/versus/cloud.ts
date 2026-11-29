@@ -1,7 +1,7 @@
 import type { Army } from '../skirmish/army';
 import type { SkirmishDoc } from '../skirmish/cloud';
 import type { Side } from '../skirmish/data';
-import { orderProblem, toOrder, type VMatch, type VersusMode } from './game';
+import { orderProblem, toOrder, VERSUS_V, type VMatch, type VersusMode } from './game';
 import { RULES, vOutcome } from './modes';
 
 // A wave-mode match in Firestore: the same skirmishes/<id> document as a Skirmish duel (firestore.rules checks only who
@@ -11,10 +11,18 @@ import { RULES, vOutcome } from './modes';
 export const vMatchOf = (d: Pick<SkirmishDoc, 'data' | 'mode'>): VMatch | null => {
   try {
     const m = JSON.parse(d.data) as VMatch;
-    return m && m.v === 1 && m.mode === d.mode && RULES[m.mode] && Array.isArray(m.orders) ? m : null;
+    // Any version: one made under older rules still lists, so it can be resigned or hidden (replayWith says it's ended).
+    return m && typeof m.v === 'number' && m.mode === d.mode && RULES[m.mode] && Array.isArray(m.orders) ? m : null;
   } catch {
     return null;
   }
+};
+
+/** A wave-mode game made under older rules: listed, but it can't go on, so it waits on no one. */
+export const vStale = (d: Pick<SkirmishDoc, 'data' | 'mode'>): boolean => {
+  if (!d.mode) return false;
+  const m = vMatchOf(d);
+  return !m || m.v !== VERSUS_V;
 };
 
 const emailOf = (d: Pick<SkirmishDoc, 'a' | 'b'>, s: Side) => (s === 'a' ? d.a : d.b);

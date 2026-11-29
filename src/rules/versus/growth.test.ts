@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import { newForce, newUnit } from '../../model/factory';
+import type { Unit, Weapon } from '../../model/types';
+import { armyOf } from '../skirmish/army';
+import { BASTION, BASTION_RULES, SENDS, defCost, laneFight, placeCost, sendCost, upCost, wavePreview, type BOrder } from './bastion';
+import { vStale } from './cloud';
+import { addAgent, FIGHT, newFight, stepFight } from './fight';
+import { newVMatch, OLDER_RULES, orderProblem, replayWith, VERSUS_V, type VMatch } from './game';
+import { CARDS, GROWTH, drawOffer, levelCap, levelCost, levelPower, perked } from './growth';
+import { MUSTER, MUSTER_RULES, castleOf, treasuryCost, type MOrder } from './muster';
+
+const gun = (name: string, range: number, attacks: number, rules: string[] = [], count = 1): Weapon => ({ id: name, name, count, range, attacks, rules, traits: [] });
+const unit = (o: Partial<Unit>): Unit => newUnit({ status: 'active', quality: 4, defense: 4, size: 5, tough: 1, points: 100, ...o });
+const rifles = unit({ id: 'r', name: 'Rifles', size: 10, points: 120, weapons: [gun('Rifle', 24, 1, [], 10), gun('CCW', 0, 1, [], 10)] });
+const mortar = unit({ id: 'm', name: 'Mortar', size: 1, tough: 3, points: 70, weapons: [gun('Mortar', 36, 1, ['Blast(3)', 'Indirect'])] });
+const knights = unit({ id: 'k', name: 'Knights', size: 3, tough: 3, defense: 3, points: 400, weapons: [gun('Lances', 0, 3, ['AP(1)'], 3)] });
+
+function match<O>(mode: 'bastion' | 'muster', seed = 7): VMatch<O> {
+  const m = newVMatch<O>(mode, armyOf(newForce('Alpha'), [rifles, mortar, knights], 'a@x', 'Ann', '#8fc7ff'), seed);
+  m.b = armyOf(newForce('Beta'), [rifles, mortar, knights], 'b@x', 'Bo', '#ff8a6a');
+  return m;
+}
+const sk = (u: Unit) => armyOf(newForce('X'), [u], 'x', 'X', '#fff').units[0];
+
+describe('wave modes: growth (levels, copies, cards)', () => {
+  it("levels follow Training's ladder: dearer units have more, and a cheap unit's few add up to as much", () => {
+    const cheap = sk(mortar);
+    const dear = sk(knights);
+    expect(levelCap(cheap)).toBeLessThan(levelCap(dear));
+    expect(levelPower(cheap, levelCap(cheap))).toBeCloseTo(levelPower(dear, levelCap(dear)), 6);
+    expect(levelCost(100, 1)).toBeGreaterThan(levelCost(100, 0));
+  });
+
+  it('each copy of a unit costs more than the last, so filling the lane with one unit gets dear', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    const u = m.a.units[0];
+    expect(placeCost(u, 1)).toBe(Math.round(defCost(u) * (1 + GROWTH.copy)));
+    BASTION_RULES.apply(s, m, 'a', { p: [[0, 0, 0], [0, 1, 0]] });
+    expect(s.sides.a.gold).toBe(BASTION.gold - placeCost(u, 0) - placeCost(u, 1));
+  });
+
+  it('a defender levels up to its cap, each level dearer, and fights harder for it', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    s.sides.a.gold = 5000;
+    const u = m.a.units[0];
+    const cap = levelCap(u);
+    BASTION_RULES.apply(s, m, 'a', { p: [[0, 0, 0]] });
+    const ups: [number, number][] = Array.from({ length: cap }, () => [0, 0]);
+    expect(BASTION_RULES.problem(s, m, 'a', { up: [...ups, [0, 0]] })).toMatch(/top level/);
+    const before = s.sides.a.gold;
+    BASTION_RULES.apply(s, m, 'a', { up: ups });
+    expect(before - s.sides.a.gold).toBe(Array.from({ length: cap }, (_, k) => upCost(u, k)).reduce((x, y) => x + y, 0));
+    const d = laneFight(s, m, 'a').agents.find((x) => x.side === 'a')!;
+    expect(d.power).toBeCloseTo(levelPower(u, cap), 6);
+  });
+
+  it('after every warbeast wave each player must pick one of three cards, and it changes that unit', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    BASTION_RULES.apply(s, m, 'a', { p: [[1, 2, 2]] });
+    s.wave = BASTION.cardsEvery - 1;
+    BASTION_RULES.run(s, m).finish();
+    const offer = s.sides.a.offer!;
+    expect(offer).toHaveLength(GROWTH.offer);
+    expect(offer.every((p) => p.u === 1)).toBe(true); // cards name units you have out
+    expect(BASTION_RULES.problem(s, m, 'a', {})).toMatch(/Pick a card/);
+    expect(BASTION_RULES.problem(s, m, 'a', { card: 5 })).toMatch(/No such card/);
+    BASTION_RULES.apply(s, m, 'a', { card: 0 });
+    expect(s.sides.a.perks).toEqual([offer[0]]);
+    expect(s.sides.a.offer).toBeUndefined();
+    expect(BASTION_RULES.problem(s, m, 'a', { card: 0 })).toMatch(/no card/);
+  });
+
+  it('every card changes the units it fits, and the draw is the same from the same seed', () => {
+    const u = sk(rifles);
+    for (const c of CARDS) {
+      if (!c.fits(u)) continue;
+      const tier = (Object.keys(c.tiers) as (keyof typeof c.tiers)[])[0];
+      const p = { id: c.id, u: 0, n: c.tiers[tier]!, tier };
+      const after = perked(u, [p], 0);
+      expect(JSON.stringify(after.u) !== JSON.stringify(u) || after.hp !== 1).toBe(true);
+      expect(perked(u, [p], 1).u).toBe(u); // a card for another unit leaves it be
+    }
+    const units = match('bastion').a.units;
+    expect(drawOffer(5, 9, units, [0, 2])).toEqual(drawOffer(5, 9, units, [0, 2]));
+  });
+
+  it('sends cost more as the waves grow, so gold saved for late sends buys no more than early', () => {
+    for (let k = 0; k < SENDS.length; k++) {
+      expect(sendCost(k, 1)).toBe(SENDS[k].cost);
+      expect(sendCost(k, 15)).toBeGreaterThan(SENDS[k].cost * 4);
+    }
+  });
+
+  it("each treasury costs more than the last; every Muster building adds to income", () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = 5000;
+    MUSTER_RULES.apply(s, m, 'a', { b: [[-1, 0, 0], [-1, 0, 1], [-1, 0, 2]] });
+    expect(5000 - s.gold.a).toBe(treasuryCost(0) + treasuryCost(1) + treasuryCost(2));
+    expect(treasuryCost(2)).toBe(MUSTER.treasury.cost + 2 * MUSTER.treasury.step);
+  });
+});
+
+describe('wave modes: counters you can see coming', () => {
+  it('the next wave shows what comes and what beats it, with sends against you marked', () => {
+    const m = match('bastion');
+    const boss = wavePreview(m.seed, 5);
+    expect(boss.some((g) => /Deadly/.test(g.counter ?? ''))).toBe(true);
+    const sent = wavePreview(m.seed, 2, [0, 0]);
+    expect(sent.find((g) => g.sent)?.n).toBe(SENDS[0].n * 2);
+  });
+});
+
+describe('the core: fights', () => {
+  const field = (a: Unit, b: Unit, gap: number) => {
+    const f = newFight();
+    const x = addAgent(f, { side: 'a', u: sk(a), x: 10, y: 10, goal: { x: 100, y: 10 }, sight: 9 });
+    const y = addAgent(f, { side: 'b', u: sk(b), x: 10 + gap, y: 10, goal: { x: -100, y: 10 }, sight: 9 });
+    return { f, x, y };
+  };
+
+  it('a unit locked in melee fights with its melee weapons, not its guns', () => {
+    const { f, x, y } = field(rifles, knights, 0);
+    y.x = x.x + x.r + y.r; // in base contact
+    for (let k = 0; k < 40; k++) stepFight(f, { w: 200, h: 40 });
+    expect(f.shots.filter((s) => s.side === 'a').every((s) => s.melee)).toBe(true);
+  });
+
+  it('a unit on the march, hit from beyond its sight, turns on its shooter', () => {
+    const lance = unit({ id: 'l', name: 'Lancers', size: 3, tough: 3, points: 150, weapons: [gun('Lance', 0, 2, [], 3)] });
+    const { f, x, y } = field(lance, rifles, 22);
+    y.goal = undefined;
+    y.home = { x: y.x, y: y.y, leash: 0 }; // the rifles hold still and shoot
+    x.goal = { x: 10, y: 200 }; // the lancers march away, past the rifles' reach
+    for (let k = 0; k < 40; k++) stepFight(f, { w: 200, h: 400 });
+    expect(x.foe).toBe(y.id);
+    expect(x.x).toBeGreaterThan(12); // went for the rifles rather than marching on
+  });
+
+  it('Artillery hits buildings twice as hard', () => {
+    const f = newFight();
+    const gunner = sk(mortar);
+    const wall = { ...sk(rifles), name: 'Wall', guns: [], defense: 4, size: 1, tough: 500 };
+    const hit = (role: typeof gunner.role) => {
+      const g = newFight();
+      const a = addAgent(g, { side: 'a', u: { ...gunner, role }, x: 0, y: 0, still: true });
+      const w = addAgent(g, { side: 'b', u: wall, x: 20, y: 0, still: true, struct: true });
+      for (let k = 0; k < 60; k++) stepFight(g, { w: 100, h: 40 });
+      return { lost: w.max - w.hp, a };
+    };
+    void f;
+    const art = hit('artillery').lost;
+    const line = hit('gunline').lost;
+    expect(art).toBeGreaterThan(0);
+    expect(art / Math.max(1e-9, line)).toBeGreaterThan(1.5);
+    expect(FIGHT.roles.siege).toBe(2);
+  });
+});
+
+describe('the core: matches that no longer fit the rules', () => {
+  it('a match made under another rules version shows as ended, and takes no orders', () => {
+    const m = match<BOrder>('bastion');
+    expect(m.v).toBe(VERSUS_V);
+    const old = { ...m, v: VERSUS_V - 1 };
+    expect(replayWith(BASTION_RULES, old).broken).toBe(OLDER_RULES);
+    expect(orderProblem(BASTION_RULES, old, old.first, {})).toBe(OLDER_RULES);
+    expect(vStale({ mode: 'bastion', data: JSON.stringify(old) })).toBe(true);
+    expect(vStale({ mode: 'bastion', data: JSON.stringify(m) })).toBe(false);
+  });
+
+  it("an order that doesn't fit today's rules stops the replay rather than being skipped", () => {
+    const m = match<BOrder>('bastion');
+    m.orders.push({ p: [[0, 99, 0]] }, {});
+    const r = replayWith(BASTION_RULES, m);
+    expect(r.broken).toBe(OLDER_RULES);
+    expect(r.s.wave).toBe(0);
+  });
+
+  it('a whole Muster war of bots replays the same, cards and all', () => {
+    const m = match<MOrder>('muster', 4);
+    for (let k = 0; k < 60; k++) {
+      const { s, broken } = replayWith(MUSTER_RULES, m);
+      expect(broken).toBeUndefined();
+      if (MUSTER_RULES.outcome(s)) break;
+      const n = m.orders.length;
+      const side = n % 2 === 0 ? ((n >> 1) % 2 === 0 ? m.first : m.first === 'a' ? 'b' : 'a') : ((n >> 1) % 2 === 0 ? (m.first === 'a' ? 'b' : 'a') : m.first);
+      m.orders.push(MUSTER_RULES.bot(s, m, side));
+    }
+    const a = replayWith(MUSTER_RULES, m).s;
+    const b = replayWith(MUSTER_RULES, JSON.parse(JSON.stringify(m))).s;
+    expect(b.castles).toEqual(a.castles);
+    expect(b.perks).toEqual(a.perks);
+    expect(a.perks.a.length + a.perks.b.length).toBeGreaterThan(0);
+    expect(castleOf(a, 'a')).toBeTruthy();
+  });
+});

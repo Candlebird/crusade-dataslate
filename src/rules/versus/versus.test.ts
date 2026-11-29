@@ -9,7 +9,7 @@ import { BASTION, BASTION_RULES, SENDS, defCost, laneFight, type BOrder, type BS
 import { vAcceptDoc, vChallengeDoc, vMatchOf, vOrderDoc } from './cloud';
 import { leadOf, newVMatch, orderProblem, replayWith, toOrder, type VMatch, type VersusMode } from './game';
 import { RULES, vOutcome, vReplay } from './modes';
-import { MUSTER, MUSTER_RULES, castleOf, incomeOf, postCost, type MOrder, type MState } from './muster';
+import { MUSTER, MUSTER_RULES, castleOf, incomeOf, postCost, postIncome, type MOrder, type MState } from './muster';
 
 const gun = (name: string, range: number, attacks: number, rules: string[] = [], count = 1): Weapon => ({ id: name, name, count, range, attacks, rules, traits: [] });
 const unit = (o: Partial<Unit>): Unit => newUnit({ status: 'active', quality: 4, defense: 4, size: 5, tough: 1, points: 100, ...o });
@@ -130,7 +130,7 @@ describe('Bastion', () => {
 });
 
 describe('Muster', () => {
-  it('buildings cost gold and need a free plot in your own yard; treasuries add income', () => {
+  it('buildings cost gold and need a free plot in your own yard; treasuries and posts add income', () => {
     const m = match<MOrder>('muster');
     const s = MUSTER_RULES.start(m);
     expect(MUSTER_RULES.problem(s, m, 'a', { b: [[0, 0, 0]] })).toBeUndefined();
@@ -140,7 +140,8 @@ describe('Muster', () => {
     expect(MUSTER_RULES.problem(s, m, 'a', { up: [[0, 0]] })).toMatch(/No post/);
     MUSTER_RULES.apply(s, m, 'a', { b: [[-1, 0, 0], [0, 4, 4]] });
     expect(s.gold.a).toBe(MUSTER.gold - MUSTER.treasury.cost - postCost(m.a.units[0]));
-    expect(incomeOf(s, 'a')).toBe(MUSTER.income + MUSTER.treasury.income);
+    // Every post adds a share of its price to income too (Castle Fight's rule, changed on purpose from treasuries only).
+    expect(incomeOf(s, 'a', m)).toBe(MUSTER.income + MUSTER.treasury.income + postIncome(m.a.units[0]));
     expect(MUSTER_RULES.problem(s, m, 'a', { sell: [[4, 4]] })).toBeUndefined();
   });
 

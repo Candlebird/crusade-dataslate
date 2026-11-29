@@ -9,7 +9,7 @@ import { declineDoc, resignDoc, sideOf, type SkirmishDoc } from '../../rules/ski
 import { other, type Side } from '../../rules/skirmish/data';
 import { BASTION, SENDS, type BMatch } from '../../rules/versus/bastion';
 import { vAcceptDoc, vChallengeDoc, vMatchOf, vOrderDoc } from '../../rules/versus/cloud';
-import { newVMatch, type VMatch, type VersusMode } from '../../rules/versus/game';
+import { newVMatch, VERSUS_V, type VMatch, type VersusMode } from '../../rules/versus/game';
 import { MODE_NAMES } from '../../rules/versus/modes';
 import { MUSTER, type MMatch } from '../../rules/versus/muster';
 import { Modal, toast } from '../ui';
@@ -37,7 +37,8 @@ function readHidden(): string[] {
 function readPractice(mode: VersusMode, forceId: string): Practice | null {
   try {
     const p = JSON.parse(localStorage.getItem(practiceKey(mode, forceId)) ?? 'null') as Practice | null;
-    return p?.match?.v === 1 && p.match.mode === mode && p.match.b ? p : null;
+    // A practice game made under older rules can't go on: it's dropped (there's no one to tell).
+    return p?.match?.v === VERSUS_V && p.match.mode === mode && p.match.b ? p : null;
   } catch {
     return null;
   }
@@ -78,11 +79,14 @@ export function ModeRulesText({ mode }: { mode: VersusMode }): ReactNode {
   if (mode === 'bastion') {
     return (
       <>
-        Two lanes, one each, and the same waves of creeps march down both. Each one that gets through costs a life. Between
-        waves you spend gold putting your list's units on your grid. They fight where you put them and are back at their posts
-        for the next wave. You can also upgrade them, sell them, or send raiders ({SENDS.map((s) => s.name).join(', ')}) into
-        the other lane's next wave. Sends cost gold but raise your income for good. A warbeast comes every 5th wave. Run out of
-        your {BASTION.lives} lives and you lose. After wave {BASTION.waves}, whoever has more lives left wins.
+        Two lanes, one each, and the same waves of creeps march down both. Each one that gets through costs a life. You see
+        each wave before it comes, and what beats it: armoured brutes want AP, swarms want Blast, the warbeast every 5th wave
+        wants Deadly. Between waves you spend gold putting your list's units on your grid; each copy of a unit costs more than
+        the last, so level up what you have (cheap units level cheaply) and build a mix. Defenders are back at their posts for
+        the next wave. After every warbeast wave you pick one of three cards that makes one of your units better. You can
+        also send raiders ({SENDS.map((s) => s.name).join(', ')}) into the other lane's next wave: they cost gold (more as the
+        waves grow) but raise your income for good. Run out of your {BASTION.lives} lives and you lose. After wave
+        {' '}{BASTION.waves}, whoever has more lives left wins.
       </>
     );
   }
@@ -90,9 +94,12 @@ export function ModeRulesText({ mode }: { mode: VersusMode }): ReactNode {
     <>
       A castle each, at either end of a field, and a yard of plots in front of it. Between rounds you spend gold on buildings.
       A post sends out one of your list's units every {MUSTER.every}s, and that unit marches on the enemy castle by itself.
-      Immobile units go up as towers instead. A treasury raises your income, and kills pay too. Each round plays out
-      {' '}{MUSTER.roundTime}s of the war, which picks up where it left off. From round {MUSTER.fury.from}, every hit lands
-      harder. Bring their castle down. After round {MUSTER.rounds}, the castle with more of its walls left wins.
+      Immobile units go up as towers instead. Every building adds to your income, and kills pay too; a treasury adds more,
+      but each one costs more than the last. Each copy of a unit costs more too, so level up your posts and build a mix that
+      answers what you see in their yard. Every {MUSTER.cardsEvery} rounds you pick one of three cards that makes one of
+      your units better. Your castle's guns cover your half of the field, and Artillery hits buildings twice as hard. Each
+      round plays out {MUSTER.roundTime}s of the war, which picks up where it left off. From round {MUSTER.fury.from},
+      every hit lands harder. Bring their castle down. After round {MUSTER.rounds}, the castle with more of its walls left wins.
     </>
   );
 }

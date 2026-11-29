@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { vStale } from '../../rules/versus/cloud';
 import { useCloud } from '../../cloud/CloudSync';
 import type { SkirmishDoc } from '../../rules/skirmish/cloud';
 
@@ -41,4 +42,4 @@ export function useSkirmishes(): { games: SkirmishDoc[]; ready: boolean; error: 
 }
 
 /** How many duels wait on this player (their move, or a challenge to answer). */
-export const waitingOn = (games: SkirmishDoc[], email: string | null) => games.filter((g) => g.next === email && (g.status === 'active' || g.status === 'invited')).length;
+export const waitingOn = (games: SkirmishDoc[], email: string | null) => games.filter((g) => g.next === email && (g.status === 'active' || g.status === 'invited') && !vStale(g)).length;

@@ -52,7 +52,9 @@ export interface ShellProps<O, S> {
 export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const { rules, match, mine, bot, names } = p;
   const full = match.orders.length >> 1;
-  const settled = useMemo(() => replayWith(rules, match).s, [rules, match]);
+  const replay = useMemo(() => replayWith(rules, match), [rules, match]);
+  const settled = replay.s;
+  const broken = replay.broken;
   const [live, setLive] = useState<{ s: S; run: RoundRun } | null>(null);
   const seen = useRef(full);
   const [speed, setSpeed] = useState<Speed>('2×');
@@ -64,17 +66,17 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
 
   // A round that finished since this screen last looked: play it out.
   useEffect(() => {
-    if (full > seen.current) setLive(replayWith(rules, match, true) as { s: S; run: RoundRun });
+    if (full > seen.current && !broken) setLive(replayWith(rules, match, true) as { s: S; run: RoundRun });
     seen.current = full;
-  }, [full, rules, match]);
+  }, [full, rules, match, broken]);
 
-  const over = live ? undefined : rules.outcome(settled);
+  const over = live || broken ? undefined : rules.outcome(settled);
   const side = toOrder(match);
-  const myOrders = !over && !live && !!match.b && mine.includes(side) && bot !== side;
+  const myOrders = !over && !broken && !live && !!match.b && mine.includes(side) && bot !== side;
 
   // The bot's orders, a moment after the field settles.
   useEffect(() => {
-    if (!bot || over || live || side !== bot || !match.b) return;
+    if (!bot || over || broken || live || side !== bot || !match.b) return;
     const t = setTimeout(() => { void p.onOrder(rules.bot(settled, match, bot)); }, 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -165,14 +167,21 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
             <button onClick={() => { live.run.finish(); setLive(null); }}>Skip</button>
           </div>
         )}
-        {!live && summary && <div className="sk-row small muted">{summary}</div>}
+        {broken && (
+          <div className="sk-row small">
+            <span className="grow">{broken}</span>
+            {p.onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}
+            {p.onResign && confirmResign && <button className="danger" onClick={p.onResign}>Resign: they win</button>}
+          </div>
+        )}
+        {!live && !broken && summary && <div className="sk-row small muted">{summary}</div>}
         {!live && result && (
           <div className="sk-row"><b className="grow">{result}</b><button className="primary" onClick={p.onClose}>Done</button></div>
         )}
-        {!live && full > 0 && !myOrders && (
+        {!live && !broken && full > 0 && !myOrders && (
           <div className="sk-row small"><span className="grow" /><button className="ghost" onClick={() => setLive(replayWith(rules, match, true) as { s: S; run: RoundRun })}>Watch the last round</button></div>
         )}
-        {!live && !over && !myOrders && match.b && (
+        {!live && !broken && !over && !myOrders && match.b && (
           <div className="sk-row">
             <span className="grow">{bot === side ? `${names[side]} is planning…` : `Waiting for ${names[side]}'s orders.`}</span>
             {p.onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}

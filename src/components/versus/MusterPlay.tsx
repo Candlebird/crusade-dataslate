@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { other, type Side } from '../../rules/skirmish/data';
 import { toOrder } from '../../rules/versus/game';
 import {
-  MUSTER, MUSTER_RULES, castleOf, incomeOf, kindCost, plannedGold, plotAt, upCostOf, type BuildKind, type MMatch, type MOrder, type MState,
+  MUSTER, MUSTER_RULES, capOf, castleOf, kindCost, plannedGold, plotAt, postIncome, treasuryCost, upCostOf, type BuildKind, type MMatch, type MOrder, type MState,
 } from '../../rules/versus/muster';
+import { CardPick, PerkLine, stars } from './VsGrowth';
 import { made } from '../../rules/versus/game';
 import { toast } from '../ui';
 import { RoleBadge } from '../warpath/RoleBadge';
@@ -164,23 +165,30 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
   const at = (c: number, r: number) => s.buildings.find((b) => b.side === side && b.c === c && b.r === r);
   const b = plot && at(plot[0], plot[1]);
   const fresh = plot && (plan.b ?? []).find(([, c, r]) => c === plot[0] && r === plot[1]);
-  const kindName = (k: BuildKind) => (k === 'treasury' ? 'Treasury' : `${units[k].name} post`);
+  const kindName = (k: BuildKind) => (k === 'treasury' ? 'Treasury' : `${units[k].name} ${units[k].immobile ? 'tower' : 'post'}`);
   const ups = (c: number, r: number) => (plan.up ?? []).filter(([x, y]) => x === c && y === r).length;
   const sold = (c: number, r: number) => (plan.sell ?? []).some(([x, y]) => x === c && y === r);
-  const newTreasuries = (plan.b ?? []).filter(([k]) => k === -1).length;
-  const anything = !!(plan.b?.length || plan.up?.length || plan.sell?.length);
+  // What stands once these orders go: for prices (each copy dearer, each treasury dearer) and the income they make.
+  const standing = s.buildings.filter((x) => x.side === side && !sold(x.c, x.r)).map((x) => x.kind)
+    .concat((plan.b ?? []).map(([k]) => (k === -1 ? 'treasury' : k) as BuildKind));
+  const have = (k: number) => standing.filter((x) => x === k).length;
+  const treasuries = standing.filter((x) => x === 'treasury').length;
+  const income = MUSTER.income + standing.reduce<number>((n, k) => n + (k === 'treasury' ? MUSTER.treasury.income : postIncome(units[k])), 0);
+  const offer = s.offer[side];
+  const anything = !!(plan.b?.length || plan.up?.length || plan.sell?.length || plan.card !== undefined);
   return (
     <>
+      {offer?.length ? <CardPick offer={offer} units={units} picked={plan.card} onPick={(card) => setPlan({ ...plan, card })} /> : null}
       <div className="sk-row small">
-        <span className="grow"><b>{gold}</b> gold · +{incomeOf(s, side) + newTreasuries * MUSTER.treasury.income} a round, and gold for kills</span>
+        <span className="grow"><b>{gold}</b> gold · +{income} a round (every building adds to it), and gold for kills</span>
       </div>
       <div className="sk-chips">
         <button className={`sk-chip${pick === 'treasury' ? ' on' : ''}`} onClick={() => { setPick(pick === 'treasury' ? null : 'treasury'); setPlot(null); }}>
-          Treasury <span className="muted">{MUSTER.treasury.cost}g, +{MUSTER.treasury.income}/round</span>
+          Treasury <span className="muted">{treasuryCost(treasuries)}g, +{MUSTER.treasury.income}/round</span>
         </button>
         {units.map((u, i) => (
           <button key={i} className={`sk-chip${pick === i ? ' on' : ''}`} onClick={() => { setPick(pick === i ? null : i); setPlot(null); }}>
-            {u.role && <RoleBadge role={u.role} bare />} {u.name} <span className="muted">{kindCost(match, side, i)}g{u.immobile ? ' · tower' : u.ambush ? ' · ambush' : u.scout ? ' · scout' : ''}</span>
+            {u.role && <RoleBadge role={u.role} bare />} {u.name} <span className="muted">{kindCost(match, side, i, have(i))}g{have(i) ? ` · ${have(i)} up` : ''}{u.immobile ? ' · tower' : u.ambush ? ' · ambush' : u.scout ? ' · scout' : ''}</span>
           </button>
         ))}
       </div>
@@ -191,26 +199,27 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
         </div>
       ) : b ? (
         <div className="sk-row small">
-          <span className="grow">{kindName(b.kind)}{b.lvl ? ` ${'★'.repeat(b.lvl + ups(b.c, b.r))}` : ups(b.c, b.r) ? ` ${'★'.repeat(ups(b.c, b.r))}` : ''}{sold(b.c, b.r) ? ' (to sell)' : ''}</span>
+          <span className="grow">{kindName(b.kind)}{b.kind !== 'treasury' && !units[b.kind].immobile ? <span className="vs-stars"> {stars(b.lvl + ups(b.c, b.r), capOf(match, b))}</span> : null}{sold(b.c, b.r) ? ' (to sell)' : ''}</span>
           {!sold(b.c, b.r) && (
             <button onClick={() => { tryPlan({ ...plan, sell: [...(plan.sell ?? []), [b.c, b.r]], up: (plan.up ?? []).filter(([c, r]) => c !== b.c || r !== b.r) }); setPlot(null); }}>
               Sell +{Math.floor(b.spent * MUSTER.refund)}g
             </button>
           )}
-          {b.kind !== 'treasury' && !units[b.kind].immobile && b.lvl + ups(b.c, b.r) < MUSTER.upgrade.max && !sold(b.c, b.r) && (
-            <button className="primary" onClick={() => tryPlan({ ...plan, up: [...(plan.up ?? []), [b.c, b.r]] })}>Upgrade {upCostOf(match, b)}g</button>
+          {b.kind !== 'treasury' && !units[b.kind].immobile && b.lvl + ups(b.c, b.r) < capOf(match, b) && !sold(b.c, b.r) && (
+            <button className="primary" onClick={() => tryPlan({ ...plan, up: [...(plan.up ?? []), [b.c, b.r]] })}>Level up {upCostOf(match, b, ups(b.c, b.r))}g</button>
           )}
         </div>
       ) : (
         <div className="sk-row small muted">
-          {pick !== null ? `Tap a plot of your yard to build ${pick === 'treasury' ? 'a Treasury' : `a ${units[pick].name} post`} there.`
-            : `Pick what to build, then tap your yard. A post sends out its unit every ${MUSTER.every}s; Immobile units go up as towers. Tap a building to upgrade or sell it.`}
+          {pick !== null ? `Tap a plot of your yard to build ${pick === 'treasury' ? 'a Treasury' : `a ${units[pick].name} ${units[pick].immobile ? 'tower' : 'post'}`} there.`
+            : `Pick what to build, then tap your yard. A post sends out its unit every ${MUSTER.every}s; Immobile units go up as towers. Each copy costs more; levels are the cheap way to grow. Tap a building to level it up or sell it.`}
         </div>
       )}
+      <PerkLine perks={s.perks[side]} units={units} />
       <div className="sk-row">
         <span className="grow" />
         {anything && <button className="ghost" onClick={() => { setPlan({}); setPlot(null); }}>Reset</button>}
-        <button className="primary" disabled={sending} onClick={send}>Ready</button>
+        <button className="primary" disabled={sending || (!!offer?.length && plan.card === undefined)} onClick={send}>Ready</button>
       </div>
     </>
   );
