@@ -1951,3 +1951,21 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .vs-screen .vs-wave { line-height: 1.35; }
 .vs-tug { display: inline-block; flex: 1 1 60px; min-width: 60px; max-width: 160px; height: 6px; border-radius: 3px; overflow: hidden; }
 .vs-tug > i { display: block; height: 100%; }
+
+/* The tower card (PieceInfo): what it's for on top, weapons with their own rules, then abilities as tags that explain
+   themselves on a tap (one at a time), or all written out with Explain all. */
+.training-info-role { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.training-info-spec { display: flex; flex-direction: column; gap: 2px; }
+.training-info-head { margin-top: 4px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line-2); }
+.training-info-gun { line-height: 1.3; }
+.training-chips { display: flex; flex-wrap: wrap; gap: 3px; margin: 1px 0; }
+.training-chips button.tag {
+  margin: 0; font: inherit; font-size: 0.78rem; font-weight: 500; letter-spacing: normal; text-transform: none; line-height: 1.35;
+  padding: 0 0.35rem; background: rgba(255, 255, 255, 0.03); cursor: pointer; color: var(--text);
+}
+.training-chips button.tag.gold { color: var(--gold); }
+.training-chips button.tag.red { color: #e08a80; }
+.training-chips button.tag.green { color: #9cc274; }
+.training-chips button.tag.on { background: rgba(201, 162, 74, 0.18); border-color: var(--gold); }
+.training-chip-text { padding: 2px 6px; border-left: 2px solid var(--gold-dim); line-height: 1.3; }
+.training-info-foot { margin-top: 2px; align-items: center; }

@@ -164,6 +164,9 @@ export interface RecordBadge {
   kind: 'trait' | 'scar';
   type?: ShardType;
   text: string;
+  /** The trait's own name, and the weapon it is on (a weapon trait: `name` reads "Trait (Weapon)"). */
+  rule: string;
+  weapon?: string;
 }
 
 /** What one trait or scar does here, in a few words. */
@@ -193,5 +196,7 @@ export function recordBadges(u: Unit): RecordBadge[] {
     kind: r.kind,
     ...(r.kind === 'trait' ? { type: traitType(r) } : {}),
     text: entryText(u, r),
+    rule: r.name,
+    ...(r.weapon ? { weapon: r.weapon } : {}),
   }));
 }

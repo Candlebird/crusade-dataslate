@@ -1,16 +1,11 @@
 import type { Unit } from '../../model/types';
-import { SHARD_TYPES } from '../../rules/downtimeData';
 import { habitBadges, recordBadges, relicText, type RecordBadge, type RelicSocket } from '../../rules/training';
-import { ShardBadge } from './ShardBadge';
 
-/** One trait (green, with its Shard type) or scar (red) as a tag. */
+/** One trait (green) or scar (red) as a tag. No Shard gem: players read it as a Shard they have, not a kind of rule. */
 function Badge({ b }: { b: RecordBadge }) {
   return (
-    <span
-      className={`tag ${b.kind === 'scar' ? 'red' : 'green'}`}
-      data-tip={`${b.kind === 'scar' ? 'Scar' : 'Trait'}${b.type ? ` (${SHARD_TYPES[b.type].name})` : ''}: ${b.text}`}
-    >
-      {b.type && <ShardBadge type={b.type} grade={3} size={11} noPips />} {b.name}
+    <span className={`tag ${b.kind === 'scar' ? 'red' : 'green'}`} data-tip={`${b.kind === 'scar' ? 'Scar' : 'Trait'}: ${b.text}`}>
+      {b.name}
     </span>
   );
 }
