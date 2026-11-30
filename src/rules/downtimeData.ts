@@ -903,7 +903,7 @@ export const TRAINING = {
    * Shard's to hold). Tuned from a force that dealt 60,000 to the W44 colossus (the bot, its waves eased to play as that
    * force): on Hard it reaches the siege's last check, or wins the Final at 25, most of the time; on Insane (twice Hard)
    * less than half the time (modes.balance.test.ts). 20% under the first tuning (x12/x14, x24/x28 on an even ramp,
-   * which leaked on wave 2 on Insane), then ramped in to wave 15, not 10 (players couldn't finish Hard: the early waves outgrew a young maze); 2026-11-13 eased again to x8/x10 and x16/x20 (GM: Hard too hard); 2026-11-27, with the class kits, other runs to x4.5 and x9, sieges kept at x8 and x16 (a strong force wins Hard about 1 in 3 on the live bench, live.balance.test.ts); 2026-11-29 sieges to x1.75 and x3 (no player had tried a Hard siege since the kits, and the bot playing the live forces met the wave-30 check 0% of the time at x8, 48% at x1.6, 29% at x2, 7% of Insane at x3.2, 86% of Normal; players met it on Normal 7 of 7, a little above the bot, so the target is the GM's ~90/50/10 for players, the bot a little under: zsiege probe on the live forces). `reward`: the damage checks' and milestones'
+   * which leaked on wave 2 on Insane), then ramped in to wave 15, not 10 (players couldn't finish Hard: the early waves outgrew a young maze); 2026-11-13 eased again to x8/x10 and x16/x20 (GM: Hard too hard); 2026-11-27, with the class kits, other runs to x4.5 and x9, sieges kept at x8 and x16 (a strong force wins Hard about 1 in 3 on the live bench, live.balance.test.ts); 2026-11-29 sieges to x1.75 and x3 (no player had tried a Hard siege since the kits, and the bot playing the live forces met the wave-30 check 0% of the time at x8, 48% at x1.6, 29% at x2, 7% of Insane at x3.2, 86% of Normal; players met it on Normal 7 of 7, a little above the bot, so the target is the GM's ~90/50/10 for players, the bot a little under: zsiege probe on the live forces); 2026-11-29 again to x3.5 and x6.5 (GM: both too easy; the GM's 1st Warhost Dothea met the last check on Hard losing 2 base HP and on Insane with 40/80 left, dealing 104-110k there to the bot's 55k for the same force: a player plays about twice the bot's multiplier, so the target is the ~50/10 for players with the bot at half: the live forces' bot meets it 51% of the time at x1.75 and 7% at x3.25). `reward`: the damage checks' and milestones'
    * rewards times this, rounded up. A siege's modes start with the damage checks (siege.checksFrom); the colossus is the
    * same in every mode, and each mode has its own boards.
    */
@@ -913,8 +913,8 @@ export const TRAINING = {
     bossShare: 0.5,
     /** A boss on these waves has this share of its wounds besides (Hard and Insane only): the wave-15 Lord, Normal's toughest, lands as the ramp tops out. */
     bossWave: { 15: 0.9 } as Record<number, number>,
-    hard: { name: 'Hard', siege: 1.75, train: 4.5, reward: 1.5 },
-    insane: { name: 'Insane', siege: 3, train: 9, reward: 2 },
+    hard: { name: 'Hard', siege: 3.5, train: 4.5, reward: 1.5 },
+    insane: { name: 'Insane', siege: 6.5, train: 9, reward: 2 },
   },
   /**
    * Final waves (training/finale.ts, veterancy.ts). A run has a Final wave: `from` at first, `step` more for each step
