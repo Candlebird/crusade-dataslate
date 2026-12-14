@@ -6,12 +6,12 @@ import { detachmentName, factionForces, supplyLimit } from '../rules/detachments
 import { aiDefended, ratingFor, setPiece } from '../rules/difficulty';
 import { raidCut, raidOffered, raidShards, underdogXp } from '../rules/fieldCap';
 import { RAID } from '../rules/nexusData';
-import { ECHOES, currentRound, factionName } from '../rules/nexus';
+import { currentRound, factionName } from '../rules/nexus';
 import { moveOf, moveTargets, positionOf } from '../rules/movement';
-import { HOLD, applyMoves, attackPick, isAttackPick, parsePick, pickBase, pickSector, withMark, beforeMoves, digsIn, noteMoveOrigins, replaceMovedOrder, foughtFor, myDetachments, playedDetachments, revealOrders, type Declared, type OrderRound, type PlayerOrders } from '../rules/orders';
+import { HOLD, attackPick, countingOrders, hasMoved, isAttackPick, parsePick, pickBase, pickSector, withMark, beforeMoves, digsIn, replaceMovedOrder, foughtFor, myDetachments, playedDetachments, revealOrders, roundStart, type Declared, type OrderRound, type PlayerOrders } from '../rules/orders';
 import { nowIso } from '../model/factory';
-import { spreadsAt, nextThreat } from '../rules/rounds';
-import { echoMarks, holders } from '../rules/voidspawn';
+import { autoRounds, roundEndsAt } from '../rules/rounds';
+import { timeLeft } from '../model/date';
 import { standingEffects } from '../rules/standing';
 import { callMeeting, meetingBattle, meetingState, meetings, settleMeeting, unsettleMeeting, type Meeting } from '../rules/meetings';
 import type { AutoResult } from '../rules/autoBattle';
@@ -19,10 +19,9 @@ import type { TrackedBattle } from '../rules/tracker';
 import AutoBattleModal from './AutoBattleModal';
 import ZoneFight, { useZoneBattles } from './ZoneFight';
 import { attackTableOnly } from '../rules/zone/eligible';
-import { SIEGE, openSieges, siegeOf, siegesToOpen } from '../rules/sieges';
+import { SIEGE, openSieges, siegeOf } from '../rules/sieges';
 import { go, href } from '../route';
 import { attackBattle, attackSupply, overrunBlock } from '../rules/overrun';
-import { useEndRound } from './RoundPanel';
 import { Panel, confirmAction, toast } from './ui';
 import { Icon } from './Icon';
 
@@ -30,7 +29,8 @@ type Firebase = typeof import('../cloud/firebase');
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** The sealed-orders round in the cloud, as it stands: the round, its declarations and the orders you may read (yours, or everyone's once revealed). */
+/** The sealed-orders round in the cloud, as it stands: the round, its declarations and the orders you may read (yours and
+ *  everyone's locked in, or everyone's once revealed). `counting`: the orders that count (locked in, or all once revealed). */
 export function useSealedOrders(c: Campaign) {
   const cloud = useCloud();
   const online = cloud.status === 'synced' || cloud.status === 'syncing';
@@ -54,7 +54,7 @@ export function useSealedOrders(c: Campaign) {
     return () => offs.forEach((o) => o());
   }, [fb, online]);
 
-  // Before the reveal the rules only let you read your own orders; afterwards, everyone's.
+  // Before the reveal the rules only let you read your own orders and those locked in; afterwards, everyone's.
   const revealed = !!round?.revealed;
   useEffect(() => {
     setOrders([]);
@@ -63,13 +63,14 @@ export function useSealedOrders(c: Campaign) {
   }, [fb, online, cloud.email, revealed]);
 
   const current = round && round.campaignId === c.id ? round : null;
-  return { fb, online, round, current, revealed, orders, declared };
+  const counting = current ? countingOrders(orders, current.round, revealed) : [];
+  return { fb, online, round, current, revealed, orders, declared, counting };
 }
 
-/** Which detachments have declared this set of orders. One pick per detachment (older orders were keyed by faction, which still counts for all its detachments). */
+/** Which detachments have locked in this set of orders. One pick per detachment (older orders were keyed by faction, which still counts for all its detachments). */
 export function lockedIn(c: Campaign, forces: Force[], declared: Declared[], round: number) {
   const expected = playedDetachments(c, forces);
-  const declaredNow = new Set(declared.filter((d) => d.round === round).flatMap((d) => d.factions));
+  const declaredNow = new Set(declared.filter((d) => d.round === round && d.locked).flatMap((d) => d.factions));
   const isDeclared = (f: Force) => declaredNow.has(f.id) || declaredNow.has(f.nexus!.factionId);
   return { expected, isDeclared, waiting: expected.filter((f) => !isDeclared(f)) };
 }
@@ -118,71 +119,83 @@ export function OrdersLockStrip({ c, byFaction }: { c: Campaign; byFaction?: boo
   );
 }
 
-/** Sealed orders: every player picks a move, an attack or a hold per detachment; the GM reveals them all at once. */
+/** Sealed orders: every player picks a move, an attack or a hold per detachment, then locks them in and fights their battles. */
 export default function OrdersPanel({ c }: { c: Campaign }) {
-  const { state } = useStore();
+  const { state, update } = useStore();
   const zoneOn = useZoneBattles();
-  const endRound = useEndRound();
   const cloud = useCloud();
-  const { fb, online, round, current, revealed, orders, declared } = useSealedOrders(c);
+  const { fb, online, round, current, revealed, orders, declared, counting } = useSealedOrders(c);
 
-  const status = round && round.campaignId === c.id && <span className="muted small">Round {currentRound(c)} · orders #{round.round}{revealed ? ' · revealed' : ' · open'}</span>;
+  const ends = autoRounds(c) ? roundEndsAt(c) : undefined;
+  const endsIn = ends && <span data-tip={`The round ends on its own then: orders not locked in by then don't count`}>ends in {timeLeft(ends.getTime() - Date.now())}</span>;
+  const status = round && round.campaignId === c.id && <span className="muted small">Round {currentRound(c)}{revealed ? ' · revealed' : ' · open'}{endsIn && <> · {endsIn}</>}</span>;
   // Every state renders in the same collapsible panel.
   const panel = (body: ReactNode) => <Panel id="campaign.orders" title="Sealed orders" extra={status}>{body}</Panel>;
   if (!online || !cloud.email) return panel(<p className="muted small">Before each game every detachment secretly picks a move, an attack or a hold. The orders live in the cloud: sign in to declare yours.</p>);
   if (round === undefined || !fb) return panel(<p className="muted small">Loading orders…</p>);
 
   const fail = (what: string) => (err: unknown) => toast(`Couldn't ${what}: ${errorText(err)}`, 'error');
-  const nextRound = () => (round ? round.round + 1 : 1);
-  const open = () => fb.setRound({ campaignId: c.id, round: nextRound(), revealed: false }).then(() => toast('Orders open. Players can declare.'), fail('open the round'));
 
   if (!current) {
     return panel(
-      <>
-        <p className="muted small">
-          Before each game, each detachment picks a sector in reach to move to or attack, or holds. Picks stay hidden until the GM reveals them.
-        </p>
-        {cloud.isGm ? <button className="primary" onClick={open}>Open orders for the next game</button> : <p className="muted small">Waiting for the GM to open orders.</p>}
-      </>
+      <p className="muted small">
+        Each round, every detachment picks a sector in reach to move to or attack, or holds. The orders open on their own as the round begins…
+      </p>
     );
   }
 
   const { expected, isDeclared, waiting } = lockedIn(c, state.forces, declared, current.round);
   const mine = myDetachments(c, state.forces, cloud.email);
   const own = orders.find((o) => o.email === cloud.email && o.round === current.round);
+  const locked = revealed || !!own?.locked;
   const label = (f: Force) => detachmentName(c, state.forces, f);
   const sectorName = (id: string) => c.sectors.find((s) => s.id === id)?.name ?? 'Deleted sector';
 
   const pick = (forceId: string, target: string) => {
+    if (locked) return;
     const picks = { ...(own?.picks ?? {}) };
     if (target) picks[forceId] = target;
     else delete picks[forceId];
     fb.saveOrders(cloud.email!, current.round, picks).catch(fail('save your orders'));
   };
-  // Open the next set of orders, ending the campaign round first if the GM says so.
-  const openNext = () => {
-    if (!confirmAction('Open orders for the next game? These orders are hidden again.')) return;
-    const spreads = spreadsAt(nextThreat(c));
-    const exposed = echoMarks(c).filter((m) => {
-      const s = c.sectors.find((x) => x.id === m.sectorId);
-      return s && !m.brokenBy && !holders(c, s).length;
-    }).length;
-    const take = c.echoMarks?.round === currentRound(c)
-      ? `the ${ECHOES.name} take ${exposed} marked sector${exposed === 1 ? '' : 's'} nobody holds` : `the ${ECHOES.name} spread ${spreads} sector${spreads === 1 ? '' : 's'}`;
-    if (confirmAction(`Also end round ${currentRound(c)}? Sector income is fixed and ${take}. Cancel to keep playing this round.`)) endRound();
-    open();
+  // Lock in: the orders are final, the moves are made on the map (NexusAuto) and the attacks are there to fight.
+  const lockIn = () => {
+    const picks = own?.picks ?? {};
+    const idle = mine.filter((f) => !siegeOf(c, f.id) && !picks[f.id] && !picks[f.nexus!.factionId]);
+    const facts = [
+      ...(idle.length ? [`${idle.map(label).join(', ')} ${idle.length === 1 ? 'has' : 'have'} no order and will hold where ${idle.length === 1 ? 'it stands' : 'they stand'}.`] : []),
+      "You can't change them afterwards. Your moves are made on the map straight away, and your attacks are ready to fight.",
+    ];
+    if (!confirmAction(`Lock in your orders for round ${currentRound(c)}?\n\n${facts.map((f) => `• ${f}`).join('\n')}`)) return;
+    const final = { ...picks };
+    for (const f of idle) final[f.id] = HOLD;
+    fb.saveOrders(cloud.email!, current.round, final, true).then(() => {
+      // Table-only attacks open their sieges now (NexusAuto would too, a moment later).
+      const mineNow = (id?: string) => !!id && state.forces.find((f) => f.id === id)?.owner === cloud.email;
+      let n = 0;
+      update((s) => {
+        if (!s.campaign) return;
+        const { attacks } = revealOrders(roundStart(s.campaign, current.round), [{ email: cloud.email!, round: current.round, picks: final, locked: true }], current.round, s.forces);
+        n = openSieges(s.campaign, attacks.filter((a) => mineNow(a.forceId)), s.forces).length;
+        if (n) s.campaign.updatedAt = nowIso();
+      });
+      toast(`Orders locked in.${n ? ` ${n} attack${n === 1 ? '' : 's'} for the table: a siege opens, pinned for up to ${SIEGE.rounds} rounds.` : ''} Fight your battles below.`);
+    }, fail('lock in your orders'));
   };
   const reveal = () => {
     const who = waiting.map(label).join(', ');
-    if (waiting.length && !confirmAction(`${who} ${waiting.length === 1 ? "hasn't" : "haven't"} declared yet. Reveal anyway?`)) return;
+    if (!confirmAction(`Reveal everyone's orders now?${waiting.length ? ` ${who} ${waiting.length === 1 ? "hasn't" : "haven't"} locked in: what ${waiting.length === 1 ? 'it has' : 'they have'} picked so far counts.` : ''} Nobody can change their orders after this.`)) return;
     fb.setRound({ ...current, revealed: true }).then(() => toast('Orders revealed.'), fail('reveal the orders'));
   };
 
   return panel(
     <>
-      {!revealed && (
+      {!locked && (
         <>
-          <p className="muted small">Your picks are sealed: only you see them, and you can change them, until the GM reveals.</p>
+          <p className="muted small">
+            Your picks are sealed: only you see them, and you can change them until you lock them in. Locking in is final: your moves are
+            made on the map and your attacks are ready to fight straight away.{ends && <> The round ends on its own on {ends.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}: orders not locked in by then don&apos;t count.</>}
+          </p>
           {mine.length === 0 && <p className="muted small">Link a force to a faction to declare its orders.</p>}
           {mine.map((f) => {
             const { moves, attacks } = moveTargets(c, f);
@@ -215,15 +228,15 @@ export default function OrdersPanel({ c }: { c: Campaign }) {
             const means = (kind: OrderKind) => !picked ? (
                 kind === 'move' ? <>Pick where to move. Until you do, nothing is declared and it stays where it is.</>
                 : kind === 'attack' ? <>Pick which sector to attack. Until you do, nothing is declared and it stays where it is.</>
-                : <>Not declared yet: pick an order before the GM reveals, or it just stays where it is.</>)
+                : <>Not declared yet: if you lock in without an order, it holds where it is.</>)
               : picked === HOLD ? <>Stays at {at?.name ?? 'its sector'}.{digsIn(c, f) && ' Dug in: if attacked it fights and picks the deployment.'}{fx(at?.id)}</>
               : !target ? <>That sector is out of reach now: pick again.</>
               : raid ? <><span className="tag red">Raid</span> Raids {target.name}: its garrison meets you at your own {supply} Supply, at the table or off it. Win and you take {raidShards(c, supply)} Umbra Shards, see all round it, and its garrison is {Math.round(raidCut(c, supply) * 100)}% weaker for good (one raid's cut a round; it grows back {Math.round(RAID.regrow * 100)}% each round nobody attacks it). The sector stays theirs.</>
               : isAttack ? <><span className="tag red">Attack</span> Fights for {target.name}: a battle against {rating !== undefined ? `its ${rating} Supply AI garrison` : factionName(c, target.owner)}, at the table
-                {zoneOn ? ' or as a zone battle' : !overrunBlock(target, f, c) ? ' or overrun (an auto-battle)' : ''}, from this panel after the reveal. Win and it moves in{target.type === 'empty' && !target.owner ? ', and the space is yours: a space station' : ''}.
+                {zoneOn ? ' or as a zone battle' : !overrunBlock(target, f, c) ? ' or overrun (an auto-battle)' : ''}, from this panel once you lock in. Win and it moves in{target.type === 'empty' && !target.owner ? ', and the space is yours: a space station' : ''}.
                 {underdog > 0 && <> Outnumbered: each unit that fights gets +{underdog} XP on a win.</>}
                 {!parsed.apart && factionForces(state.forces, f.nexus!.factionId).length > 1 && <> If another of your faction's detachments attacks it too, they muster: one army, and all move in on a win.</>}</>
-              : <><span className="tag">Move</span> Moves to {target.name} with no battle, when the GM moves detachments after the reveal.{fx(target.id)}</>;
+              : <><span className="tag">Move</span> Moves to {target.name} with no battle, as soon as you lock in.{fx(target.id)}</>;
             // The marks an attack can carry: raid (a garrison well over you), fight apart (no muster), ally (a set piece).
             const marks = isAttack && target ? (
               <div className="row small" style={{ gap: 10, flexWrap: 'wrap' }}>
@@ -259,33 +272,43 @@ export default function OrdersPanel({ c }: { c: Campaign }) {
               />
             );
           })}
-          <h3>Who has locked in</h3>
-          {expected.length === 0 ? <p className="muted small">No forces are linked to factions yet.</p> : (
-            <div className="row">
-              {expected.map((f) => <span key={f.id} className="tag" data-tip={isDeclared(f) ? 'Declared' : 'Waiting'}>{isDeclared(f) ? <Icon name="l:check" /> : '…'} {label(f)}</span>)}
-            </div>
-          )}
-          {cloud.isGm && (
+          {mine.length > 0 && (
             <div className="row" style={{ marginTop: 8 }}>
-              <button className="primary" onClick={reveal}>Reveal orders</button>
+              <button className="primary" onClick={lockIn} data-tip="Final: your moves are made and your attacks open to fight"><Icon name="l:lock" /> Lock in orders</button>
             </div>
           )}
         </>
       )}
-      {revealed && !cloud.isGm && (() => {
-        // A player after the reveal: no picking until the GM opens the next orders; say which of theirs sat it out.
-        const idle = mine.filter((f) => !own?.picks[f.id] && !own?.picks[f.nexus!.factionId]);
-        return (
+      {locked && (() => {
+        // Locked in (or revealed): no more picking this round; say which of theirs sat it out.
+        const idle = mine.filter((f) => !own?.picks[f.id] && !own?.picks[f.nexus!.factionId] && !siegeOf(c, f.id));
+        return mine.length > 0 && (
           <p className="small">
-            These orders are revealed and closed: you can declare again once the GM opens the next ones.
-            {idle.length > 0 && <> {idle.map(label).join(' and ')} didn&apos;t declare this time, so {idle.length === 1 ? 'it stays' : 'they stay'} where {idle.length === 1 ? 'it is' : 'they are'}.</>}
+            {own?.locked ? <><span className="tag green"><Icon name="l:lock" /> Locked in</span> Your orders are final: fight your attacks below. </> : <>These orders are revealed and closed. </>}
+            The next orders open when the round ends{ends ? ` (${ends.toLocaleDateString(undefined, { weekday: 'long' })})` : ''}.
+            {idle.length > 0 && <> {idle.map(label).join(' and ')} didn&apos;t declare, so {idle.length === 1 ? 'it stays' : 'they stay'} where {idle.length === 1 ? 'it is' : 'they are'}.</>}
           </p>
         );
       })()}
-      {revealed && <RevealedOrders c={c} orders={orders} round={current.round} gm={cloud.isGm} fb={fb} />}
-      {revealed && cloud.isGm && (
+      {!revealed && (
+        <>
+          <h3>Who has locked in</h3>
+          {expected.length === 0 ? <p className="muted small">No forces are linked to factions yet.</p> : (
+            <div className="row">
+              {expected.map((f) => <span key={f.id} className={`tag${isDeclared(f) ? ' green' : ''}`} data-tip={isDeclared(f) ? 'Locked in' : 'Still picking'}>{isDeclared(f) ? <Icon name="l:check" /> : '…'} {label(f)}</span>)}
+            </div>
+          )}
+        </>
+      )}
+      {(locked || cloud.isGm) && (
+        <>
+          <h3>Orders locked in this round</h3>
+          <RevealedOrders c={c} orders={counting} round={current.round} gm={cloud.isGm} fb={fb} />
+        </>
+      )}
+      {cloud.isGm && !revealed && (
         <div className="row" style={{ marginTop: 8 }}>
-          <button onClick={openNext}>Open orders for the next game</button>
+          <button onClick={reveal} data-tip="GM: close the orders now and count everyone's picks, locked in or not">Reveal everyone's orders now</button>
         </div>
       )}
     </>
@@ -312,7 +335,7 @@ function targetOptions(c: Campaign, f: Force, at: Campaign = c): { moves: OrderT
 }
 
 /** One detachment's sealed order: first the kind of order, then (for a move or an attack) where. Two boxes so a move can't be picked by mistake for an attack. */
-function OrderPicker({ head, picked: full, onPick, moves, attacks, means, marks, lockTip = 'Saved and sealed: you can change it until the GM reveals' }: {
+function OrderPicker({ head, picked: full, onPick, moves, attacks, means, marks, lockTip = 'Saved and sealed: you can change it until you lock in' }: {
   head: ReactNode;
   /** Raid / fight apart / ally choices for an attack. */
   marks?: ReactNode;
@@ -363,7 +386,7 @@ function OrderPicker({ head, picked: full, onPick, moves, attacks, means, marks,
       </div>
       {kind === 'attack' && marks}
       <span className={`order-means${picked ? '' : ' muted'}`}>
-        {picked && <span className="tag green" data-tip={lockTip}><Icon name="l:lock" /> Locked in</span>} {means(kind)}
+        {picked && <span className="tag" data-tip={lockTip}><Icon name="l:check" /> Saved</span>} {means(kind)}
       </span>
     </div>
   );
@@ -372,33 +395,11 @@ function OrderPicker({ head, picked: full, onPick, moves, attacks, means, marks,
 function RevealedOrders({ c, orders, round, gm, fb }: { c: Campaign; orders: PlayerOrders[]; round: number; gm: boolean; fb: Firebase }) {
   const { state, update } = useStore();
   const cloud = useCloud();
-  const { attacks, moves, holds } = revealOrders(c, orders, round, state.forces);
-  const moved = c.movedOrders === round;
-  // An attack for the table that isn't played this round becomes a siege: on the GM's screen, as soon as it's revealed.
-  const besiege = gm ? siegesToOpen(c, attacks, state.forces).map((a) => `${a.forceId}:${a.sectorId}`).join(',') : '';
-  useEffect(() => {
-    if (!besiege) return;
-    let n = 0;
-    update((s) => {
-      if (!s.campaign) return;
-      n = openSieges(s.campaign, revealOrders(s.campaign, orders, round, s.forces).attacks, s.forces).length;
-      if (n) s.campaign.updatedAt = nowIso();
-    });
-    if (n) toast(`${n} attack${n === 1 ? '' : 's'} for the table: a siege opens, its detachment pinned for up to ${SIEGE.rounds} rounds.`);
-  }, [besiege]); // eslint-disable-line react-hooks/exhaustive-deps
-  const met = moved ? [] : meetings(c, { moves }, state.forces);
-  const unsettled = met.filter((m) => ['open', 'fight'].includes(meetingState(c, m, round))).length;
-  const makeMoves = () => {
-    let n = 0;
-    update((s) => {
-      if (!s.campaign) return;
-      noteMoveOrigins(s.campaign, moves, round);
-      n = applyMoves(s.campaign, moves, s.forces, round);
-      s.campaign.movedOrders = round;
-      s.campaign.updatedAt = nowIso();
-    });
-    toast(`${n} detachment${n === 1 ? '' : 's'} moved on the map.`);
-  };
+  // Orders are read against the map as it stood when the round began; locked-in moves are made as they come (NexusAuto).
+  const start = roundStart(c, round);
+  const { attacks, moves, holds } = revealOrders(start, orders, round, state.forces);
+  const met = meetings(start, { moves }, state.forces);
+  const waitsOn = (forceId: string) => met.some((m) => m.sides.includes(forceId) && ['open', 'fight'].includes(meetingState(c, m, round)));
   const who = (factionId: string, forceId?: string) => {
     const f = forceId && state.forces.find((x) => x.id === forceId);
     return f ? detachmentName(c, state.forces, f) : factionName(c, factionId);
@@ -427,25 +428,21 @@ function RevealedOrders({ c, orders, round, gm, fb }: { c: Campaign; orders: Pla
   if (!attacks.length && !moves.length && !holds.length) return <><p className="muted small">Nobody declared this round.</p>{adjust}</>;
   return (
     <>
-      {moves.map((m) => (
-        <div key={m.forceId} className="list-item small">
-          <span className="grow">
-            <b>{who(m.factionId, m.forceId)}</b> moves to <b>{sectorName(m.sectorId)}</b>
-            {!moved && m.flags.map((f) => <span key={f} className="tag" style={{ marginLeft: 6 }}><Icon name="g:hazard-sign" /> {f}</span>)}
-          </span>
-          {moved && <span className="tag green"><Icon name="l:check" /> Moved</span>}
-        </div>
-      ))}
+      {moves.map((m) => {
+        const moved = hasMoved(c, m.forceId, round);
+        return (
+          <div key={m.forceId} className="list-item small">
+            <span className="grow">
+              <b>{who(m.factionId, m.forceId)}</b> moves to <b>{sectorName(m.sectorId)}</b>
+              {!moved && m.flags.map((f) => <span key={f} className="tag" style={{ marginLeft: 6 }}><Icon name="g:hazard-sign" /> {f}</span>)}
+            </span>
+            {moved ? <span className="tag green"><Icon name="l:check" /> {c.positions?.[m.forceId]?.sectorId === m.sectorId ? 'Moved' : 'Done'}</span>
+              : waitsOn(m.forceId) ? <span className="tag" data-tip="It moves once the meeting engagement is settled">… Meeting first</span>
+              : <span className="tag" data-tip="Its player's device (or the GM's) makes the move">… Moving</span>}
+          </div>
+        );
+      })}
       {met.map((m) => <MeetingRow key={m.key} c={c} m={m} round={round} gm={gm} who={(id) => who('', id)} sectorName={sectorName} />)}
-      {moves.length > 0 && gm && !moved && (
-        <div className="row" style={{ margin: '4px 0 8px' }}>
-          <button className="primary" disabled={unsettled > 0} onClick={makeMoves}
-            data-tip={unsettled ? 'Settle the meeting engagements first' : 'Move every detachment still in reach. Attackers move when they win their battle'}>
-            Move detachments
-          </button>
-          {unsettled > 0 && <span className="muted small">{unsettled} meeting engagement{unsettled === 1 ? '' : 's'} to settle first</span>}
-        </div>
-      )}
       {attacks.map((a) => {
         const fought = foughtFor(c, a, currentRound(c)); // games are logged by campaign round, not by orders #
         const sector = c.sectors.find((s) => s.id === a.sectorId);
@@ -526,8 +523,8 @@ function AdjustOrders({ c, orders, round, fb }: { c: Campaign; orders: PlayerOrd
         <button className="small" onClick={() => setOpen(false)}>Done</button>
       </div>
       <p className="muted small">
-        GM only: change what a detachment was ordered to do this round. It's saved over the player's order.
-        {c.movedOrders === round && ' The detachments have already moved: a changed one goes back to where it started, and a new move is made straight away.'}
+        GM only: change what a detachment was ordered to do this round. It's saved over the player's order, locked in.
+        {' A detachment that has already moved goes back to where it started, and a new move is made straight away.'}
       </p>
       {forces.map((f) => {
         const fid = f.nexus!.factionId;
@@ -553,7 +550,8 @@ function AdjustOrders({ c, orders, round, fb }: { c: Campaign; orders: PlayerOrd
           delete next[fid];
           if (v) next[f.id] = v;
           else delete next[f.id];
-          fb.saveOrders(email, round, next).then(() => {
+          // The GM's correction counts: it's saved locked in.
+          fb.saveOrders(email, round, next, true).then(() => {
             update((s) => {
               if (!s.campaign) return;
               const before = JSON.stringify([s.campaign.positions, s.campaign.movedFrom]);

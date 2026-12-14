@@ -15,6 +15,8 @@ import { useCloud } from './cloud/CloudSync';
 const BattleWizard = lazyPage(() => import('./components/BattleWizard'));
 const BooksPage = lazyPage(() => import('./components/BooksPage'));
 const CampaignPage = lazyPage(() => import('./components/CampaignPage'));
+// Nexus Wars running itself (orders opening, locked-in moves, the weekly round end): loaded once signed in.
+const NexusAuto = lazyPage(() => import('./components/NexusAuto'));
 const ListPage = lazyPage(() => import('./components/ListPage'));
 const LedgerPage = lazyPage(() => import('./components/Ledger'));
 const GamesPage = lazyPage(() => import('./components/GamesPage'));
@@ -72,7 +74,9 @@ function MoreMenu({ page, gm }: { page: string; gm: boolean }) {
 export default function App() {
   const route = useRoute();
   const on = (pages: string[]) => pages.includes(route.page);
-  const gm = useCloud().isGm;
+  const cloud = useCloud();
+  const gm = cloud.isGm;
+  const signedIn = !!cloud.email && (cloud.status === 'synced' || cloud.status === 'syncing');
   return (
     <div className="app">
       <header className="topbar">
@@ -110,6 +114,7 @@ export default function App() {
       </header>
       <main className="content">
         <JoinPanel />
+        {signedIn && <PageBoundary><Suspense fallback={null}><NexusAuto /></Suspense></PageBoundary>}
         <PageBoundary key={route.page}>
         <Suspense fallback={<Loading />}>
           {route.page === 'forces' && <ForceList />}

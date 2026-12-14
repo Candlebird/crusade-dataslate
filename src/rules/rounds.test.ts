@@ -3,7 +3,8 @@ import { newForce } from '../model/factory';
 import type { Campaign } from '../model/types';
 import { ECHOES, emptyNexus } from './nexus';
 import { HOLD, revealOrders, type PlayerOrders } from './orders';
-import { assetsOf, claimableRounds, endRound, leaders, nextThreat, refundAsset, resolveRoundIncome, roundIncomeItems, spendAsset, underdogBonus } from './rounds';
+import { assetsOf, claimableRounds, endRound, leaders, nextThreat, refundAsset, resolveRoundIncome, roundDue, roundEndsAt, roundIncomeItems, spendAsset, underdogBonus } from './rounds';
+import { localDate } from '../model/date';
 
 // Alpha's three sectors ring the Voidspawn, with an unclaimed one beside it; Bravo is far away with one.
 function campaign(): Campaign {
@@ -26,6 +27,36 @@ function campaign(): Campaign {
 
 const sector = (c: Campaign, id: string) => c.sectors.find((s) => s.id === id)!;
 const win = (sectorId: string, winner: string) => ({ id: sectorId, date: '', sectorId, attacker: winner, defender: ECHOES.id, winner, notes: '' });
+
+describe('the weekly round end', () => {
+  const c = (patch: Partial<Campaign> = {}): Campaign => ({ id: 'c', name: 'T', updatedAt: '', factions: [{ id: 'A', name: 'A', player: '', color: '#f00' }], sectors: [], log: [], ...patch });
+
+  it('ends a round at the next Monday midnight after the day it began', () => {
+    // 2026-12-07 is a Monday, 2026-12-10 a Thursday.
+    expect(localDate(roundEndsAt(c({ roundStarted: '2026-12-07' }))!)).toBe('2026-12-14');
+    expect(localDate(roundEndsAt(c({ roundStarted: '2026-12-10' }))!)).toBe('2026-12-14');
+    expect(localDate(roundEndsAt(c({ roundStarted: '2026-12-13' }))!)).toBe('2026-12-14');
+    // Without a start, from the last round's end.
+    expect(localDate(roundEndsAt(c({ rounds: [{ round: 1, date: '2026-12-08', holdings: {}, underdog: {} }] }))!)).toBe('2026-12-14');
+    expect(roundEndsAt(c())).toBeUndefined();
+  });
+
+  it('is due once the rollover has passed, unless the GM ends rounds by hand', () => {
+    const late = new Date(2026, 11, 13, 23, 59);
+    const monday = new Date(2026, 11, 14, 0, 1);
+    expect(roundDue(c({ roundStarted: '2026-12-10' }), late)).toBe(false);
+    expect(roundDue(c({ roundStarted: '2026-12-10' }), monday)).toBe(true);
+    expect(roundDue(c({ roundStarted: '2026-12-10', autoRounds: false }), monday)).toBe(false);
+    expect(roundDue(c({ roundStarted: '2026-12-10', factions: [] }), monday)).toBe(false);
+  });
+
+  it('notes when the new round began as it ends one', () => {
+    const x = c({ roundStarted: '2026-12-07' });
+    endRound(x, () => 0.5, '2026-12-14');
+    expect(x.roundStarted).toBe('2026-12-14');
+    expect(roundDue(x, new Date(2026, 11, 14, 12))).toBe(false);
+  });
+});
 
 describe('campaign rounds', () => {
   it('knows who is ahead and who gets a catch-up bonus', () => {

@@ -4,7 +4,7 @@ import { useStore } from '../model/store';
 import type { Campaign } from '../model/types';
 import { detachmentName } from '../rules/detachments';
 import { currentRound } from '../rules/nexus';
-import { foughtFor, myDetachments, revealOrders } from '../rules/orders';
+import { roundStart, foughtFor, myDetachments, revealOrders } from '../rules/orders';
 import { factionStatus, gmTodos, roundTodos, type RoundTodo } from '../rules/roundStatus';
 import { href } from '../route';
 import { lockedIn, useSealedOrders } from './NexusOrders';
@@ -30,28 +30,27 @@ function TodoList({ items }: { items: RoundTodo[] }) {
 export function ThisRound({ c, me }: { c: Campaign; me: string }) {
   const { state } = useStore();
   const cloud = useCloud();
-  const { current, revealed, declared, orders } = useSealedOrders(c);
+  const { current, revealed, declared, counting } = useSealedOrders(c);
   const items = useMemo(() => {
     const out = roundTodos(c, state.forces, me);
     if (!current) return out;
     const mine = myDetachments(c, state.forces, cloud.email).filter((f) => f.nexus!.factionId === me);
+    const round = currentRound(c);
+    for (const a of revealOrders(roundStart(c, current.round), counting, current.round, state.forces).attacks) {
+      if (a.factionId !== me || foughtFor(c, a, round)) continue;
+      const s = c.sectors.find((x) => x.id === a.sectorId);
+      out.unshift({ key: `attack:${a.sectorId}:${a.forceId ?? ''}`, icon: '⚔', href: href.campaign('map', a.sectorId),
+        text: `Your attack on ${s?.name ?? 'a sector'} is waiting to be fought (Sealed orders, on the Map tab).` });
+    }
     if (!revealed) {
       const { isDeclared } = lockedIn(c, state.forces, declared, current.round);
       const left = mine.filter((f) => !isDeclared(f));
       if (left.length)
         out.unshift({ key: 'orders', icon: '🔒', urgent: true, href: href.campaign('map'),
-          text: `Declare sealed orders for ${left.map((f) => detachmentName(c, state.forces, f)).join(', ')} (Sealed orders, on the Map tab).` });
-    } else {
-      const round = currentRound(c);
-      for (const a of revealOrders(c, orders, current.round, state.forces).attacks) {
-        if (a.factionId !== me || foughtFor(c, a, round)) continue;
-        const s = c.sectors.find((x) => x.id === a.sectorId);
-        out.unshift({ key: `attack:${a.sectorId}:${a.forceId ?? ''}`, icon: '⚔', href: href.campaign('map', a.sectorId),
-          text: `Your attack on ${s?.name ?? 'a sector'} is waiting to be fought (Sealed orders, on the Map tab).` });
-      }
+          text: `Pick and lock in sealed orders for ${left.map((f) => detachmentName(c, state.forces, f)).join(', ')} before the round ends (Sealed orders, on the Map tab).` });
     }
     return out;
-  }, [c, state.forces, me, current, revealed, declared, orders, cloud.email]);
+  }, [c, state.forces, me, current, revealed, declared, counting, cloud.email]);
 
   return (
     <Panel id="campaign.todo" title="This round" extra={items.length > 0 && <span className="muted small">{items.length} thing{items.length === 1 ? '' : 's'} to do</span>}>

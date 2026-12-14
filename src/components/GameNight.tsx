@@ -3,7 +3,7 @@ import type { Campaign } from '../model/types';
 import { comingTonight, planNight, setComing, type NightTable, type TableKind } from '../rules/gameNight';
 import { rng } from '../rules/hexmap';
 import { currentRound, factionColor, factionName } from '../rules/nexus';
-import { revealOrders } from '../rules/orders';
+import { revealOrders, roundStart } from '../rules/orders';
 import { href } from '../route';
 import { useSealedOrders } from './NexusOrders';
 import { Panel } from './ui';
@@ -25,10 +25,10 @@ const KIND: Record<TableKind, string> = {
  */
 export default function GameNightPanel({ c, setC, me, gm }: { c: Campaign; setC: SetC; me?: string; gm: boolean }) {
   const { state } = useStore();
-  const { online, current, revealed, orders } = useSealedOrders(c);
+  const { online, current, counting } = useSealedOrders(c);
   const round = currentRound(c);
   const coming = comingTonight(c);
-  const attacks = current && revealed ? revealOrders(c, orders, current.round, state.forces).attacks : [];
+  const attacks = current && counting.length ? revealOrders(roundStart(c, current.round), counting, current.round, state.forces).attacks : [];
   // Seeded by the round, so the missions don't change each time the page draws.
   const tables = planNight(c, state.forces, attacks, coming, rng(`${c.id}:night:${round}`));
 
@@ -36,7 +36,7 @@ export default function GameNightPanel({ c, setC, me, gm }: { c: Campaign; setC:
     <div className="cols-2">
       <Panel id="campaign.night.coming" title={`Who's coming · round ${round}`} extra={<span className="muted small">{coming.length} of {c.factions.length}</span>}>
         <p className="muted small" style={{ marginTop: 0 }}>
-          {me ? 'Tick your faction if you are coming to game night. ' : ''}The app then sets the evening's tables: the attacks from revealed orders first, then marauder hunts and skirmishes for everyone else.
+          {me ? 'Tick your faction if you are coming to game night. ' : ''}The app then sets the evening's tables: the attacks from locked-in orders first, then marauder hunts and skirmishes for everyone else.
         </p>
         {c.factions.map((f) => (
           <label key={f.id} className="list-item small" style={{ cursor: gm || f.id === me ? 'pointer' : undefined }}
@@ -50,8 +50,8 @@ export default function GameNightPanel({ c, setC, me, gm }: { c: Campaign; setC:
         <p className="muted small">
           {!online ? 'Offline. Sign in to see attacks from sealed orders.'
             : !current ? 'No sealed orders open. Everyone coming plays marauders or skirmishes.'
-            : !revealed ? 'Attacks appear once the GM reveals orders. Until then, everyone plays marauders or skirmishes.'
-            : `${attacks.length} attack${attacks.length === 1 ? '' : 's'} revealed this round.`}
+            : !attacks.length ? 'No attacks locked in yet. Until there are, everyone plays marauders or skirmishes.'
+            : `${attacks.length} attack${attacks.length === 1 ? '' : 's'} locked in this round.`}
         </p>
       </Panel>
       <Panel id="campaign.night.tables" title="Tonight's tables" extra={<span className="muted small">{tables.length} table{tables.length === 1 ? '' : 's'}</span>}>

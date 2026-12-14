@@ -49,8 +49,12 @@ export const BENEFITS: Benefit[] = [
 
 /** The campaign round: income, catch-up and the Void Echoes' threat. */
 export const NEXUS_ROUNDS = {
-  /** The GM ends a round about twice a week (rounds never wait on table games); after this many days it's overdue. */
-  overdueDays: 4,
+  /** Rounds end on their own once a week (rules/rounds.ts roundEndsAt): at local midnight as this weekday begins
+   *  (0 Sunday … 6 Saturday; 1 = the Monday rollover, the same week as the Sortie's and the Weekly Siege's). The GM can
+   *  switch it off per campaign and end rounds by hand. Rounds never wait on table games. */
+  endDay: 1,
+  /** With rounds ended by hand: after this many days the round shows as overdue. */
+  overdueDays: 8,
   /** Umbra Shards for each match a force plays, at most `matchBonusMax` per round. */
   matchBonusUs: 3,
   matchBonusMax: 2,

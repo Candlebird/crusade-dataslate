@@ -3,13 +3,16 @@ import { frontier, hexDistance, isPlaced } from './hexmap';
 import { PRODUCTION, homeChallengeBlock, stormed } from './nexus';
 import { hasBuilding } from './production';
 import { isOpen, positionOf, reach, setPosition } from './movement';
-import { fallBack, meetingOutcomes, meetings } from './meetings';
+import { fallBack, meetingOutcomes, meetingState, meetings, settleMeeting } from './meetings';
 import { siegeAttack, siegeOf } from './sieges';
 import { aiDefended, setPiece } from './difficulty';
 
-// Nexus Wars sealed orders: each player picks where their detachments move or what they attack next game (or holds),
-// nobody sees anyone else's picks until the GM reveals them. Each force linked to a faction is a
-// detachment and declares its own order, within its reach on the map (movement.ts).
+// Nexus Wars sealed orders: each player picks where their detachments move or what they attack this round (or holds).
+// Nobody sees anyone else's picks until that player locks them in. Locking in is final: the player's moves are made on
+// the map straight away (resolveMoves) and their attacks are theirs to fight. The GM can still reveal everyone's at once
+// and correct an order. Each force linked to a faction is a detachment and declares its own order, within its reach on
+// the map (movement.ts). The round ends on its own at the weekly rollover (rounds.ts roundDue); orders not locked in by
+// then don't count.
 
 export const HOLD = 'hold';
 
@@ -58,11 +61,15 @@ export const attackPick = (s: Sector, factionId: string) => (isOpen(s, factionId
 /** A detachment holding on its own faction's sector digs in: if the sector is attacked that round, it defends it. */
 export const digsIn = (c: Campaign, force: Force) => !!force.nexus && positionOf(c, force)?.owner === force.nexus.factionId;
 
-/** The GM's round: open for orders until revealed, then locked. */
+/** The orders round: open for orders (each player locks in their own) until the campaign round ends, or the GM reveals them all. */
 export interface OrderRound {
   campaignId: string;
   round: number;
   revealed: boolean;
+  /** The campaign round these orders are for: a new orders round opens when the campaign round moves on (absent on older rounds). */
+  campaignRound?: number;
+  /** When it was opened (ISO). */
+  at?: string;
 }
 
 /** One player's orders for a round: force id (or, from older orders, faction id) → target sector id, or HOLD. */
@@ -70,6 +77,8 @@ export interface PlayerOrders {
   email: string;
   round: number;
   picks: Record<string, string>;
+  /** Locked in: final, readable by everyone, and acted on (moves made, attacks open to fight). */
+  locked?: boolean;
 }
 
 /** Who has declared for a round, without what: readable by everyone before the reveal. */
@@ -78,7 +87,13 @@ export interface Declared {
   round: number;
   /** The keys of their picks: force ids (faction ids in older orders). */
   factions: string[];
+  /** They've locked them in. */
+  locked?: boolean;
 }
+
+/** The orders that count this round: everyone's once the GM has revealed them, else those locked in. */
+export const countingOrders = (orders: PlayerOrders[], round: number, revealed: boolean) =>
+  orders.filter((o) => o.round === round && (revealed || o.locked));
 
 /** The detachments this player commands: their forces linked to one of the campaign's factions, by faction then name. */
 export function myDetachments(c: Campaign, forces: Force[], email: string | null): Force[] {
@@ -283,8 +298,73 @@ export function noteMoveOrigins(c: Campaign, moves: Move[], round: number) {
 
 /** Where a detachment stood before this round's moves were made: undefined if it wasn't moved by them. */
 export function moveOrigin(c: Campaign, forceId: string, round: number): ForcePosition | null | undefined {
-  if (c.movedOrders !== round || c.movedFrom?.round !== round || !(forceId in c.movedFrom.positions)) return undefined;
+  if (c.movedFrom?.round !== round || !(forceId in c.movedFrom.positions)) return undefined;
   return c.movedFrom.positions[forceId];
+}
+
+/** Whether this round's orders have already moved the detachment (or settled it in a meeting). */
+export const hasMoved = (c: Campaign, forceId: string, round: number) => moveOrigin(c, forceId, round) !== undefined;
+
+/** The map as it stood when the orders round began: every detachment moved since put back where it started. */
+export function roundStart(c: Campaign, round: number): Campaign {
+  if (c.movedFrom?.round !== round) return c;
+  const positions = { ...(c.positions ?? {}) };
+  for (const [id, p] of Object.entries(c.movedFrom.positions)) {
+    if (p) positions[id] = p;
+    else delete positions[id];
+  }
+  return { ...c, positions };
+}
+
+/**
+ * Make the locked-in moves on the map, each once, as soon as it can be made. Meetings (meetings.ts) are worked out from
+ * where everyone stood when the round began, so they don't change as detachments move: a mover in one waits until it's
+ * settled; then the loser falls back to its faction's nearest sector, a draw leaves both where they were, and the
+ * winner (or both, if they passed) moves on. `mine` limits it to the detachments this device acts for (the GM: all).
+ * `closing` (the round is ending): meetings nobody called pass by, and fights nobody played are draws.
+ * Returns how many detachments moved or fell back.
+ */
+export function resolveMoves(c: Campaign, moves: Move[], forces: Force[], round: number, mine: (forceId: string) => boolean = () => true, closing = false): number {
+  if (c.movedFrom?.round !== round) c.movedFrom = { round, positions: {} };
+  const done = c.movedFrom.positions;
+  const start = roundStart(c, round);
+  const ms = meetings(start, { moves }, forces);
+  const force = (id: string) => forces.find((f) => f.id === id);
+  const note = (id: string) => { if (!(id in done)) done[id] = c.positions?.[id] ?? null; };
+  const applied = new Set(c.movedFrom.met ?? []);
+  let n = 0;
+  for (const m of ms) {
+    if (applied.has(m.key) || !(closing || m.sides.some(mine))) continue;
+    if (closing && meetingState(c, m, round) === 'fight') settleMeeting(c, round, m.key, '');
+    if (meetingState(c, m, round) !== 'settled') continue;
+    const winner = c.meetings!.results[m.key];
+    for (const id of m.sides) {
+      const f = force(id);
+      if (id === winner || !f) continue;
+      // A draw: back where it stood when the round began. A loss: back to its faction's nearest sector.
+      const from = id in done ? done[id] : c.positions?.[id] ?? null;
+      note(id);
+      if (winner === '') setPosition(c, id, from);
+      else fallBack(c, f, m.sectorId);
+      n++;
+    }
+    applied.add(m.key);
+  }
+  c.movedFrom.met = [...applied];
+  for (const mv of moves) {
+    if (mv.forceId in done || !(closing || mine(mv.forceId))) continue;
+    if (ms.some((m) => m.sides.includes(mv.forceId) && ['open', 'fight'].includes(meetingState(c, m, round)))) {
+      if (!closing) continue;
+    }
+    const f = force(mv.forceId);
+    if (!f || f.nexus?.factionId !== mv.factionId) continue;
+    note(mv.forceId);
+    // Out of reach now (the map changed since): it stays where it is.
+    if (reach(start, f).get(mv.sectorId)?.kind !== 'move') continue;
+    setPosition(c, f.id, { sectorId: mv.sectorId, factionId: mv.factionId });
+    n++;
+  }
+  return n;
 }
 
 /** The campaign as it was for this detachment's order: put back where it stood if this round's moves already moved it. */
@@ -302,7 +382,7 @@ export function beforeMoves(c: Campaign, force: Force, round: number): Campaign 
  * new order is a move still in reach from there, make that move. Before the moves are made the map needs nothing.
  */
 export function replaceMovedOrder(c: Campaign, force: Force, pick: string, round: number) {
-  if (c.movedOrders !== round || !force.nexus) return;
+  if ((c.movedOrders !== round && c.movedFrom?.round !== round) || !force.nexus) return;
   let from = moveOrigin(c, force.id, round);
   if (from === undefined) {
     from = c.positions?.[force.id] ?? null;

@@ -6,7 +6,7 @@ Crusade and Nexus Wars are homebrew and get rebalanced often, so their numbers a
 | --- | --- |
 | Crusade XP levels, trait/relic/scar tables, relics, requisitions, agendas, reward tables, XP and RP values | `data.ts` |
 | Nexus Wars sector types and benefits, Anomaly and Void tables, Combat Manipulations, Umbra shop | `nexusData.ts` |
-| Nexus Wars round values: match bonus, catch-up bonus, opening rounds, Void Echoes threat and spread, void salvage, Shard Mine roll, Relic Collector discount (`NEXUS_ROUNDS`) | `nexusData.ts` |
+| Nexus Wars round values: the weekday a round ends on its own (`endDay`; the rollover and the orders that run themselves are in `rounds.ts` roundDue, `orders.ts` resolveMoves and `components/NexusAuto.tsx`), match bonus, catch-up bonus, opening rounds, Void Echoes threat and spread, void salvage, Shard Mine roll, Relic Collector discount (`NEXUS_ROUNDS`) | `nexusData.ts` |
 | Detachments: a further force's Starting Supply and the once-a-round reorganise cost (`NEXUS_DETACHMENTS`) | `nexusData.ts` |
 | The map: default size, how full it is, the share of points of interest and their odds, and how many new ones appear each round (`NEXUS_MAP`). Generation and the round refresh are in `hexmap.ts` | `nexusData.ts` |
 | Sector difficulty: the rating range, how distance and sector type push it up, when a sector gets a second modifier (`NEXUS_DIFFICULTY`), and the sector modifiers (`SECTOR_MODIFIERS`). The rating logic is in `difficulty.ts` | `nexusData.ts` |

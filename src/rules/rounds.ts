@@ -257,6 +257,7 @@ export function endRound(
   c.rounds = [...(c.rounds ?? []), snapshot].slice(-NEXUS_ROUNDS.keepRounds);
   c.threat = threat;
   c.round = round + 1;
+  c.roundStarted = date;
   // Strategic Assets don't carry over.
   delete c.assetsSpent;
   // The map moves on: claimed hulks and archives fade and new points of interest turn up. The round's income still counts the hulks.
@@ -434,9 +435,33 @@ export function resolveRoundIncome(
   return out;
 }
 
-/** Days since the last round ended (undefined before the first has). Past NEXUS_ROUNDS.overdueDays, the round is overdue. */
+/** The local date the current round began: when it was started, else when the last round ended. */
+export const roundStartDate = (c: Campaign): string | undefined => c.roundStarted ?? c.rounds?.[c.rounds.length - 1]?.date;
+
+/** Rounds end on their own each week, unless the GM has switched it off for the campaign. */
+export const autoRounds = (c: Campaign) => c.autoRounds !== false;
+
+/**
+ * When the current round ends on its own: local midnight at the start of the first NEXUS_ROUNDS.endDay after the day
+ * it began (a round begun on a Monday runs to the next Monday). Undefined while nobody has noted when it began.
+ */
+export function roundEndsAt(c: Campaign): Date | undefined {
+  const start = roundStartDate(c);
+  if (!start) return undefined;
+  const d = new Date(+start.slice(0, 4), +start.slice(5, 7) - 1, +start.slice(8, 10));
+  do d.setDate(d.getDate() + 1); while (d.getDay() !== NEXUS_ROUNDS.endDay);
+  return d;
+}
+
+/** The round is over and should end now: rounds end on their own and the weekly rollover has passed. */
+export function roundDue(c: Campaign, now: Date = new Date()): boolean {
+  const at = autoRounds(c) && c.factions.length ? roundEndsAt(c) : undefined;
+  return !!at && now.getTime() >= at.getTime();
+}
+
+/** Days since the current round began (undefined while unknown). Past NEXUS_ROUNDS.overdueDays, a round ended by hand is overdue. */
 export function roundAge(c: Campaign, today = localDate()): number | undefined {
-  const last = c.rounds?.[c.rounds.length - 1]?.date;
+  const last = roundStartDate(c);
   if (!last) return undefined;
   const day = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
   return Math.max(0, Math.round((day(today) - day(localDate(last))) / 86400000));

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newForce } from '../model/factory';
 import type { Campaign } from '../model/types';
 import { emptyNexus } from './nexus';
-import { HOLD, applyMoves, attackTargets, beforeMoves, foughtFor, makePick, myDetachments, noteMoveOrigins, parsePick, pickBase, pickSector, playedDetachments, replaceMovedOrder, revealOrders, withMark } from './orders';
+import { HOLD, applyMoves, attackTargets, beforeMoves, countingOrders, foughtFor, hasMoved, makePick, myDetachments, noteMoveOrigins, parsePick, pickBase, pickSector, playedDetachments, replaceMovedOrder, resolveMoves, revealOrders, roundStart, withMark } from './orders';
 import { positionOf } from './movement';
 import { callMeeting, meetingState, meetings, settleMeeting } from './meetings';
 
@@ -147,6 +147,75 @@ describe('sealed orders', () => {
     settleMeeting(c, 3, m.key, a.id);
     applyMoves(c, r.moves, forces, 3);
     expect([at(a), at(b)]).toEqual(['e1', 'p2']);
+  });
+
+  it('counts only locked-in orders until the GM reveals them all', () => {
+    const orders = [
+      { email: 'a@x', round: 2, picks: {}, locked: true },
+      { email: 'b@x', round: 2, picks: {} },
+      { email: 'c@x', round: 1, picks: {}, locked: true },
+    ];
+    expect(countingOrders(orders, 2, false).map((o) => o.email)).toEqual(['a@x']);
+    expect(countingOrders(orders, 2, true).map((o) => o.email)).toEqual(['a@x', 'b@x']);
+  });
+
+  it('makes locked-in moves as they come, each once, waiting on a meeting until it is settled', () => {
+    const c = campaign();
+    c.sectors.push({ id: 'e1', name: 'Gap', type: 'empty', notes: '', q: 2, r: -1 }, { id: 'e2', name: 'Drift', type: 'empty', notes: '', q: 1, r: -1 });
+    const a = force('me@x', 'A', 'Raiders');
+    const b = force('you@x', 'B', 'Wall');
+    const forces = [a, b];
+    const at = (f: { id: string }) => c.positions?.[f.id]?.sectorId;
+    c.positions = { [a.id]: { sectorId: 'e2', factionId: 'A' }, [b.id]: { sectorId: 'p2', factionId: 'B' } };
+    const moves = (orders: Parameters<typeof revealOrders>[1]) => revealOrders(roundStart(c, 1), orders, 1, forces).moves;
+    const aOrder = { email: 'me@x', round: 1, picks: { [a.id]: 'e1' }, locked: true };
+    const bOrder = { email: 'you@x', round: 1, picks: { [b.id]: 'e1' }, locked: true };
+
+    // A locks in first: it moves at once, and only once.
+    expect(resolveMoves(c, moves([aOrder]), forces, 1)).toBe(1);
+    expect(at(a)).toBe('e1');
+    expect(hasMoved(c, a.id, 1)).toBe(true);
+    expect(resolveMoves(c, moves([aOrder]), forces, 1)).toBe(0);
+
+    // B locks in into the same hex: a meeting, worked out from where they stood when the round began. B waits on it.
+    const both = moves([aOrder, bOrder]);
+    const [m] = meetings(roundStart(c, 1), { moves: both }, forces);
+    expect(m).toMatchObject({ sectorId: 'e1', how: 'same' });
+    expect(resolveMoves(c, both, forces, 1)).toBe(0);
+    expect(at(b)).toBe('p2');
+
+    // B wins it: A, already moved, falls back to its nearest sector, and B moves in.
+    settleMeeting(c, 1, m.key, b.id);
+    expect(resolveMoves(c, both, forces, 1)).toBe(2);
+    expect([at(a), at(b)]).toEqual(['p1', 'e1']);
+    expect(resolveMoves(c, both, forces, 1)).toBe(0);
+  });
+
+  it('only moves the detachments a device acts for, and settles what is left as the round closes', () => {
+    const c = campaign();
+    c.sectors.push({ id: 'e1', name: 'Gap', type: 'empty', notes: '', q: 2, r: -1 }, { id: 'e2', name: 'Drift', type: 'empty', notes: '', q: 1, r: -1 });
+    const a = force('me@x', 'A', 'Raiders');
+    const b = force('you@x', 'B', 'Wall');
+    const forces = [a, b];
+    const at = (f: { id: string }) => c.positions?.[f.id]?.sectorId;
+    c.positions = { [a.id]: { sectorId: 'e2', factionId: 'A' }, [b.id]: { sectorId: 'p2', factionId: 'B' } };
+    const both = revealOrders(c, [
+      { email: 'me@x', round: 1, picks: { [a.id]: 'e1' }, locked: true },
+      { email: 'you@x', round: 1, picks: { [b.id]: 'e1' }, locked: true },
+    ], 1, forces).moves;
+    const [m] = meetings(c, { moves: both }, forces);
+    // A fight called and never played: a draw as the round closes, both stay where they were.
+    callMeeting(c, 1, m.key, a.id, 'fight');
+    expect(resolveMoves(c, both, forces, 1, (id) => id === a.id)).toBe(0);
+    resolveMoves(c, both, forces, 1, () => false, true);
+    expect([at(a), at(b)]).toEqual(['e2', 'p2']);
+
+    // A meeting nobody called passes by as the round closes: both move on.
+    const d = campaign();
+    d.sectors.push({ id: 'e1', name: 'Gap', type: 'empty', notes: '', q: 2, r: -1 }, { id: 'e2', name: 'Drift', type: 'empty', notes: '', q: 1, r: -1 });
+    d.positions = { [a.id]: { sectorId: 'e2', factionId: 'A' }, [b.id]: { sectorId: 'p2', factionId: 'B' } };
+    expect(resolveMoves(d, both, forces, 1, () => false, true)).toBe(2);
+    expect([d.positions[a.id].sectorId, d.positions[b.id].sectorId]).toEqual(['e1', 'e1']);
   });
 
   it('musters two detachments of one faction on the same sector, unless one fights apart', () => {

@@ -110,32 +110,76 @@ export function watchRound(cb: (r: OrderRound | null) => void, onError: (err: Er
   return onSnapshot(doc(db, 'orderRound', 'current'), (snap) => cb(snap.exists() ? (snap.data() as OrderRound) : null), onError);
 }
 
-/** This player's own orders (email), or everyone's once revealed (null). */
+const toOrders = (id: string, v: Record<string, unknown>): PlayerOrders =>
+  ({ email: id, round: Number(v.round ?? 0), picks: (v.picks ?? {}) as Record<string, string>, ...(v.locked === true ? { locked: true } : {}) });
+
+/** The orders this player may read: their own and everyone's locked in (email), or everyone's once revealed (null). */
 export function watchOrders(email: string | null, cb: (orders: PlayerOrders[]) => void, onError: (err: Error) => void): () => void {
-  const toOrders = (id: string, v: Record<string, unknown>): PlayerOrders => ({ email: id, round: Number(v.round ?? 0), picks: (v.picks ?? {}) as Record<string, string> });
-  if (email) return onSnapshot(doc(db, 'orders', email), (snap) => cb(snap.exists() ? [toOrders(snap.id, snap.data())] : []), onError);
-  return onSnapshot(collection(db, 'orders'), (snap) => cb(snap.docs.map((d) => toOrders(d.id, d.data()))), onError);
+  if (!email) return onSnapshot(collection(db, 'orders'), (snap) => cb(snap.docs.map((d) => toOrders(d.id, d.data()))), onError);
+  let own: PlayerOrders[] = [];
+  let locked: PlayerOrders[] = [];
+  const send = () => cb([...own, ...locked.filter((o) => o.email !== email)]);
+  const offs = [
+    onSnapshot(doc(db, 'orders', email), (snap) => { own = snap.exists() ? [toOrders(snap.id, snap.data())] : []; send(); }, onError),
+    onSnapshot(query(collection(db, 'orders'), where('locked', '==', true)), (snap) => { locked = snap.docs.map((d) => toOrders(d.id, d.data())); send(); }, onError),
+  ];
+  return () => offs.forEach((o) => o());
+}
+
+/** Everyone's locked-in orders (or all, once revealed), read once: for ending the round. */
+export async function fetchOrders(revealed: boolean): Promise<PlayerOrders[]> {
+  const snap = await getDocs(revealed ? collection(db, 'orders') : query(collection(db, 'orders'), where('locked', '==', true)));
+  return snap.docs.map((d) => toOrders(d.id, d.data()));
 }
 
 export function watchDeclared(cb: (d: Declared[]) => void, onError: (err: Error) => void): () => void {
   return onSnapshot(
     collection(db, 'declared'),
-    (snap) => cb(snap.docs.map((d) => ({ email: d.id, round: Number(d.data().round ?? 0), factions: (d.data().factions ?? []) as string[] }))),
+    (snap) => cb(snap.docs.map((d) => ({ email: d.id, round: Number(d.data().round ?? 0), factions: (d.data().factions ?? []) as string[], ...(d.data().locked === true ? { locked: true } : {}) }))),
     onError,
   );
 }
 
-/** Seal this player's orders, and tell everyone which factions have declared. */
-export async function saveOrders(email: string, round: number, picks: Record<string, string>): Promise<void> {
+/** Seal this player's orders, and tell everyone which detachments have declared. Locked: final, and readable by everyone. */
+export async function saveOrders(email: string, round: number, picks: Record<string, string>, locked = false): Promise<void> {
   const at = new Date().toISOString();
   const batch = writeBatch(db);
-  batch.set(doc(db, 'orders', email), { round, picks, at });
-  batch.set(doc(db, 'declared', email), { round, factions: Object.keys(picks), at });
+  batch.set(doc(db, 'orders', email), { round, picks, at, locked });
+  batch.set(doc(db, 'declared', email), { round, factions: Object.keys(picks), at, locked });
   await batch.commit();
 }
 
 /** GM only: open a round, or reveal it. */
 export const setRound = (r: OrderRound) => setDoc(doc(db, 'orderRound', 'current'), r);
+
+/**
+ * Move the orders on to a campaign round, once, whoever's device gets there first: open the next orders for
+ * `campaignRound`, unless they're open for it (or a later round) already. Ending a campaign round claims it this way
+ * first, so two devices never end the same round. A claim whose round never ended (its device went away) can be taken
+ * again after `staleMs`. Returns whether this device made the change.
+ */
+export async function claimOrdersRound(campaignId: string, campaignRound: number, staleMs = 15 * 60_000): Promise<boolean> {
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, 'orderRound', 'current');
+    const snap = await tx.get(ref);
+    const cur = snap.exists() ? (snap.data() as OrderRound) : null;
+    const same = cur?.campaignId === campaignId;
+    // Orders from before rounds were tracked, still open: they're this round's.
+    if (same && cur.campaignRound === undefined && !cur.revealed) {
+      tx.set(ref, { ...cur, campaignRound, at: new Date().toISOString() });
+      return true;
+    }
+    if (same && cur.campaignRound !== undefined && cur.campaignRound >= campaignRound) {
+      // Claimed already: only take over a claim left hanging (its round is still the one before).
+      const stale = cur.campaignRound === campaignRound && Date.now() - Date.parse(cur.at ?? '') > staleMs;
+      if (!stale) return false;
+      tx.set(ref, { ...cur, at: new Date().toISOString() });
+      return true;
+    }
+    tx.set(ref, { campaignId, round: same ? cur.round + 1 : (cur?.round ?? 0) + 1, revealed: false, campaignRound, at: new Date().toISOString() });
+    return true;
+  });
+}
 
 // ---- Finished games (rules/runLog.ts): written once by their player, read on demand by the GM's review ----
 // Not part of the synced state, so no device downloads every player's history just by opening the app.

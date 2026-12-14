@@ -1,6 +1,6 @@
 import { nowIso, uid } from '../model/factory';
 import { useStore } from '../model/store';
-import type { Campaign, Sector } from '../model/types';
+import type { Campaign, Force, Sector } from '../model/types';
 import { placeGuardians, rerollGuardians } from '../rules/guardians';
 import {
   ECHOES, GALACTIC_EVENTS, NEXUS_CRISIS, NEXUS_ROUNDS, STRATEGIC_ASSETS, activeCrisis, activeEvent, crisisUntil, currentRound, factionColor, factionName, lordById,
@@ -10,13 +10,18 @@ import { detachmentName } from '../rules/detachments';
 import { href } from '../route';
 import {
   assetName, assetsOf, echoWins, endRound, inGrace, leaders, nextThreat, placeEchoMarks, refundAsset, roundEndText, sectorCounts, spendAsset, spreadsAt,
-  roundAge, threatOf, underdogBonus, type RoundEnd,
+  roundAge, threatOf, underdogBonus, autoRounds, roundEndsAt, type RoundEnd,
 } from '../rules/rounds';
 import { difficultyLevel, difficultyRange, rateSectors } from '../rules/difficulty';
 import { DIFFICULTY_LEVELS, FIELD_CAP, RATING_BANDS } from '../rules/nexusData';
 import { fieldCap } from '../rules/fieldCap';
 import { Panel, Stepper, confirmAction, toast, umbraShards } from './ui';
-import { localDate } from '../model/date';
+import { localDate, timeLeft } from '../model/date';
+import { useCloud } from '../cloud/CloudSync';
+import { countingOrders, resolveMoves, revealOrders, roundStart } from '../rules/orders';
+import { useSealedOrders } from './NexusOrders';
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 import { breaksLeft, echoMarks, holders } from '../rules/voidspawn';
 import { Icon } from './Icon';
 import { runaways } from '../rules/runaway';
@@ -26,10 +31,13 @@ import { useSiegeSettle } from './training/useSiegeSettle';
 export function useEndRound() {
   const { update } = useStore();
   // Ends the round on the latest campaign in the store, so a change made since the page last drew isn't lost.
-  return (): RoundEnd | undefined => {
+  // `before`: last things done to the round as it closes (the auto-ender makes the locked-in moves still waiting).
+  // `only`: end it only if this is still the round being played (another device may have ended it since).
+  return (before?: (c: Campaign, forces: Force[]) => void, only?: number): RoundEnd | undefined => {
     let out: { r: RoundEnd; c: Campaign } | undefined;
     update((d) => {
-      if (!d.campaign) return;
+      if (!d.campaign || (only !== undefined && currentRound(d.campaign) !== only)) return;
+      before?.(d.campaign, d.forces);
       const r = endRound(d.campaign, Math.random, undefined, d.forces, d.books);
       d.campaign.updatedAt = nowIso();
       out = { r, c: d.campaign };
@@ -59,11 +67,36 @@ export function useEndRound() {
 }
 
 /**
+ * End the round once, whichever device does it: claim it in the cloud (so no other device ends it too), make the
+ * locked-in moves still waiting (meetings nobody called pass by, fights nobody played are draws), end it, and the
+ * claim has opened the next orders. Signed out: just end it here. Resolves to false when another device got there first.
+ */
+export function useCloseRound(c: Campaign, sealed: ReturnType<typeof useSealedOrders>) {
+  const end = useEndRound();
+  const cloud = useCloud();
+  const { fb, round, current, revealed } = sealed;
+  return async (): Promise<RoundEnd | undefined | false> => {
+    const R = currentRound(c);
+    if (!cloud.email || !sealed.online) return end(undefined, R);
+    if (!fb || round === undefined) throw new Error('the orders are still loading, try again in a moment');
+    const ordersRound = current?.round;
+    // Read the orders before the claim moves them on (a revealed round's are only readable until then).
+    const all = ordersRound !== undefined ? await fb.fetchOrders(revealed) : [];
+    if (!(await fb.claimOrdersRound(c.id, R + 1))) return false;
+    return end((cc, forces) => {
+      if (ordersRound === undefined) return;
+      const counting = countingOrders(all, ordersRound, revealed);
+      resolveMoves(cc, revealOrders(roundStart(cc, ordersRound), counting, ordersRound, forces).moves, forces, ordersRound, () => true, true);
+    }, R);
+  };
+}
+
+/**
  * The campaign round: the Void Echoes' threat, who's ahead, and the GM's End round button. A player's panel (gm false)
  * has no GM controls, and only their own faction's (viewer) Strategic Assets.
  */
 export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?: boolean; viewer?: string }) {
-  const end = useEndRound();
+  const close = useCloseRound(c, useSealedOrders(c));
   const { state, update } = useStore();
   const range = difficultyRange(c, state.forces);
   const round = currentRound(c);
@@ -79,7 +112,9 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
   const event = activeEvent(c);
   const crisis = activeCrisis(c);
   const age = roundAge(c);
-  const overdue = age !== undefined && age >= NEXUS_ROUNDS.overdueDays;
+  const auto = autoRounds(c);
+  const endsAt = auto ? roundEndsAt(c) : undefined;
+  const overdue = !auto && age !== undefined && age >= NEXUS_ROUNDS.overdueDays;
   const spreads = Math.max(0, spreadsAt(coming) + (event?.spread ?? 0));
   // Where the Echoes are massing, and whether the line holds there so far.
   const marked = c.echoMarks?.round === round;
@@ -115,20 +150,35 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
       'Claimed space hulks drift off, new points of interest appear and a Galactic Event is rolled.',
       `Sectors rescale to ${range.min}–${range.max} Supply; AI-held sectors roll new modifiers.`,
     ];
-    if (!confirmAction(`End round ${round}?\n\n${facts.map((f) => `• ${f}`).join('\n')}`)) return;
-    end();
+    if (!confirmAction(`End round ${round}${auto ? ' now, before the week is out' : ''}?\n\n${facts.map((f) => `• ${f}`).join('\n')}`)) return;
+    close().then((r) => { if (r === false) toast('Another device has just ended this round.'); }, (err: unknown) => toast(`Couldn't end the round: ${err instanceof Error ? err.message : String(err)}`, 'error'));
   };
+  const setAuto = (on: boolean) => update((d) => {
+    if (!d.campaign) return;
+    d.campaign.autoRounds = on;
+    if (on && !d.campaign.roundStarted) d.campaign.roundStarted = localDate();
+    d.campaign.updatedAt = nowIso();
+  });
   return (
     <Panel id="campaign.round" title={`Round ${round}`}
-      extra={gm && <button className="primary" onClick={endNow} data-tip="When everyone has played this round">End round…</button>}>
+      extra={gm && (
+        <span className="row" style={{ gap: 8 }}>
+          <label className="row small" style={{ gap: 4 }} data-tip={`On: the round ends on its own at the weekly rollover (${WEEKDAYS[NEXUS_ROUNDS.endDay]} at midnight), on whichever player's device is open first. Off: you end rounds by hand`}>
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Ends weekly
+          </label>
+          <button className={auto ? '' : 'primary'} onClick={endNow} data-tip={auto ? 'End it now, without waiting for the week to turn over' : 'When everyone has played this round'}>End round…</button>
+        </span>
+      )}>
       {gm && overdue && (
         <p className="small" style={{ margin: '0 0 0.5rem' }}>
-          <span className="tag gold"><Icon name="g:hazard-sign" /> Round overdue</span> The last one ended {age} days ago. Rounds run about twice a week and never wait on table games:
+          <span className="tag gold"><Icon name="g:hazard-sign" /> Round overdue</span> It began {age} days ago. Rounds never wait on table games:
           battles not played yet carry on as sieges, or lapse.
         </p>
       )}
       <div className="row small" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-        {age !== undefined && <span className="tag" data-tip={`The GM ends a round about twice a week; after ${NEXUS_ROUNDS.overdueDays} days it's overdue`}>Round {round} began {age === 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`}</span>}
+        {age !== undefined && <span className="tag" data-tip={auto ? 'Players lock in their orders and fight their battles during the week' : `You end rounds by hand; after ${NEXUS_ROUNDS.overdueDays} days it's overdue`}>Round {round} began {age === 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`}</span>}
+        {endsAt && <span className="tag gold" data-tip="It ends on its own then: income is fixed, the Echoes move, and the next orders open">
+          <Icon name="g:sands-of-time" /> Ends {endsAt.toLocaleDateString(undefined, { weekday: 'long' })} (in {timeLeft(endsAt.getTime() - Date.now())})</span>}
         <span className="tag red" data-tip={`Up ${NEXUS_ROUNDS.threatPerRound} each round, down ${NEXUS_ROUNDS.threatPerWin} per Battle won against them (${NEXUS_ROUNDS.threatPerVoidspawnWin} at a Voidspawn) and ${NEXUS_ROUNDS.threatPerPatrolWin} per patrol (a skirmish won against them)`}>
           <Icon name="g:biohazard" /> {ECHOES.name} threat {threat}/{NEXUS_ROUNDS.threatMax}
         </span>
