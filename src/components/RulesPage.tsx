@@ -304,7 +304,7 @@ function CrusadeRules() {
               <tr key={r.name} id={entryId('r-req', r.name)}>
                 <td><b>{r.name}</b></td>
                 <td className="muted">{r.cost} RP</td>
-                <td>{r.name === 'Increase Supply' ? `+${supplyPerRp} Supply Limit for the faction's first buy each round, then ${SUPPLY_BUY.step} less for each further buy that round (at least ${SUPPLY_BUY.min}).` : r.desc}</td>
+                <td>{r.name === 'Increase Supply' ? `+${supplyPerRp} Supply limit for the faction's first buy each round, then ${SUPPLY_BUY.step} less for each further buy that round (at least ${SUPPLY_BUY.min}).` : r.desc}</td>
               </tr>
             ))}
           </tbody>

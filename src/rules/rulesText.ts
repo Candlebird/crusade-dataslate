@@ -27,9 +27,9 @@ export const CRUSADE_TEXT = {
     'A homebrew Crusade system for One Page Rules: a mix of 40K Crusade and OPR\'s own campaign rules. Units gain experience from battles and level up, earning traits, weapon upgrades and relics, and every unit category has its own upgrade path.',
   ],
   starting: [
-    `A force starts with a Supply Limit of ${STARTING_SUPPLY} points: you can add up to that many points of units to it. Once a unit is in your force it can gain experience and level up. A unit removed from the force loses all of its experience, relics and upgrades.`,
+    `A force starts with a Supply limit of ${STARTING_SUPPLY} points: you can add up to that many points of units to it. Once a unit is in your force it can gain experience and level up. A unit removed from the force loses all of its experience, relics and upgrades.`,
     'When you add a unit, pick the category whose upgrade tables it will use, and stick with it.',
-    'The Supply Limit goes up through battle rewards and Requisition Points (RP). In games with a higher points limit than your force, you may add units from outside the force; they gain no experience.',
+    'The Supply limit goes up through battle rewards and Requisition Points (RP). In games with a higher points limit than your force, you may add units from outside the force; they gain no experience.',
   ],
   experience: [
     'Units gain XP for every model they destroy, equal to that model\'s wounds (a Tough(3) model is worth 3 XP). Models in units of 10 or more single-wound models are worth ½ XP each.',
@@ -63,7 +63,7 @@ export const CRUSADE_TEXT = {
     'Wagering Relics (optional, both players must agree): players may bet relics on a match. The winner takes them and assigns them under the normal relic rules; the loser removes them and adjusts BP.',
   ],
   nexusRelics: [
-    `Nexus relics are only found in the Nexus Umbra. Buy one in the Umbra Shard shop (${NEXUS_RELIC_US.Common} / ${NEXUS_RELIC_US.Rare} / ${NEXUS_RELIC_US.Legendary} Umbra Shards for a Common / Rare / Legendary, on top of the normal relic requisition, ${NEXUS_ROUNDS.relicCollectorDiscount} Umbra Shards less with a Relic Collector home), or roll a 6 on the Void table. Otherwise they follow the normal relic rules.`,
+    `Nexus relics are only found in the Nexus Umbra. Buy one with Spend on your force page (${NEXUS_RELIC_US.Common} / ${NEXUS_RELIC_US.Rare} / ${NEXUS_RELIC_US.Legendary} Umbra Shards for a Common / Rare / Legendary, on top of the normal relic requisition, ${NEXUS_ROUNDS.relicCollectorDiscount} Umbra Shards less with a Relic Collector home), or roll a 6 on the Void table. Otherwise they follow the normal relic rules.`,
   ],
 };
 
@@ -85,7 +85,7 @@ export const NEXUS_TEXT = {
     "Difficulty is recalculated (and rerolled) at the end of every round, as the Supply limit grows, so the Nexus gets more dangerous as the campaign goes on. A faction's own growth doesn't move the ratings: it buys reach instead (more detachments, and more sectors it can settle with a quick battle).",
     `Each sector also has a modifier that helps whoever defends it (two when it's rated in the top ${Math.round((1 - NEXUS_DIFFICULTY.hardAt) * 100)}% of the scale). Sectors held by the AI roll new modifiers every round; a faction's sectors keep theirs.`,
     `Attacking an AI-held sector: play 1 v AI and generate the garrison at the sector's difficulty. Its modifiers apply to the AI side. A generated ${ECHOES.name} army is mostly troops: it takes one unit of over ${BIG_UNIT} pts (a big monster or vehicle) for every full ${BIG_UNIT_PER} pts, so none below ${BIG_UNIT_PER}, and only one of each.`,
-    `Quick battle: a detachment may fight an AI-held sector's garrison as a quick battle instead of at the table when the garrison is no more than ${Math.round(OVERRUN.share * 100)}% of its Supply Limit up to ${OVERRUN.knee}, plus ${Math.round(OVERRUN.upper * 100)}% of what it has past that (1000 Supply can quick battle a garrison of up to 700, 2000 up to 1400, 4000 up to 3000).`,
+    `Quick battle: a detachment may fight an AI-held sector's garrison as a quick battle instead of at the table when the garrison is no more than ${Math.round(OVERRUN.share * 100)}% of its Supply limit up to ${OVERRUN.knee}, plus ${Math.round(OVERRUN.upper * 100)}% of what it has past that (1000 Supply can quick battle a garrison of up to 700, 2000 up to 1400, 4000 up to 3000).`,
     `A quick battle is a real fight and can go wrong. Before you fight, the site forecasts it from 100 simulated runs: how often you win, how many units you can expect to lose, and the chance of a scar or of Comatose. Attacks you can settle this way show ⚡ on the orders; once you have locked in, the attack row has an ⚡ Quick battle button. The Voidspawn, homes and other players' sectors are always fought at the table. Guardians can't be fought as a quick battle, but can be fought as a zone battle. A quick battle counts like any battle: it takes the sector, and breaks Echo marks.`,
     `Stances: on any quick battle, each player's side picks how it fights, and the forecast shows all three side by side. ${STANCES.map((k) => `${AUTO_BATTLE.stances[k].label}: ${AUTO_BATTLE.stances[k].text}`).join('. ')}. A unit that pulls back keeps its wounds but counts ${AUTO_BATTLE.withdrawCost * 100}% of what it had left as lost, when judging who won. Cautious is the way to bring a valued unit home; All-out is for a fight you must win.`,
     "War stories: a quick battle tells its most notable moments (a small unit felling a big one, a unit that destroyed several, a comeback, a last stand) in the log and the turn report.",
@@ -123,7 +123,7 @@ export const NEXUS_TEXT = {
   ],
   detachments: [
     'A faction can field more than one force. Its first force is its main army; every further force you link to the faction is a detachment. Each detachment declares its own attack each round, so a faction with three forces can make three attacks a round.',
-    `A detachment starts with ${D.startingSupply} Supply: it gets its Supply Limit from the faction's other forces. Once a round, for ${D.reorganiseCost} Umbra Shard${D.reorganiseCost === 1 ? '' : 's'}, a faction may reorganise: share out its forces' Supply Limit and Umbra Shards between them and move units from one to another. Units keep their XP, traits, scars and relics. Apart from the cost, the totals never change: reorganising only moves what the faction already has.`,
+    `A detachment starts with ${D.startingSupply} Supply: it gets its Supply limit from the faction's other forces. Once a round, for ${D.reorganiseCost} Umbra Shard${D.reorganiseCost === 1 ? '' : 's'}, a faction may reorganise: share out its forces' Supply limit and Umbra Shards between them and move units from one to another. Units keep their XP, traits, scars and relics. Apart from the cost, the totals never change: reorganising only moves what the faction already has.`,
     "The faction's round income and the match bonus are paid once for the whole faction, not per detachment. Claim the income on any one of its forces; the match bonus cap counts every detachment's matches.",
     'Table unlocks, Combat Manipulations and other Nexus rewards stay with the force that earned them.',
     "Combat Manipulations last one match. After a zone battle or a quick battle, any the battle did not use are kept for the next one.",
@@ -156,7 +156,7 @@ export const NEXUS_TEXT = {
     `Bounty: retaking a sector from the ${ECHOES.name} earns a free roll on the AI special table, on top of the match rewards.`,
   ],
   events: [
-    'When the GM ends a round, a D16 is rolled on the Galactic Events table for the next round. Its effect lasts that one round. The GM can re-roll it or pick one from the table in the GM controls on the War page.',
+    'When a round ends, a D16 is rolled on the Galactic Events table for the next round. Its effect lasts that one round. The GM can re-roll it or pick one from the table in the GM controls on the War page.',
     "Events that change the round's end (spread, threat, space hulks) apply when that round ends. Income from an event is paid with that round's sector income. A battle rule applies to every battle of the round.",
   ],
   crisis: [
@@ -166,11 +166,11 @@ export const NEXUS_TEXT = {
     `Still standing when its last round ends (lost, drawn or never fought): the threat goes to ${R.threatMax}, and the ${ECHOES.name} take each faction's sector nearest the Lord (not its home or a stronghold).`,
   ],
   downtime: [
-    `Between games, each force linked to the campaign can fight one Solo patrol per round, and its faction can run ${EXPEDITION.perFaction} Expeditions a round, shared by all its forces (a second detachment doesn't double them), as long as each unit goes only once (below). Both refresh when the GM ends the round. A Solo patrol pays more than a typical Expedition and less than a full battle at the table against a player or the GM: something to do when the group cannot meet, never a substitute for playing.`,
-    "One outing per unit per round: each unit goes on one Solo patrol or Expedition a round. A unit that already has is greyed out on the Expedition and Solo patrol pickers. Games played at the table (skirmishes, the round's main Battle, a Nexus Crisis battle) don't count: every unit can fight in them for full rewards without being used up, even after an outing. The exception is a unit on a task (below): it is busy all round and fights in no battle, the main Battle included. Every unit is free again when the GM ends the round.",
-    `Unit tasks (Unit task… on your force page): instead of fighting, a unit can spend the round on one task. It is busy until the GM ends the round: it fights in no battle (the main Battle and Nexus Crisis included), and can't go on a Solo patrol or Expedition. You're warned before you set one. A unit that has already fought this round can't take a task.`,
+    `Between games, each force linked to the campaign can fight one Solo patrol per round, and its faction can run ${EXPEDITION.perFaction} Expeditions a round, shared by all its forces (a second detachment doesn't double them), as long as each unit goes only once (below). Both refresh when the round ends. A Solo patrol pays more than a typical Expedition and less than a full battle at the table against a player or the GM: something to do when the group cannot meet, never a substitute for playing.`,
+    "One outing per unit per round: each unit goes on one Solo patrol or Expedition a round. A unit that already has is greyed out on the Expedition and Solo patrol pickers. Games played at the table (skirmishes, the round's main Battle, a Nexus Crisis battle) don't count: every unit can fight in them for full rewards without being used up, even after an outing. A unit on a task (below) can't go on an outing either. After an outing or a task a unit is Battle-Worn (-1 Quality and -1 Defense) in battles for the rest of the round, except in a zone battle, and still earns full rewards. Every unit is free again when the round ends.",
+    `Unit tasks (Send out on your force page, or on the Expedition card of the Play page): a unit can spend the round on one task. It can't go on a Solo patrol or Expedition until the round ends. It can still fight in battles, Battle-Worn (-1 Quality and -1 Defense, not in a zone battle). You're warned before you set one. A unit that has already fought this round can't take a task.`,
     `Mentoring: a unit teaches a lower-level unit of the same category (Infantry with Infantry, and so on). The pupil gains +${MENTORING.xpPerLevel} XP for each of the mentor's levels, straight away. Both units are busy.`,
-    `Projects: a unit works on one of your faction's worlds, adding a D${PROJECT_DIE} of progress. One project per world: while one is under way, every unit sent there works on it, whichever force it comes from. ${PROJECTS.map((p) => `${p.name} (goal ${p.goal})`).join(', ')}. It pays out the moment it reaches its goal; a world that changes hands loses its project. A forged relic is taken free in the Requisition shop by the force that finished it.`,
+    `Projects: a unit works on one of your faction's worlds, adding a D${PROJECT_DIE} of progress. One project per world: while one is under way, every unit sent there works on it, whichever force it comes from. ${PROJECTS.map((p) => `${p.name} (goal ${p.goal})`).join(', ')}. It pays out the moment it reaches its goal; a world that changes hands loses its project. A forged relic is taken free in the Spend window by the force that finished it.`,
     `Recon: a unit scouts a sector up to ${RECON.range} hexes from your sectors and detachments. It and every sector within ${RECON.radius} hex of it are in your faction's sight this round and the next.`,
     `Garrison: a unit stands guard on one of your faction's worlds. If Marauders raid it and the garrison's points are at least ${GARRISON.holdShare * 100}% of the band's Supply, the raid is thrown back; a weaker garrison still halves what they carry off. Each unit in the garrison earns +${GARRISON.raidXp} XP when a raid comes, held or not: claim it with Claim garrison XP on your force page.`,
   ],
@@ -234,7 +234,7 @@ export const NEXUS_TEXT = {
   ],
   production: [
     `New units for a Nexus Wars force aren't bought, they're built. When a round ends, every planet and home a faction holds banks ${PRODUCTION.perRound} Materials (up to ${PRODUCTION.bankRounds} rounds' worth). Materials are what planets build with; Supply is still your force's population cap.`,
-    ` Produce units at one of them from your faction's panel on the War page: they cost their points in Materials from that sector's bank and still need room under the force's Supply Limit.`,
+    ` Produce units at one of them from your faction's panel on the War page: they cost their points in Materials from that sector's bank and still need room under the force's Supply limit.`,
     `Rewards: some results on the battle, Anomaly, Void, Journal and expedition tables also give Materials. They go to your faction's bank nearest where the force fought or is standing (home breaks a tie), and spill into the next nearest when that one is full. Materials only go to a Nexus Wars force's faction.`,
     `Buildings: a home has ${PRODUCTION.slots.home} building slots and a planet ${PRODUCTION.slots.planet} (${(PRODUCTION.slots.planet ?? 0) + PRODUCTION.coreSlots} with a Building Expansion). Start one from the sector's panel on the map. Each costs Materials from that sector's bank, and the stronger ones Umbra Shards too, from one of your forces; you pay when you start it.`,
     `Space stations: empty space you hold (won in battle) is a space station. It makes ${PRODUCTION.station.perRound} Materials a round, sent to your nearest bank (the next nearest when that's full), and takes one building. It has no bank, so the building costs its price + ${PRODUCTION.station.extra} Materials, taken from your nearest banks. A station produces no units, so buildings that only work where units are made or Materials banked (${BUILDINGS.filter((b) => b.producing && !b.homeOnly).map((b) => b.name).join(', ')}) can't go on one.`,
@@ -251,7 +251,7 @@ export const NEXUS_TEXT = {
   ],
   heroes: [
     `Wandering heroes: when a round ends, each faction without an offer has a ${Math.round(HERO_OFFERS.chance * 100)}% chance of a hero offering to join it: a random Hero from the army books its forces use, at a random level, sometimes carrying a relic. The offer waits for ${HERO_OFFERS.lasts} rounds, then the hero moves on.`,
-    `Hire it from your faction's panel on the War page for ${HERO_OFFERS.fee.base} Umbra Shard${HERO_OFFERS.fee.base === 1 ? '' : 's'}, +${HERO_OFFERS.fee.perLevel} per level, +${HERO_OFFERS.fee.relic.Common}/${HERO_OFFERS.fee.relic.Rare}/${HERO_OFFERS.fee.relic.Legendary} for a Common/Rare/Legendary relic. It joins that force for good, so it needs room under its Supply Limit.`,
+    `Hire it from your faction's panel on the War page for ${HERO_OFFERS.fee.base} Umbra Shard${HERO_OFFERS.fee.base === 1 ? '' : 's'}, +${HERO_OFFERS.fee.perLevel} per level, +${HERO_OFFERS.fee.relic.Common}/${HERO_OFFERS.fee.relic.Rare}/${HERO_OFFERS.fee.relic.Legendary} for a Common/Rare/Legendary relic. It joins that force for good, so it needs room under its Supply limit.`,
   ],
   guardians: [
     `Guardians: a ${GUARDIANS.types.join(', ')} sector held by the ${ECHOES.name} has a ${Math.round(GUARDIANS.chance * 100)}% chance (rolled once per sector) to be watched over by one of their Heroes, with ${GUARDIANS.toughFactor}× its Tough and a relic. The deeper in the map, the stronger: a Common guardian near the homes, Rare further in, Legendary in the far reaches. The relic is of the guardian's tier.`,
@@ -279,13 +279,13 @@ export const NEXUS_TEXT = {
     "Umbra Shards and relics belong to forces, so each player's app pays or collects its own: the loser's are taken as soon as it opens the War page, and the winner picks which Hero carries a won relic.",
   ],
   reports: [
-    "When the GM ends a round, a turn report tells what happened: battles won and lost, the Echoes' spread, new sectors on the map, guardians, hero offers and your planets' production. You only read about what your faction fought in or could see.",
+    "When a round ends, a turn report tells what happened: battles won and lost, the Echoes' spread, new sectors on the map, guardians, hero offers and your planets' production. You only read about what your faction fought in or could see.",
     "The Chronicle (War page, under The war) tells the whole war round by round: games, captures, raids, galactic events, new Warlords, and your own Crossroads Journals and duels. Pick a faction to read only its story; click an entry to see the game in the log or the sector on the map.",
     'The Home page has a Since you last looked panel: the news since your last visit, each line a link. Mark all seen clears it.',
   ],
   gameNight: [
     "Game night (War page, under The war) plans the evening. Each player ticks that they're coming (the GM can tick anyone); the list starts fresh each round.",
-    `Once orders are locked in, every attack whose attacker is coming gets a table: against the defender when they're coming too, otherwise the GM plays the defender's side with the Echoes. AI-held sectors and guardians are fought at the sector's Supply rating. Both sides bring the attacking detachment's Supply Limit (rounded down to ${GAME_NIGHT.step}; ${GAME_NIGHT.fallbackPoints} without one).`,
+    `Once orders are locked in, every attack whose attacker is coming gets a table: against the defender when they're coming too, otherwise the GM plays the defender's side with the Echoes. AI-held sectors and guardians are fought at the sector's Supply rating. Both sides bring the attacking detachment's Supply limit (rounded down to ${GAME_NIGHT.step}; ${GAME_NIGHT.fallbackPoints} without one).`,
     'Players left over take on the nearest Marauder band, then each other in a skirmish, and the last one plays a patrol against the Echoes. Each table gets a mission.',
   ],
   warRoom: [
@@ -297,7 +297,7 @@ export const NEXUS_TEXT = {
     `A faction far ahead (${R.runaway.lead} or more sectors more than the faction holding the fewest, homes not counted) pays for it: Increase Supply costs ${R.runaway.supplyRp}× the RP and Forced Expansion ${R.runaway.expansion}× the Umbra Shards (rounded up), the ${ECHOES.name} mark ${R.runaway.echoMarks === 1 ? 'one more' : `${R.runaway.echoMarks} more`} of its sectors each round once the opening rounds are over, and Marauders find its worlds ${R.runaway.marauderWeight}× as tempting. The round panel shows who is far ahead.`,
   ],
   shop: [
-    'Umbra Shards (US) come from sector income, match bonuses and rewards. Spend them in the Umbra Shard shop: Spend Umbra Shards on your force page.',
+    'Umbra Shards (US) come from sector income, match bonuses and rewards. Spend them with Spend on your force page, the same window that takes RP.',
     `A Relic Collector home makes Nexus Relics ${R.relicCollectorDiscount} Umbra Shards cheaper.`,
   ],
 };
