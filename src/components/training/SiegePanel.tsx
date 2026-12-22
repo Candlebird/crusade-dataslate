@@ -16,7 +16,7 @@ export function SiegeRules({ c, week, mode }: { c?: Campaign; week: string; mode
     <>
       <p style={{ margin: '0 0 6px' }}>
         The same enemies every attempt this week, for every force (the waves scaled by its points); the terrain and drafts are fresh each time. Every luck
-        level and boss card is open, with no Drill perks, nemesis or Nexus. Try as often as you like.
+        level and boss card is open, with no Drill perks, nemesis or war threat. Try as often as you like.
       </p>
       <p style={{ margin: '0 0 6px' }}>
         Waves {waves.join(', ')} are damage checks: {SIEGE_BOSS} comes alone with {TRAINING.finale.siegeHp.toLocaleString()} wounds.
@@ -30,7 +30,7 @@ export function SiegeRules({ c, week, mode }: { c?: Campaign; week: string; mode
         </p>
       )}
       <p style={{ margin: '0 0 6px' }}>
-        Hard and Insane have boards of their own{mode ? `; on ${modeName(mode)} the Umbra Shards and RP are ${modeReward(mode)} times` : ''}.
+        Hard and Insane have boards of their own{mode ? `; on ${modeName(mode)} the Umbra Shards and Requisition (RP) are ${modeReward(mode)} times` : ''}.
       </p>
       <div><b>Damage milestones</b> <span className="muted">· at the last check, paid once a week in each mode{mode ? ` (${modeName(mode)})` : ''}</span></div>
       <ul className="training-miles">
@@ -40,7 +40,7 @@ export function SiegeRules({ c, week, mode }: { c?: Campaign; week: string; mode
   ) : (
     <p style={{ margin: 0 }}>
       The same enemies every attempt this week, for every force (the waves scaled by its points); the terrain and drafts are fresh each time. Every luck
-      level and boss card is open, with no Drill perks, nemesis or Nexus. Wave {TRAINING.finale.from} is the Final: {SIEGE_BOSS}{' '}
+      level and boss card is open, with no Drill perks, nemesis or war threat. Wave {TRAINING.finale.from} is the Final: {SIEGE_BOSS}{' '}
       alone, {TRAINING.finale.siegeHp.toLocaleString()} wounds, and the attempt ends when it reaches the base. Score: the damage
       dealt to it; a force that falls before it ranks below every damage score, by the wave reached. Try as often as you
       like; your best counts.{c ? ` When the week is over its top force wins its faction a Strategic Asset (within the ${NEXUS_ROUNDS.assetsMax} a round from skirmishes).` : ''}

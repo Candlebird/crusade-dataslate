@@ -15,23 +15,21 @@ export interface HudBarProps {
   onSpeed: (s: Speed) => void;
   /** Start the next wave (only called when startProblem is null). */
   onStart: () => void;
-  /** End the run (the shell confirms). */
-  onQuit: () => void;
   paused?: boolean;
   onPause?: () => void;
   /** Auto (debug, TRAINING.debugAuto): on or off; left out, no button. */
   auto?: boolean;
   onAuto?: () => void;
-  /** Open the build panel (B). */
-  onBuild?: () => void;
+  /** Open the run's stats: the build panel (B). */
+  onStats?: () => void;
   /** The per-wave damage meter: on or off, and its toggle. */
   meter?: boolean;
   onMeter?: () => void;
 }
 
 /** The strip over the map: wave, base, credits, luck, the campaign's threat and event and next real Echo Lord (in a
- *  campaign), the Sortie nemesis waiting (if any), speed, and Start wave / End run. */
-export function HudBar({ run, best, speed, onSpeed, onStart, onQuit, paused, onPause, auto, onAuto, onBuild, meter, onMeter }: HudBarProps) {
+ *  campaign), the Sortie nemesis waiting (if any), speed, and Start wave. */
+export function HudBar({ run, best, speed, onSpeed, onStart, paused, onPause, auto, onAuto, onStats, meter, onMeter }: HudBarProps) {
   const low = run.baseHp <= TRAINING.baseHp / 3;
   const why = run.phase === 'build' ? startProblem(run) : null;
   const next = run.wave + 1;
@@ -95,13 +93,12 @@ export function HudBar({ run, best, speed, onSpeed, onStart, onQuit, paused, onP
           {auto !== undefined && onAuto && (
             <button className={auto ? 'on' : ''} aria-pressed={auto} data-tip="Debug: the test bot plays the run (a run that uses it banks nothing)" onClick={onAuto}>Auto (debug)</button>
           )}
-          {onBuild && <button onClick={onBuild} aria-keyshortcuts="B" data-tip="Your build: each defence's cards, specialisation and live numbers, trophies and the next boss (key B; pauses a wave)">Build</button>}
+          {onStats && <button onClick={onStats} aria-keyshortcuts="B" data-tip="Your run's stats: each defence's cards, specialisation and live numbers, trophies and the next boss (key B; pauses a wave)">Stats</button>}
           {onMeter && <button className={meter ? 'on' : ''} aria-pressed={!!meter} data-tip="Damage each defence dealt this wave" onClick={onMeter}>Meter</button>}
           {onPause && (live || auto) && <button className="training-hud-go" onClick={onPause}>{paused ? 'Resume' : 'Pause'}</button>}
           {run.phase === 'build' && (
             <button className="primary training-hud-go" disabled={!!why || auto} data-tip={why ?? undefined} onClick={onStart}>Start wave {next}</button>
           )}
-          <button className="training-hud-quit" onClick={onQuit}>End run</button>
         </span>
       )}
     </div>

@@ -21,6 +21,9 @@ import {
 } from '../../rules/warpath';
 import { FeatList } from '../Feats';
 import { Icon } from '../Icon';
+import { GameFrame, StartBar } from '../GameFrame';
+import { GameRules } from '../GameRules';
+import { ResultPage } from '../ResultPage';
 import { Modal, toast } from '../ui';
 import { RoleBadge } from './RoleBadge';
 import { WarpathPlay } from './WarpathPlay';
@@ -29,8 +32,13 @@ import { useWarpathCloud } from './useWarpathCloud';
 // Warpath, from the force page: pick a hero and a mode, play, and see the run's summary. What the run earns banks once
 // at its end (XP under the off-table limit, feats, records); a run the bot played (Auto) banks nothing.
 
-/** What the end of a run banked, for its summary. */
+/** What the end of a run banked, for its result page. */
 interface News { xp: string[]; feats: string[]; records: string[] }
+const NOTHING: News = { xp: [], feats: [], records: [] };
+const TABS = [['play', 'Play'], ['council', 'War Council'], ['records', 'Records']] as const;
+type Tab = (typeof TABS)[number][0];
+/** The log line of a run its player ended. */
+const GIVEN_UP = 'The run is given up.';
 
 export default function WarpathModal({ force, c, onClose }: { force: Force; c?: Campaign; onClose: () => void }) {
   const { state, update, save: saveNow } = useStore();
@@ -49,8 +57,11 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
   const [over, setOver] = useState<WarpathRun | null>(null);
   const [news, setNews] = useState<News | null>(null);
   const [auto, setAuto] = useState(false);
-  const [replace, setReplace] = useState(false);
-  const banked = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [tab, setTab] = useState<Tab>('play');
+  /** Runs (by seed) already paid out here, so one is never paid twice. */
+  const paid = useRef(new Set<number>());
   const faction = c && force.nexus && c.factions.find((x) => x.id === force.nexus!.factionId);
   // Each unit is drawn with the emblem its player made for it (as on Training's board).
   const faces = useMemo(() => Object.fromEntries(force.units.map((u) => [u.id, unitPortrait(u, force)])), [force]);
@@ -64,9 +75,9 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
 
   const start = () => {
     const r = newRun({ force, heroId, books: state.books, campaign: c, mode, date });
-    banked.current = false;
     setNews(null);
     setAuto(false);
+    setPaused(false);
     setRun(r);
     save(r);
     cloudRun.adopt(r);
@@ -75,16 +86,16 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
     if (!saved) return;
     if (cloudRun.movedOn) toast('This run moved on on another device; picking up its newest save.');
     const r = freshenRun(saved.run, force, state.books);
-    banked.current = !!r.banked;
+    setPaused(false);
     setAuto(!!r.auto);
     setRun(r);
     cloudRun.adopt(r);
   };
 
   /** Pay the run out to the force, once. */
-  const bank = (r: WarpathRun) => {
-    if (banked.current || r.banked) return;
-    banked.current = true;
+  const bank = (r: WarpathRun): { news: News; stored: boolean } => {
+    if (r.banked || paid.current.has(r.seed)) return { news: NOTHING, stored: true };
+    paid.current.add(r.seed);
     r.banked = true;
     // The saved run goes only once what it earned is saved: a full browser must not lose both.
     const clear = () => {
@@ -97,9 +108,7 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
     postLog((b) => warpathLog(r, force, b));
     if (r.auto) {
       clear();
-      toast(`${clock(r.t)} survived. Auto was used: nothing banked.`);
-      setNews({ xp: [], feats: [], records: ['Auto was used: nothing banked.'] });
-      return;
+      return { news: NOTHING, stored: true };
     }
     const out: News = { xp: [], feats: [], records: [] };
     update((d) => {
@@ -124,86 +133,94 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
       ];
       f.updatedAt = nowIso();
     });
-    if (saveNow()) clear();
+    const stored = saveNow();
+    if (stored) clear();
     else onceSaved(clear);
-    setNews(out);
-    const lines = [...out.xp, ...out.feats, ...out.records];
-    if (lines.length) toast(`Warpath: ${lines.join(' · ')}`);
+    return { news: out, stored };
   };
 
   const finish = (r: WarpathRun) => {
-    bank(r);
+    setNews(bank(r).news);
     setOver(r);
     setRun(null);
   };
-
-  if (run) {
-    return (
-      <WarpathPlay
-        run={run}
-        palette={palette}
-        auto={auto}
-        onAuto={cloud.isGm || import.meta.env.DEV ? () => { run.auto = true; setAuto(!auto); } : undefined}
-        onSave={save}
-        onOver={finish}
-        onLeave={(r) => { save(r); setRun(null); onClose(); }}
-        onQuit={(r) => {
-          r.phase = 'over';
-          r.log.push(`${clock(r.t)} The run is given up.`);
-          finish(r);
-        }}
-      />
-    );
-  }
-
-  if (over) return <Summary run={over} news={news} onAgain={() => setOver(null)} onClose={onClose} />;
+  /** End a run for good: it banks as if the hero had fallen. */
+  const giveUp = (r: WarpathRun) => {
+    r.phase = 'over';
+    r.log.push(`${clock(r.t)} ${GIVEN_UP}`);
+  };
+  const bankAndStart = () => {
+    setAsking(false);
+    if (saved) {
+      const old = freshenRun(saved.run, force, state.books);
+      giveUp(old);
+      const { news: got, stored } = bank(old);
+      // The new run takes the old one's place, so it waits until what the old one earned is saved.
+      if (!stored) return toast("Not started: the old run's rewards could not be saved yet. Try again once saving works.", 'error');
+      const lines = [...got.xp, ...got.feats, ...got.records];
+      toast(lines.length ? `Old run banked: ${lines.join(' · ')}` : 'Old run banked. It had earned nothing yet.');
+    }
+    start();
+  };
 
   const w = force.warpath;
   const board = weekBoard(state.forces, week).slice(0, 8);
   const canHard = hardOpen(force);
-  return (
-    <Modal title="Warpath" onClose={onClose} wide footer={<>
-      <button onClick={onClose}>Close</button>
-      <button className={saved ? '' : 'primary'} disabled={!heroId} onClick={() => (saved && !replace ? setReplace(true) : start())}>
-        {saved ? replace ? 'Start new: the saved run is lost' : 'New run' : 'Start run'}
-      </button>
-      {saved && <button className="primary" onClick={resume}>Resume ({clock(saved.run.t)}, level {saved.run.level})</button>}
-    </>}>
-      <GameIntro
-        what="Walk an endless field as your hero while the units you call in fight beside you. The run lasts until the hero falls."
-        how={[
-          <>Every third level-up calls a unit in (up to {WARPATH.cap.toLocaleString()} pts on the field, the hero counted). Drill them or take doctrines.</>,
-          <>A captain comes every 3 minutes and an Echo Lord every 15.</>,
-          <>Hordes close in without much warning, and gold-rimmed elites hit harder.</>,
-          <>Shrines, caches, aid stations and champions turn up out in the field.</>,
-        ]}
-      />
-      <div className="warpath-start">
-        <section>
-          <h3>Hero</h3>
-          {heroes.length === 0 && <p className="muted">No unit can lead: every unit is out of action.</p>}
-          <div className="warpath-heroes">
-            {heroes.map((u) => (
-              <label key={u.id} className={`warpath-hero${u.id === heroId ? ' on' : ''}`}>
-                <input type="radio" name="warpath-hero" checked={u.id === heroId} onChange={() => setHeroId(u.id)} />
-                <span className="warpath-hero-head"><b>{unitName(u)}</b><RoleBadge role={roleOfUnit(u)} /></span>
-                <span className="muted small">Q{u.quality}+ D{u.defense}+{u.tough > 1 ? ` · Tough(${u.tough})` : ''} · {u.weapons.map((x) => x.name).join(', ')}</span>
-                {u.id === heroId && <HeroPower power={heroPowerOf(squadOf(u, true, state.books))} />}
-              </label>
-            ))}
+  const leave = () => {
+    if (run) save(run);
+    onClose();
+  };
+
+  const startPage = (
+    <>
+      <div className="tabs" role="tablist" aria-label="Warpath">
+        {TABS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+      {tab === 'play' && (
+        <>
+          <GameIntro
+            what="Walk an endless field as your hero while the units you call in fight beside you. The run lasts until the hero falls."
+            how={[
+              <>Every third level-up calls a unit in (up to {WARPATH.cap.toLocaleString()} pts on the field, the hero counted). Drill them or take doctrines.</>,
+              <>A captain comes every 3 minutes and an Echo Lord every 15.</>,
+              <>Hordes close in without much warning, and gold-rimmed elites hit harder.</>,
+              <>Shrines, caches, aid stations and champions turn up out in the field.</>,
+            ]}
+          />
+          <div className="warpath-start">
+            <section>
+              <h3>Hero</h3>
+              {heroes.length === 0 && <p className="muted">No unit can lead: every unit is out of action.</p>}
+              <div className="warpath-heroes">
+                {heroes.map((u) => (
+                  <label key={u.id} className={`warpath-hero${u.id === heroId ? ' on' : ''}`}>
+                    <input type="radio" name="warpath-hero" checked={u.id === heroId} onChange={() => setHeroId(u.id)} />
+                    <span className="warpath-hero-head"><b>{unitName(u)}</b><RoleBadge role={roleOfUnit(u)} /></span>
+                    <span className="muted small">Q{u.quality}+ D{u.defense}+{u.tough > 1 ? ` · Tough(${u.tough})` : ''} · {u.weapons.map((x) => x.name).join(', ')}</span>
+                    {u.id === heroId && <HeroPower power={heroPowerOf(squadOf(u, true, state.books))} />}
+                  </label>
+                ))}
+              </div>
+              <h3>Mode</h3>
+              <div className="row">
+                <button className={mode === 'normal' ? 'on' : ''} onClick={() => setMode('normal')}>Normal</button>
+                <button className={mode === 'hard' ? 'on' : ''} disabled={!canHard} onClick={() => setMode('hard')}
+                  title={canHard ? 'Enemies take and deal 50% more, and come faster' : 'Slay an Echo Lord on Normal to open Hard'}>
+                  Hard {!canHard && <Icon name="l:lock" />}
+                </button>
+              </div>
+              {!canHard && <p className="muted small">Hard opens once this force slays an Echo Lord on Normal.</p>}
+              <p className="small"><b>This week's enemy:</b> {theme.name}</p>
+            </section>
+            <Roster force={force} heroId={heroId} />
           </div>
-          <h3>Mode</h3>
-          <div className="row">
-            <button className={mode === 'normal' ? 'on' : ''} onClick={() => setMode('normal')}>Normal</button>
-            <button className={mode === 'hard' ? 'on' : ''} disabled={!canHard} onClick={() => setMode('hard')}
-              title={canHard ? 'Enemies take and deal 50% more, and come faster' : 'Slay an Echo Lord on Normal to open Hard'}>
-              Hard {!canHard && <Icon name="l:lock" />}
-            </button>
-          </div>
-          {!canHard && <p className="muted small">Hard opens once this force slays an Echo Lord on Normal.</p>}
-          <p className="small"><b>This week's enemy:</b> {theme.name}</p>
-        </section>
-        <section>
+        </>
+      )}
+      {tab === 'council' && <Armoury force={force} />}
+      {tab === 'records' && (
+        <section className="warpath-records">
           <h3>Records</h3>
           {(['normal', 'hard'] as const).map((m) => {
             const b = w?.best?.[m];
@@ -234,11 +251,61 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
             </ul>
           </details>
         </section>
-      </div>
-      <Roster force={force} heroId={heroId} />
-      <Armoury force={force} />
-    </Modal>
+      )}
+    </>
   );
+
+  return (
+    <>
+      <GameFrame
+        title="Warpath" onBack={run ? leave : onClose}
+        tools={(!run || paused) && !over ? <GameRules game="warpath" /> : undefined}
+        fill={!!run}
+        // Offered while paused, so nothing happens in the run while the question is up.
+        end={run && paused ? { banks: endBanks(run), onEnd: () => { giveUp(run); finish(run); } } : undefined}
+        result={over ? <Result run={over} news={news ?? NOTHING} onAgain={() => setOver(null)} onClose={onClose} /> : undefined}
+        start={!run && !over ? startPage : undefined}
+        bar={run || over ? undefined : (
+          <StartBar
+            label={saved ? `Resume (${clock(saved.run.t)}, level ${saved.run.level})` : 'Start run'} onStart={saved ? resume : start}
+            disabled={!saved && !heroId} why="No unit can lead: every unit is out of action."
+          >
+            {saved && <button type="button" disabled={!heroId} onClick={() => setAsking(true)}>New run</button>}
+          </StartBar>
+        )}
+      >
+        {run && (
+          <WarpathPlay
+            run={run}
+            palette={palette}
+            auto={auto}
+            onAuto={cloud.isGm || import.meta.env.DEV ? () => { run.auto = true; setAuto(!auto); } : undefined}
+            onSave={save}
+            onOver={finish}
+            onLeave={(r) => { save(r); setRun(null); onClose(); }}
+            onPaused={setPaused}
+          />
+        )}
+      </GameFrame>
+      {asking && saved && (
+        <div className="game-ask">
+          <Modal title="Start a new run?" onClose={() => setAsking(false)} footer={<>
+            <button type="button" onClick={() => setAsking(false)}>Keep the saved run</button>
+            <button type="button" className="primary" onClick={bankAndStart}>Bank it and start new</button>
+          </>}>
+            <p>The saved run ({clock(saved.run.t)}, level {saved.run.level}) ends first, and banks what it earned as if your hero fell there.</p>
+          </Modal>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** What ending a run now keeps. */
+function endBanks(run: WarpathRun): string {
+  if (run.auto) return 'The run ends here. Auto was used, so nothing is banked.';
+  const n = bossesOf(run);
+  return `The run ends here as if your hero fell. Its records, feats and Renown are banked, and XP for the ${n} boss${n === 1 ? '' : 'es'} slain so far (within the weekly off-table limit).`;
 }
 
 /** The picked hero's order, set by its archetype. */
@@ -271,45 +338,46 @@ function Roster({ force, heroId }: { force: Force; heroId: string }) {
   );
 }
 
-/** The run's end: time, bosses and kills, each squad's damage, what banked, and the log. */
-function Summary({ run, news, onAgain, onClose }: { run: WarpathRun; news: News | null; onAgain: () => void; onClose: () => void }) {
+/** The run's end: what banked first, then each squad's damage and the log, folded. */
+function Result({ run, news, onAgain, onClose }: { run: WarpathRun; news: News; onAgain: () => void; onClose: () => void }) {
   const total = Math.max(1, run.squads.reduce((n, s) => n + s.dealt, 0));
   const rows = [...run.squads].sort((a, b) => b.dealt - a.dealt);
+  const gaveUp = !!run.log[run.log.length - 1]?.endsWith(GIVEN_UP);
   return (
-    <Modal title={<><Icon name="g:sprint" /> Warpath: the run is over</>} onClose={onClose} wide
-      footer={<><button onClick={onClose}>Close</button><button className="primary" onClick={onAgain}>Another run</button></>}>
-      <div className="warpath-summary-top">
-        <span><Icon name="g:sands-of-time" /> <b>{clock(run.t)}</b></span>
-        <span><Icon name="g:crowned-skull" /> <b>{bossesOf(run)}</b> boss{bossesOf(run) === 1 ? '' : 'es'} ({run.lordKills} lord{run.lordKills === 1 ? '' : 's'})</span>
-        <span><Icon name="g:skull-crossed-bones" /> <b>{run.kills.toLocaleString()}</b> kills</span>
-        <span>Level <b>{run.level}</b></span>
-        <span>{run.points.toLocaleString()} / {WARPATH.cap.toLocaleString()} pts on the field</span>
-        {run.mode === 'hard' && <span className="tag red">Hard</span>}
-      </div>
-      <h3>Damage</h3>
-      <div className="warpath-meter">
-        {rows.map((s) => (
-          <div key={s.unitId} className="warpath-meter-row">
-            <span className="warpath-meter-name"><RoleBadge role={roleOf(s)} bare /> {s.name}{s.kind === 'hero' ? ' (hero)' : ''}<span className="muted small">lvl {s.level} · {s.kills.toLocaleString()} kills</span></span>
-            <div className="warpath-meter-bar"><div style={{ width: `${(s.dealt / total) * 100}%` }} /></div>
-            <span className="warpath-meter-n">{Math.round(s.dealt).toLocaleString()} ({Math.round((s.dealt / total) * 100)}%)</span>
-          </div>
-        ))}
-      </div>
-      {news && (news.xp.length > 0 || news.feats.length > 0 || news.records.length > 0) && (
-        <>
-          <h3>Banked</h3>
-          <ul className="small">
-            {[...news.xp, ...news.feats, ...news.records].map((l) => <li key={l}>{l}</li>)}
-          </ul>
-        </>
-      )}
-      {news && !news.xp.length && !run.auto && <p className="muted small">No XP: XP comes from slaying bosses (the hero 1 a boss; a unit 1 if it did {Math.round(WARPATH.xpShare * 100)}% of the damage).</p>}
-      <details className="small">
-        <summary>Run log</summary>
-        <ul className="warpath-log">{run.log.map((l, i) => <li key={i}>{l}</li>)}</ul>
-      </details>
-    </Modal>
+    <ResultPage
+      title="Run over"
+      tone={run.lordKills > 0 ? 'win' : 'plain'}
+      outcome={`${gaveUp ? 'You ended the run' : 'Your hero fell'} after ${clock(run.t)}${run.mode === 'hard' ? ' on Hard' : ''}.`}
+      facts={[
+        { label: 'Time', value: clock(run.t) },
+        { label: `Bosses (${run.lordKills} lord${run.lordKills === 1 ? '' : 's'})`, value: bossesOf(run) },
+        { label: 'Kills', value: run.kills.toLocaleString() },
+        { label: 'Level', value: run.level },
+      ]}
+      rewards={[...news.xp, ...news.feats, ...news.records].map((what) => ({ what }))}
+      noRewards={run.auto ? 'Auto was used: nothing banked.' : 'Nothing earned this time.'}
+      details={[
+        {
+          title: 'Damage',
+          body: (
+            <div className="warpath-meter">
+              {rows.map((s) => (
+                <div key={s.unitId} className="warpath-meter-row">
+                  <span className="warpath-meter-name"><RoleBadge role={roleOf(s)} bare /> {s.name}{s.kind === 'hero' ? ' (hero)' : ''}<span className="muted small">lvl {s.level} · {s.kills.toLocaleString()} kills</span></span>
+                  <div className="warpath-meter-bar"><div style={{ width: `${(s.dealt / total) * 100}%` }} /></div>
+                  <span className="warpath-meter-n">{Math.round(s.dealt).toLocaleString()} ({Math.round((s.dealt / total) * 100)}%)</span>
+                </div>
+              ))}
+              <p className="muted small">{run.points.toLocaleString()} / {WARPATH.cap.toLocaleString()} pts on the field</p>
+            </div>
+          ),
+        },
+        { title: 'Run log', body: <ul className="warpath-log small">{run.log.map((l, i) => <li key={i}>{l}</li>)}</ul> },
+      ]}
+      actions={<><button type="button" onClick={onClose}>Close</button><button type="button" className="primary" onClick={onAgain}>Another run</button></>}
+    >
+      {!run.auto && !news.xp.length && <p className="muted small">No XP: XP comes from slaying bosses (the hero 1 a boss; a unit 1 if it did {Math.round(WARPATH.xpShare * 100)}% of the damage).</p>}
+    </ResultPage>
   );
 }
 

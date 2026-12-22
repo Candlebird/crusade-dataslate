@@ -2,12 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Campaign, Force } from '../../model/types';
 import { unitPortrait } from '../../model/emblem';
 import {
-  ackStale, bankVictory, continueEndless, finalBoss, defaultByKey, clearSave, loadRun, pickCard, rerollCards, pieceAt, pieceById, placeDraft, quitRun, ambushSwap, towerSwap, scoutMove, scoutMoveProblem, saveRun, staleSave, startWave,
-  type Phase, type RunMode, type SavedRun, type Tile, type TrainingRun,
+  ackStale, bankVictory, continueEndless, finalBoss, defaultByKey, clearSave, loadRun, runWon, slotOf, pickCard, rerollCards, pieceAt, pieceById, placeDraft, quitRun, ambushSwap, towerSwap, scoutMove, scoutMoveProblem, saveRun, staleSave, startWave,
+  type Phase, type RunMode, type SavedRun, type SaveSlot, type Tile, type TrainingRun,
 } from '../../rules/training';
 import { TRAINING } from '../../rules/downtimeData';
 import { botCard } from '../../rules/training/bot';
-import { Modal, confirmAction, toast } from '../ui';
+import { confirmAction, toast } from '../ui';
+import { GameFrame, StartBar } from '../GameFrame';
+import { GameRules } from '../GameRules';
+import { ResultPage } from '../ResultPage';
+import { onceSaved } from '../../model/saveHealth';
 import { act } from './act';
 import { CardOffer } from './CardOffer';
 import { DamageMeter, WaveMeter } from './DamageMeter';
@@ -18,7 +22,7 @@ import type { MoveRule } from './PieceActions';
 import { PieceInfo } from './PieceInfo';
 import { finishCraft, type Crafting } from './RecipeBook';
 import { glowIds } from './recipeView';
-import { RunSummary } from './RunSummary';
+import { endReason, RunSummary } from './RunSummary';
 import { SidePanel, wideSide, type Tab } from './SidePanel';
 import { StartScreen } from './StartScreen';
 import { useBank, type BankNews } from './useBank';
@@ -39,7 +43,7 @@ import { useCloudRun } from './useCloudRun';
 export default function TrainingModal({ force, c, onClose }: { force: Force; c?: Campaign; onClose: () => void }) {
   const portraits = useMemo(() => Object.fromEntries(force.units.map((u) => [u.id, unitPortrait(u, force)])), [force]);
   // The maze blueprint picked on the start screen shows as a ghost on the map (hidden at a press).
-  const { state } = useStore();
+  const { state, save: saveNow } = useStore();
   const cloud = useCloud();
   const [bpId] = useBlueprintPick();
   const [bpHidden, setBpHidden] = useBlueprintHidden();
@@ -50,16 +54,21 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   // An older version's save is dropped first (and the start screen says so, once).
   const [cleared] = useState(() => staleSave(force.id));
   useEffect(() => ackStale(force.id), [force.id]);
-  const [localSaved, setSaved] = useState<SavedRun | null>(() => loadRun(force.id));
+  // Your own run and the Weekly Siege each have a save of their own, on this device and in the cloud.
+  const readSaves = () => ({ own: loadRun(force.id, 'own'), siege: loadRun(force.id, 'siege') });
+  const [local, setLocal] = useState<Record<SaveSlot, SavedRun | null>>(readSaves);
   // The run in progress is kept in the cloud too, so it can be picked up on another device: resume the newer save.
-  const cloudRun = useCloudRun(force.id);
-  const saved = newerSave(localSaved, cloudRun.saved);
-  // The next run is this week's Weekly Siege; the campaign's finished weeks are settled on opening.
-  const [siege, setSiege] = useState(false);
+  const clouds = { own: useCloudRun(force.id, 'own'), siege: useCloudRun(force.id, 'siege') };
+  const savedIn = (s: SaveSlot) => newerSave(local[s], clouds[s].saved);
+  // The next run is this week's Weekly Siege (picked at first if that is the run last saved); finished weeks are settled on opening.
+  const [siege, setSiege] = useState(() => !!loadRun(force.id)?.run.siege);
+  const saved = savedIn(siege ? 'siege' : 'own');
+  const other = savedIn(siege ? 'own' : 'siege');
   // Normal (none), Hard or Insane, for the next run.
   const [mode, setMode] = useState<RunMode | undefined>(undefined);
   useSiegeSettle(c);
   const [run, setRun] = useState<TrainingRun | null>(null);
+  const cloudRun = clouds[run ? slotOf(run) : siege ? 'siege' : 'own'];
   const [, setTick] = useState(0);
   const [speed, setSpeed] = useState<Speed>(1);
   const [paused, setPaused] = useState(false);
@@ -125,25 +134,33 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     setAuto(false);
     setTab('draft');
     saveRun(r);
-    cloudRun.adopt(r);
-    setSaved(null);
+    clouds[slotOf(r)].adopt(r);
+    setSiege(!!r.siege);
     setRun(r);
   };
 
-  /** End a run for good: pay it out and drop its save. */
-  const end = (r: TrainingRun) => {
-    quitRun(r);
-    bank.finish(r);
-    clearSave(r.forceId);
-    cloudRun.drop();
+  /** Drop the save of a run just paid out, once the pay itself is written. */
+  const forget = (r: TrainingRun) => {
+    const drop = () => { clearSave(r.forceId, slotOf(r)); setLocal(readSaves()); };
+    clouds[slotOf(r)].drop();
+    if (saveNow()) drop();
+    else onceSaved(drop);
   };
 
+  /** End a run for good: pay it out and drop its save. `shown` if the result page lists what it banked. */
+  const end = (r: TrainingRun, shown: boolean) => {
+    quitRun(r);
+    bank.finish(r, shown);
+    forget(r);
+  };
+
+  /** A new run of the kind picked: only the saved run of that kind ends. */
   const newRun = () => {
     if (saved) {
       const n = saved.run.cleared;
-      if (!confirmAction(`Start a new run? The saved one (${n} wave${n === 1 ? '' : 's'} cleared) ends here.`)) return;
+      if (!confirmAction(`Start a new ${siege ? 'siege' : 'run'}? The saved one (${n} wave${n === 1 ? '' : 's'} cleared) ends here and banks what it earned.`)) return;
       bank.reset();
-      end(saved.run);
+      end(saved.run, false);
     }
     begin(freshRun(force, c, siege, mode));
   };
@@ -160,9 +177,8 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
       setPeek(false);
       setTab('draft');
     } else if (r.phase === 'over') {
-      bank.finish(r);
-      clearSave(r.forceId);
-      cloudRun.drop();
+      bank.finish(r, true);
+      forget(r);
       setCrafting(null);
       setSel(null);
       setFocus(null);
@@ -191,11 +207,9 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     },
   });
 
+  // Leaving keeps the run: between waves it is saved as it stands, mid-wave the save made as the wave began stays.
   const close = () => {
-    if (run?.phase === 'wave') {
-      if (!confirmAction('Leave mid-wave? That ends the run; XP already earned stays banked.')) return;
-      end(run);
-    } else if (run) keep(run);
+    if (run) keep(run);
     onClose();
   };
 
@@ -203,19 +217,26 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   useEffect(() => {
     if (!run || !cloudRun.movedOn) return;
     toast('This run carried on on another device; resume it here to pick up from there.', 'error');
-    setSaved(null);
+    setLocal(readSaves());
     setRun(null);
   }, [run, cloudRun.movedOn]);
 
+  const title = (week?: string) => (week ? `Weekly Siege, week ${week.split('W')[1]}` : 'Training');
+
   if (!run) {
     return (
-      <Modal title="Training" onClose={onClose} footer={<>
-        <button onClick={onClose}>Close</button>
-        {saved && <button className="primary" onClick={() => begin(saved.run)}>Resume</button>}
-        <button className={saved ? '' : 'primary'} disabled={!force.units.length} data-tip={saved ? 'Starts over: the saved run ends here' : undefined} onClick={newRun}>{siege ? 'Start the siege' : 'New run'}</button>
-      </>}>
-        <StartScreen force={force} c={c} saved={saved} cleared={cleared} siege={siege} onSiege={setSiege} mode={mode} onMode={setMode} week={thisWeek()} />
-      </Modal>
+      <GameFrame
+        title={title(siege ? thisWeek() : undefined)} onBack={onClose} tools={<GameRules game={siege ? 'siege' : 'training'} />}
+        start={<StartScreen force={force} c={c} saved={saved} other={other} cleared={cleared} siege={siege} onSiege={setSiege} mode={mode} onMode={setMode} week={thisWeek()} />}
+        bar={
+          <StartBar
+            label={saved ? 'Resume' : siege ? 'Start the siege' : 'New run'} onStart={saved ? () => begin(saved.run) : newRun}
+            disabled={!saved && !force.units.length} why="This force has no active units to craft."
+          >
+            {saved && <button type="button" disabled={!force.units.length} data-tip="Starts over: the saved run ends here and banks what it earned" onClick={newRun}>{siege ? 'New siege' : 'New run'}</button>}
+          </StartBar>
+        }
+      />
     );
   }
 
@@ -274,8 +295,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     setAuto(!auto);
   };
   const quit = () => {
-    if (!confirmAction('End this run? XP already earned stays banked.')) return;
-    end(run);
+    end(run, true);
     setCrafting(null);
     setSel(null);
     refresh();
@@ -300,16 +320,43 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const moverName = mover?.kind === 'unit' || mover?.kind === 'default' ? mover.name : 'The tower';
   const scoutWhy = scouting ? (x: number, y: number) => scoutMoveProblem(run, scouting.id, x, y) : undefined;
 
-  // The map (with the HUD over it) is the stage; the panels sit beside it, or under it on a phone. The header's ×
-  // closes (the run saves between waves); the run summary comes up over the map when the base falls.
+  // The map (with the HUD over it) is the stage; the panels sit beside it, or under it on a phone. Back saves and
+  // leaves; End run is offered between waves or while paused; the result page takes over when the run is done.
+  const rewards = [
+    ...(news?.xp ?? []).filter((g) => g.got > 0).map((g) => ({ who: g.name, what: `+${g.got} XP` })),
+    ...[...(news?.finale ?? []), ...(news?.feats ?? []), ...(news?.notes ?? [])].map((what) => ({ what })),
+  ];
+  const result = over ? (
+    <ResultPage
+      title={runWon(run) ? 'Victory' : run.baseHp <= 0 ? 'Base fallen' : 'Run ended'} tone={runWon(run) ? 'win' : run.baseHp <= 0 ? 'loss' : 'plain'}
+      outcome={endReason(run) ?? undefined}
+      facts={[
+        { label: 'Waves cleared', value: run.cleared },
+        { label: 'Base', value: `${Math.max(0, run.baseHp)}/${TRAINING.baseHp}` },
+        { label: 'Best', value: Math.max(best.current, run.auto ? 0 : run.cleared) },
+      ]}
+      rewards={rewards} noRewards={run.auto ? 'Auto was used: nothing banked.' : undefined}
+      details={[{ title: 'How the run went', body: <RunSummary run={run} best={best.current} force={force} news={news ?? undefined} /> }]}
+      actions={<>
+        <button onClick={again}>{run.siege ? 'Siege again' : 'Train again'}</button>
+        <button className="primary" onClick={onClose}>Done</button>
+      </>}
+    >
+      {news?.late && <p className="training-late">{news.late}</p>}
+    </ResultPage>
+  ) : undefined;
   return (
-    <Modal title="Training" onClose={close}>
+    <GameFrame
+      title={title(run.siege)} onBack={close} backTip={run.phase === 'wave' ? 'Your run is saved; this wave starts again' : 'Your run is saved'}
+      tools={<GameRules game={run.siege ? 'siege' : 'training'} />} fill result={result}
+      end={build || paused ? { banks: `The run ends here, ${run.cleared} wave${run.cleared === 1 ? '' : 's'} cleared. ${run.auto ? 'Auto was used, so nothing is banked.' : 'You keep the XP already earned, and records, feats and any siege score are banked for the waves cleared.'}`, onEnd: quit } : undefined}
+    >
       <div className="training-game">
         <div className="training-stage">
           <HudBar
-            run={run} best={best.current} speed={speed} onSpeed={setSpeed} onStart={start} onQuit={quit} paused={paused} onPause={() => setPaused(!paused)}
-            auto={TRAINING.debugAuto ? auto : undefined} onAuto={toggleAuto}
-            onBuild={() => setShowBuild(true)} meter={meter} onMeter={toggleMeter}
+            run={run} best={best.current} speed={speed} onSpeed={setSpeed} onStart={start} paused={paused} onPause={() => setPaused(!paused)}
+            auto={TRAINING.debugAuto && (cloud.isGm || import.meta.env.DEV) ? auto : undefined} onAuto={toggleAuto}
+            onStats={() => setShowBuild(true)} meter={meter} onMeter={toggleMeter}
           />
           <div className="training-board">
             <MapView run={run} portraits={portraits} glow={glow} selected={sel ?? undefined} placing={placing} placeWhy={scoutWhy} paused={paused} onCell={onCell}
@@ -356,17 +403,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
                 </div>
               </div>
             )}
-            {over && (
-              <div className="training-over">
-                <div className="training-over-card">
-                  <RunSummary run={run} best={best.current} force={force} news={news ?? undefined} />
-                  <div className="training-over-actions">
-                    <button onClick={again}>{run.siege ? 'Siege again' : 'Train again'}</button>
-                    <button className="primary" onClick={onClose}>Done</button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
         </div>
         <SidePanel
@@ -374,11 +410,9 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
           crafting={craftNow} onCraft={(cr) => { craftMode(cr); if (cr && !wideSide()) setTab('draft'); }} peek={peek} onUnpeek={() => setPeek(false)} onChange={refresh}
           hpLost={hpLost.current} onBuild={() => setShowBuild(true)}
         />
-        {/* On a phone held upright End run sits at the foot of the page, under the panels, instead of in the HUD. */}
-        {run.phase !== 'over' && <button className="training-foot-quit" onClick={quit}>End run</button>}
       </div>
       {showBuild && run.phase !== 'over' && <TrainingBuild run={run} portraits={portraits} onClose={() => setShowBuild(false)} onChange={refresh} />}
       {build && !victory && run.offer && !peek && <CardOffer run={run} offer={run.offer} portraits={portraits} auto={auto} autoPick={botCard(run)} onPick={take} onPeek={() => setPeek(true)} onReroll={() => act(() => rerollCards(run), refresh)} />}
-    </Modal>
+    </GameFrame>
   );
 }

@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import type { EmblemLayer } from '../../model/types';
 import { buildOf, type BuildTower, type HeldCard } from '../../rules/training/buildView';
 import { nextBoss, type NextBoss } from '../../rules/training/nextRound';
 import { pickSpec, specProblem } from '../../rules/training/specs';
 import type { TrainingRun } from '../../rules/training/types';
 import { EmblemBadge } from '../Emblem';
+import { useDialog } from '../useDialog';
 import { RoleBadge } from '../warpath/RoleBadge';
 import { act } from './act';
 
@@ -78,19 +79,16 @@ export interface TrainingBuildProps {
 }
 
 export function TrainingBuild({ run, portraits, onClose, onChange }: TrainingBuildProps) {
-  useEffect(() => {
-    // Capture, and stop it there: Escape shuts the panel, not the whole sim behind it.
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } };
-    window.addEventListener('keydown', k, true);
-    return () => window.removeEventListener('keydown', k, true);
-  }, [onClose]);
+  // Escape shuts the panel, not the whole game window behind it.
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose);
   const v = buildOf(run);
   const boss = nextBoss(run);
   return (
-    <div className="training-build" role="dialog" aria-label="Build">
+    <div ref={box} tabIndex={-1} className="training-build" role="dialog" aria-label="Stats">
       <div className="training-build-panel small">
         <div className="row">
-          <b className="grow training-build-title">Build{run.phase === 'wave' ? ' · paused' : ''}</b>
+          <b className="grow training-build-title">Stats{run.phase === 'wave' ? ' · paused' : ''}</b>
           <button className="small" onClick={onClose}>Close (B)</button>
         </div>
         {boss && <NextBossLine b={boss} />}

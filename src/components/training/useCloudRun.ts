@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useCloud } from '../../cloud/CloudSync';
 import { uid } from '../../model/factory';
 import { useStore } from '../../model/store';
-import { cloudRunOf, cloudSave, movedOn, type CloudRun, type SavedRun, type TrainingRun } from '../../rules/training';
+import {
+  cloudEntry, cloudRunOf, cloudSave, movedOn, withCloudRun, withoutCloudRun,
+  type CloudRun, type SavedRun, type SaveSlot, type TrainingRun,
+} from '../../rules/training';
 import { toast } from '../ui';
 
 // A force's Training run in progress, kept in the cloud (rules/training/cloudRun.ts) for its signed-in player, so it can
@@ -41,11 +44,11 @@ export interface CloudRunApi {
   movedOn: boolean;
 }
 
-export function useCloudRun(forceId: string): CloudRunApi {
+export function useCloudRun(forceId: string, slot: SaveSlot): CloudRunApi {
   const { state, update } = useStore();
   const cloud = useCloud();
   const device = useMemo(deviceId, []);
-  const entry = state.trainingRuns?.find((r) => r.forceId === forceId);
+  const entry = cloudEntry(state.trainingRuns, forceId, slot);
   const live = useRef<CloudRun | undefined>(entry);
   live.current = entry;
   const since = useRef<string | null>(null);
@@ -64,10 +67,10 @@ export function useCloudRun(forceId: string): CloudRunApi {
       return;
     }
     since.current = c.updatedAt;
-    update((d) => { d.trainingRuns = [...(d.trainingRuns ?? []).filter((r) => r.forceId !== c.forceId), c]; });
+    update((d) => { d.trainingRuns = withCloudRun(d.trainingRuns, c); });
   };
   return {
-    saved: useMemo(() => cloudSave(entry, forceId), [entry, forceId]),
+    saved: useMemo(() => cloudSave(entry, forceId, slot), [entry, forceId, slot]),
     adopt: (run) => {
       since.current = live.current?.updatedAt ?? '';
       push(run);
@@ -81,7 +84,8 @@ export function useCloudRun(forceId: string): CloudRunApi {
       clearTimeout(timer.current);
       since.current = null;
       update((d) => {
-        if (d.trainingRuns?.some((r) => r.forceId === forceId)) d.trainingRuns = d.trainingRuns.filter((r) => r.forceId !== forceId);
+        const left = withoutCloudRun(d.trainingRuns, forceId, slot);
+        if (left.length !== (d.trainingRuns?.length ?? 0)) d.trainingRuns = left;
       });
     },
     movedOn: gone(),

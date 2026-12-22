@@ -772,7 +772,7 @@ export function goalProgress(story: ForceSortie | undefined, goal: SortieGoal): 
 export function goalText(goal: SortieGoal, n: number): string {
   const s = n === 1 ? '' : 's';
   switch (goal) {
-    case 'runs': return `Come back from ${n} run${s}`;
+    case 'runs': return `Come back from ${n} run${s} with a fight won`;
     case 'wins': return n === 1 ? 'Win a run' : `Win ${n} runs`;
     case 'flawless': return n === 1 ? 'Win a run with no unit wiped out' : `Win ${n} runs with no unit wiped out`;
     case 'deepest': return `Reach step ${n} on one run`;

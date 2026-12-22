@@ -4,6 +4,7 @@ import { useStore } from '../model/store';
 import type { Campaign, Force } from '../model/types';
 import { offTableKey } from '../rules/downtime';
 import { FEATS, featFaction, featHolder, repeatHolder, rewardText, type Feat } from '../rules/feats';
+import { GameRules } from './GameRules';
 import { Icon } from './Icon';
 
 /**
@@ -22,9 +23,10 @@ export function FeatList({ force, where, c }: { force: Force; where: Feat['where
   const who = (f: Force) => (f.id === force.id ? '' : ` by ${f.name}`);
   return (
     <div className="sortie-choice">
-      <button className="ghost small sortie-recap-row" onClick={() => setOpen(!open)}>
+      <button className="ghost small tap sortie-recap-row" onClick={() => setOpen(!open)}>
         <b>Feats</b> <span className="muted">· {earned}/{feats.length} earned · real rewards, once {c ? 'for your faction' : 'each'} <Icon name={open ? 'l:chevron-up' : 'l:chevron-down'} /></span>
       </button>
+      {open && <GameRules game="feats" />}
       {open && (
         <ul className="feat-list small">
           {feats.map((f, i) => {

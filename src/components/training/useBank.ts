@@ -7,7 +7,7 @@ import { bankOffTableXp, offTableKey } from '../../rules/downtime';
 import { awardFeats, featFaction, trainingFeats, trainingRepeats } from '../../rules/feats';
 import { weekKey } from '../../rules/sortie';
 import {
-  bestAfter, bankDrill, bankFinale, checkDmg, bankHonours, bankShared, drillNews, featFacts, hasChecks, lordsSlain, modeName, mvp, payMilestones, postSiege, settleSieges, siegeDmg, siegeScore, takeXp, type TrainingRun,
+  bestAfter, bankDrill, bankFinale, checkDmg, bankHonours, bankShared, drillNews, featFacts, hasChecks, lordsSlain, modeName, mvp, payMilestones, postSiege, settleSieges, siegeDmg, siegeScore, takeXp, weekSettled, type TrainingRun,
 } from '../../rules/training';
 import { toast } from '../ui';
 import { siegeWinLine } from './useSiegeSettle';
@@ -25,7 +25,15 @@ export interface Gain { name: string; earned: number; got: number }
 
 /** What the end of a run banked into the force, for the run summary (the toast fades): each unit's XP, the Final
  *  ladder's news (a Victory, a deeper Endless, a Final opened) and the feats earned with their rewards. */
-export interface BankNews { xp: Gain[]; finale: string[]; feats: string[] }
+export interface BankNews {
+  xp: Gain[];
+  finale: string[];
+  feats: string[];
+  /** Records, titles, Drill Honours, milestones and siege wins. */
+  notes: string[];
+  /** The siege week closed before this run ended, so its score is on no board. */
+  late?: string;
+}
 
 export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) => void) {
   const { update, updateForce } = useStore();
@@ -34,7 +42,7 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
   const postLog = useRunLog();
 
   /** Bank whatever XP the run has earned since last time; a toast says who got it. */
-  const bankXp = useCallback((run: TrainingRun) => {
+  const bankXp = useCallback((run: TrainingRun, quiet = false) => {
     if (run.auto) return;
     const xp = takeXp(run);
     const ids = Object.keys(xp);
@@ -53,20 +61,20 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
         lines.push(`${name} +${got} XP${got < xp[id] ? ' (off-table limit)' : ''}`);
       }
     });
-    if (lines.length) toast(`Training: ${lines.join(', ')}.`);
+    if (lines.length && !quiet) toast(`Training: ${lines.join(', ')}.`);
   }, [force.id, c, updateForce]);
 
-  /** Pay the end of the run once: the last XP, the best score, feats, and an MVP toast. */
-  const finish = useCallback((run: TrainingRun) => {
+  /** Pay the end of the run once: the last XP, the best score, feats. `shown` if a result page lists it all; else a toast does. */
+  const finish = useCallback((run: TrainingRun, shown = false) => {
     if (done.current || run.wave === 0) return;
     done.current = true;
     // The GM's review: every finished run, Auto ones too (marked), before anything banks.
     postLog((b) => trainingLog(run, force, b));
     if (run.auto) {
-      toast(`${run.cleared} wave${run.cleared === 1 ? '' : 's'} cleared. Auto was used: nothing banked.`);
+      if (!shown) toast(`${run.cleared} wave${run.cleared === 1 ? '' : 's'} cleared. Auto was used: nothing banked.`);
       return;
     }
-    bankXp(run);
+    bankXp(run, shown);
     const lead = mvp(run);
     let feats: string[] = [];
     let shared: string[] = [];
@@ -74,6 +82,8 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
     let drill: string[] = [];
     let finale: string[] = [];
     let miles: string[] = [];
+    let late: string | undefined;
+    let wins: string[] = [];
     update((d) => {
       const f = d.forces.find((x) => x.id === force.id);
       if (!f) return;
@@ -107,8 +117,10 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
         const f = s.forces.find((x) => x.id === force.id);
         if (!cc || !f) return;
         posted = { campaign: cc, f };
+        if (weekSettled(cc, run.siege!)) late = `Week ${run.siege!.split('W')[1]} has closed: this score did not count on its board. What the run earned is still yours.`;
         cc.siegeBoard = postSiege(cc, f, run, localDate());
-        drill.push(...settleSieges(cc, weekKey(localDate()), localDate()).map((w) => siegeWinLine(cc, w)));
+        wins = settleSieges(cc, weekKey(localDate()), localDate()).map((w) => siegeWinLine(cc, w));
+        drill.push(...wins);
         cc.updatedAt = nowIso();
       });
       // The force's par for this week's "vs par" board, worked out in the background if its units have none yet.
@@ -116,7 +128,10 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
       if (p && hasChecks(run.siege)) startPar({ campaign: p.campaign }, p.f, run.siege, update);
     }
     const got = Object.values(gains.current).filter((g) => g.earned > 0);
-    onBanked?.({ xp: got.map((g) => ({ ...g })), finale: [...finale], feats: [...feats] });
+    // `drill` opens with the Final ladder's lines, listed on their own.
+    const notes = [...honours, ...drill.filter((l) => !finale.includes(l))];
+    onBanked?.({ xp: got.map((g) => ({ ...g })), finale: [...finale], feats: [...feats], notes, late });
+    if (shown) return;
     const led = lead && lead.kills > 0 ? `${lead.name} led the defence with ${lead.kills} kill${lead.kills === 1 ? '' : 's'}. ` : '';
     const xp = got.length ? `XP banked: ${got.map((g) => `${g.name} +${g.got}`).join(', ')}.` : 'No XP this time.';
     toast(`${led}${run.cleared} wave${run.cleared === 1 ? '' : 's'} cleared. ${xp}${feats.length ? ` ${feats.join('. ')}.` : ''}${honours.length ? ` ${honours.join('. ')}.` : ''}${shared.length ? ` ${shared.join('. ')}.` : ''}${drill.length ? ` ${drill.join('. ')}.` : ''}`);

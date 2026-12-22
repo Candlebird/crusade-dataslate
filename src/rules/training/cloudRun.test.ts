@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLOUD_LOG_KEEP, CLOUD_RUN_MAX_BYTES, cloudRunJson, cloudRunOf, cloudSave, movedOn, newerSave, utf8Bytes } from './cloudRun';
+import { CLOUD_LOG_KEEP, CLOUD_RUN_MAX_BYTES, cloudEntry, cloudRunJson, cloudRunOf, cloudSave, movedOn, newerSave, utf8Bytes, withCloudRun, withoutCloudRun } from './cloudRun';
 import { N } from './map';
 import { shardPiece } from './shards';
 import { blankRun, testUnit } from './testRun';
@@ -77,5 +77,26 @@ describe('cloud runs', () => {
     const run = blankRun();
     run.pieces = [testUnit({ id: 1, name: 'x'.repeat(CLOUD_RUN_MAX_BYTES) })];
     expect(cloudRunOf(run, 'me@x', 'pc', at)).toBeNull();
+  });
+});
+
+describe('cloud runs, one of each kind', () => {
+  const siege = () => ({ ...blankRun(), siege: '2026-W52' });
+
+  it('files the Weekly Siege apart, and reads one filed under the force alone', () => {
+    const own = cloudRunOf(blankRun(), 'me@x', 'pc', at)!;
+    const sg = cloudRunOf(siege(), 'me@x', 'pc', at)!;
+    expect(sg.forceId).not.toBe(own.forceId);
+    const list = withCloudRun(withCloudRun(undefined, own), sg);
+    expect(cloudSave(cloudEntry(list, 'f', 'own'), 'f', 'own')!.run.siege).toBeUndefined();
+    expect(cloudSave(cloudEntry(list, 'f', 'siege'), 'f', 'siege')!.run.siege).toBe('2026-W52');
+    const legacy = [{ ...sg, forceId: 'f' }];
+    expect(cloudSave(cloudEntry(legacy, 'f', 'siege'), 'f', 'siege')!.run.siege).toBe('2026-W52');
+    expect(cloudSave(cloudEntry(legacy, 'f', 'own'), 'f', 'own')).toBeNull();
+    // Writing your own run moves the old siege entry aside instead of over it.
+    const after = withCloudRun(legacy, own);
+    expect(cloudSave(cloudEntry(after, 'f', 'siege'), 'f', 'siege')).not.toBeNull();
+    expect(withoutCloudRun(after, 'f', 'own')).toHaveLength(1);
+    expect(withoutCloudRun(after, 'f', 'siege')).toHaveLength(1);
   });
 });

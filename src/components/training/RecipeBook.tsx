@@ -126,7 +126,7 @@ function RecipeRow({ run, recipe, portrait, progress, uses, active, onCraft, onC
       {/* Crafting: the banner over the map has the one Cancel. */}
       {uses && active && <span className="training-recipe-crafting">Crafting…</span>}
       {!uses && (run.pin === recipe.unitId
-        ? <span className="tag gold" data-tip="The next draft holds one of its missing Shards">Pinned</span>
+        ? <span className="tag next" data-tip="The next draft holds one of its missing Shards">Pinned</span>
         : (
           <button
             disabled={!!pinProblem(run, recipe.unitId)}

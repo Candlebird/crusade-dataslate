@@ -32,6 +32,11 @@ import { WeekCountdown } from './WeekCountdown';
 import { Glyph, Icon, IconText, SvgIcon, type IconName } from './Icon';
 import { SortieBuild } from './sortie/SortieBuild';
 import './sortie/sortie.css';
+import { GameFrame, StartBar } from './GameFrame';
+import { ResultPage } from './ResultPage';
+import { GameRules } from './GameRules';
+import { clearSortie, loadSortie, saveSortie } from '../rules/sortieSave';
+import { onceSaved } from '../model/saveHealth';
 
 const NODE_ICON: Record<SortieNodeKind, IconName> = {
   fight: 'g:crossed-swords', elite: 'g:crowned-skull', camp: 'g:camping-tent', shrine: 'g:sparkles', cache: 'g:locked-chest', shop: 'g:scales', boss: 'g:warlord-helmet',
@@ -213,7 +218,7 @@ const lineUp = (units: Unit[]) => [...units.filter((u) => !isFort(u)), ...units.
 
 /** Sortie: a party of three on a branching map of Echo fights, camps and shrines. */
 export default function SortieModal({ force, c, onClose }: { force: Force; c?: Campaign; onClose: () => void }) {
-  const { state, update, updateForce } = useStore();
+  const { state, update, updateForce, save: saveNow } = useStore();
   const postLog = useRunLog();
   const book = echoesBook(state.books);
   const fit = force.units.filter(canSortie);
@@ -240,6 +245,9 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
   const [skill, setSkill] = useState<string | null>(null);
   const [summary, setSummary] = useState('');
   const [buildOpen, setBuildOpen] = useState(false);
+  /** A run left part way: one per force, kept on this device. */
+  const [saved, setSaved] = useState(() => loadSortie(force.id));
+  const page = useRef<HTMLDivElement>(null);
   const run = runRef.current;
   const units = picked.map((id) => force.units.find((u) => u.id === id));
   const problem = mode === 'shard' ? sortieProblem(force, c, units) : partyProblem(units);
@@ -289,13 +297,18 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
     if (f) postLog((b) => sortieLog(r, f, f.sortie?.recaps?.[0], b));
     setSummary(text);
     setAuto(false);
-    toast(text);
-  }, [force.id, c, update, postLog]);
+    // The saved run goes only once what it earned is saved: a full browser must not lose both.
+    const forget = () => { if (loadSortie(force.id)?.seed === r.seed) clearSortie(force.id); };
+    if (saveNow()) forget();
+    else onceSaved(forget);
+  }, [force.id, c, update, postLog, saveNow]);
 
   const after = useCallback(() => {
     setTick((n) => n + 1);
-    if (runRef.current?.over) bank();
-  }, [bank]);
+    const r = runRef.current;
+    if (r?.over) bank();
+    else if (r) saveSortie(force.id, r);
+  }, [bank, force.id]);
 
   /** Run a step of the game, showing why it can't be done if it can't. */
   const doit = (fn: () => void) => {
@@ -376,16 +389,31 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
     after();
   };
 
-  const close = () => {
-    const r = runRef.current;
-    if (r && !r.over) {
-      const lose = r.mode === 'shard' ? ' The haul is left behind.' : '';
-      if (!confirmAction(`Turn back now? The party keeps the XP earned so far.${lose}`)) return;
-      quitRun(r);
-      bank();
-    }
-    onClose();
+  /** Play on a run that was left. Nothing is paid again: a Shard run's cost was paid when it set out. */
+  const resume = (r: SortieRun) => {
+    runRef.current = r;
+    banked.current = false;
+    setSaved(null);
+    setSummary('');
+    setAuto(false);
+    setTick((n) => n + 1);
   };
+
+  /** End the run for good and bank what it keeps. Leaving with Back keeps it instead. */
+  const turnBack = () => {
+    const r = runRef.current;
+    if (!r || r.over) return;
+    quitRun(r);
+    bank();
+  };
+  const keeps = (r: SortieRun) => `The party keeps the XP earned so far.${r.mode === 'shard' ? ' The haul is left behind.' : ''}`;
+
+  // Each new screen of a run starts at its top.
+  const screen = run?.screen;
+  useEffect(() => {
+    const box = page.current?.closest('.game-scroll');
+    if (box) box.scrollTop = 0;
+  }, [screen]);
 
   if (!book) {
     return (
@@ -398,18 +426,42 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
   if (!run) {
     const pay = SORTIE.tiers[tier]?.pay ?? 1;
     const caps = { short: Math.floor(SORTIE.caps[mode].short * pay + 1e-9), long: Math.floor(SORTIE.caps[mode].long * pay + 1e-9) };
+    if (saved) {
+      return (
+        <GameFrame
+          title="Sortie"
+          onBack={onClose}
+          tools={<GameRules game="sortie" />}
+          start={
+            <div className="sortie-panel">
+              <h3>A run is waiting</h3>
+              <p>
+                {saved.weekly ? `Weekly challenge ${saved.weekly}` : saved.mode === 'shard' ? 'Shard run' : 'Free run'}: {saved.party.map((m) => unitName(m.unit)).join(', ')}.
+                {' '}{saved.won} fight{saved.won === 1 ? '' : 's'} won, {saved.depth} node{saved.depth === 1 ? '' : 's'} cleared.
+              </p>
+              <p className="muted small">Play it on from where you left it, or turn back and bank it. Each force has one Sortie at a time.</p>
+            </div>
+          }
+          bar={
+            <StartBar label="Resume" onStart={() => resume(saved)}>
+              <button type="button" onClick={() => {
+                if (!confirmAction(`Turn back now? ${keeps(saved)}`)) return;
+                resume(saved);
+                turnBack();
+              }}>Turn back and bank it</button>
+            </StartBar>
+          }
+        />
+      );
+    }
     return (
-      <Modal
+      <GameFrame
         title="Sortie"
-        onClose={onClose}
-        footer={
-          <>
-            {problem && <span className="small grow" style={{ color: 'var(--warn)' }}>{problem}</span>}
-            <button onClick={onClose}>Cancel</button>
-            <button className="primary" disabled={!!problem} data-tip={problem ?? undefined} onClick={begin}>Set out</button>
-          </>
-        }
-      >
+        onBack={onClose}
+        backTip="Nothing has started yet"
+        tools={<GameRules game="sortie" />}
+        bar={<StartBar label="Set out" onStart={begin} disabled={!!problem} why={problem ?? undefined} />}
+        start={<>
         <GameIntro
           what="Lead three units along a branching map of Echo fights, camps, shrines and caches to an Echo Lord."
           how={[
@@ -537,7 +589,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
             <div className="small"><b>Past runs</b></div>
             {story.recaps.map((r) => (
               <div key={r.id}>
-                <button className="ghost small sortie-recap-row" onClick={() => setRecapOpen(recapOpen === r.id ? null : r.id)}>
+                <button className="ghost small tap sortie-recap-row" onClick={() => setRecapOpen(recapOpen === r.id ? null : r.id)}>
                   {r.date} · {r.region} · {OVER_SHORT[r.over]} · {r.depth} nodes{r.weekly ? ` · weekly ${r.score} pts` : ''}
                 </button>
                 {recapOpen === r.id && <RecapCard r={r} />}
@@ -570,7 +622,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
           </div>
         )}
         <div className="sortie-choice">
-          <button className="ghost small sortie-recap-row" onClick={() => setBoonsOpen(!boonsOpen)}>
+          <button className="ghost small tap sortie-recap-row" onClick={() => setBoonsOpen(!boonsOpen)}>
             <b>Boons</b>{' '}
             <span className="muted">· {unlockedBoons(story).filter((id) => !SORTIE_BOONS[id].curse).length} of {Object.values(SORTIE_BOONS).filter((b) => !b.curse).length} unlocked <Icon name={boonsOpen ? 'l:chevron-up' : 'l:chevron-down'} /></span>
           </button>
@@ -607,7 +659,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
         <FeatList force={force} where="sortie" c={c} />
         {story?.bestiary && Object.keys(story.bestiary).length ? (
           <div className="sortie-choice">
-            <button className="ghost small sortie-recap-row" onClick={() => setBestiaryOpen(!bestiaryOpen)}>
+            <button className="ghost small tap sortie-recap-row" onClick={() => setBestiaryOpen(!bestiaryOpen)}>
               <b>Bestiary</b> <span className="muted">· {Object.keys(story.bestiary).length} met · {Object.values(story.bestiary).filter((b) => b.slain || b.drill).length} lore learned <Icon name={bestiaryOpen ? 'l:chevron-up' : 'l:chevron-down'} /></span>
             </button>
             {bestiaryOpen && (
@@ -628,7 +680,8 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
             )}
           </div>
         ) : null}
-      </Modal>
+        </>}
+      />
     );
   }
 
@@ -636,23 +689,51 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
   const due = specDue(run);
   const title = `Sortie${run.mode === 'shard' ? ' (Shard run)' : ''}`;
 
+  const result = run.over ? (
+    <ResultPage
+      title={run.over === 'won' ? 'Victory' : run.over === 'home' ? 'Home again' : run.over === 'quit' ? 'Turned back' : run.over === 'broke' ? 'The party fled' : 'Wiped out'}
+      tone={run.over === 'won' ? 'win' : run.over === 'home' || run.over === 'quit' ? 'draw' : 'loss'}
+      outcome={run.over === 'won' ? `${bossOf(run).name} is down: the sortie is a success.` : OVER[run.over]}
+      facts={[
+        { label: 'Fights won', value: run.won },
+        { label: 'Nodes cleared', value: run.depth },
+        { label: 'XP per unit', value: `+${runXp(run)} (cap ${cap})` },
+        ...(run.weekly ? [{ label: 'Weekly score', value: weeklyScore(run) }] : []),
+      ]}
+      rewards={summary ? summary.split('; ').map((x) => ({ what: x.charAt(0).toUpperCase() + x.slice(1) })) : []}
+      details={[
+        { title: 'Damage this run', body: <Meter rows={meterOf(run, false)} title="Damage this run" /> },
+        ...(story?.recaps?.[0] ? [{ title: 'Run recap', body: <RecapCard r={story.recaps[0]} /> }] : []),
+        ...(run.weekly && c ? [{ title: 'Weekly board', body: <WeekBoard c={c} week={run.weekly} forceId={force.id} /> }] : []),
+      ]}
+      actions={<button type="button" className="primary" onClick={onClose}>Done</button>}
+    >
+      <p className="small sortie-scene">{epilogueOf(run)}</p>
+      <p className="small">
+        {run.party.some((m) => !memberUp(m)) && 'A unit wiped out gets half the XP. '}
+        {run.mode === 'shard' && (keepsHaul(run) ? `The haul comes home: ${haulText(run)}.` : 'The haul was lost.')}
+      </p>
+    </ResultPage>
+  ) : undefined;
+
   return (
-    <Modal
+    <GameFrame
       title={title}
-      wide
-      onClose={close}
-      footer={
+      onBack={onClose}
+      backTip="Leaves the run waiting: Resume it any time"
+      end={{ label: 'Turn back', banks: `The run ends for good. ${keeps(run)} Back leaves it waiting instead.`, onEnd: turnBack }}
+      tools={<GameRules game="sortie" />}
+      bar={
         <>
-          <label className="row small" style={{ gap: 4, marginRight: 'auto' }} data-tip="The party plays itself: path, orders, boons and shrine choices.">
-            <input type="checkbox" checked={auto} disabled={!!run.over} onChange={(e) => setAuto(e.target.checked)} /> Auto-play
+          <label className="row small tap grow" style={{ gap: 4 }} data-tip="The party plays itself: path, orders, boons and shrine choices.">
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto-play
           </label>
-          {!run.over && <button onClick={() => setBuildOpen(true)} aria-keyshortcuts="B">Build <span className="muted">(B)</span></button>}
-          {!run.over && <button onClick={close}>Turn back</button>}
-          {run.over && <button className="primary" onClick={onClose}>Done</button>}
+          <button type="button" onClick={() => setBuildOpen(true)} aria-keyshortcuts="B">Build <span className="muted">(B)</span></button>
         </>
       }
+      result={result}
     >
-      <div className="sortie">
+      <div className="sortie" ref={page}>
         {buildOpen && <SortieBuild run={run} onClose={() => setBuildOpen(false)} />}
         <div className="sortie-main">
           {due !== undefined && (run.screen === 'map' || run.screen === 'reward') && (
@@ -744,36 +825,10 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
               <button className="primary" onClick={() => doit(() => leaveShop(run))}>Move on</button>
             </div>
           )}
-          {run.screen === 'over' && run.over && (
-            <div className="sortie-panel">
-              <h3>{run.over === 'won' ? 'Victory' : run.over === 'home' ? 'Home again' : 'The sortie is over'}</h3>
-              <p>{run.over === 'won' ? `${bossOf(run).name} is down: the sortie is a success.` : OVER[run.over]}</p>
-              <p className="small sortie-scene">{epilogueOf(run)}</p>
-              <p className="small">
-                {run.won} fight{run.won === 1 ? '' : 's'} won, {run.depth} node{run.depth === 1 ? '' : 's'} cleared. <b>+{runXp(run)} XP</b> per unit (cap {cap}){run.party.some((m) => !memberUp(m)) && <>, half for a unit wiped out</>}.
-                {run.mode === 'shard' && (keepsHaul(run) ? ` The haul comes home: ${haulText(run)}.` : ' The haul was lost.')}
-              </p>
-              {summary && (
-                <div className="small panel sortie-recorded">
-                  <b>Recorded on {force.name}:</b>
-                  <ul>{summary.split('; ').map((x, i) => <li key={i}>{x.charAt(0).toUpperCase() + x.slice(1)}</li>)}</ul>
-                </div>
-              )}
-              <Meter rows={meterOf(run, false)} title="Damage this run" />
-              {run.weekly && <p className="small">Weekly challenge {run.weekly}: <b>{weeklyScore(run)} pts</b>{c ? ' (posted to the campaign board)' : ''}.</p>}
-              {story?.recaps?.[0] && (
-                <>
-                  <button onClick={() => setRecapOpen(recapOpen ? null : story.recaps![0].id)}>{recapOpen ? 'Hide recap' : 'Run recap'}</button>
-                  {recapOpen && <RecapCard r={story.recaps[0]} />}
-                </>
-              )}
-              {run.weekly && c && <WeekBoard c={c} week={run.weekly} forceId={force.id} />}
-            </div>
-          )}
         </div>
         <Side run={run} cap={cap} />
       </div>
-    </Modal>
+    </GameFrame>
   );
 }
 
@@ -889,8 +944,8 @@ function LineOrder({ units, down, onMove }: { units: Unit[]; down?: boolean[]; o
           <span className="sortie-slot-tag">{SLOTS[i]}</span>
           <Portrait unit={u} size={22} />
           <span className="grow">{unitName(u)}{isFort(u) && <span className="muted"> · holds the Back</span>}{down?.[i] && <span className="muted"> · down</span>}</span>
-          <button className="ghost" aria-label={`Move ${unitName(u)} forward`} disabled={i === 0 || isFort(u) || isFort(units[i - 1])} onClick={() => onMove(i, -1)}><Icon name="l:chevron-up" /></button>
-          <button className="ghost" aria-label={`Move ${unitName(u)} back`} disabled={i === units.length - 1 || isFort(u) || isFort(units[i + 1])} onClick={() => onMove(i, 1)}><Icon name="l:chevron-down" /></button>
+          <button type="button" className="ghost icon tap" aria-label={`Move ${unitName(u)} forward`} disabled={i === 0 || isFort(u) || isFort(units[i - 1])} onClick={() => onMove(i, -1)}><Icon name="l:chevron-up" /></button>
+          <button type="button" className="ghost icon tap" aria-label={`Move ${unitName(u)} back`} disabled={i === units.length - 1 || isFort(u) || isFort(units[i + 1])} onClick={() => onMove(i, 1)}><Icon name="l:chevron-down" /></button>
         </div>
       ))}
     </div>
@@ -1214,6 +1269,7 @@ function CombatScreen({ run, skill, setSkill, onUse, onAuto, onStart, onBrace, o
           <b>Tell:</b> {t.text} <span className="muted">{t.answer}</span>
         </div>
       ))}
+      <div className="sortie-orders">
       {c.over ? (
         <div className="row" style={{ gap: 6, marginTop: 8 }}>
           <b className="grow">{c.over === 'won' ? 'The Echoes are gone.' : c.over === 'broke' ? 'The party breaks and flees.' : 'The party is wiped out.'}</b>
@@ -1274,6 +1330,7 @@ function CombatScreen({ run, skill, setSkill, onUse, onAuto, onStart, onBrace, o
           {chosen && <p className="small muted" style={{ margin: '4px 0 0' }}>{chosen.text}</p>}
         </>
       )}
+      </div>
       <Meter rows={meterOf(run, true)} title="Damage this fight" />
       <div className="sortie-log small">
         {[...c.log].reverse().slice(0, 14).map((l, i) => <div key={i} className={`tone-${l.tone}`}>{l.text}</div>)}
