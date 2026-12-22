@@ -93,7 +93,7 @@ export function SandboxPanel({ forceId, gm }: { forceId?: string; gm?: boolean }
         {gm ? ' A run the player has in progress is in the copy too, so you can open it and look at their maze as it stands.' : ' Every mode starts fresh: a run the owner has under way stays theirs.'}
       </p>
       <div className="row">
-        <label className="small">Force{' '}
+        <label className="small sandbox-pick">Force{' '}
           <select value={forceId ?? ''} onChange={(e) => { window.location.hash = to(e.target.value || undefined); }}>
             <option value="">Pick a force…</option>
             {forces.map((f) => <option key={f.id} value={f.id}>{f.name} · {f.faction}{f.player ? ` (${f.player})` : ''}</option>)}

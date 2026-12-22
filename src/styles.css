@@ -472,6 +472,68 @@ table.compact .stepper input { width: 2.6rem; }
   .hexmap { height: 60vh; }
 }
 
+/* ---- orders given on the map ---- */
+.map-view { --move: #6fb4e8; --attack: #ff6b57; }
+.squad-tray { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 0.75rem; align-items: center; margin-bottom: 0.75rem; }
+.squad-say { grid-column: 1 / -1; font-size: 1.05rem; }
+.say-move { color: #6fb4e8; font-weight: 700; }
+.say-attack { color: #ff8272; font-weight: 700; }
+.squad-cards { display: flex; gap: 0.5rem; overflow-x: auto; padding: 2px; scrollbar-width: thin; }
+.squad-card { display: flex; align-items: center; gap: 0.6rem; flex: 0 1 260px; min-width: 190px; min-height: 60px; padding: 0.4rem 0.7rem; text-align: left; text-transform: none; letter-spacing: 0; border-left: 3px solid var(--gold); }
+.squad-card.is-move { border-left-color: #6fb4e8; }
+.squad-card.is-attack, .squad-card.is-pinned { border-left-color: #ff6b57; }
+.squad-card.is-hold { border-left-color: var(--line-2); }
+.squad-card.on { border-color: var(--gold); background: rgba(201, 162, 74, 0.16); box-shadow: 0 0 0 1px var(--gold); }
+.squad-face { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; border-radius: 50%; color: #07080b; }
+.squad-text { display: grid; min-width: 0; line-height: 1.25; }
+.squad-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.squad-order { font-size: 0.9rem; }
+.squad-card.is-none .squad-order { color: var(--gold); }
+.squad-at { font-size: 0.8rem; color: var(--muted-2); }
+.squad-lock { min-height: 60px; padding: 0.4rem 1.1rem; }
+.squad-count { display: block; font-size: 0.8rem; font-weight: 500; text-transform: none; letter-spacing: 0; opacity: 0.85; }
+.squad-detail { margin-bottom: 0.9rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--line); }
+.squad-detail p { margin: 0 0 0.5rem; }
+.squad-detail h4 { margin: 0.6rem 0 0.25rem; font-size: 0.8rem; }
+.squad-detail button.on { color: var(--gold); border-color: var(--gold); }
+.squad-list { margin-top: 0.6rem; }
+.squad-list[open] { max-height: 320px; overflow-y: auto; }
+.squad-list summary { cursor: pointer; padding: 0.35rem 0; color: var(--gold); }
+.squad-target { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; width: 100%; min-height: 40px; margin-bottom: 0.25rem; text-align: left; text-transform: none; letter-spacing: 0; border-left: 3px solid #6fb4e8; }
+.squad-target.is-attack { border-left-color: #ff6b57; }
+.order-marks { display: grid; gap: 0.5rem; margin-bottom: 0.6rem; }
+.order-marks select { width: 100%; }
+.order-ask { position: fixed; z-index: 9; left: 50%; bottom: 0.75rem; transform: translateX(-50%); width: min(560px, calc(100vw - 1.5rem)); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7); --move: #6fb4e8; --attack: #ff6b57; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.6rem; background: rgba(20, 22, 26, 0.96); border: 1px solid var(--gold-dim); border-radius: var(--radius); }
+.order-ask .ask-move { border-color: var(--move); }
+.order-ask .ask-attack { border-color: var(--attack); }
+.hexmap.ordering .hex { cursor: crosshair; }
+.hexmap.ordering .hex-front .hex-edge { display: none; }
+.map-key { margin-top: 0.6rem; }
+.map-key summary { cursor: pointer; padding: 0.35rem 0; color: var(--gold); }
+.map-key p { margin: 0 0 0.4rem; }
+.order-lit polygon { fill: var(--move); fill-opacity: 0.2; stroke: var(--move); stroke-width: 2.5; }
+.order-lit.is-attack polygon { fill: var(--attack); stroke: var(--attack); }
+.order-lit svg { color: #fff; }
+.order-from { fill: none; stroke: var(--gold); stroke-width: 4; }
+.order-line line { stroke: var(--move); stroke-width: 5; stroke-linecap: round; }
+.order-line.is-attack line { stroke: var(--attack); }
+.order-line .order-line-back { stroke: #07080b !important; stroke-width: 9; opacity: 0.75; }
+.order-head { fill: var(--move); }
+.order-head.is-attack { fill: var(--attack); }
+.order-hold { color: #fff; }
+.order-mine { fill: none; stroke: #fff; stroke-width: 1.5; }
+.order-mine.idle { stroke: var(--gold); stroke-width: 2.5; animation: hexpulse 0.9s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .order-mine.idle { animation: none; } }
+@media (max-width: 700px) {
+  .squad-tray { grid-template-columns: 1fr; }
+  .squad-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .squad-card { min-width: 0; padding: 0.4rem 0.5rem; }
+  .squad-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .squad-at { display: none; }
+  .squad-lock { min-height: 48px; }
+  .squad-count { display: inline; margin-left: 0.35rem; }
+}
+
 /* ---- battle lists ---- */
 tr.unpicked td { opacity: 0.6; }
 .sheet-label { margin-top: 0.5rem; }
@@ -1969,3 +2031,34 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .training-chips button.tag.on { background: rgba(201, 162, 74, 0.18); border-color: var(--gold); }
 .training-chip-text { padding: 2px 6px; border-left: 2px solid var(--gold-dim); line-height: 1.3; }
 .training-info-foot { margin-top: 2px; align-items: center; }
+
+/* === Simpler pages, phones first === */
+/* A force card's five numbers always share one row. */
+.card .stats { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 0.5rem; }
+.card .stat { min-width: 0; }
+.card .stat span { font-size: 0.7rem; letter-spacing: 0.04em; white-space: nowrap; }
+.seg button { justify-content: center; text-align: center; }
+.sandbox-pick, .sandbox-pick select { max-width: 100%; }
+@media (max-width: 640px) {
+  .brand { gap: 0.4rem; font-size: 0.9rem; letter-spacing: 0.04em; }
+  .campaign-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
+  .campaign-tabs button, .campaign-tabs button:first-child, .campaign-tabs button:last-child { min-height: 2.6rem; margin: 0; border-radius: var(--radius); font-size: 0.8rem; }
+  /* Page buttons line up two to a row, the main one on top at full width. */
+  .page-head > .row { width: 100%; }
+  .page-head > .row:empty { display: none; }
+  .page-head > .row > button, .page-head > .row > .btn { flex: 1 1 40%; justify-content: center; }
+  .page-head > .row > .primary { order: -1; flex-basis: 100%; min-height: 2.75rem; }
+  /* Text keeps a readable width; whatever sits beside it drops below instead of squeezing it. */
+  .list-item > .grow { flex: 1 1 13rem; }
+  .book-row > .grow { flex-basis: 100%; }
+  .book-row > button, .book-row > .btn { padding-left: 0.65rem; padding-right: 0.65rem; }
+  .book-row { position: relative; }
+  .book-row > .grow { padding-right: 2.5rem; }
+  .book-row > button.icon { position: absolute; top: 0.4rem; right: 0; }
+  .downtime-mode > .grow { flex-basis: calc(100% - 3rem); }
+  .downtime-mode > button, .downtime-mode > .btn { margin-left: 2.25rem; }
+  .fields.unit-profile { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem 0.4rem; }
+  .fields.unit-profile .field { font-size: 0.7rem; letter-spacing: 0.02em; min-width: 0; }
+  /* Fingers need room. */
+  .panel-title button.icon, .list-item button.icon { min-width: 2.25rem; min-height: 2.25rem; justify-content: center; }
+}

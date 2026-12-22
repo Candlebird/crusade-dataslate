@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { nowIso, uid } from '../model/factory';
 import { useStore } from '../model/store';
 import { readImageAsDataUrl } from '../model/io';
@@ -35,6 +35,14 @@ import { Modal, Panel, Stepper, TextArea, TextField, confirmAction, toast, umbra
 import SectorDanger from './SectorDanger';
 import { localDate } from '../model/date';
 import { GLYPHS, Glyph, Icon, SvgIcon } from './Icon';
+import { AskOrder, OrderLayer, SquadDetail, SquadTray, type Choices } from './SquadOrders';
+import { orderChoices, readOrder, type OrderChoice } from '../rules/orderMap';
+import { siegeOf } from '../rules/sieges';
+import type { MyOrders } from './sealedOrders';
+
+const MIN_ZOOM = 0.5, MAX_ZOOM = 6;
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+const NO_CHOICES: Choices = new Map();
 
 type SetC = (fn: (c: Campaign) => void) => void;
 type Tool = 'select' | 'type' | 'owner' | 'move' | 'unplace';
@@ -62,10 +70,12 @@ const TOOLS: { key: Tool; label: string; hint: string }[] = [
  * The sector map. The GM's map (gm) has the editing tools and can be seen as any faction sees it; a player's map is fogged
  * for their faction (fog: its id; none for the whole map) and only shows what they know.
  */
-export default function HexMapPanel({ c, setC, onRecord, gm = true, fog, focus }: {
+export default function HexMapPanel({ c, setC, onRecord, gm = true, fog, focus, orders }: {
   c: Campaign; setC: SetC; onRecord?: (sectorId: string) => void; gm?: boolean; fog?: string;
   /** A sector to pick and scroll to (a new `n` each time it's asked for). */
   focus?: Focus;
+  /** Your sealed orders, to give them on the map itself. */
+  orders?: MyOrders;
 }) {
   const [genOpen, setGenOpen] = useState(false);
   if (!c.map && !gm) {
@@ -89,12 +99,12 @@ export default function HexMapPanel({ c, setC, onRecord, gm = true, fog, focus }
       </div>
     );
   }
-  return <MapEditor c={c} setC={setC} onRecord={onRecord} gm={gm} fog={fog} focus={focus} />;
+  return <MapEditor c={c} setC={setC} onRecord={onRecord} gm={gm} fog={fog} focus={focus} orders={orders} />;
 }
 
 export interface Focus { sectorId: string; n: number }
 
-function MapEditor({ c, setC, onRecord, gm, fog, focus }: { c: Campaign; setC: SetC; onRecord?: (sectorId: string) => void; gm: boolean; fog?: string; focus?: Focus }) {
+function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign; setC: SetC; onRecord?: (sectorId: string) => void; gm: boolean; fog?: string; focus?: Focus; orders?: MyOrders }) {
   const map = c.map!;
   const [tools, setTool] = useState<Tool>('select');
   const tool: Tool = gm ? tools : 'select';
@@ -119,6 +129,13 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus }: { c: Campaign; setC: S
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null);
+  // Two fingers zoom: every touch that is down, and how far apart the two were last time.
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef(0);
+  // Orders: the detachment picked to be told where to go, the last one shown beside the map, and an open sector waiting for move or attack.
+  const [squadId, setSquadId] = useState('');
+  const [shownId, setShownId] = useState('');
+  const [ask, setAsk] = useState<OrderChoice | null>(null);
 
   const all = useMemo(() => cells(map), [map.cols, map.rows]);
   const bounds = useMemo(() => {
@@ -175,7 +192,67 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus }: { c: Campaign; setC: S
 
   const setSector = (id: string, fn: (s: Sector) => void) => setC((d) => { const s = d.sectors.find((x) => x.id === id); if (s) fn(s); });
 
-  const clickHex = (h: Hex) => {
+  const showOrders = !!orders && orders.mine.some((f) => !viewAs || f.nexus?.factionId === viewAs);
+  const giving = showOrders && orders!.open && tool === 'select';
+  const squad = giving ? orders!.mine.find((f) => f.id === squadId) : undefined;
+  const shown = giving ? squad ?? orders!.mine.find((f) => f.id === shownId) : undefined;
+  const choices = useMemo(() => (shown && !siegeOf(c, shown.id) ? orderChoices(c, shown) : NO_CHOICES), [c, shown]);
+
+  /** Fit these hexes in the view, whatever shape the map is on screen. */
+  const frame = (hexes: Hex[]) => {
+    const box = svgRef.current?.getBoundingClientRect();
+    if (!box?.width || !hexes.length) return;
+    const pts = hexes.map((h) => toPixel(h, SIZE));
+    const pad = SIZE * 1.3;
+    const x0 = Math.min(...pts.map((p) => p.x)) - pad, x1 = Math.max(...pts.map((p) => p.x)) + pad;
+    const y0 = Math.min(...pts.map((p) => p.y)) - pad, y1 = Math.max(...pts.map((p) => p.y)) + pad;
+    const fit = Math.min(box.width / (x1 - x0), box.height / (y1 - y0)) / Math.min(box.width / bounds.w, box.height / bounds.h);
+    setZoom(Math.min(4, Math.max(1, fit)));
+    setPan({ x: (x0 + x1) / 2 - (bounds.x0 + bounds.w / 2), y: (y0 + y1) / 2 - (bounds.y0 + bounds.h / 2) });
+  };
+  const pickSquad = (f: Force | undefined) => {
+    setSquadId(f?.id ?? '');
+    if (f) setShownId(f.id);
+    setAsk(null);
+  };
+  /** Picked from its card: bring it and everywhere it can go into view. */
+  const pickCard = (f: Force) => {
+    if (squad?.id === f.id) return pickSquad(undefined);
+    pickSquad(f);
+    const at = positionOf(c, f);
+    const spots = [at, ...(siegeOf(c, f.id) ? [] : [...orderChoices(c, f).values()].map((o) => o.sector))];
+    frame(spots.filter((s): s is Sector => !!s && isPlaced(s)) as Hex[]);
+  };
+  const giveOrder = (f: Force, pick: string, choice?: OrderChoice) => {
+    // The same order again keeps the marks it carries (raid, fight apart, ally).
+    const now = readOrder(c, f, orders!.pickFor(f));
+    const same = choice && (now.kind === 'move' || now.kind === 'attack') && now.target.id === choice.sector.id && choice[now.kind] === pick;
+    if (!same) orders!.pick(f.id, pick);
+    setShownId(f.id);
+    setSquadId('');
+    setAsk(null);
+  };
+  /** A tap (or right-click) while orders are open: picks a detachment, or sends the picked one there. */
+  const orderHex = (h: Hex, badge: boolean, right: boolean) => {
+    const s = bySector.get(hexKey(h.q, h.r));
+    setAsk(null);
+    const here = s ? orders!.mine.filter((f) => positionOf(c, f)?.id === s.id) : [];
+    const choice = squad && s && choices.get(s.id);
+    if (choice && !(badge && here.length)) {
+      if (choice.move && choice.attack) setAsk(choice);
+      else giveOrder(squad, (choice.move ?? choice.attack)!, choice);
+    } else if (here.length) {
+      // Several in one sector take turns; tapping the only one again puts it down.
+      const i = here.findIndex((f) => f.id === squad?.id);
+      pickSquad(i >= 0 ? here[i + 1] : here.find((f) => orders!.idle.includes(f)) ?? here[0]);
+    } else if (squad && right) {
+      toast(`${orders!.label(squad)} can't reach there this round. Pick a lit sector.`, 'error');
+    }
+  };
+
+  const clickHex = (h: Hex, badge = false, right = false) => {
+    if (giving) orderHex(h, badge, right);
+
     const s = bySector.get(hexKey(h.q, h.r));
     switch (tool) {
       case 'select':
@@ -219,24 +296,63 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus }: { c: Campaign; setC: S
 
   // Drag to pan; a press that doesn't move is a click on the hex under it.
   const onDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return;
+    if (e.pointerType === 'touch') {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.current.size > 1) {
+        const [a, b] = [...touches.current.values()];
+        pinch.current = Math.hypot(a.x - b.x, a.y - b.y);
+        drag.current = null;
+        return;
+      }
+    }
     drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, moved: false };
   };
   const onMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current) {
+      const [a, b] = [...touches.current.values()];
+      if (!a || !b) return;
+      const apart = Math.hypot(a.x - b.x, a.y - b.y);
+      const by = apart / pinch.current;
+      pinch.current = apart || pinch.current;
+      setZoom((z) => clampZoom(z * by));
+      return;
+    }
     const d = drag.current;
     if (!d || !svgRef.current) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (!d.moved && Math.hypot(dx, dy) < 5) return;
     if (!d.moved) svgRef.current.setPointerCapture(e.pointerId);
     d.moved = true;
-    const k = vw / svgRef.current.getBoundingClientRect().width;
+    const k = 1 / (svgRef.current.getScreenCTM()?.a || 1);
     setPan({ x: d.px - dx * k, y: d.py - dy * k });
   };
   const onUp = (e: ReactPointerEvent<SVGSVGElement>) => {
     const d = drag.current;
-    drag.current = null;
+    endTouch(e);
     if (!d || d.moved) return;
-    const hex = (e.target as Element).closest('[data-q]');
-    if (hex) clickHex({ q: Number(hex.getAttribute('data-q')), r: Number(hex.getAttribute('data-r')) });
+    const hex = hexAt(e.target);
+    if (hex) clickHex(hex, !!(e.target as Element).closest('.hex-force'));
+  };
+  // The finger left over from a pinch neither drags nor taps: the pinch is over once both are up.
+  const endTouch = (e: ReactPointerEvent<SVGSVGElement>) => {
+    drag.current = null;
+    touches.current.delete(e.pointerId);
+    if (!touches.current.size) pinch.current = 0;
+  };
+  const hexAt = (el: EventTarget): Hex | undefined => {
+    const hex = (el as Element).closest('[data-q]');
+    return hex ? { q: Number(hex.getAttribute('data-q')), r: Number(hex.getAttribute('data-r')) } : undefined;
+  };
+  // Right-click orders the picked detachment there. A long press on a phone is not one: it stays an ordinary tap.
+  const onMenu = (e: ReactMouseEvent<SVGSVGElement>) => {
+    if (!giving) return;
+    e.preventDefault();
+    if ((e.nativeEvent as PointerEvent).pointerType === 'touch') return;
+    drag.current = null;
+    const hex = hexAt(e.target);
+    if (hex) clickHex(hex, false, true);
   };
 
   const resize = (cols: number, rows: number) =>
@@ -254,6 +370,8 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus }: { c: Campaign; setC: S
     clone.setAttribute('width', String(bounds.w * scale));
     clone.setAttribute('height', String(bounds.h * scale));
     clone.querySelectorAll('.hex-sel, .hex-front').forEach((n) => n.classList.remove('hex-sel', 'hex-front'));
+    // Orders are sealed: never in a picture that gets shared.
+    clone.querySelectorAll('.order-layer').forEach((n) => n.remove());
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     style.textContent = MAP_EXPORT_CSS;
     clone.insertBefore(style, clone.firstChild);
@@ -323,20 +441,22 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus }: { c: Campaign; setC: S
           </span>
         </div>
         <p className="muted small" style={{ margin: '0.25rem 0' }}>{hint}</p></>}
-        {!gm && viewAs && <p className="muted small" style={{ margin: '0 0 0.25rem' }}>Fog of war: you see what your sectors see. Dimmed sectors were seen before; their current holder is unknown.</p>}
 
+        {giving && <SquadTray c={c} orders={orders!} squad={squad} onSquad={pickCard} />}
         <div className="map-wrap">
           <div className="map-view">
             <svg
               ref={svgRef}
-              className={`hexmap tool-${tool}`}
+              className={`hexmap tool-${tool}${squad ? ' ordering' : ''}`}
               viewBox={`${vx} ${vy} ${vw} ${vh}`}
               xmlns="http://www.w3.org/2000/svg"
               onPointerDown={onDown}
               onPointerMove={onMove}
               onPointerUp={onUp}
-              onPointerLeave={() => (drag.current = null)}
-              onWheel={(e) => setZoom((z) => Math.min(4, Math.max(0.5, z * (e.deltaY < 0 ? 1.15 : 1 / 1.15))))}
+              onPointerLeave={endTouch}
+              onPointerCancel={endTouch}
+              onContextMenu={onMenu}
+              onWheel={(e) => setZoom((z) => clampZoom(z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))}
             >
               <defs>
                 {nebulae.map((n, i) => (
@@ -447,16 +567,19 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus }: { c: Campaign; setC: S
                   </g>
                 );
               })}
+              {showOrders && <OrderLayer c={c} orders={orders!} squad={squad} choices={choices} size={SIZE} />}
             </svg>
+            {ask && squad && <AskOrder choice={ask} onOrder={(pick) => giveOrder(squad, pick, ask)} onClose={() => setAsk(null)} />}
             <div className="map-zoom">
-              <button className="icon" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, z * 1.25))}>+</button>
-              <button className="icon" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}>−</button>
+              <button className="icon" aria-label="Zoom in" onClick={() => setZoom((z) => clampZoom(z * 1.25))}>+</button>
+              <button className="icon" aria-label="Zoom out" onClick={() => setZoom((z) => clampZoom(z / 1.25))}>−</button>
               <button className="icon" aria-label="Reset view" data-tip={known && known.zoom > 1 ? 'Back to the sectors you know' : 'Reset view'} onClick={resetView}><Icon name="l:rotate-ccw" /></button>
             </div>
           </div>
 
           <div className="map-side">
-            {!sel && <SideIntro c={c} unplaced={gm ? unplaced : []} />}
+            {shown && <SquadDetail key={shown.id} c={c} f={shown} orders={orders!} choices={choices} onOrder={(pick, choice) => giveOrder(shown, pick, choice)} />}
+            {!sel && !shown && <SideIntro c={c} unplaced={gm ? unplaced : []} />}
             {sel && selSector && selSight !== 'hidden' && (editing && gm
               ? <SectorEditor c={c} s={selSector} setSector={(fn) => setSector(selSector.id, fn)} setC={setC} onDone={() => setEditing(false)} onDeleted={() => setSel(null)} />
               : <SectorView c={c} s={selSector} sight={selSight!} gm={gm} viewer={viewAs} setC={setC}
@@ -467,6 +590,9 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus }: { c: Campaign; setC: S
           </div>
         </div>
 
+        <details className="map-key small">
+        <summary>Map key</summary>
+        {!gm && viewAs && <p className="muted">Fog of war: you see what your sectors see. Dimmed sectors were seen before; their current holder is unknown.</p>}
         <div className="map-legend small muted">
           {SECTOR_TYPE_KEYS.map((t) => <span key={t} data-tip={SECTOR_TYPES[t].desc}><Glyph g={GLYPH[t]} /> {SECTOR_TYPES[t].label}</span>)}
           <span><Icon name="g:checked-shield" /> Reinforced</span>
@@ -483,7 +609,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus }: { c: Campaign; setC: S
           {viewAs && <span data-tip="Seen before: you don't know who holds it now"><i className="swatch map-seen-swatch" /> Seen before</span>}
           {sidesOf(c).map((f) => <span key={f.id}><i className="swatch" style={{ background: f.color }} /> {f.name}</span>)}
         </div>
-
+        </details>
       </Panel>
       {/* Outside the panel so Generate… still opens it while the map is collapsed. */}
       {genOpen && <GenerateDialog c={c} setC={setC} onClose={() => setGenOpen(false)} />}

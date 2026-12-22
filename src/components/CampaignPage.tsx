@@ -19,6 +19,7 @@ import ChroniclePanel from './Chronicle';
 import GameNightPanel from './GameNight';
 import WarRoomPanel from './WarRoom';
 import type { Focus } from './HexMap';
+import { useMyOrders } from './sealedOrders';
 import { useImporter } from './importer';
 import { Dropzone, Loading, Panel, Stepper, TextField, confirmAction, toast } from './ui';
 import { NEXUS_ROUNDS } from '../rules/nexusData';
@@ -200,14 +201,12 @@ export default function CampaignPage({ gm = false, tab: openTab, at }: { gm?: bo
         </p>
 
         {viewAs && viewAs !== '-' && <ThisRound c={c} me={viewAs} />}
-        <RoundPanel c={c} gm={false} viewer={fog} />
-        <OrdersLockStrip c={c} byFaction />
         <CampaignTabs tab={tab} setTab={setTab} />
         {tab === 'map' && (
           <>
+            <PlayerMap c={c} setC={setC} viewAs={viewAs} focus={focus} />
+            <RoundPanel c={c} gm={false} viewer={fog} />
             <ReportPanel key={c.reports?.[c.reports.length - 1]?.round} c={c} viewer={fog} />
-            <Suspense fallback={<Loading />}><HexMapPanel c={c} setC={setC} gm={false} fog={viewAs} focus={focus} /></Suspense>
-            <OrdersPanel c={c} />
             {viewAs !== '-' && <TechTreePanel c={c} setC={setC} faction={viewAs || undefined} />}
           </>
         )}
@@ -587,5 +586,16 @@ function LogPanel({ c, setC, viewer }: { c: Campaign; setC: SetC; viewer?: strin
         </div>
       ))}
     </Panel>
+  );
+}
+
+/** The player's map, taking your sealed orders, and the orders panel that follows them. */
+function PlayerMap({ c, setC, viewAs, focus }: { c: Campaign; setC: (fn: (c: Campaign) => void) => void; viewAs: string; focus?: Focus }) {
+  const orders = useMyOrders(c);
+  return (
+    <>
+      <Suspense fallback={<Loading />}><HexMapPanel c={c} setC={setC} gm={false} fog={viewAs} focus={focus} orders={orders} /></Suspense>
+      <OrdersPanel c={c} onMap={!!c.map} />
+    </>
   );
 }

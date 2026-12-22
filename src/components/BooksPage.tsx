@@ -20,7 +20,7 @@ export default function BooksPage() {
   const importFiles = useImporter();
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(state.books[0]?.uid ?? null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const bookUid = parseBookUid(link);
   const proxy = proxyOf(state.settings);
   const have = state.books.find((b) => b.uid === bookUid);
@@ -133,7 +133,7 @@ export default function BooksPage() {
       <Panel id="books.imported" title="Imported books">
         {state.books.length === 0 && <p className="muted small">No army books yet. Paste an Army Forge link above, or import a book file.</p>}
         {state.books.map((b) => (
-          <div key={b.uid} className="list-item">
+          <div key={b.uid} className="list-item book-row">
             <div className="grow">
               <b>{b.name}</b>
               <div className="muted small">

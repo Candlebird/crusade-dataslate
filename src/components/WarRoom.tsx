@@ -42,7 +42,7 @@ export default function WarRoomPanel({ c }: { c: Campaign }) {
           Each force's record from its battle log, minus patrols. VP and unit lines come from battle tracker games.
         </p>
         <div className="table-wrap">
-          <table className="compact">
+          <table className="compact stack">
             <thead>
               <tr><th>Force</th><th>Faction</th><th className="num">Games</th><th className="num">W–L–D</th><th className="num">Win rate</th><th className="num" data-tip="Average VP over tracked games">Avg VP</th><th>MVP</th></tr>
             </thead>
@@ -51,13 +51,13 @@ export default function WarRoomPanel({ c }: { c: Campaign }) {
                 const s = stats.get(f.id)!;
                 return (
                   <tr key={f.id} className={f.id === shown?.id ? 'selected' : undefined} style={{ cursor: 'pointer' }} onClick={() => setPicked(f.id)}>
-                    <td data-label="Force"><b>{f.name}</b></td>
+                    <td data-label="Force" className="s-2"><b>{f.name}</b></td>
                     <td data-label="Faction"><span className="swatch" style={{ background: factionColor(c, f.nexus!.factionId) }} /> {factionName(c, f.nexus!.factionId)}</td>
                     <td className="num" data-label="Games">{s.games}</td>
                     <td className="num" data-label="W–L–D">{wld(s.record)}</td>
                     <td className="num" data-label="Win rate">{s.games ? pct(s.winRate) : '—'}</td>
                     <td className="num" data-label="Avg VP">{vp(s.avgVp)}</td>
-                    <td data-label="MVP">{s.mvp ? `${s.mvp.name} (${s.mvp.kills})` : <span className="muted">—</span>}</td>
+                    <td data-label="MVP" className="s-2">{s.mvp ? `${s.mvp.name} (${s.mvp.kills})` : <span className="muted">—</span>}</td>
                   </tr>
                 );
               })}

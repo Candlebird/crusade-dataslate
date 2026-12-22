@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { useCloud } from '../cloud/CloudSync';
 import { useStore } from '../model/store';
 import type { Campaign } from '../model/types';
-import { detachmentName } from '../rules/detachments';
 import { currentRound } from '../rules/nexus';
 import { roundStart, foughtFor, myDetachments, revealOrders } from '../rules/orders';
 import { factionStatus, gmTodos, roundTodos, type RoundTodo } from '../rules/roundStatus';
@@ -40,14 +39,14 @@ export function ThisRound({ c, me }: { c: Campaign; me: string }) {
       if (a.factionId !== me || foughtFor(c, a, round)) continue;
       const s = c.sectors.find((x) => x.id === a.sectorId);
       out.unshift({ key: `attack:${a.sectorId}:${a.forceId ?? ''}`, icon: '⚔', href: href.campaign('map', a.sectorId),
-        text: `Your attack on ${s?.name ?? 'a sector'} is waiting to be fought (Sealed orders, on the Map tab).` });
+        text: `Your attack on ${s?.name ?? 'a sector'} is waiting to be fought.` });
     }
     if (!revealed) {
       const { isDeclared } = lockedIn(c, state.forces, declared, current.round);
       const left = mine.filter((f) => !isDeclared(f));
       if (left.length)
         out.unshift({ key: 'orders', icon: '🔒', urgent: true, href: href.campaign('map'),
-          text: `Pick and lock in sealed orders for ${left.map((f) => detachmentName(c, state.forces, f)).join(', ')} before the round ends (Sealed orders, on the Map tab).` });
+          text: left.length === 1 ? `Give ${left[0].name} its orders on the map.` : `Give your ${left.length} squads their orders on the map.` });
     }
     return out;
   }, [c, state.forces, me, current, revealed, declared, counting, cloud.email]);
