@@ -2436,3 +2436,12 @@ button.shop-item .grow { display: flex; flex-direction: column; }
   .tag-editor .tag button::after { content: ''; position: absolute; inset: -0.7rem -0.5rem; }
   .tag-editor .tag-add { min-height: 2.25rem; padding-inline: 0.7rem; }
 }
+
+/* === fix-forces: thumb-sized remove buttons, and a GM checklist that stops at reading width === */
+.gm-lines li > .grow { max-width: 70ch; margin-right: auto; }
+@media (pointer: coarse) {
+  :not(.tag-editor) > .tag:has(> button) { padding-block: 0.25rem; margin: 0 0.5rem 0.4rem 0; }
+  :not(.tag-editor) > .tag > button { position: relative; }
+  :not(.tag-editor) > .tag > button::after { content: ''; position: absolute; inset: -0.65rem -0.85rem; }
+  .person > button.ghost { min-height: 2.5rem; }
+}
