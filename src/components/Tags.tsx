@@ -7,9 +7,9 @@ import { Icon } from './Icon';
 /** What Battle-Worn means, everywhere it's shown. */
 export const WORN_TIP = 'Already fought this round (a Solo patrol, an Expedition or a task): -1 Quality and -1 Defense in a table battle until the GM ends the round (not in a zone battle)';
 
-/** The Battle-Worn mark: the same gold tag wherever a unit that already fought this round is listed. */
+/** The Battle-Worn mark: the same amber tag wherever a unit that already fought this round is listed. */
 export function WornTag() {
-  return <span className="tag gold" data-tip={WORN_TIP}>Battle-Worn</span>;
+  return <span className="tag warn" data-tip={WORN_TIP}>Battle-Worn</span>;
 }
 
 export function TagChips({ tags }: { tags: string[] }) {
@@ -70,7 +70,7 @@ export function DatasheetTags({ book, name }: { book: CatalogBook; name: string 
 export function UnitTags({ unit, editable = true }: { unit: Unit; editable?: boolean }) {
   const { state } = useStore();
   const book = bookOf(unit, state.books);
-  if (!book) return <span className="muted small" data-tip="Tags live on army books, and this unit's book isn't imported.">—</span>;
+  if (!book) return editable ? <span className="muted small" data-tip="Tags live on army books, and this unit's book isn't imported.">—</span> : null;
   if (!editable) return <TagChips tags={datasheetTags(book, unit.unitType)} />;
   return <DatasheetTags book={book} name={unit.unitType} />;
 }

@@ -12,8 +12,11 @@ import { Icon } from './Icon';
 
 type Tab = 'catalog' | 'text' | 'blank';
 
-/** `budget` = supply points the force has left; when given, the catalog can be limited to what fits. */
-export default function AddUnitModal({ onAdd, onClose, budget }: { onAdd: (units: Unit[]) => void; onClose: () => void; budget?: number }) {
+/**
+ * `budget` = points there is room for; when given, the catalog can be limited to what fits. `limit` says what sets it,
+ * when that is not the force's Supply limit.
+ */
+export default function AddUnitModal({ onAdd, onClose, budget, limit = 'left under the Supply limit' }: { onAdd: (units: Unit[]) => void; onClose: () => void; budget?: number; limit?: string }) {
   const { state } = useStore();
   const [tab, setTab] = useState<Tab>(state.books.length ? 'catalog' : 'blank');
 
@@ -23,7 +26,7 @@ export default function AddUnitModal({ onAdd, onClose, budget }: { onAdd: (units
         <button className={tab === 'catalog' ? 'on' : ''} onClick={() => setTab('catalog')}>From army book</button>
         <button className={tab === 'text' ? 'on' : ''} onClick={() => setTab('text')}>Paste list text</button>
         <button className={tab === 'blank' ? 'on' : ''} onClick={() => setTab('blank')}>Blank sheet</button>
-        {budget !== undefined && <span className={`small ${budget < 0 ? 'tag red' : 'muted'}`} style={{ marginLeft: 'auto' }}>{budget} pts left under the Supply Limit</span>}
+        {budget !== undefined && <span className={`small ${budget < 0 ? 'tag red' : 'muted'}`} style={{ marginLeft: 'auto' }}>{budget < 0 ? `${-budget} pts over the Supply limit` : `${budget} pts ${limit}`}</span>}
       </div>
       {!state.books.length && (
         <p className="muted small" style={{ marginTop: 0 }}>
@@ -86,7 +89,7 @@ function CatalogTab({ onAdd, budget }: { onAdd: (u: Unit[]) => void; budget?: nu
         {budget !== undefined && (
           <label className="row small" style={{ marginBottom: '0.5rem' }}>
             <input type="checkbox" checked={affordable} onChange={(e) => setAffordable(e.target.checked)} />
-            Only what I can afford ({budget} pts left)
+            Only what I can afford ({Math.max(0, budget)} pts left)
           </label>
         )}
         {book && <TagFilter tags={tagsIn(Object.values(book.unitTags ?? {}))} value={tagFilter} onChange={setTagFilter} />}
@@ -98,7 +101,7 @@ function CatalogTab({ onAdd, budget }: { onAdd: (u: Unit[]) => void; budget?: nu
                 <div className="muted small">{u.rules.join(', ')}</div>
                 <DatasheetTags book={book!} name={u.name} />
               </div>
-              <span className="cost" style={{ color: 'var(--gold)' }}>{u.cost}pts</span>
+              <span className="cost">{u.cost}pts</span>
             </div>
           ))}
           {!units.length && <div className="empty">No match.</div>}
@@ -148,7 +151,7 @@ function CatalogTab({ onAdd, budget }: { onAdd: (u: Unit[]) => void; budget?: nu
               {!unit.sections.length && <p className="muted small">No upgrade options.</p>}
             </div>
             <div className="panel" style={{ marginBottom: 0 }}>
-              <div className="row"><b>Loadout</b><span className="spacer" /><b style={{ color: 'var(--gold)' }}>{loadout.cost} pts</b></div>
+              <div className="row"><b>Loadout</b><span className="spacer" /><b>{loadout.cost} pts</b></div>
               <div className="small" style={{ margin: '0.3rem 0' }}>{loadout.rules.map((r) => <span key={r} className="tag">{r}</span>)}</div>
               {loadout.weapons.map((w, i) => (
                 <div key={i} className="small">
@@ -157,7 +160,7 @@ function CatalogTab({ onAdd, budget }: { onAdd: (u: Unit[]) => void; budget?: nu
               ))}
               <div className="row" style={{ marginTop: '0.75rem' }}>
                 {budget !== undefined && loadout.cost > budget && (
-                  <span className="small" style={{ color: 'var(--red)' }}>{loadout.cost - budget} pts over your supply limit</span>
+                  <span className="small" style={{ color: 'var(--red)' }}>{loadout.cost - budget} pts more than you have room for</span>
                 )}
                 <span className="spacer" />
                 <button className="primary" onClick={() => onAdd([unitFromCatalog(unit, loadout, book!, name.trim())])}>

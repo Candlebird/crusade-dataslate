@@ -103,7 +103,7 @@ function ProductionBox({ f, c }: { f: Force; c: Campaign }) {
           {sites.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.bank ?? 0} Materials banked</option>)}
         </select>
         <button disabled={budget <= 0} onClick={() => setAdding(true)}
-          data-tip={bank <= 0 ? 'Nothing banked yet. More arrives when the round ends.' : room <= 0 ? 'No room under your Supply Limit' : `Up to ${budget} pts`}>
+          data-tip={bank <= 0 ? 'Nothing banked yet. More arrives when the round ends.' : room <= 0 ? 'No room under your Supply limit' : `Up to ${budget} pts`}>
           Produce units…
         </button>
       </div>
@@ -111,6 +111,7 @@ function ProductionBox({ f, c }: { f: Force; c: Campaign }) {
       {adding && (
         <AddUnitModal
           budget={budget}
+          limit={budget < room ? `is all the Materials banked at ${site.name} will pay for` : 'free under your Supply limit'}
           onClose={() => setAdding(false)}
           onAdd={(newUnits) => {
             let ok = false;

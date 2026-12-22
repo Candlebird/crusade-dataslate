@@ -78,22 +78,23 @@ export default function ForceView({ forceId }: { forceId: string }) {
   const [showRemoved, setShowRemoved] = useState(false);
   const [shopping, setShopping] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [more, setMore] = useState(false);
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [practice, setPractice] = useState<TrackedBattle | null>(null);
   const zoneOn = useZoneBattles();
   const practiceSave = useZoneSave(practiceId(forceId));
   const f = state.forces.find((x) => x.id === forceId);
-  const { edit } = useEditMode(f);
+  const { edit, nexus: locks } = useEditMode(f);
   const { waiting } = useWaiting();
   const theirs = useTheirs(f);
   /** Another player's, even while the GM is fixing it: its rewards, games and ownership stay theirs. */
   const other = isTheirs(f, cloud.email);
-  // A force without an emblem (an old save or an imported file) gets its default one, so it shows on the Nexus Map too.
+  // A force without an emblem (an old save or an imported file) gets its default one, so it shows on the war map too.
   const needsEmblem = !!f && !other && !emblemLayers(f.emblem);
   useEffect(() => {
     if (needsEmblem) updateForce(forceId, (d) => void (d.emblem = defaultEmblem(forceId)));
   }, [needsEmblem, forceId, updateForce]);
-  if (!f) return <div className="panel empty">Force not found. <a href={href.forces()}>Back to forces</a></div>;
+  if (!f) return <NotShown what="force" />;
 
   const s = state.settings;
   const armyUrl = forceArmyUrl(f, state.books);
@@ -119,6 +120,9 @@ export default function ForceView({ forceId }: { forceId: string }) {
     return undefined;
   })();
   const toClaim = !other && c && n && inCampaign ? claimableRounds(c, n, state.forces) : [];
+  // One gold button on the page: the first thing waiting, or Record battle when nothing is. Claim all (round income) is gold itself.
+  const toLevel = theirs ? [] : levelling;
+  const gold = toClaim.length > 0 ? 'income' : claim ? 'claim' : toLevel.length > 0 ? 'level' : 'record';
 
   const addLedger = (label: string, rp: number, supply: number) =>
     set((d) => void d.ledger.push({ id: uid(), date: localDate(), label, rp, supply }));
@@ -132,41 +136,47 @@ export default function ForceView({ forceId }: { forceId: string }) {
             <EmblemButton emblem={f.emblem} fallback={defaultEmblem(f.id)} readOnly={theirs} title="Emblem"
               onChange={(e) => set((d) => void (d.emblem = e ?? defaultEmblem(f.id)))}>
               <p className="muted small" style={{ margin: 0 }}>
-                {theirs ? `Only ${cloud.nameOf(f.owner)} can change this force's emblem.` : 'Stands for the force on the Nexus Map.'}
+                {theirs ? `Only ${cloud.nameOf(f.owner)} can change this force's emblem.` : 'Stands for the force on the war map.'}
               </p>
             </EmblemButton>
             {f.name}
           </h1>
           {inCampaign && (
-            <div className="muted small" data-tip={`The field cap grows each round. Supply past it goes to the faction bank.${isLean(f) ? `
+            <div className="muted small" data-tip={`A force's Supply limit can grow further each round. Supply past that goes to the faction bank.${isLean(f) ? `
 Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} more hex${FIELD_CAP.leanMove === 1 ? '' : 'es'}.` : ''}`}>
-              Supply {t.supplyLimit} / cap {capFor(c, f)}
-              {heldOver(c, f) ? ` (held over the ${fieldCap(c)} cap: grows no more until the cap passes it)` : ''}
+              Supply limit {t.supplyLimit}, can grow to {capFor(c, f)}
+              {heldOver(c, f) ? ` (held over this round's ${fieldCap(c)}: grows no more until that passes it)` : ''}
               {isLean(f) ? ' · Lean' : ''}
             </div>
           )}
         </div>
         <div className="row">
-          {armyUrl && <a className="btn" href={armyUrl} target="_blank" rel="noreferrer">Army Forge <Icon name="l:external-link" /></a>}
+          {!theirs && <button className={gold === 'record' ? 'primary' : undefined} onClick={() => go(href.battle(f.id))}><Icon name="g:crossed-swords" /> Record battle</button>}
           {/* A Nexus Wars force raises its units at its planets (Production, in the Nexus Wars panel); adding one here skips the bank. */}
           {edit && <button onClick={() => setAdding(true)}>+ Add unit</button>}
-          {zoneOn && !other && (
-            <button disabled={!f.units.some((u) => u.status === 'active')} onClick={() => setPractice(practiceBattle(f, state.books, s, state.campaign))}
-              data-tip="A zone battle against Void Echoes of about the same points. Nothing is lost and nothing is earned">
-              <Icon name="g:archery-target" /> {practiceSave ? 'Resume practice' : 'Practice'}</button>
-          )}
-          {!cloud.isGm && f.units.some((u) => u.status === 'active') && (
-            <a className="btn" href={href.playtest(f.id)} data-tip="Play this army in any mode on a copy, to help check the balance: nothing is saved to the force, and the GM sees your games as playtests"><Icon name="g:test-tubes" /> Playtest</a>
-          )}
-          {cloud.isGm && (
+          {/* While edit mode is on, the way out of it stays in sight. */}
+          {!other && locks && edit && <EditModeButton f={f} />}
+          <button aria-expanded={more} onClick={() => setMore(!more)}>More <Icon name={more ? 'l:chevron-down' : 'l:chevron-right'} /></button>
+          {more && (
             <>
-              <a className="btn" href={href.review('games', f.id)} data-tip="GM: this force's finished games, next to the bot playing its units"><Icon name="g:eyeball" /> Review games</a>
-              <a className="btn" href={href.review('sandbox', f.id)} data-tip="GM: play this force in any mode on a copy; nothing is saved"><Icon name="g:test-tubes" /> Sandbox</a>
+              {armyUrl && <a className="btn" href={armyUrl} target="_blank" rel="noreferrer">Army Forge <Icon name="l:external-link" /></a>}
+              {zoneOn && !other && (
+                <button disabled={!f.units.some((u) => u.status === 'active')} onClick={() => setPractice(practiceBattle(f, state.books, s, state.campaign))}
+                  data-tip="A zone battle against Void Echoes of about the same points. Nothing is lost and nothing is earned">
+                  <Icon name="g:archery-target" /> {practiceSave ? 'Resume practice' : 'Practice'}</button>
+              )}
+              {!cloud.isGm && f.units.some((u) => u.status === 'active') && (
+                <a className="btn" href={href.playtest(f.id)} data-tip="Play this army in any mode on a copy, to help check the balance: nothing is saved to the force, and the GM sees your games as playtests"><Icon name="g:test-tubes" /> Playtest</a>
+              )}
+              {cloud.isGm && (
+                <>
+                  <a className="btn" href={href.review('games', f.id)} data-tip="GM: this force's finished games, next to the bot playing its units"><Icon name="g:eyeball" /> Review games</a>
+                  <a className="btn" href={href.review('sandbox', f.id)} data-tip="GM: play this force in any mode on a copy; nothing is saved"><Icon name="g:test-tubes" /> Sandbox</a>
+                </>
+              )}
+              {!other && !(locks && edit) && <EditModeButton f={f} />}
             </>
           )}
-          {claim && <a className="btn primary" href={href.battle(f.id, claim.battle, claim.side)} data-tip={`Filled in from ${claim.name}`}><Icon name="g:crossed-swords" /> Claim battle rewards</a>}
-          <button className={claim ? undefined : 'primary'} onClick={() => go(href.battle(f.id))}><Icon name="g:crossed-swords" /> Record battle</button>
-          {!other && <EditModeButton f={f} />}
         </div>
       </div>
 
@@ -174,7 +184,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
 
       <TheirForceNotice f={f} />
 
-      {(toClaim.length > 0 || (!theirs && levelling.length > 0)) && (
+      {(toClaim.length > 0 || claim || toLevel.length > 0) && (
         <div className="panel notice">
           <div className="panel-title">
             <h3><Icon name="g:upgrade" /> Waiting on you</h3>
@@ -189,7 +199,16 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
               <button onClick={() => setClaiming(true)}>Choose…</button>
             </div>
           )}
-          {!theirs && levelling.map((u) => {
+          {claim && (
+            <div className="list-item">
+              <span className="grow">
+                <b>Battle rewards</b>{' '}
+                <span className="muted small">from {claim.name}</span>
+              </span>
+              <a className={`btn${gold === 'claim' ? ' primary' : ''}`} href={href.battle(f.id, claim.battle, claim.side)} data-tip={`Filled in from ${claim.name}`}><Icon name="g:crossed-swords" /> Claim battle rewards</a>
+            </div>
+          )}
+          {toLevel.map((u, i) => {
             const k = pendingLevels(u);
             return (
               <div key={u.id} className="list-item">
@@ -197,7 +216,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
                   <b>{u.name || u.unitType}</b>{' '}
                   <span className="muted small">level {levelForXp(u.xp)} · {k} upgrade{k > 1 ? 's' : ''} to pick</span>
                 </span>
-                <a className="btn" href={href.unit(f.id, u.id)}>Level up</a>
+                <a className={`btn${gold === 'level' && i === 0 ? ' primary' : ''}`} href={href.unit(f.id, u.id)}>Level up</a>
               </div>
             );
           })}
@@ -206,23 +225,6 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
 
       <div className="cols-main">
         <div>
-          <div className="panel">
-            <div className="stats" style={{ marginTop: 0 }}>
-              <div className={`stat${t.pointsUsed > t.supplyLimit ? ' over' : ''}`}><b>{t.pointsUsed} / {t.supplyLimit}</b><span>Points / Supply limit</span></div>
-              <div className="stat"><b>{t.activeUnits}</b><span>Units</span></div>
-              <div className="stat"><b>{t.rp}</b><span>Requisition</span></div>
-              <div className="stat"><b>{t.bp}</b><span>Battle points</span></div>
-              <div className="stat"><b>{f.umbraShards}</b><span>Umbra shards</span></div>
-            </div>
-            {t.pointsUsed > t.supplyLimit && (
-              <ul className="issues" style={{ marginTop: '0.75rem' }}>
-                <li className="error">Order of Battle exceeds the Supply Limit by {t.pointsUsed - t.supplyLimit} pts.</li>
-              </ul>
-            )}
-          </div>
-
-          {!other && f.units.length > 0 && <DowntimePanel f={f} />}
-
           <Panel
             id="force.units"
             title="Order of Battle"
@@ -241,51 +243,53 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             ) : units.length === 0 ? (
               <div className="empty">No units carry all of those tags.</div>
             ) : (
-              <div className="table-wrap">
-                <table className="stack">
-                  <thead>
-                    <tr>
-                      <th>Unit</th>
-                      <th>Category</th>
-                      <th>Tags</th>
-                      <th style={{ minWidth: 110 }}>XP</th>
-                      <th className="num">Lvl</th>
-                      <th className="num">Pts</th>
-                      <th className="num">BP</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {units.map((u) => {
-                      const issues = validateUnit(u).filter((i) => i.level !== 'info');
-                      return (
-                        <tr key={u.id} className={`clickable ${u.status === 'removed' ? 'removed' : ''}`} onClick={() => go(href.unit(f.id, u.id))}>
-                          <td className="s-2">
-                            <b>{u.name || u.unitType}</b>
-                            {u.name && <div className="muted small">{u.unitType}</div>}
-                          </td>
-                          <td className="cat s-end">{u.category}</td>
-                          <td className="s-full"><UnitTags unit={u} /></td>
-                          <td className="s-full"><XpBar xp={u.xp} mini /><span className="small muted">{xpShown(u.xp)} XP</span></td>
-                          <td className="num" data-label="Lvl">{levelForXp(u.xp)}</td>
-                          <td className="num" data-label="Pts">{u.points}</td>
-                          <td className="num" data-label="BP">{battlePoints(u, s)}</td>
-                          <td className="s-full">
-                            {pendingLevels(u) > 0 && <span className="tag gold" data-tip="Level-ups waiting to be picked"><Icon name="g:upgrade" /> Level up</span>}
-                            {u.status === 'comatose' && <span className="tag cyan">Comatose</span>}
-                            {u.status === 'removed' && <span className="tag red">Fallen</span>}
-                            {u.status === 'active' && worn.has(u.id) && <WornTag />}
-                            {u.scars.length > 0 && <span className="tag red">{u.scars.length} scar{u.scars.length > 1 ? 's' : ''}</span>}
-                            {issues.length > 0 && <span className="tag gold" data-tip={issues.map((i) => i.text).join('\n')}><Icon name="g:hazard-sign" /> {issues.length}</span>}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="unit-rows">
+                {units.map((u) => {
+                  const issues = validateUnit(u).filter((i) => i.level !== 'info');
+                  return (
+                    <li key={u.id} className={u.status === 'removed' ? 'removed' : undefined}>
+                      <div className="unit-row-head">
+                        {/* The link covers the whole row (styles.css), so a tap anywhere opens the sheet. */}
+                        <a className="unit-row-link" href={href.unit(f.id, u.id)}>
+                          <b>{u.name || u.unitType}</b>
+                          {u.name && <span className="muted small"> {u.unitType}</span>}
+                        </a>
+                        <span className="unit-row-pts">{u.points} pts</span>
+                      </div>
+                      <div className="unit-row-line small muted">
+                        <span>{u.category} · Lvl {levelForXp(u.xp)} · {xpShown(u.xp)} XP · {battlePoints(u, s)} BP</span>
+                        <XpBar xp={u.xp} mini />
+                        {pendingLevels(u) > 0 && <span className="tag next" data-tip="Level-ups waiting to be picked"><Icon name="g:upgrade" /> Level up</span>}
+                        {u.status === 'comatose' && <span className="tag cyan">Comatose</span>}
+                        {u.status === 'removed' && <span className="tag red">Fallen</span>}
+                        {u.status === 'active' && worn.has(u.id) && <WornTag />}
+                        {u.scars.length > 0 && <span className="tag red">{u.scars.length} scar{u.scars.length > 1 ? 's' : ''}</span>}
+                        {issues.length > 0 && <span className="tag warn" data-tip={issues.map((i) => i.text).join('\n')}><Icon name="g:hazard-sign" /> {issues.length}</span>}
+                        <UnitTags unit={u} editable={false} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </Panel>
+
+          <div className="panel">
+            <div className="stats" style={{ marginTop: 0 }}>
+              <div className={`stat${t.pointsUsed > t.supplyLimit ? ' over' : ''}`}><b>{t.pointsUsed} / {t.supplyLimit}</b><span>Points / Supply limit</span></div>
+              <div className="stat"><b>{t.activeUnits}</b><span>Units</span></div>
+              <div className="stat"><b>{t.rp}</b><span>Requisition</span></div>
+              <div className="stat"><b>{t.bp}</b><span>Battle points</span></div>
+              <div className="stat"><b>{f.umbraShards}</b><span>Umbra shards</span></div>
+            </div>
+            {t.pointsUsed > t.supplyLimit && (
+              <ul className="issues" style={{ marginTop: '0.75rem' }}>
+                <li className="error">Order of Battle exceeds the Supply limit by {t.pointsUsed - t.supplyLimit} pts.</li>
+              </ul>
+            )}
+          </div>
+
+          {!other && f.units.length > 0 && <DowntimePanel f={f} />}
 
           <Panel
             id="force.lists"
@@ -329,7 +333,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             )}
           >
             {f.ledger.length === 0 ? (
-              <p className="muted small">No entries. Starting Supply Limit is {f.startingSupply}.</p>
+              <p className="muted small">No entries. Starting Supply limit is {f.startingSupply}.</p>
             ) : (
               <>
                 <LedgerTable f={f} edit={edit} set={set} limit={LEDGER_RECENT} />
@@ -346,7 +350,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             extra={<span className="muted small">{f.wins} win{f.wins === 1 ? '' : 's'} in {f.battles} battle{f.battles === 1 ? '' : 's'}</span>}
           >
             {!f.battleLog?.length ? (
-              <p className="muted small">No battles yet. <a href={href.battle(f.id)}>Record one</a> after your next game.</p>
+              <p className="muted small">No battles yet.{!theirs && <> <a href={href.battle(f.id)}>Record one</a> after your next game.</>}</p>
             ) : (
               [...f.battleLog].reverse().map((b) => (
                 <details key={b.id} className="list-item" style={{ display: 'block' }}>
@@ -564,6 +568,8 @@ function NexusPanel({ f, onShop }: { f: Force; onShop: () => void }) {
               const detachment = !!id && factionForces(state.forces, id).some((x) => x.id !== f.id);
               const zero = detachment && f.startingSupply !== NEXUS_DETACHMENTS.startingSupply;
               if (zero && !confirmAction(`${factionName(c, id)} already has a force, so ${f.name} becomes a detachment. Its Starting Supply drops from ${f.startingSupply} to ${NEXUS_DETACHMENTS.startingSupply}; reorganise detachments to give it Supply, shards and units. Link it?`)) return;
+              // Unlinking throws the war record away, so say what goes.
+              if (!id && n && !confirmAction(`Take ${f.name} out of ${faction ? `${faction.name}'s` : 'its faction\'s'} war? It loses its faction link, trait tokens, bonuses waiting for the next match, unlocked Nexus tables${n.run ? ', the Expedition under way' : ''} and its record of this round's jobs and claimed income. Linking it again starts from nothing.`)) return;
               set((d) => {
                 if (!id) d.nexus = undefined;
                 else if (d.nexus) d.nexus.factionId = id;
@@ -613,5 +619,23 @@ function NexusPanel({ f, onShop }: { f: Force; onShop: () => void }) {
         </div>
       )}
     </Panel>
+  );
+}
+
+/** A shared link to something that isn't here: say why it can't be shown, rather than only that there is nothing. */
+export function NotShown({ what }: { what: 'force' | 'unit' }) {
+  const cloud = useCloud();
+  if (cloud.status === 'loading' || cloud.status === 'syncing') return <div className="panel empty">Loading…</div>;
+  if (cloud.status === 'signed-out') return (
+    <div className="panel empty">
+      <p>Sign in to see this {what}.</p>
+      <button type="button" className="primary" onClick={cloud.signIn}>Sign in</button>
+    </div>
+  );
+  return (
+    <div className="panel empty">
+      {cloud.status === 'not-member' ? `Your account hasn't been let into the group yet, so this ${what} can't be shown.` : what === 'force' ? 'Force not found.' : 'Unit not found.'}
+      {' '}<a href={href.forces()}>Back to forces</a>
+    </div>
   );
 }

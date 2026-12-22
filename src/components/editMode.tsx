@@ -64,7 +64,7 @@ export function TheirForceNotice({ f }: { f: Force }) {
       <span className="grow">
         {fixing
           ? <><b>You are fixing this force as GM.</b> It still belongs to {who}. Every change is written in its log as a GM fix.</>
-          : <><b>{capital(who)}</b>'s force. You can view it and print lists{cloud.isGm ? '.' : ', but only they can edit it.'}</>}
+          : <><b>{capital(who)}</b>'s force. You can view it and print lists{cloud.isGm ? '.' : ', but only they or the GM can edit it.'}</>}
       </span>
       {cloud.isGm && (
         <button aria-pressed={fixing} className={fixing ? 'primary' : undefined} onClick={() => setGmFixing(f, !gmFixing(f.id))}>

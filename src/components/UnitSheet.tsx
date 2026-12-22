@@ -50,7 +50,7 @@ import { unitBookUrl } from '../armyforge/book';
 import { go, href } from '../route';
 import { EmblemButton } from './Emblem';
 import { FORCE_LAYERS, SHAPE_IDS, portraitInForce, randomTop, unitPortrait } from '../model/emblem';
-import { ForceImage } from './ForceView';
+import { ForceImage, NotShown } from './ForceView';
 import TablePicker, { type PickEntry, type PickGroup, type Picked } from './TablePicker';
 import { traitMark } from './marks';
 import { Issues, Panel, Stepper, TextArea, TextField, XpBar, toast } from './ui';
@@ -58,7 +58,7 @@ import { EditModeButton, EditModeNotice, Fixed, TheirForceNotice, useEditMode, u
 import { localDate } from '../model/date';
 import { scarText, statusNote, traitDesc, weaponTraitDesc, xpNextText } from '../model/unitSheet';
 import { Icon } from './Icon';
-import { WornTag } from './Tags';
+import { UnitTags, WornTag } from './Tags';
 import { carryProblem, equipRelic, stowRelic, vaultOf } from '../rules/relicVault';
 
 type Picker =
@@ -85,7 +85,7 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
   const { edit } = useEditMode(f);
   const cloud = useCloud();
   const theirs = useTheirs(f);
-  if (!f || !u) return <div className="panel empty">Unit not found. <a href={href.forces()}>Back to forces</a></div>;
+  if (!f || !u) return <NotShown what="unit" />;
 
   const set = (fn: (d: Unit) => void) => updateUnit(f.id, u.id, fn);
   const s = state.settings;
@@ -120,6 +120,7 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
   const pickerOwned = (): string[] => {
     if (picker?.kind === 'trait') return u.upgrades.map((x) => x.name);
     if (picker?.kind === 'weaponTrait') return u.weapons.find((x) => x.id === picker.weaponId)?.traits.map((x) => x.name) ?? [];
+    if (picker?.kind === 'scar') return u.scars.map((x) => x.name);
     return [];
   };
 
@@ -236,6 +237,7 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
             {u.bookName}
             {bookUrl && <> · <a href={bookUrl} target="_blank" rel="noreferrer">View on Army Forge <Icon name="l:external-link" /></a></>}
           </div>
+          <div><UnitTags unit={u} /></div>
         </div>
         <div className="row">
           {edit && (u.heroicRise || u.category !== 'Hero') && (
@@ -276,7 +278,7 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
       {!theirs && <TheirForceNotice f={f} />}
       {theirs && (
         <div className="panel notice">
-          <b>{capital(cloud.nameOf(f.owner))}</b>'s unit. You can view it, but only they can change it{pending > 0 && ` (it has ${pending} upgrade${pending > 1 ? 's' : ''} to pick)`}.
+          <b>{capital(cloud.nameOf(f.owner))}</b>'s unit. You can view it, but only they or the GM can change it{pending > 0 && ` (it has ${pending} upgrade${pending > 1 ? 's' : ''} to pick)`}.
         </div>
       )}
 
@@ -327,7 +329,6 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
             extra={
               <span className="row">
                 <span className="muted small" data-tip="Each level buys one trait, weapon trait or relic (a hero's first relic doesn't need one)">{used} of {earned} upgrade{earned === 1 ? '' : 's'} used</span>
-                {pending > 0 && <span className="tag gold">{pending} to pick</span>}
               </span>
             }
           >
@@ -354,7 +355,7 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
             extra={
               <div className="row">
                 <span className="muted small">{normalCount}/{MAX_NORMAL_TRAITS} normal · {uniqueCount}/{MAX_UNIQUE_TRAITS} unique</span>
-                {edit && <button className="primary" onClick={() => setPicker({ kind: 'trait' })}>+ Trait</button>}
+                {edit && <button onClick={() => setPicker({ kind: 'trait' })}>+ Trait</button>}
               </div>
             }
           >
@@ -579,9 +580,12 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
               {edit ? <Stepper value={u.bpAdjust} onChange={(n) => set((d) => void (d.bpAdjust = n))} /> : <Fixed>{u.bpAdjust > 0 ? `+${u.bpAdjust}` : u.bpAdjust}</Fixed>}
             </label>
           </div>
-          <Panel id="unit.validation" title="Validation" h={3}>
-            <Issues issues={issues} />
-          </Panel>
+          {/* Only when something is wrong: a level-up to pick has its own box at the top. */}
+          {issues.some((i) => i.level !== 'info') && (
+            <Panel id="unit.validation" title="Validation" h={3}>
+              <Issues issues={issues.filter((i) => i.level !== 'info')} />
+            </Panel>
+          )}
           {theirs ? u.notes && (
             <Panel id="unit.notes" title="Notes" h={3}>
               <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{u.notes}</p>

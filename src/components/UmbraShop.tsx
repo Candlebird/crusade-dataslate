@@ -118,7 +118,7 @@ export default function UmbraForm({ force, buyKey: sel, onBack, onClose }: { for
         outcome = `${choice} is ready for your next match.`;
         break;
       case 'strike':
-        mutate = (f) => void f.nexus?.pending.push('Organized Strike (+200 Supply Limit when attacking)');
+        mutate = (f) => void f.nexus?.pending.push('Organized Strike (+200 Supply limit when attacking)');
         outcome = 'Organized Strike ready: +200 Supply limit for 1 sector attack. Clear it from Pending once used.';
         break;
       case 'reinforce':

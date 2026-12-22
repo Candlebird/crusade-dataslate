@@ -33,7 +33,7 @@ function useRequisition(force: Force) {
     ? ' At the Supply limit: all of it goes to the faction bank.'
     : ` Only ${room} fits under the Supply limit; the rest goes to the faction bank.`;
   const describe = (r: Requisition) => (r.name === 'Increase Supply'
-    ? `+${nextSupply} Supply${supplyBuys ? ` (buy ${supplyBuys + 1} this round; each gives ${SUPPLY_BUY.step} less, at least ${SUPPLY_BUY.min})` : ''}.${dearer ? ' Your faction is far ahead, so it costs more.' : ''}${capNote}`
+    ? `+${nextSupply} Supply limit${supplyBuys ? ` (buy ${supplyBuys + 1} this round; each gives ${SUPPLY_BUY.step} less, at least ${SUPPLY_BUY.min})` : ''}.${dearer ? ' Your faction is far ahead, so it costs more.' : ''}${capNote}`
     : r.desc);
   return { state, updateForce, rp, credits, priceOf, nextSupply, describe };
 }
@@ -88,7 +88,7 @@ export default function RequisitionForm({ force, req: sel, onBack, onClose }: { 
     switch (sel.name) {
       case 'Increase Supply':
         supply = nextSupply;
-        outcome = `Supply +${supply}.`;
+        outcome = `Supply limit +${supply}.`;
         break;
       case 'Remove a Scar': {
         const scar = unit!.scars.find((x) => x.id === choice);
