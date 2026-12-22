@@ -589,7 +589,7 @@ function partsText(o: BattleOutcome['units'][number]): string {
 
 // ---- Step 3: deaths ----
 
-function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInput; setUnit: (id: string, p: Partial<UnitBattle>) => void }) {
+export function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInput; setUnit: (id: string, p: Partial<UnitBattle>) => void }) {
   const dead = units.filter((u) => input.units[u.id].in && input.units[u.id].destroyed);
   if (!dead.length) return <div className="panel empty">No units destroyed. Mark any on the Units step.</div>;
   return (
@@ -606,6 +606,8 @@ function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInp
           const outcome = deathOutcome(dice);
           setUnit(u.id, { death: { dice, outcome }, scar: outcome === 'scar' ? r.scar : '' });
         };
+        const has = (name: string) => u.scars.some((x) => x.name === name);
+        const allHeld = SCAR_TABLE.every((s) => has(s.name));
         const rollScar = () => setUnit(u.id, { scar: `scar:${rollScarEntry(u.scars).name}` });
         const scarEntry = r.scar.startsWith('scar:') ? SCAR_TABLE.find((s) => `scar:${s.name}` === r.scar) : undefined;
         return (
@@ -630,11 +632,11 @@ function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInp
             </div>
             {r.death?.outcome === 'scar' && (
               <div className="row" style={{ marginTop: '0.5rem' }}>
-                <button onClick={rollScar}><Icon name="g:perspective-dice-six-faces-six" /> Roll D10 scar</button>
+                <button onClick={rollScar} disabled={allHeld}><Icon name="g:perspective-dice-six-faces-six" /> Roll D10 scar</button>
                 <select value={r.scar} onChange={(e) => setUnit(u.id, { scar: e.target.value })}>
                   <option value="">— choose —</option>
                   <optgroup label="Battle scars">
-                    {SCAR_TABLE.map((s, i) => <option key={s.name} value={`scar:${s.name}`}>{i + 1}. {s.name}</option>)}
+                    {SCAR_TABLE.map((s, i) => <option key={s.name} value={`scar:${s.name}`} disabled={has(s.name)}>{i + 1}. {s.name}{has(s.name) ? ' (already has it)' : ''}</option>)}
                   </optgroup>
                   {u.upgrades.length > 0 && (
                     <optgroup label="Lose a trait instead (XP drops to previous level)">
@@ -642,6 +644,7 @@ function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInp
                     </optgroup>
                   )}
                 </select>
+                {allHeld && <span className="muted small">{unitName(u)} already has every battle scar.</span>}
                 {scarEntry && <span className="muted small grow">{scarEntry.desc}</span>}
                 {u.scars.length >= 3 && r.scar.startsWith('scar:') && r.scar !== 'scar:Comatose' && <span className="tag red">4th scar — unit will be removed</span>}
               </div>
