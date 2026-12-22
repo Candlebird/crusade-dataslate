@@ -877,6 +877,8 @@ export interface Campaign {
   lateOrders?: Record<string, LateOrder>;
   /** The local date (YYYY-MM-DD) the current round began; rounds end on their own at the next weekly rollover (rules/rounds.ts). */
   roundStarted?: string;
+  /** When the GM last put an older copy of the campaign back (ISO), so the sealed orders follow it (rules/orderRound.ts). */
+  wentBack?: string;
   /** false: the GM ends rounds by hand; otherwise they end on their own each week (NEXUS_ROUNDS.endDay). */
   autoRounds?: boolean;
   /** Meeting engagements for one orders round (rules/meetings.ts): each side's call and each fight's winner ('' a draw), by meeting key. */

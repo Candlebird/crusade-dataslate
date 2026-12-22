@@ -90,8 +90,6 @@ export interface ExpeditionSite {
   encounters: ExpeditionEncounter[];
 }
 
-export { EXPEDITION_SITES } from './expeditionSites';
-
 // Unit tasks (Nexus Wars): one unit, one task, for the whole round. A unit on a task is busy: no patrol, Expedition or
 // second task. It can still fight, Battle-Worn at the table and in a quick battle (not a zone battle). Set at once.
 

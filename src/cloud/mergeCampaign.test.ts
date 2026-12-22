@@ -81,6 +81,19 @@ describe('mergeCampaignJson', () => {
   });
 });
 
+describe('going back a round', () => {
+  const back = (c: Loose) => { c.round = 2; c.sectors[0].owner = 'red'; };
+  it('stands when nobody else changed anything', () => {
+    const { c, notes } = merge(camp({ round: 3 }), back, () => {}, true);
+    expect([c.round, c.sectors[0].owner, notes]).toEqual([2, 'red', []]);
+  });
+  it('is not done when someone else saved meanwhile', () => {
+    const { c, notes } = merge(camp({ round: 3 }), back, (t) => { t.log.push({ id: 'game', round: 3 }); }, true);
+    expect([c.round, c.sectors[0].owner, c.log.length]).toEqual([3, undefined, 1]);
+    expect(notes.join()).toMatch(/not done/);
+  });
+});
+
 describe('the faction bank', () => {
   const base = camp({ factions: [faction('red', { bank: 500 })] });
 

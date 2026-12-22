@@ -2,6 +2,7 @@
  * Bringing files back while signed in. Everything shared belongs to the group, so a backup only brings back your own
  * forces; replacing the shared campaign is for the GM, and is asked separately (components/importer.ts).
  */
+import { localDate } from './date';
 import type { AppState, Campaign, Force } from './types';
 
 export interface Restored {
@@ -32,7 +33,18 @@ export function restoreOwn(d: AppState, from: AppState, me: string, at: string):
   return out;
 }
 
-/** The shared campaign as it is in a file or a copy, as the GM's newest change. */
+/**
+ * The shared campaign as it is in a file or a copy, as the GM's newest change. `wentBack` tells the sealed orders to
+ * follow it. Going back to an earlier round starts that round's week again, or it would end by itself at once.
+ */
 export function restoreCampaign(d: AppState, c: Campaign, at: string): void {
-  d.campaign = { ...structuredClone(c), updatedAt: at };
+  const now = d.campaign;
+  const back: Campaign = { ...structuredClone(c), updatedAt: at };
+  if (now?.id === c.id) {
+    // Always later than the last time, whatever this device's clock says.
+    const last = [now.wentBack ?? '', c.wentBack ?? ''].sort()[1];
+    back.wentBack = last < at ? at : new Date(Date.parse(last) + 1).toISOString();
+    if ((c.round ?? 1) < (now.round ?? 1)) back.roundStarted = localDate();
+  }
+  d.campaign = back;
 }

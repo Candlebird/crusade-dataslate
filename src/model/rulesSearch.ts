@@ -8,7 +8,7 @@ import {
   UMBRA_SHOP, VOID_TABLE, WARLORDS,
 } from '../rules/nexusData';
 import { CRUSADE_TEXT, NEXUS_TEXT } from '../rules/rulesText';
-import { EXPEDITION_SITES } from '../rules/downtimeData';
+import { EXPEDITION_SITES } from '../rules/expeditionSites';
 
 /** One searchable piece of the rules: where it lives (sub-page + section anchor) and its words. */
 export interface RuleHit {

@@ -187,6 +187,11 @@ export function mergeCampaignJson(base: string | null, mine: string, theirs: str
   const notes: string[] = [];
   let out: Campaign;
   const round = (c: Campaign) => c.round ?? 1;
+  if (round(m) < round(b)) {
+    // Going back a round fits only the campaign it was checked against: what someone did since would be left half undone.
+    notes.push('Someone else changed the campaign at the same moment, so going back to an earlier round was not done. Look at what changed, then try again.');
+    return { json: theirs, notes };
+  }
   if (round(m) !== round(b) && round(t) !== round(b)) {
     // Both ended the round: its results were rolled on each device, so keeping both would pay and raid everyone twice.
     out = structuredClone(t);

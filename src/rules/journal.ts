@@ -9,11 +9,14 @@ import {
   JOURNAL_TWISTS, type JournalReward, type JournalSkillId,
 } from './journalData';
 import { positionOf } from './movement';
+import { journalBlock } from './journalStatus';
 import { currentRound, homeOf } from './nexus';
 import { NEXUS_ROUNDS } from './nexusData';
 import { randomRelic } from './relicPick';
 import { grantRelic, grantText } from './relicVault';
 import { depositNearest, depositText, rewardOrigin, withdrawBanked } from './production';
+
+export { journalBlock, journalOf, journalStatus, type JournalStatus } from './journalStatus';
 
 // Crossroads Journal (Nexus Wars): once a round each faction's Warlord gets a vignette dealt from the tables in
 // journalData.ts. The player picks an approach (a check), answers the complication (a risky choice is a check too) and
@@ -69,26 +72,6 @@ const fresh = <T extends { id: string }>(xs: T[], seen: Set<string>) => {
 };
 
 export type JournalCheck = 'approach' | 'choice' | 'climax' | 'twist';
-export type JournalStatus = 'play' | 'offer' | 'done';
-
-export const journalStatus = (j: CrossroadsJournal): JournalStatus => (j.picked != null ? 'done' : j.options ? 'offer' : 'play');
-
-/** The faction's journal for a round (this one by default), or one from an earlier round it hasn't finished yet. */
-export const journalOf = (c: Campaign, factionId: string, round = currentRound(c)) => {
-  const own = (c.journals ?? []).filter((j) => j.factionId === factionId);
-  return own.find((j) => j.round === round) ?? own.filter((j) => j.round < round && j.picked == null).pop();
-};
-
-/** Why a journal can't be dealt to the faction now, if it can't. */
-export function journalBlock(c: Campaign, factionId: string): string | undefined {
-  const f = c.factions.find((x) => x.id === factionId);
-  if (!f) return 'Unknown faction';
-  if (!f.warlord) return 'It has no Warlord';
-  const j = journalOf(c, factionId);
-  if (j) return j.round === currentRound(c) ? 'Its Warlord already has a journal this round' : 'Its Warlord has a journal to finish first';
-  return undefined;
-}
-
 /** The Warlord the journal is about, when its force is loaded and it's still in play. */
 export function journalUnit(j: CrossroadsJournal, forces: Force[]): Unit | undefined {
   const u = forces.find((f) => f.id === j.forceId)?.units.find((x) => x.id === j.unitId);

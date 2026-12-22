@@ -3,7 +3,7 @@ import { isListSave } from '../armyforge/list';
 import { normalizeBook } from '../armyforge/book';
 import type { CatalogBook } from './types';
 import { uid } from './factory';
-import { readState, soundForce } from './loadState';
+import { readState, mendForce } from './loadState';
 import { localDate } from './date';
 
 const FORCE_KIND = 'opr-crusade-force';
@@ -50,8 +50,8 @@ export function exportCampaign(c: Campaign) {
 }
 
 export type Imported =
-  | { kind: 'force'; force: Force }
   /** `lost`: what in the file was damaged and is left out. */
+  | { kind: 'force'; force: Force; lost?: string[] }
   | { kind: 'backup'; state: AppState; lost?: string[] }
   | { kind: 'book'; book: CatalogBook }
   | { kind: 'campaign'; campaign: Campaign }
@@ -61,9 +61,9 @@ export type Imported =
 /** Detect what a dropped JSON file is: a force, a full backup, or a raw Army Forge army book. */
 export function interpretJson(data: any): Imported {
   if (data?.kind === FORCE_KIND) {
-    const force = soundForce(data.force);
-    if (!force) throw new Error('This force file is damaged or incomplete. Export it again.');
-    return { kind: 'force', force };
+    const got = Array.isArray(data.force?.units) ? mendForce(data.force) : null;
+    if (!got) throw new Error('This force file is damaged or incomplete. Export it again.');
+    return { kind: 'force', force: got.force, ...(got.lost.length ? { lost: got.lost } : {}) };
   }
   if (data?.kind === CAMPAIGN_KIND && Array.isArray(data.campaign?.sectors)) return { kind: 'campaign', campaign: data.campaign };
   if (data?.kind === BACKUP_KIND && Array.isArray(data.forces)) {

@@ -81,7 +81,7 @@ export function useImporter() {
               update((d) => void d.forces.push(mine));
               forces = [...forces, mine];
             }
-            toast(`Force "${got.force.name}" imported.`);
+            toast(`Force "${got.force.name}" imported.${got.lost ? ` Damaged and left out: ${got.lost.join(', ')}.` : ''}`, got.lost ? 'error' : undefined);
           } else if (got.kind === 'campaign') {
             const cur = state.campaign;
             if (me) {

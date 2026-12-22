@@ -91,6 +91,11 @@ export interface SyncHost {
   combines?(path: string): boolean;
   /** `kept` lost to another version of the same thing (null: to its deletion): keep it for its owner to choose. */
   clash?(path: string, kept: string): void;
+  /** A change the server refused is about to be replaced by the server's copy (or its deletion). Not for combining paths.
+   *  `base`: the copy it was made from, if known. */
+  overwrote?(path: string, kept: string, base: string | undefined): void;
+  /** Fingerprints of the refused changes, to keep between visits: they are known again by them. */
+  saveRefused?(refused: Record<string, string>): void;
   /** The copies combining paths were last agreed on, to keep between visits. */
   saveBases?(bases: Record<string, SavedBase>): void;
   /** Is this a path both sides' changes are combined on? Then the members below are needed too. */
@@ -132,6 +137,8 @@ export class SyncEngine {
   private sending = new Map<string, { base: string | undefined; json: string; at: number }>();
   /** Combining paths: our last write and the copy it was made from, to notice it being overwritten unseen. */
   private sent = new Map<string, { base: string; json: string }>();
+  /** Refused changes by fingerprint, those of earlier visits too. Not on combining paths. */
+  private refusals: Map<string, string>;
   private bases = new Map<string, SavedBase>();
   private fingerprints = new Map<string, { json: string; h: string }>();
   /** Changes another tab of this browser made, by the JSON it left: that tab sends them, so they wait for release(). */
@@ -151,7 +158,10 @@ export class SyncEngine {
     bases: Record<string, string> = {},
     /** Combining paths: what saveBases kept on the last visit. */
     savedBases: Record<string, SavedBase> = {},
+    /** What saveRefused kept on the last visit. */
+    refusals: Record<string, string> = {},
   ) {
+    this.refusals = new Map(Object.entries(refusals));
     this.bases = new Map(Object.entries(savedBases));
     for (const [path, json] of Object.entries(bases)) this.synced.set(path, json);
   }
@@ -321,6 +331,7 @@ export class SyncEngine {
     }
     if (lj === rj) {
       this.held.delete(path);
+      if (R?.confirmed || rj === null) this.noteRefused(path, null);
       if (rj === null) this.synced.delete(path);
       else {
         this.synced.set(path, rj);
@@ -344,6 +355,7 @@ export class SyncEngine {
       if (!localChanged) return this.pull(path, rj, false, lj);
       if (merging && S !== undefined && L.canWrite && !blocked) return this.push(L, R, rj);
       if (L.canWrite && !blocked && L.updatedAt > (R?.updatedAt ?? '')) return this.push(L, R, rj);
+      this.giveUp(path, L.json, S, blocked);
       return this.pull(path, rj, false, lj);
     }
     if (L) {
@@ -351,6 +363,7 @@ export class SyncEngine {
         // It was on the server before and isn't now: deleted elsewhere.
         this.forget(path);
         if (L.canWrite && S !== undefined && lj !== S && this.combines(path)) this.host.clash?.(path, L.json);
+        else if (lj !== S) this.giveUp(path, L.json, S, blocked);
         return this.pull(path, null);
       }
       if (L.canWrite && !blocked) this.push(L, R, rj);
@@ -367,6 +380,23 @@ export class SyncEngine {
       return this.pull(path, rj, true);
     }
     this.pull(path, rj);
+  }
+
+  private noteRefused(path: string, json: string | null): void {
+    if (this.combines(path)) return;
+    const h = json === null ? undefined : textHash(json);
+    if (this.refusals.get(path) === h) return;
+    if (h === undefined) this.refusals.delete(path);
+    else this.refusals.set(path, h);
+    this.host.saveRefused?.(Object.fromEntries(this.refusals));
+  }
+
+  /** The local copy is about to be replaced: if it holds a change the server didn't take, the host keeps it. */
+  private giveUp(path: string, json: string, base: string | undefined, blocked: boolean): void {
+    if (this.combines(path) || !(blocked || this.refusals.get(path) === textHash(json))) return;
+    this.host.overwrote?.(path, json, base);
+    this.failed.delete(path);
+    this.noteRefused(path, null);
   }
 
   /** Has this device written it this visit, or does it combine? Then an unconfirmed copy is this device's own. */
@@ -432,6 +462,7 @@ export class SyncEngine {
       () => {
         if (this.sending.get(path) !== mine) return;
         this.sending.delete(path);
+        this.noteRefused(path, null);
         this.keepBases();
       },
       (err) => {
@@ -444,6 +475,7 @@ export class SyncEngine {
         if (mine.base === undefined) this.synced.delete(path);
         else this.synced.set(path, mine.base);
         this.failed.set(path, { json: L.json, passing: passing(err) });
+        this.noteRefused(path, L.json);
         this.host.failed(path, err);
         this.reconcile(collectionOf(path));
         this.keepBases();
@@ -458,6 +490,7 @@ export class SyncEngine {
       (w) => {
         this.writing.delete(path);
         this.written.set(path, w);
+        this.noteRefused(path, null);
         this.host.wrote?.(path, w.notes ?? []);
         this.synced.set(path, w.json);
         if (w.json === L.json) this.host.saveBase?.(path, w.json);
@@ -472,6 +505,7 @@ export class SyncEngine {
           return;
         }
         this.failed.set(path, { json: L.json, passing: false });
+        this.noteRefused(path, L.json);
         this.host.failed(path, err);
         this.reconcile(collectionOf(path));
       },

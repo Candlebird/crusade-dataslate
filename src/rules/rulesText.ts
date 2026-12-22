@@ -12,7 +12,8 @@ import { HERO_POWERS, POWER_OF, ROLES, WARPATH } from './warpath/data';
 import { TITLES } from './training/titles';
 import { drillGoalText, unlockText } from './training/drill';
 import { rewardWords as siegeRewardWords } from './training/siegeBoard';
-import { EXPEDITION, EXPEDITION_SITES, GARRISON, MENTORING, OFF_TABLE_XP, PROJECT_DIE, PROJECTS, RECON, SOLO_PATROL, SORTIE, SORTIE_QUIRKS, SHARD_TYPES, TRAINING, TRAINING_ENEMIES, type ExpeditionCheck } from './downtimeData';
+import { EXPEDITION, GARRISON, MENTORING, OFF_TABLE_XP, PROJECT_DIE, PROJECTS, RECON, SOLO_PATROL, SORTIE, SORTIE_QUIRKS, SHARD_TYPES, TRAINING, TRAINING_ENEMIES, type ExpeditionCheck } from './downtimeData';
+import { EXPEDITION_SITES } from './expeditionSites';
 
 // The prose of the Rules page: the group's Crusade and Nexus Wars docs, reworded where the app's rules have moved on.
 // The tables on that page come straight from data.ts and nexusData.ts; this file holds only the text around them,

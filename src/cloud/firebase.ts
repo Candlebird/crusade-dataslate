@@ -6,6 +6,7 @@ import { firebaseConfig } from './config';
 import { imageRefs } from './docs';
 import { fingerprint, gmPart, overlayGm, planCampaignWrite, type CampaignDoc, type Sent, type Merged } from './mergeCampaign';
 import type { LocalDoc, RemoteDoc } from './sync';
+import { hideAgain, nextClaim, openToEnd, stepOrders, type RoundAsk } from '../rules/orderRound';
 import type { Declared, OrderRound, PlayerOrders } from '../rules/orders';
 import type { RunLog } from '../rules/runLog';
 import type { SkirmishDoc } from '../rules/skirmish/cloud';
@@ -199,31 +200,56 @@ export async function saveOrders(email: string, round: number, picks: Record<str
 /** GM only: open a round, or reveal it. */
 export const setRound = (r: OrderRound) => setDoc(doc(db, 'orderRound', 'current'), r);
 
-/**
- * Move the orders on to a campaign round, once, whoever's device gets there first: open the next orders for
- * `campaignRound`, unless they're open for it (or a later round) already. Ending a campaign round claims it this way
- * first, so two devices never end the same round. A claim whose round never ended (its device went away) can be taken
- * again after `staleMs`. Returns whether this device made the change.
- */
-export async function claimOrdersRound(campaignId: string, campaignRound: number, staleMs = 15 * 60_000): Promise<boolean> {
+/** One step of orderRound/current (rules/orderRound.ts), on the cloud's own copy. Returns what it became, or null when nothing was changed. */
+async function stepRound(next: (cur: OrderRound | null) => OrderRound | null): Promise<OrderRound | null> {
   return runTransaction(db, async (tx) => {
     const ref = doc(db, 'orderRound', 'current');
     const snap = await tx.get(ref);
     const cur = snap.exists() ? (snap.data() as OrderRound) : null;
-    const same = cur?.campaignId === campaignId;
-    // Orders from before rounds were tracked, still open: they're this round's.
-    if (same && cur.campaignRound === undefined && !cur.revealed) {
-      tx.set(ref, { ...cur, campaignRound, at: new Date().toISOString() });
-      return true;
+    const to = next(cur);
+    if (to && to !== cur) tx.set(ref, to);
+    return to;
+  });
+}
+
+/**
+ * Move the orders on to a campaign round, once, whoever's device gets there first: open the next orders for
+ * `campaignRound`, unless they're open for it (or a later round) already. Ending a campaign round claims it this way
+ * first, so two devices never end the same round. A claim whose round never ended (its device went away) can be taken
+ * again after a while. Returns whether this device made the change.
+ */
+export const claimOrdersRound = async (ask: RoundAsk): Promise<boolean> => !!(await stepRound((cur) => nextClaim(cur, ask, Date.now())));
+
+/**
+ * GM only: open the orders up so this device can read them and end the round. Null, with nothing shown to anyone, when
+ * the round can't be ended. `ending` names this try, for closeAgain if the end then doesn't happen.
+ */
+export const openOrdersToEnd = (ask: RoundAsk, ending: string) => stepRound((cur) => cur && openToEnd(cur, ask, Date.now(), ending));
+
+/** GM only: hide the orders again after an end that didn't happen. */
+export const closeAgain = (ending: string) => stepRound((cur) => hideAgain(cur, ending));
+
+/**
+ * GM only: the campaign was put back to an older copy, so the orders go back with it. What players saved for a round
+ * that is now undone is cleared in the same step, so it can't count when the orders get to that number again.
+ */
+export async function putOrdersBack(c: { id: string; wentBack?: string }, campaignRound: number): Promise<boolean> {
+  const people = (await getDocs(collection(db, 'declared'))).docs.map((d) => d.id);
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, 'orderRound', 'current');
+    const snap = await tx.get(ref);
+    const cur = snap.exists() ? (snap.data() as OrderRound) : null;
+    const to = cur && stepOrders(cur, c, campaignRound, Date.now());
+    if (!cur || !to) return false;
+    const declared = await Promise.all(people.map((id) => tx.get(doc(db, 'declared', id))));
+    const at = new Date().toISOString();
+    for (const d of declared) {
+      if (Number(d.data()?.round ?? 0) <= to.round) continue;
+      // Under the number still open: the rules let the GM correct only those.
+      tx.set(doc(db, 'orders', d.id), { round: cur.round, picks: {}, at, locked: false });
+      tx.set(doc(db, 'declared', d.id), { round: cur.round, factions: [], at, locked: false });
     }
-    if (same && cur.campaignRound !== undefined && cur.campaignRound >= campaignRound) {
-      // Claimed already: only take over a claim left hanging (its round is still the one before).
-      const stale = cur.campaignRound === campaignRound && Date.now() - Date.parse(cur.at ?? '') > staleMs;
-      if (!stale) return false;
-      tx.set(ref, { ...cur, at: new Date().toISOString() });
-      return true;
-    }
-    tx.set(ref, { campaignId, round: same ? cur.round + 1 : (cur?.round ?? 0) + 1, revealed: false, campaignRound, at: new Date().toISOString() });
+    tx.set(ref, to);
     return true;
   });
 }

@@ -121,6 +121,71 @@ describe('SyncEngine', () => {
     expect(engine.refused).toEqual([]);
   });
 
+  describe('a refused change to a shared document', () => {
+    const book = (json: string, updatedAt: string) => ({ path: 'books/b', json, updatedAt });
+    const mine = (json: string, updatedAt = '2') => ({ ...book(json, updatedAt), canWrite: true });
+    const theirs = (json: string, updatedAt = '1') => ({ ...book(json, updatedAt), owner: 'me', confirmed: true });
+    const make = (refusals: Record<string, string> = {}, known: string[] = []) => {
+      const kept: unknown[] = [];
+      const log: string[] = [];
+      let saved = refusals;
+      const engine = new SyncEngine({
+        push: async (d) => { log.push(`push ${d.json}`); throw new Error('denied'); },
+        remove: async () => undefined,
+        apply: async (_, j) => void log.push(`apply ${j}`),
+        canDelete: () => true,
+        readOnly: () => undefined,
+        failed: () => undefined,
+        saveKnown: () => undefined,
+        overwrote: (path, json, base) => void kept.push([path, json, base]),
+        saveRefused: (r) => (saved = r),
+      }, new Set(known), () => 0, {}, {}, refusals);
+      return { engine, kept, log, saved: () => saved };
+    };
+
+    it('is kept before the newer copy replaces it', async () => {
+      const { engine, kept, log, saved } = make();
+      engine.setLocal([mine('old', '1')]);
+      engine.setRemote('books', [theirs('old')], false);
+      engine.setLocal([mine('edit')]);
+      await flush();
+      expect(kept).toEqual([]);
+      expect(Object.keys(saved())).toEqual(['books/b']);
+      engine.setRemote('books', [theirs('newer', '3')], false);
+      expect(kept).toEqual([['books/b', 'edit', 'old']]);
+      expect(log).toEqual(['push edit', 'apply newer']);
+      expect(saved()).toEqual({});
+      // Tried again: the very same change goes out once more.
+      engine.setLocal([mine('newer', '3')]);
+      engine.setLocal([mine('edit')]);
+      expect(log[log.length - 1]).toBe('push edit');
+    });
+
+    it('is kept when the document was deleted elsewhere', async () => {
+      const { engine, kept } = make();
+      engine.setLocal([mine('old', '1')]);
+      engine.setRemote('books', [theirs('old')], false);
+      engine.setLocal([mine('edit')]);
+      await flush();
+      engine.setRemote('books', [], false);
+      expect(kept).toEqual([['books/b', 'edit', 'old']]);
+    });
+
+    it('is known again on the next visit', () => {
+      const { engine, kept } = make({ 'books/b': textHash('edit') });
+      engine.setLocal([mine('edit')]);
+      engine.setRemote('books', [theirs('newer', '3')], false);
+      expect(kept).toEqual([['books/b', 'edit', undefined]]);
+    });
+
+    it('says nothing of a copy that was only out of date', () => {
+      const { engine, kept } = make();
+      engine.setLocal([mine('old', '1')]);
+      engine.setRemote('books', [theirs('newer', '3')], false);
+      expect(kept).toEqual([]);
+    });
+  });
+
   it('uses cached snapshots once the server has answered', () => {
     const { engine, log } = setup();
     engine.setLocal([L('a', '1')]);
@@ -480,6 +545,17 @@ describe('SyncEngine, combining forces', () => {
     await flush();
     expect(d.force).toBe(null);
     expect(d.clashes).toEqual([]);
+  });
+
+  it('lets the cloud copy go first when the one here was damaged, and keeps the other', async () => {
+    const { d, local, remote } = device(F({ name: 'Mended', updatedAt: '0' }), ['forces/a'], { 'forces/a': { h: 'damaged' } });
+    local();
+    remote(F({ name: 'Whole', updatedAt: '1' }));
+    await flush();
+    local();
+    expect(d.force?.name).toBe('Whole');
+    expect(d.sent).toEqual([]);
+    expect(d.clashes).toHaveLength(1);
   });
 
   it("leaves another tab's change to that tab, and sends it itself only when that tab is gone", async () => {

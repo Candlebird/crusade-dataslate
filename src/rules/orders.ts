@@ -70,6 +70,10 @@ export interface OrderRound {
   campaignRound?: number;
   /** When it was opened (ISO). */
   at?: string;
+  /** The GM's last undo or restore these orders are in step with (Campaign.wentBack; rules/orderRound.ts). */
+  wentBack?: string;
+  /** Set while the GM's device has them opened up only to end the round: when it began (ISO), and which device. */
+  ending?: string;
 }
 
 /** One player's orders for a round: force id (or, from older orders, faction id) → target sector id, or HOLD. */

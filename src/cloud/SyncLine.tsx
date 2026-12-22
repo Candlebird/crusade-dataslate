@@ -7,6 +7,7 @@ import { useStore } from '../model/store';
 import type { Force } from '../model/types';
 import { applyKept, clashTitle, docOf, inUse, settleClash, shown, useClashes, type Clash } from './clashes';
 import { useCloud } from './CloudSync';
+import { CAMPAIGN_PATH } from './docs';
 
 /** How long connecting may take before it is worth a word. */
 export const SLOW_MS = 10_000;
@@ -23,7 +24,10 @@ const everSynced = (): boolean => {
 const changes = (n: number) => (n === 1 ? '1 change' : `${n} changes`);
 
 /** The most important thing wrong with the sync, if any. */
-export function syncProblem(s: { status: string; slow: boolean; refused: number; waiting: number; clashes: number }): { text: string; act: 'retry' | 'choose' } | null {
+export function syncProblem(s: { status: string; slow: boolean; refused: number; waiting: number; clashes: number; /** Of those, changes the cloud refused. */ notTaken?: number }): { text: string; act: 'retry' | 'choose' } | null {
+  if (s.clashes && s.clashes === s.notTaken) {
+    return { text: `The campaign did not accept ${changes(s.clashes)}, and has moved on since. ${s.clashes === 1 ? 'It is' : 'They are'} kept on this device.`, act: 'choose' };
+  }
   if (s.clashes) return { text: s.clashes === 1 ? 'Something was changed in two places.' : `${s.clashes} things were changed in two places.`, act: 'choose' };
   if (s.status === 'error') return { text: 'No connection to the campaign. Your changes are kept on this device.', act: 'retry' };
   if (s.refused) return { text: `The campaign did not accept ${changes(s.refused)}. ${s.refused === 1 ? 'It is' : 'They are'} kept on this device.`, act: 'retry' };
@@ -45,7 +49,7 @@ export default function SyncLine() {
     const t = setTimeout(() => setSlow(true), SLOW_MS);
     return () => clearTimeout(t);
   }, [connecting]);
-  const p = syncProblem({ status: cloud.status, slow: slow && connecting, ...cloud.trouble, clashes: clashes.length });
+  const p = syncProblem({ status: cloud.status, slow: slow && connecting, ...cloud.trouble, clashes: clashes.length, notTaken: clashes.filter((c) => c.refused).length });
   if (!p || (!cloud.email && !everSynced())) return null;
   return (
     <>
@@ -58,24 +62,30 @@ export default function SyncLine() {
   );
 }
 
+const when = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 /** Both versions of what was changed in two places; the owner picks. */
-function ClashModal({ me, clashes, onClose }: { me: string; clashes: Clash[]; onClose: () => void }) {
+export function ClashModal({ me, clashes, onClose }: { me: string; clashes: Clash[]; onClose: () => void }) {
   const { state, current, save, update } = useStore();
+  const { isGm } = useCloud();
+  const allRefused = clashes.every((c) => c.refused);
   const use = (c: Clash) => {
     // Tried on a copy first, so a version with no place left is said, not half done.
-    const done = applyKept(structuredClone(current()), c, me, nowIso());
+    const done = applyKept(structuredClone(current()), c, me, nowIso(), isGm);
     if (done !== 'done') {
       return toast(done === 'theirs' ? "That force is another player's now. Download your version to keep it." : 'Its place is gone. Download your version to keep it.', 'error');
     }
-    update((d) => void applyKept(d, c, me, nowIso()));
+    update((d) => void applyKept(d, c, me, nowIso(), isGm));
     if (save()) settleClash(me, c.id);
     else toast('Your storage is full, so this is kept here until it can be saved.', 'error');
   };
   return (
-    <Modal title="Changed in two places" onClose={onClose}>
-      <p className="small muted">
-        The same thing was changed here and somewhere else, such as on another device. One version is in use; the other is kept until you choose.
-      </p>
+    <Modal title={allRefused ? 'Changes not accepted' : 'Changed in two places'} onClose={onClose}>
+      {!allRefused && (
+        <p className="small muted">
+          The same thing was changed here and somewhere else, such as on another device. One version is in use; the other is kept until you choose.
+        </p>
+      )}
       {clashes.map((c) => {
         const now = inUse(state, c);
         const gone = !c.where.length && docOf(state, c.path) === undefined;
@@ -84,7 +94,9 @@ function ClashModal({ me, clashes, onClose }: { me: string; clashes: Clash[]; on
         return (
           <section key={c.id} className="clash">
             <h3>{clashTitle(state, c)}</h3>
-            {gone ? (
+            {c.refused ? (
+              <p>The campaign did not accept your change of {when(c.at)}, and {gone ? 'this was deleted' : 'a newer version came in'} since. Your change is kept here until you choose.{c.path !== CAMPAIGN_PATH && !gone && ' Trying again replaces the newer version with yours.'}</p>
+            ) : gone ? (
               <p>Deleted somewhere else. Your version is still here.</p>
             ) : force ? (
               <p>Your version differs in: {diff.join('; ') || 'details'}.</p>
@@ -95,8 +107,8 @@ function ClashModal({ me, clashes, onClose }: { me: string; clashes: Clash[]; on
               </dl>
             )}
             <div className="row">
-              <button onClick={() => use(c)}>{gone ? 'Put it back' : 'Use my version'}</button>
-              <button onClick={() => settleClash(me, c.id)}>{gone ? 'Leave it deleted' : 'Keep the one in use'}</button>
+              <button onClick={() => use(c)}>{c.refused ? 'Try again' : gone ? 'Put it back' : 'Use my version'}</button>
+              <button onClick={() => settleClash(me, c.id)}>{c.refused ? 'Drop my change' : gone ? 'Leave it deleted' : 'Keep the one in use'}</button>
               <button className="ghost" onClick={() => downloadText(`crusade-my-version-${c.at.slice(0, 10)}.json`, JSON.stringify(c.kept ?? null, null, 2))}>Download my version</button>
             </div>
           </section>

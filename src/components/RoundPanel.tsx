@@ -20,9 +20,10 @@ import { fieldCap } from '../rules/fieldCap';
 import { Panel, Stepper, confirmAction, toast, umbraShards } from './ui';
 import { localDate, timeLeft } from '../model/date';
 import { useCloud } from '../cloud/CloudSync';
-import { countingOrders, resolveMoves, revealOrders, roundStart } from '../rules/orders';
+import { countingOrders, resolveMoves, revealOrders, roundStart, type PlayerOrders } from '../rules/orders';
+import { ordersNumber, sameSide } from '../rules/orderRound';
 import { applyLateOrders, closeRevealedOrders } from '../rules/lateOrders';
-import { useSealedOrders } from './NexusOrders';
+import { useSealedOrders } from './sealedOrders';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 import { breaksLeft, echoMarks, holders } from '../rules/voidspawn';
@@ -33,6 +34,7 @@ import { useSiegeSettle } from './training/useSiegeSettle';
 /** End the current round on a copy of the campaign (the spread is random, so it's rolled once, here) and store the result. */
 export function useEndRound() {
   const { update } = useStore();
+  const { isGm, email } = useCloud();
   // Ends the round on the latest campaign in the store, so a change made since the page last drew isn't lost.
   // `before`: last things done to the round as it closes (the auto-ender makes the locked-in moves still waiting).
   // `only`: end it only if this is still the round being played (another device may have ended it since).
@@ -42,7 +44,8 @@ export function useEndRound() {
       if (!d.campaign || (only !== undefined && currentRound(d.campaign) !== only)) return;
       before?.(d.campaign, d.forces);
       // Kept for "Undo this round end": the copy is read off the state before the round ends (it is written later).
-      void keepSafetyCopy({ ...d, campaign: { ...d.campaign, updatedAt: nowIso() } });
+      // The signed-in GM's device keeps one whichever device ends the round (cloud/CloudSync.tsx), so not here too.
+      if (!(isGm && email)) void keepSafetyCopy({ ...d, campaign: { ...d.campaign, updatedAt: nowIso() } });
       const r = endRound(d.campaign, Math.random, undefined, d.forces, d.books);
       d.campaign.updatedAt = nowIso();
       out = { r, c: d.campaign };
@@ -86,16 +89,29 @@ export function useCloseRound(c: Campaign, sealed: ReturnType<typeof useSealedOr
     const R = currentRound(c);
     if (!cloud.email || !sealed.online) return end(undefined, R);
     if (!fb || round === undefined) throw new Error('the orders are still loading, try again in a moment');
-    const ordersRound = current?.round;
-    // Read the orders before the claim moves them on (a revealed round's are only readable until then).
+    if (current && !sameSide(current, c.wentBack)) throw new Error('the orders are still following the campaign back, try again in a moment');
+    const ask = { campaignId: c.id, campaignRound: R + 1, wentBack: c.wentBack };
+    const ordersRound = current ? ordersNumber(current, R) : undefined;
+    // Read the orders before the claim moves them on (a revealed round's are only readable until then). The GM's device
+    // opens everyone's up for that, only once the cloud says this round can be ended, and hides them again if it isn't.
     let open = revealed;
-    if (current && !open && cloud.isGm) {
-      await fb.setRound({ ...current, revealed: true });
-      open = true;
+    let ending: string | undefined;
+    let claimed = false;
+    let all: PlayerOrders[] = [];
+    try {
+      if (current && !open && cloud.isGm) {
+        ending = `${nowIso()} ${uid()}`;
+        const opened = await fb.openOrdersToEnd(ask, ending);
+        if (!opened) return false;
+        open = opened.revealed;
+      }
+      if (ordersRound !== undefined) all = await fb.fetchOrders(open);
+      claimed = await fb.claimOrdersRound(ask);
+    } finally {
+      if (ending && !claimed) await fb.closeAgain(ending).catch((err) => console.error('Hiding the orders again failed:', err));
     }
-    const all = ordersRound !== undefined ? await fb.fetchOrders(open) : [];
+    if (!claimed) return false;
     const own = orders.filter((o) => !o.locked && o.email === cloud.email && !all.some((x) => x.email === o.email));
-    if (!(await fb.claimOrdersRound(c.id, R + 1))) return false;
     return end((cc, forces) => {
       if (ordersRound === undefined) return;
       const counting = countingOrders(all, ordersRound, revealed);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeCampaignJson } from '../cloud/mergeCampaign';
-import { newForce } from './factory';
+import { newForce, newUnit } from './factory';
 import { rawBackup } from './io';
 import { readSaved } from './loadState';
 import { restoreOwn } from './restore';
@@ -21,6 +21,24 @@ describe('reading a save', () => {
     expect(r.state?.campaign).toBeUndefined();
     expect(r.state?.books.length).toBe(2);
     expect(r.lost).toEqual(['the force B', 'some finished battles', 'the campaign']);
+  });
+  it('leaves out only the damaged unit or field of a force', () => {
+    const f = { ...newForce('A'), relicVault: 'x', wins: null, units: [newUnit({ name: 'Vey' }), null, { name: 'no id' }, { ...newUnit({ name: 'Kor' }), relics: 5, xp: 'x' }] };
+    const { state: s, lost, mended } = readSaved(JSON.stringify({ ...state(), forces: [newForce('B'), f] }));
+    expect(s?.forces.map((x) => x.name)).toEqual(['B', 'A']);
+    const got = s!.forces[1];
+    expect(got.units.map((u) => u.name)).toEqual(['Vey', 'Kor']);
+    expect(got.units[1]).toMatchObject({ relics: [], xp: 0 });
+    expect(got).toMatchObject({ wins: 0 });
+    expect(got.relicVault).toBeUndefined();
+    expect(lost).toEqual(['2 units of A', 'some details of A', 'some details of Kor in A']);
+    expect(mended).toEqual([got.id]);
+  });
+  it('mends a force of an old version too, and a damaged weapon', () => {
+    const u = newUnit({ name: 'Vey', weapons: [{ id: 'w', name: 'Rifle', count: 1, range: 24, attacks: 1, rules: null, traits: [{ id: 't', name: 'Poison', unique: false }, 7] }] as never });
+    const { state: s, lost } = readSaved(JSON.stringify({ ...state(), forces: [{ ...newForce('A'), rulesVersion: 1, units: [u] }] }));
+    expect(s?.forces[0].units[0].weapons[0]).toMatchObject({ rules: [], traits: [{ name: 'Bane' }] });
+    expect(lost).toEqual(['some details of Vey in A']);
   });
   it('reads a sound one in full, and nothing of one cut short', () => {
     expect(readSaved(JSON.stringify(state())).lost).toEqual([]);

@@ -1,7 +1,7 @@
 import type { Campaign, Force, Siege } from '../model/types';
 import { currentRound } from './nexus';
 import { foughtFor, type Attack } from './orders';
-import { attackTableOnly } from './zone/eligible';
+import { attackTableOnly } from './attackTable';
 
 // Sieges: an attack that has to be played at the table (the Voidspawn, a home challenge, a battle between players) and
 // isn't played in its round doesn't lapse straight away. Its detachment stays pinned outside the sector, attacking it

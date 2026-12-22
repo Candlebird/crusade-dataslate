@@ -114,6 +114,18 @@ describe('loading saved data', () => {
     expect(render().state.books.length).toBe(2);
   });
 
+  it('keeps a force with a damaged unit, tells the player, and lets the cloud copy go first', () => {
+    const f = { ...newForce('Mine'), owner: 'me@x', units: [null] };
+    const raw = JSON.stringify({ ...baseState(), forces: [f] });
+    storage.set(KEY, raw);
+    storage.set('crusade-dataslate:bases:me@x', JSON.stringify({ [`forces/${f.id}`]: { h: 'agreed' }, 'forces/other': { h: 'o' } }));
+    const { state } = render();
+    expect(state.forces[0]).toMatchObject({ name: 'Mine', units: [] });
+    expect(state.forces[0].updatedAt < '1971').toBe(true);
+    expect(saveHealth().damaged).toMatchObject({ lost: ['a unit of Mine'], raw, kept: true });
+    expect(JSON.parse(storage.get('crusade-dataslate:bases:me@x')!)).toEqual({ [`forces/${f.id}`]: { h: 'damaged' }, 'forces/other': { h: 'o' } });
+  });
+
   it('brings old saved data up to date: forces, the tracked battle and missing settings', () => {
     const f = newForce('Old');
     f.rulesVersion = 1;

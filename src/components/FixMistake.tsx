@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useClashes } from '../cloud/clashes';
 import { useCloud } from '../cloud/CloudSync';
+import { ClashModal } from '../cloud/SyncLine';
 import { nowIso } from '../model/factory';
 import { restoreCampaign } from '../model/restore';
 import { downloadSafetyCopy, keepSafetyCopy, listSafetyCopies, safetyCopyCampaign, type SafetyCopy } from '../model/safetyCopies';
@@ -7,24 +9,27 @@ import { useStore } from '../model/store';
 import type { Campaign } from '../model/types';
 import { currentRound } from '../rules/nexus';
 import { roundEndCopy, undoneRound, undoRoundCheck } from '../rules/rounds';
-import { lockedIn, useSealedOrders } from './NexusOrders';
+import { lockedIn, useSealedOrders } from './sealedOrders';
 import { confirmAction, Panel, toast } from './ui';
 
 const when = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** GM only: take back the last round end, or go back to one of the safety copies this device keeps. */
 export default function FixMistake({ c }: { c: Campaign }) {
-  const { state, update } = useStore();
+  const { state, current: now, update } = useStore();
   const cloud = useCloud();
-  const { online, current, revealed, declared } = useSealedOrders(c);
-  const [copies, setCopies] = useState<(SafetyCopy & { was: Campaign })[]>();
+  const { online, current, declared } = useSealedOrders(c);
+  /** `was` is missing when that copy can't be read; it can still be downloaded. */
+  const [copies, setCopies] = useState<(SafetyCopy & { was?: Campaign })[]>();
+  const kept = useClashes(cloud.email ?? null);
+  const [choosing, setChoosing] = useState(false);
   const [why, setWhy] = useState<string[]>([]);
   const round = currentRound(c);
 
   const load = useCallback(async () => {
     try {
       const list = await listSafetyCopies();
-      setCopies(await Promise.all(list.map(async (x) => ({ ...x, was: await safetyCopyCampaign(x.id) }))));
+      setCopies(await Promise.all(list.map(async (x) => ({ ...x, was: await safetyCopyCampaign(x.id).catch(() => undefined) }))));
     } catch (err) {
       console.error('Could not read the safety copies', err);
       setCopies([]);
@@ -38,17 +43,17 @@ export default function FixMistake({ c }: { c: Campaign }) {
   }, [load, round]);
 
   if (cloud.email && !cloud.isGm) return null;
-  const own = copies?.filter((x) => x.was.id === c.id) ?? [];
-  const last = copies && roundEndCopy(c, copies.map((x) => ({ ...x, campaign: x.was, name: x.campaign })));
+  const own = copies?.filter((x) => !x.was || x.was.id === c.id) ?? [];
+  const last = copies && roundEndCopy(c, copies.flatMap(({ was, ...x }) => (was ? [{ ...x, campaign: was, name: x.campaign }] : [])));
 
   /** Keeps a copy of things as they are, so going back can itself be taken back. */
   const keepNow = async () => {
-    const ok = await keepSafetyCopy(state);
+    const ok = await keepSafetyCopy(now());
     if (!ok) toast("Couldn't keep a copy on this device, so nothing was changed.", 'error');
     return ok;
   };
-  const restore = async (was: Campaign) => {
-    if (!(await keepNow())) return false;
+  const restore = async (was: Campaign, still = () => true) => {
+    if (!(await keepNow()) || !still()) return false;
     update((d) => restoreCampaign(d, was, nowIso()));
     await load();
     return true;
@@ -57,12 +62,18 @@ export default function FixMistake({ c }: { c: Campaign }) {
   const undo = async () => {
     if (!last) return;
     if (cloud.email && (!online || !current)) return setWhy(['The orders are not loaded yet, so there is no telling who has locked in. Try again when you are connected.']);
-    const locks = current && !revealed ? lockedIn(c, state.forces, declared, current.round) : undefined;
-    const check = undoRoundCheck(c, last.campaign, state.forces, locks?.expected.filter(locks.isDeclared).length ?? 0);
-    setWhy(check.blocked);
+    const locks = current ? lockedIn(c, state.forces, declared, current.round) : undefined;
+    /** Asked again just before going back: someone's change may arrive while the question is up. */
+    const look = () => {
+      const s = now();
+      const found = undoRoundCheck(s.campaign ?? c, last.campaign, s.forces, locks?.expected.filter(locks.isDeclared).length ?? 0);
+      setWhy(found.blocked);
+      return found;
+    };
+    const check = look();
     if (check.blocked.length) return;
     if (!confirmAction(`Undo the end of round ${round - 1}?\n\nThe campaign goes back to the copy made ${when(last.at)}, and round ${round - 1} starts its week again today. Also going back:\n- ${check.lost.join('\n- ')}\n\nForces are not changed. A copy of things as they are now is kept first.`)) return;
-    if (await restore(undoneRound(last.campaign))) toast(`Round ${round - 1} is open again.`);
+    if (await restore(undoneRound(last.campaign), () => !look().blocked.length)) toast(`Round ${round - 1} is open again.`);
   };
 
   return (
@@ -82,21 +93,29 @@ export default function FixMistake({ c }: { c: Campaign }) {
           )}
         </>
       )}
-      <h4>Safety copies</h4>
+      <h4 style={{ marginTop: 16 }}>Safety copies</h4>
       <p className="muted small">This device keeps the last few, one from before each round ends. A copy puts back the campaign, not forces.</p>
       <ul className="fix-copies">
         {own.map((x) => (
           <li key={x.id}>
-            <span className="grow">Round {x.round} <span className="muted small">{when(x.at)}</span></span>
+            <span className="grow">Round {x.round} <span className="muted small">{when(x.at)}{!x.was && ', damaged: it can only be downloaded'}</span></span>
             <button className="small tap" onClick={() => downloadSafetyCopy(x).catch(() => toast('That copy could not be read.', 'error'))}>Download</button>
-            <button className="small tap" onClick={async () => {
-              if (!confirmAction(`Put the campaign back to round ${x.round}, as it was ${when(x.at)}? Everything recorded in the campaign since then goes, for everyone. A copy of things as they are now is kept first.`)) return;
+            {x.was && <button className="small tap" onClick={async () => {
+              if (!x.was || !confirmAction(`Put the campaign back to round ${x.round}, as it was ${when(x.at)}? Everything recorded in the campaign since then goes, for everyone. A copy of things as they are now is kept first.`)) return;
               if (await restore(x.was)) toast(`The campaign is back to the copy from ${when(x.at)}.`);
-            }}>Restore</button>
+            }}>Restore</button>}
           </li>
         ))}
       </ul>
       <button onClick={async () => { if (await keepNow()) { await load(); toast('Safety copy kept.'); } }}>Save a safety copy now</button>
+      {kept.length > 0 && (
+        <>
+          <h4 style={{ marginTop: 16 }}>Changes that were not taken</h4>
+          <p className="muted small">Your changes that the campaign did not accept, or that clashed with a newer one. They stay on this device until you choose.</p>
+          <button onClick={() => setChoosing(true)}>Look at {kept.length === 1 ? 'the change' : `the ${kept.length} changes`}</button>
+        </>
+      )}
+      {choosing && kept.length > 0 && cloud.email && <ClashModal me={cloud.email} clashes={kept} onClose={() => setChoosing(false)} />}
     </Panel>
   );
 }

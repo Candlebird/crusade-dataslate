@@ -14,7 +14,7 @@ import { HOLD, countingOrders, digsIn, myDetachments, parsePick, playedDetachmen
 import { overrunBlock } from '../rules/overrun';
 import { SIEGE, openSieges, siegeOf } from '../rules/sieges';
 import { standingEffects } from '../rules/standing';
-import { useZoneBattles } from './ZoneFight';
+import { useZoneBattles } from './zoneSaves';
 import { confirmAction, toast } from './ui';
 
 export type Firebase = typeof import('../cloud/firebase');
@@ -47,7 +47,8 @@ export function useSealedOrders(c: Campaign) {
   }, [fb, online]);
 
   // Before the reveal the rules only let you read your own orders and those locked in; afterwards, everyone's.
-  const revealed = !!round?.revealed;
+  // Opened up only for the GM's device to end the round: not a reveal.
+  const revealed = !!round?.revealed && !round.ending;
   useEffect(() => {
     setOrders([]);
     if (!fb || !online || !cloud.email) return;

@@ -3,15 +3,16 @@
  * chooses. Read from storage before each write, so two tabs don't drop each other's.
  */
 import { useSyncExternalStore } from 'react';
-import type { AppState, Force } from '../model/types';
+import type { AppState, Campaign, Force } from '../model/types';
 import { migrateForce } from '../rules/migrate';
-import { MISSIONS_PATH } from './docs';
+import { applyDoc, CAMPAIGN_PATH, CORE_RULES_PATH, fromCloudJson, MISSIONS_PATH, SETTINGS_PATH, sharedSettings, toCloudJson } from './docs';
 import { partAt, putBack } from './mergeForce';
-import { same } from './mergeCampaign';
+import { mergeCampaignJson, same } from './mergeCampaign';
+import { BLUEPRINT_PREFIX } from './paths';
 
 export interface Clash {
   id: string;
-  /** The cloud document: forces/<id>, battles/<id> or shared/missions. */
+  /** The cloud document: forces/<id>, battles/<id>, shared/missions; a refused change: keptWhenRefused too. */
   path: string;
   at: string;
   /** The way to the part both sides changed (cloud/mergeForce.ts); empty: the whole thing. */
@@ -19,6 +20,10 @@ export interface Clash {
   kept: unknown;
   /** What it belongs to, in case that is gone by the time it is chosen. */
   name: string;
+  /** The cloud refused it, and a newer copy took its place here (cloud/sync.ts overwrote). */
+  refused?: true;
+  /** A refused campaign change: the cloud copy it was made from, to tell what was changed. */
+  base?: string;
 }
 
 const key = (email: string) => `crusade-dataslate:clashes:${email}`;
@@ -91,15 +96,28 @@ export function docOf(s: AppState, path: string): unknown {
   const [col, id] = path.split('/');
   if (col === 'forces') return s.forces.find((f) => f.id === id);
   if (col === 'battles') return s.battleHistory?.find((b) => b.id === id);
+  if (col === 'books') return s.books.find((b) => b.uid === id);
+  if (path.startsWith(BLUEPRINT_PREFIX)) return s.blueprints?.find((b) => `${BLUEPRINT_PREFIX}${b.id}` === path);
+  if (path === CAMPAIGN_PATH) return s.campaign;
+  if (path === SETTINGS_PATH) return sharedSettings(s.settings);
+  if (path === CORE_RULES_PATH) return s.coreRules;
   return path === MISSIONS_PATH ? s.customMissions : undefined;
 }
+
+/** What a refused change is kept for: everything people make by hand. */
+export const keptWhenRefused = (path: string): boolean =>
+  path.startsWith('books/') || path.startsWith(BLUEPRINT_PREFIX) || [CAMPAIGN_PATH, SETTINGS_PATH, CORE_RULES_PATH].includes(path);
+
+const NAMES: Record<string, string> = { [MISSIONS_PATH]: 'Your own missions', [SETTINGS_PATH]: 'The house rules', [CORE_RULES_PATH]: 'The core rules' };
+export const docTitle = (path: string, doc: unknown): string => NAMES[path] ?? title(doc) ?? (path === CAMPAIGN_PATH ? 'The campaign' : 'A shared item');
 
 /** The version in use now. */
 export const inUse = (s: AppState, c: Clash): unknown => (c.where.length ? partAt(docOf(s, c.path), c.where) : docOf(s, c.path));
 
 /** Use the kept version instead. 'gone': its place is gone; 'theirs': the force is another player's now. */
-export function applyKept(d: AppState, c: Clash, me: string, at: string): 'done' | 'gone' | 'theirs' {
+export function applyKept(d: AppState, c: Clash, me: string, at: string, isGm = false): 'done' | 'gone' | 'theirs' {
   const [col, id] = c.path.split('/');
+  if (c.refused) return tryAgain(d, c, at, isGm);
   const kept = structuredClone(c.kept);
   const now = docOf(d, c.path);
   if (col === 'forces') {
@@ -128,6 +146,22 @@ export function applyKept(d: AppState, c: Clash, me: string, at: string): 'done'
   return 'done';
 }
 
+/** Makes a refused change again, so it is sent again. */
+function tryAgain(d: AppState, c: Clash, at: string, isGm: boolean): 'done' | 'gone' {
+  if (c.path !== CAMPAIGN_PATH) {
+    const kept = structuredClone(c.kept);
+    if (kept && typeof kept === 'object' && 'updatedAt' in kept) kept.updatedAt = at;
+    applyDoc(d, c.path, kept);
+    return 'done';
+  }
+  // Only what was changed goes back in: the campaign has moved on since.
+  if (!d.campaign || c.base === undefined || d.campaign.id !== (c.kept as Campaign | null)?.id) return 'gone';
+  const images = new Map<string, string>();
+  const { json } = mergeCampaignJson(c.base, toCloudJson(c.kept, images), toCloudJson(d.campaign, images), isGm);
+  d.campaign = { ...fromCloudJson<Campaign>(json, images), updatedAt: at };
+  return 'done';
+}
+
 /** Names for the parts players know; anything else is named from its key. */
 const PARTS: Record<string, string> = {
   xp: 'XP', bp: 'Battle Points', player: 'player name', image: 'picture', ledger: 'log', battleLog: 'battle log', umbraShards: 'Umbra Shards', status: 'state', upgrades: 'upgrades',
@@ -141,7 +175,7 @@ const title = (v: unknown): string | undefined => {
 /** "Iron Guard: Sergeant Vey, notes". */
 export function clashTitle(s: AppState, c: Clash): string {
   const doc = docOf(s, c.path);
-  const name = c.path === MISSIONS_PATH ? 'Your own missions' : title(doc) ?? c.name;
+  const name = NAMES[c.path] ?? title(doc) ?? c.name;
   const parts: string[] = [];
   c.where.forEach((k, i) => {
     if (!k.startsWith('#')) return void parts.push(words(k));

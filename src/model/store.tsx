@@ -12,6 +12,7 @@ import { clawbackDuplicateFeats, clawbackFeats } from '../rules/feats';
 import { canWriteForce } from './owner';
 import { claimGrants, sweepCap } from '../rules/fieldCap';
 import { setSyncBase, syncBase } from './syncBase';
+import { distrustForces } from '../cloud/savedBases';
 
 export { STORAGE_KEY } from './storageKey';
 export { UNREADABLE_KEY } from './saveHealth';
@@ -34,13 +35,16 @@ function load(): AppState {
   seen = raw;
   seenState = null;
   if (!raw) return buildSeedState();
-  const { state, base, lost } = readSaved(raw);
+  const { state, base, lost, mended } = readSaved(raw);
   if (lost.length) {
     // The next save replaces it, so the unread one gets a copy of its own first.
     console.error('Could not read all of the saved data', lost);
     setSaveHealth({ damaged: { lost, raw, kept: keepUnread(raw, nowIso()) } });
   }
   if (!state) return buildSeedState();
+  const partly = state.forces.filter((f) => mended.includes(f.id) && f.owner);
+  distrustForces(partly);
+  for (const f of partly) f.updatedAt = new Date(0).toISOString(); // the cloud's whole copy goes first
   setSyncBase(base);
   const read = { ...state, books: withBuiltinBooks(state.books) };
   if (!lost.length) seenState = read;
