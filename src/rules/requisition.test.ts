@@ -23,9 +23,9 @@ describe('requisitionProblem', () => {
 
   it('refuses a relic that is already held, including by the buyer after a purchase', () => {
     const name = 'Rare Relic';
-    const u = unit({ category: 'Hero' });
+    const u = unit({ category: 'Hero', xp: 90 });
     expect(requisitionProblem(req(name), 10, u, 'Some Relic', heldBy(u))).toBeNull();
-    const after = unit({ category: 'Hero', relics: [{ id: 'r', name: 'Some Relic', tier: 'Rare' }] });
+    const after = unit({ category: 'Hero', xp: 90, relics: [{ id: 'r', name: 'Some Relic', tier: 'Rare' }] });
     expect(requisitionProblem(req(name), 10, after, 'Some Relic', heldBy(after))).toMatch(/Held by/);
   });
 
