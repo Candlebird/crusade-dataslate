@@ -9,7 +9,7 @@ import { applyLateOrders } from '../rules/lateOrders';
 import { countingOrders, resolveMoves, revealOrders, roundStart } from '../rules/orders';
 import { autoRounds, roundDue, roundStartDate } from '../rules/rounds';
 import { SIEGE, openSieges } from '../rules/sieges';
-import { useSealedOrders } from './NexusOrders';
+import { useSealedOrders } from './sealedOrders';
 import { useCloseRound } from './RoundPanel';
 import { toast } from './ui';
 

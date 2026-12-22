@@ -14,7 +14,7 @@ import { HOLD, countingOrders, digsIn, myDetachments, parsePick, playedDetachmen
 import { overrunBlock } from '../rules/overrun';
 import { SIEGE, openSieges, siegeOf } from '../rules/sieges';
 import { standingEffects } from '../rules/standing';
-import { useZoneBattles } from './ZoneFight';
+import { useZoneBattles } from './zoneSaves';
 import { confirmAction, toast } from './ui';
 
 export type Firebase = typeof import('../cloud/firebase');

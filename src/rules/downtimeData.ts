@@ -88,8 +88,6 @@ export interface ExpeditionSite {
   encounters: ExpeditionEncounter[];
 }
 
-export { EXPEDITION_SITES } from './expeditionSites';
-
 // Unit tasks (Nexus Wars): one unit, one task, for the whole round. A unit on a task is busy: it fights in no battle
 // that round, the round's main Battle included. Each takes effect when it's set.
 

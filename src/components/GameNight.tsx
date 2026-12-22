@@ -5,7 +5,7 @@ import { rng } from '../rules/hexmap';
 import { currentRound, factionColor, factionName } from '../rules/nexus';
 import { revealOrders, roundStart } from '../rules/orders';
 import { href } from '../route';
-import { useSealedOrders } from './NexusOrders';
+import { useSealedOrders } from './sealedOrders';
 import { pickTable } from './nightTable';
 import { Panel } from './ui';
 

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { vStale } from '../../rules/versus/cloud';
 import { useCloud } from '../../cloud/CloudSync';
 import type { SkirmishDoc } from '../../rules/skirmish/cloud';
 
@@ -8,6 +7,9 @@ import type { SkirmishDoc } from '../../rules/skirmish/cloud';
 type Firebase = typeof import('../../cloud/firebase');
 let fbp: Promise<Firebase> | null = null;
 export const firebase = () => (fbp ??= import('../../cloud/firebase'));
+/** Is a duel from older rules? Its games' code comes with the first list of duels, so the first screen doesn't wait for it. */
+let stale: typeof import('../../rules/versus/cloud').vStale | undefined;
+const duelRules = async () => void (stale ??= (await import('../../rules/versus/cloud')).vStale);
 
 export function useSkirmishes(): { games: SkirmishDoc[]; ready: boolean; error: string | null; online: boolean } {
   const cloud = useCloud();
@@ -21,7 +23,7 @@ export function useSkirmishes(): { games: SkirmishDoc[]; ready: boolean; error: 
     if (!online || !cloud.email) return;
     let off: (() => void) | undefined;
     let alive = true;
-    firebase().then((fb) => {
+    Promise.all([firebase(), duelRules()]).then(([fb]) => {
       if (!alive) return;
       off = fb.watchSkirmishes(cloud.email!, (docs) => {
         setGames(docs.sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)));
@@ -42,4 +44,4 @@ export function useSkirmishes(): { games: SkirmishDoc[]; ready: boolean; error: 
 }
 
 /** How many duels wait on this player (their move, or a challenge to answer). */
-export const waitingOn = (games: SkirmishDoc[], email: string | null) => games.filter((g) => g.next === email && (g.status === 'active' || g.status === 'invited') && !vStale(g)).length;
+export const waitingOn = (games: SkirmishDoc[], email: string | null) => games.filter((g) => g.next === email && (g.status === 'active' || g.status === 'invited') && !stale?.(g)).length;

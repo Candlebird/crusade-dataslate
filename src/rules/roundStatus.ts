@@ -4,7 +4,7 @@ import { factionForces } from './detachments';
 import { duelReady } from './duels';
 import { comingTonight } from './gameNight';
 import { openOffers } from './heroes';
-import { journalBlock, journalOf, journalStatus } from './journal';
+import { journalBlock, journalOf, journalStatus } from './journalStatus';
 import { ECHOES, activeCrisis, activeEvent, crisisUntil, currentRound, lordById } from './nexus';
 import { assetsOf, claimableRounds } from './rounds';
 import { breaksLeft, echoMarks, holders } from './voidspawn';

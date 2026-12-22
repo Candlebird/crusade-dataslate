@@ -17,7 +17,7 @@ import { GAME_NAMES } from './gameNames';
 import { useSkirmishes, waitingOn } from './skirmish/useSkirmishes';
 import { useWaiting } from './useWaiting';
 import { Icon } from './Icon';
-import { lockedIn, useSealedOrders } from './NexusOrders';
+import { lockedIn, useSealedOrders } from './sealedOrders';
 import { Panel } from './ui';
 import { comingTonight } from '../rules/gameNight';
 

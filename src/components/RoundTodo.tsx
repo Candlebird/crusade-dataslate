@@ -7,7 +7,7 @@ import { autoRounds, roundEndsAt } from '../rules/rounds';
 import { roundStart, foughtFor, myDetachments, revealOrders } from '../rules/orders';
 import { factionStatus, gmTodos, roundTodos, type RoundTodo } from '../rules/roundStatus';
 import { href } from '../route';
-import { lockedIn, useSealedOrders } from './NexusOrders';
+import { lockedIn, useSealedOrders } from './sealedOrders';
 import { Panel, toast } from './ui';
 import FixMistake from './FixMistake';
 import { Glyph, Icon } from './Icon';

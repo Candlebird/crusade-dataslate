@@ -22,7 +22,7 @@ import { localDate, timeLeft } from '../model/date';
 import { useCloud } from '../cloud/CloudSync';
 import { countingOrders, resolveMoves, revealOrders, roundStart } from '../rules/orders';
 import { applyLateOrders, closeRevealedOrders } from '../rules/lateOrders';
-import { useSealedOrders } from './NexusOrders';
+import { useSealedOrders } from './sealedOrders';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 import { breaksLeft, echoMarks, holders } from '../rules/voidspawn';

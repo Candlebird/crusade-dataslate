@@ -11,7 +11,7 @@ import {
   ANOMALY_TABLE, BENEFITS, BUILDINGS, GUARDIAN_LOOT, NEXUS_TECH, TECH_BRANCHES, COMBAT_MANIPULATIONS, ECHOES, ECHO_LORDS, GALACTIC_EVENTS, NEXUS_ROUNDS, SECTOR_MODIFIERS, SECTOR_TYPES, STRATEGIC_ASSETS, UMBRA_SHOP, VOID_TABLE, WARLORDS,
 } from '../rules/nexusData';
 import { CRUSADE_TEXT, NEXUS_TEXT } from '../rules/rulesText';
-import { EXPEDITION_SITES } from '../rules/downtimeData';
+import { EXPEDITION_SITES } from '../rules/expeditionSites';
 import { WORDS } from '../rules/words';
 import { rewardText } from '../rules/downtime';
 import { relicSource } from '../rules/sortie';

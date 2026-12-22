@@ -7,10 +7,11 @@ import type { AppState, Force, Settings } from '../model/types';
 import type { FinishedBattle } from '../rules/tracker';
 import type { LocalDoc } from './sync';
 import { canWriteForce } from '../model/owner';
-import { ZONE_SAVE_PREFIX, type ZoneSave } from '../rules/zone/save';
-import { BLUEPRINT_PREFIX, type Blueprint } from '../rules/training/blueprint';
-import { CLOUD_RUN_PREFIX, cloudRunJson, type CloudRun } from '../rules/training/cloudRun';
-import { WARPATH_RUN_PREFIX, cloudWarpathJson, type CloudWarpath } from '../rules/warpath/cloud';
+import type { ZoneSave } from '../rules/zone/save';
+import type { Blueprint } from '../rules/training/blueprint';
+import type { CloudRun } from '../rules/training/cloudRun';
+import type { CloudWarpath } from '../rules/warpath/cloud';
+import { BLUEPRINT_PREFIX, CLOUD_RUN_PREFIX, WARPATH_RUN_PREFIX, ZONE_SAVE_PREFIX } from './paths';
 
 export const IMG_PREFIX = 'img:';
 
@@ -112,11 +113,11 @@ export function localDocs(state: AppState, who: Who, images: Map<string, string>
   // document size limit).
   for (const r of state.trainingRuns ?? []) {
     if (!r.owner) continue;
-    docs.push({ path: `${CLOUD_RUN_PREFIX}${r.forceId}`, json: cloudRunJson(r), updatedAt: r.updatedAt, canWrite: who.isGm || r.owner === who.email, fields: { owner: r.owner } });
+    docs.push({ path: `${CLOUD_RUN_PREFIX}${r.forceId}`, json: JSON.stringify(r), updatedAt: r.updatedAt, canWrite: who.isGm || r.owner === who.email, fields: { owner: r.owner } });
   }
   for (const r of state.warpathRuns ?? []) {
     if (!r.owner) continue;
-    docs.push({ path: `${WARPATH_RUN_PREFIX}${r.forceId}`, json: cloudWarpathJson(r), updatedAt: r.updatedAt, canWrite: who.isGm || r.owner === who.email, fields: { owner: r.owner } });
+    docs.push({ path: `${WARPATH_RUN_PREFIX}${r.forceId}`, json: JSON.stringify(r), updatedAt: r.updatedAt, canWrite: who.isGm || r.owner === who.email, fields: { owner: r.owner } });
   }
   return docs;
 }

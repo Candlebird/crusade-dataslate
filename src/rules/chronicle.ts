@@ -1,6 +1,6 @@
 import type { Campaign, CampaignEvent, Force, TurnReportLine } from '../model/types';
 import { rememberedBy, visibleTo } from './fog';
-import { journalStatus } from './journal';
+import { journalStatus } from './journalStatus';
 import { ECHOES, eventById, factionName } from './nexus';
 import { reportFor } from './report';
 

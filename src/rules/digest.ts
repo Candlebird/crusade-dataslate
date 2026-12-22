@@ -3,7 +3,7 @@ import { href } from '../route';
 import { gameLine, logFor } from './chronicle';
 import { featInfo } from './feats';
 import { comingTonight } from './gameNight';
-import { journalStatus } from './journal';
+import { journalStatus } from './journalStatus';
 import { activeCrisis, crisisUntil, currentRound, eventById, factionName } from './nexus';
 import { reportFor } from './report';
 import { fieldCap } from './fieldCap';

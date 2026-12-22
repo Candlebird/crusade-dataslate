@@ -22,7 +22,7 @@ import { accrueResearch } from './tech';
 import { buildReport } from './report';
 import { hasPerk, syncWarlords } from './warlords';
 import { localDate } from '../model/date';
-import { siegeAssets } from './training/siegeBoard';
+import { siegeAssets } from './siegeAssets';
 import { runaways } from './runaway';
 
 // Nexus Wars rounds. During a round players fight as many skirmishes as they like (no sector changes hands; a win earns

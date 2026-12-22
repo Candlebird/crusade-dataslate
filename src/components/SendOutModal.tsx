@@ -7,7 +7,8 @@ import type { Campaign, Force, UnitTaskKind } from '../model/types';
 import { unitName } from '../rules/battle';
 import { levelForXp, xpShown } from '../rules/engine';
 import { currentRound } from '../rules/nexus';
-import { EXPEDITION, EXPEDITION_SITES, GARRISON, MENTORING, PROJECT_DIE, PROJECTS, RECON } from '../rules/downtimeData';
+import { EXPEDITION, GARRISON, MENTORING, PROJECT_DIE, PROJECTS, RECON } from '../rules/downtimeData';
+import { EXPEDITION_SITES } from '../rules/expeditionSites';
 import { expeditionNames, expeditionSite, expeditionsLeft, rewardText, scanSite, setOut, shareOf, squadBonus, startExpedition } from '../rules/downtime';
 import { bankRoom } from '../rules/production';
 import {

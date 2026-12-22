@@ -9,7 +9,7 @@ import { useStore } from '../model/store';
 import type { Campaign } from '../model/types';
 import { currentRound } from '../rules/nexus';
 import { roundEndCopy, undoneRound, undoRoundCheck } from '../rules/rounds';
-import { lockedIn, useSealedOrders } from './NexusOrders';
+import { lockedIn, useSealedOrders } from './sealedOrders';
 import { confirmAction, Panel, toast } from './ui';
 
 const when = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

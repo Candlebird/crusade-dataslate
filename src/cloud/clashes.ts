@@ -8,7 +8,7 @@ import { migrateForce } from '../rules/migrate';
 import { applyDoc, CAMPAIGN_PATH, CORE_RULES_PATH, fromCloudJson, MISSIONS_PATH, SETTINGS_PATH, sharedSettings, toCloudJson } from './docs';
 import { partAt, putBack } from './mergeForce';
 import { mergeCampaignJson, same } from './mergeCampaign';
-import { BLUEPRINT_PREFIX } from '../rules/training/blueprint';
+import { BLUEPRINT_PREFIX } from './paths';
 
 export interface Clash {
   id: string;
