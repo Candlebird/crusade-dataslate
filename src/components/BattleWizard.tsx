@@ -131,9 +131,13 @@ function Report({ forceId, battleId, sideId }: Props) {
   // Saved in this browser as it's filled in, so leaving the page doesn't lose it.
   const key = draftKey(forceId, source?.battle.id);
   const [draft] = useState(() => loadDraft(key));
+  // What the tracker filled in as the report opened: saved with the draft, to tell later what the battle has changed.
+  const [prefill, setPrefill] = useState(() => (source ? startInput() : undefined));
   const [input, setInput] = useState<BattleInput>(() => {
-    if (!draft) return startInput();
-    return mergeDraft(draft.blank ? restartInput(initialInput(f, forceTotals(f, state.settings).bp), draft.input, []) : startInput(), draft.input);
+    if (!draft) return prefill ?? startInput();
+    if (draft.blank) return mergeDraft(restartInput(initialInput(f, forceTotals(f, state.settings).bp), draft.input, []), draft.input);
+    // Drafted mid-game: the battle's final result, losses and kills come in over the old ones.
+    return mergeDraft(prefill ?? startInput(), draft.input, prefill && { before: draft.prefill });
   });
   const [blank, setBlank] = useState(!!draft?.blank);
   const [chosenStep, setStep] = useState(draft?.step ?? 0);
@@ -143,8 +147,8 @@ function Report({ forceId, battleId, sideId }: Props) {
   const [restarts, setRestarts] = useState(0);
   const [applied, setApplied] = useState<{ outcome: BattleOutcome; recordId: string } | null>(null);
   useEffect(() => {
-    if (dirty && !applied) saveDraft(key, { input, step: chosenStep, blank });
-  }, [key, dirty, applied, input, chosenStep, blank]);
+    if (dirty && !applied) saveDraft(key, { input, step: chosenStep, blank, prefill });
+  }, [key, dirty, applied, input, chosenStep, blank, prefill]);
   // Steps with nothing to do are left out: no death rolls when nothing died, no reward rolls on a Solo patrol.
   const steps = STEPS.map((_, i) => i).filter((i) =>
     (i !== 2 || Object.values(input.units).some((r) => r.in && r.destroyed)) && (i !== 3 || !input.patrol));
@@ -198,7 +202,9 @@ function Report({ forceId, battleId, sideId }: Props) {
   const goStep = (i: number) => { setStep(i); setDirty(true); window.scrollTo(0, 0); };
   const startAgain = () => {
     clearDraft(key);
-    setInput(startInput());
+    const next = startInput();
+    setPrefill(source ? next : undefined);
+    setInput(next);
     setBlank(false);
     setStep(0);
     setDirty(false);
