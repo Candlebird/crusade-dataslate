@@ -1,3 +1,4 @@
+import type { Expedition } from '../rules/downtime';
 import type { Category, RelicTier } from '../rules/data';
 import type { MissionDef } from '../rules/missions';
 import type { FinishedBattle, TrackedBattle } from '../rules/tracker';
@@ -163,13 +164,15 @@ export interface ForceNexus {
   usedUnits?: { round: number; ids: string[] };
   /** The Expedition site the force's last Scan found (rules/downtime.ts scanSite): locked in until an Expedition there is recorded. */
   expeditionScan?: string;
+  /** An Expedition under way, saved after every step so a reload can resume it; gone once it is recorded. */
+  run?: Expedition;
   /** Expeditions this force recorded in a round: the faction shares EXPEDITION.perFaction a round (rules/downtime.ts expeditionsLeft). */
   expeditions?: { round: number; n: number };
   /** Settled Nexus Duels whose Umbra Shards and relics this force has paid or collected. */
   duelsPaid?: string[];
   /** Crossroads Journals whose Warlord rewards (or costs) this force has taken. */
   journalsPaid?: string[];
-  /** Units on a downtime task this round (rules/tasks.ts): busy, they fight in no battle, the round's main Battle included. */
+  /** Units on a downtime task this round (rules/tasks.ts): busy, they come to any battle that round Battle-Worn. */
   tasks?: { round: number; units: Record<string, UnitTaskKind> };
   /** Relics forged by a Project, not taken yet: each makes one relic of its tier free in the Requisition shop. */
   forged?: ('Common' | 'Rare')[];

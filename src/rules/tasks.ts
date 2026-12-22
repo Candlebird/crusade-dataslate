@@ -25,8 +25,16 @@ export const unitsBusy = (f: Force, c: Campaign | undefined) => Object.keys(task
 
 /** Units that can still be set to a task: active, and not in a game, an Expedition or another task this round. */
 export function freeUnits(f: Force, c: Campaign): Unit[] {
-  const used = new Set(unitsUsed(f, c));
+  const used = new Set([...unitsUsed(f, c), ...(f.nexus?.run?.squad ?? [])]);
   return f.units.filter((u) => u.status === 'active' && !used.has(u.id));
+}
+
+/** Why an active unit can't be sent out now, or undefined when it can. The one reason shown for any job. */
+export function busyReason(f: Force, c: Campaign, unitId: string): string | undefined {
+  if (f.nexus?.run?.squad.includes(unitId)) return 'Out on an Expedition.';
+  const task = tasksOf(f, c)[unitId];
+  if (task) return `Busy with ${TASK_NAMES[task]} this round.`;
+  return unitsUsed(f, c).includes(unitId) ? 'Already went out this round.' : undefined;
 }
 
 /** Throws unless the unit can still be set to a task this round. */

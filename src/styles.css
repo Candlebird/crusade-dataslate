@@ -2266,3 +2266,6 @@ button.shop-item .grow { display: flex; flex-direction: column; }
 .spend-get { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.3rem 0.8rem; margin: 0; }
 .spend-get dt { color: var(--muted); }
 .spend-get dd { margin: 0; }
+
+.send-jobs { flex-wrap: wrap; }
+.send-why { font-size: 0.85rem; color: var(--warn); }
