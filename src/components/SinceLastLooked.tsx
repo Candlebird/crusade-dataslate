@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCloud } from '../cloud/CloudSync';
 import { useStore } from '../model/store';
 import { digest, freshItems, loadSeen, saveSeen } from '../rules/digest';
+import { href } from '../route';
 import { Panel } from './ui';
 import { Glyph } from './Icon';
 
 const SHOWN = 8;
 
-/** Since You Last Looked (the home page): the news you haven't marked seen, each a link to the thing itself. */
+/** Last round (the home page): its turn report, and the news you haven't marked seen, each a link to the thing itself. */
 export default function SinceLastLooked() {
   const { state } = useStore();
   const cloud = useCloud();
@@ -27,14 +28,17 @@ export default function SinceLastLooked() {
   }, [seen, items]);
 
   const fresh = seen ? freshItems(items, seen) : [];
-  if (fresh.length === 0) return null;
+  const last = c?.reports?.[c.reports.length - 1];
+  const link = last && !fresh.some((i) => i.key === `report:${last.round}`) ? last.round : undefined;
+  if (fresh.length === 0 && link === undefined) return null;
   const markSeen = () => {
     const keys = items.map((i) => i.key);
     saveSeen(keys);
     setSeen(new Set(keys));
   };
   return (
-    <Panel id="home.digest" title="Since you last looked" extra={<button onClick={markSeen}>Mark all seen</button>}>
+    <Panel id="home.digest" title="Last round" extra={fresh.length > 0 && <button onClick={markSeen}>Mark all seen</button>}>
+      {link !== undefined && <p><a href={href.campaign('map', 'report')}>Round {link}'s turn report</a>{fresh.length === 0 && <span className="muted"> · nothing new since you last looked</span>}</p>}
       <ul className="report">
         {(all ? fresh : fresh.slice(0, SHOWN)).map((i) => (
           <li key={i.key}><span className="report-icon"><Glyph g={i.icon} /></span><a href={i.href}>{i.text}</a></li>

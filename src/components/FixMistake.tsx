@@ -31,7 +31,11 @@ export default function FixMistake({ c }: { c: Campaign }) {
     }
   }, []);
   // A copy is taken as the round ends, so look again when the round changes.
-  useEffect(() => { void load(); }, [load, round]);
+  useEffect(() => {
+    void load();
+    const again = setTimeout(() => void load(), 1500); // the write may still be under way
+    return () => clearTimeout(again);
+  }, [load, round]);
 
   if (cloud.email && !cloud.isGm) return null;
   const own = copies?.filter((x) => x.was.id === c.id) ?? [];
