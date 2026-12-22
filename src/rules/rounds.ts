@@ -501,7 +501,7 @@ export function undoRoundCheck(now: Campaign, copy: Campaign, forces: Force[], l
   if (!same(now.journals, copy.journals)) blocked.push('A Crossroads Journal has moved on since.');
   if (!same(now.duels, copy.duels)) blocked.push('A Nexus Duel has changed since.');
   if (Object.keys(now.assetsSpent ?? {}).length) blocked.push('A Strategic Asset has been used since.');
-  if (lockedIn > 0) blocked.push(`${lockedIn} faction${lockedIn === 1 ? ' has' : 's have'} already locked in orders for round ${ended + 1}.`);
+  if (lockedIn > 0) blocked.push(`${lockedIn} detachment${lockedIn === 1 ? ' has' : 's have'} already locked in orders for round ${ended + 1}.`);
   if (forces.some((f) => (f.nexus?.claimedRound ?? 0) >= ended)) blocked.push(`A force has already collected its income for round ${ended}.`);
 
   for (const f of now.factions) {
@@ -517,6 +517,7 @@ export function undoRoundCheck(now: Campaign, copy: Campaign, forces: Force[], l
 
   if (now.gameNight?.round === currentRound(now) && now.gameNight.coming.length) lost.push('Game night answers for the new round');
   if (!same(now.siegeBoard, copy.siegeBoard) || !same(now.sortieBoard, copy.sortieBoard)) lost.push('Siege and Sortie scores since the copy');
+  lost.push(`Orders saved for round ${ended + 1} but not locked in`);
   lost.push('Any map or settings changes made since');
   return { blocked, lost };
 }

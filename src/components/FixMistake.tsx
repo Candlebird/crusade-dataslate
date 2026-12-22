@@ -18,7 +18,7 @@ const when = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeri
 export default function FixMistake({ c }: { c: Campaign }) {
   const { state, current: now, update } = useStore();
   const cloud = useCloud();
-  const { online, current, revealed, declared } = useSealedOrders(c);
+  const { online, current, declared } = useSealedOrders(c);
   /** `was` is missing when that copy can't be read; it can still be downloaded. */
   const [copies, setCopies] = useState<(SafetyCopy & { was?: Campaign })[]>();
   const kept = useClashes(cloud.email ?? null);
@@ -62,7 +62,7 @@ export default function FixMistake({ c }: { c: Campaign }) {
   const undo = async () => {
     if (!last) return;
     if (cloud.email && (!online || !current)) return setWhy(['The orders are not loaded yet, so there is no telling who has locked in. Try again when you are connected.']);
-    const locks = current && !revealed ? lockedIn(c, state.forces, declared, current.round) : undefined;
+    const locks = current ? lockedIn(c, state.forces, declared, current.round) : undefined;
     /** Asked again just before going back: someone's change may arrive while the question is up. */
     const look = () => {
       const s = now();

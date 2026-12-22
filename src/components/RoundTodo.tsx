@@ -86,7 +86,15 @@ export function GmChecklist({ c }: { c: Campaign }) {
   const lateNames = late.map((f) => `${f.name}${f.player ? ` (${f.player})` : ''}`).join(', ');
   const ends = autoRounds(c) ? roundEndsAt(c) : undefined;
   const coming = c.gameNight?.round === round ? rows.filter((r) => r.coming).length : undefined;
-  const toPanel = (id: string) => () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  /** Goes to a panel further down: opened if it's folded, with the keyboard on it. */
+  const toPanel = (id: string) => () => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const fold = el.querySelector<HTMLButtonElement>('.fold');
+    if (el.classList.contains('collapsed')) fold?.click();
+    fold?.focus({ preventScroll: true });
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const remind = async () => {
     const text = `Reminder: lock in your orders for round ${round}. Still waiting on: ${lateNames}.`
       + (ends ? ` The round ends ${ends.toLocaleDateString('en-GB', { weekday: 'long' })} at midnight.` : '');
@@ -127,7 +135,7 @@ export function GmChecklist({ c }: { c: Campaign }) {
           <a className="btn small tap" href={href.settings()}>Accept or deny</a>)}
         {line('night', coming !== undefined, coming === undefined ? 'Game night: not planned for this round.' : `Game night: ${coming} coming.`,
           <a className="btn small tap" href={href.campaign('night')}>Game night</a>)}
-        {round > 1 && line('report', true, `What happened: the round ${round - 1} report.`,
+        {c.reports?.some((r) => r.round === round - 1) && line('report', true, `What happened: the round ${round - 1} report.`,
           <button className="small tap" onClick={toPanel('turn-report')}>Show it</button>)}
         {line('fix', true, 'Something went wrong?', <button className="small tap" onClick={toPanel('fix-mistake')}>Fix a mistake</button>)}
       </ul>
