@@ -79,4 +79,13 @@ Battle Brothers [5] Q3+ D3+ | 170pts | Fearless
     expect(units[0].weapons.map((w) => w.name)).toEqual(['Heavy Pistol', 'CCW']);
     expect(units[1].weapons[0]).toMatchObject({ name: 'Rifle', count: 5, range: 24 });
   });
+
+  it('adds as many units as a leading "2x" says, each with the weapons', () => {
+    const units = parseTextList(`2x Battle Brothers [5] Q3+ D3+ | 170pts | Fearless
+5x Rifle (24", A1), 5x CCW (A1)
+Force Commander [1] Q3+ D3+ | 65pts | Hero`);
+    expect(units.map((u) => u.name)).toEqual(['Battle Brothers', 'Battle Brothers', 'Force Commander']);
+    expect(units[1]).toMatchObject({ cost: 170, size: 5 });
+    expect(units[1].weapons.map((w) => w.name)).toEqual(['Rifle', 'CCW']);
+  });
 });

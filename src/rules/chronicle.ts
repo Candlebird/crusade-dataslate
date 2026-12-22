@@ -48,6 +48,12 @@ export function gameLine(c: Campaign, e: CampaignEvent): Pick<ChronicleEntry, 'i
   if (e.marauder) return { icon: '🏴', text: `${factionName(c, e.attacker)} fought ${e.marauder.name} at ${at}: ${e.winner === e.attacker ? 'the band is broken' : 'the Marauders held'}.` };
   if (e.spread) return { icon: '☣', text: `The ${ECHOES.name} spread to ${at}${isFaction(c, e.defender) ? ` from ${factionName(c, e.defender)}` : ''}.` };
   const loot = e.loot ? ` Looted ${e.loot.name}.` : '';
+  // A raid never takes the sector: a win only cuts its garrison.
+  if (e.raid) {
+    const cut = e.winner === e.attacker && e.raid.cut ? `: its garrison is cut by ${Math.round(e.raid.cut * 100)}%` : '';
+    const result = !e.winner ? 'fought to a draw' : e.winner === e.attacker ? `won${cut}` : 'was beaten off';
+    return { icon: e.winner === e.attacker ? '⚔' : e.winner ? '🛡' : '⚖', text: `${factionName(c, e.attacker)} raided ${at} and ${result}.${loot}` };
+  }
   if (!e.winner) return { icon: '⚖', text: `${at}: ${factionName(c, e.attacker)} and ${factionName(c, e.defender)} fought to a draw.` };
   if (e.winner === e.attacker) return { icon: '⚔', text: `${factionName(c, e.attacker)} took ${at} from ${factionName(c, e.defender)}.${loot}` };
   return { icon: '🛡', text: `${factionName(c, e.defender)} held ${at} against ${factionName(c, e.attacker)}.` };

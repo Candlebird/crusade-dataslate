@@ -286,9 +286,11 @@ export interface TextUnit {
 /**
  * Parse Army Forge's plain-text list export. Unit header lines look like
  * `Force Commander [1] Q3+ D3+ | 65pts | Hero, Tough(3)`; the following line(s) hold weapons.
+ * A leading "2x " means that many separate units, each with the line's cost and weapons.
  */
 export function parseTextList(text: string): TextUnit[] {
   const units: TextUnit[] = [];
+  const copies: number[] = [];
   let cur: TextUnit | null = null;
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -309,6 +311,7 @@ export function parseTextList(text: string): TextUnit[] {
         weapons: [],
       };
       units.push(cur);
+      copies.push(Number(head[1].match(/^(\d+)x\s/)?.[1] ?? 1));
       continue;
     }
     if (cur) {
@@ -318,5 +321,5 @@ export function parseTextList(text: string): TextUnit[] {
       }
     }
   }
-  return units;
+  return units.flatMap((u, i) => Array.from({ length: Math.max(1, copies[i]!) }, () => ({ ...u })));
 }

@@ -36,6 +36,11 @@ describe('gameLine', () => {
     expect(gameLine(c, game({ winner: 'A' })).text).toBe('Alpha held Middle against Bravo.');
     expect(gameLine(c, game({ winner: '' })).icon).toBe('⚖');
   });
+  it('tells a raid as a raid: the sector is never taken', () => {
+    const c = campaign();
+    expect(gameLine(c, game({ raid: { cut: 0.1 } })).text).toBe('Bravo raided Middle and won: its garrison is cut by 10%.');
+    expect(gameLine(c, game({ winner: 'A', raid: { cut: 0 } })).text).toBe('Bravo raided Middle and was beaten off.');
+  });
 });
 
 describe('logFor', () => {
