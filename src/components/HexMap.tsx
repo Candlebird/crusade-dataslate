@@ -392,6 +392,20 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     const under = hex ? hex.bottom + 12 - sheetRef.current.offsetTop : 0;
     if (under > 0) window.scrollBy({ top: under, behavior: 'smooth' });
   }, [sheet, sel]);
+  // Phones: a sheet opened from the keyboard takes focus. :focus-visible leaves taps alone.
+  useEffect(() => {
+    const el = sheetRef.current;
+    const from = document.activeElement;
+    if (!sheet || !el || getComputedStyle(el).position !== 'fixed' || el.contains(from) || !from?.matches(':focus-visible')) return;
+    el.querySelector<HTMLButtonElement>('.sheet-close')?.focus({ preventScroll: true });
+  }, [sheet, sel]);
+  // Closing the phone sheet puts focus back on the picked hex, so it isn't left on something hidden.
+  const closeSheet = () => {
+    const el = sheetRef.current;
+    if (sheet && sel && el && getComputedStyle(el).position === 'fixed')
+      svgRef.current?.querySelector<SVGElement>(`.hex[data-q="${sel.q}"][data-r="${sel.r}"]`)?.focus({ preventScroll: true });
+    setSheet(false);
+  };
 
   const resize = (cols: number, rows: number) =>
     setC((d) => {
@@ -472,7 +486,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
         <p className="muted small map-hint">{hint}</p></>}
 
         {giving && <SquadTray c={c} orders={orders!} squad={squad} onSquad={pickCard} />}
-        <div className="map-wrap" onKeyDown={(e) => { if (e.key === 'Escape') setSheet(false); }}>
+        <div className="map-wrap" onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) closeSheet(); }}>
           <div className="map-view">
             <svg
               ref={svgRef}
@@ -536,7 +550,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
             {!sel && !shown && <SideIntro c={c} unplaced={gm ? unplaced : []} />}
             {sel && (
               <section ref={sheetRef} className={`sector-sheet${sheet ? ' open' : ''}`} aria-label={selSector && selSight !== 'hidden' ? selSector.name : 'Picked hex'}>
-                <button className="icon tap sheet-close" aria-label="Close" onClick={() => setSheet(false)}><Icon name="l:x" /></button>
+                <button className="icon tap sheet-close" aria-label="Close" onClick={closeSheet}><Icon name="l:x" /></button>
                 {selSector && selSight !== 'hidden' && (editing && gm
                   ? <SectorEditor c={c} s={selSector} setSector={(fn) => setSector(selSector.id, fn)} setC={setC} onDone={() => setEditing(false)} onDeleted={() => setSel(null)} />
                   : <SectorView c={c} s={selSector} sight={selSight!} gm={gm} viewer={viewAs} setC={setC}
@@ -581,7 +595,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
           {sidesOf(c).map((f) => <span key={f.id}><i className="swatch" style={{ background: f.color }} /> {f.name}</span>)}
         </div>
         </details>
-        <button className="small ghost map-save" onClick={exportPng} data-tip="Download the whole map as a picture">Save the map as a picture</button>
+        <button className="small ghost tap map-save" onClick={exportPng} data-tip="Download the whole map as a picture">Save the map as a picture</button>
       </section>
       {genOpen && <GenerateDialog c={c} setC={setC} onClose={() => setGenOpen(false)} />}
     </>

@@ -326,6 +326,7 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
           <Panel
             id="unit.xp"
             title="Experience"
+            fold={false}
             extra={
               <span className="row">
                 <span className="muted small" data-tip="Each level buys one trait, weapon trait or relic (a hero's first relic doesn't need one)">{used} of {earned} upgrade{earned === 1 ? '' : 's'} used</span>
@@ -352,6 +353,8 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
           <Panel
             id="unit.traits"
             title="Traits"
+            fold={u.upgrades.length > 4}
+            empty={!u.upgrades.length && 'No traits yet.'}
             extra={
               <div className="row">
                 <span className="muted small">{normalCount}/{MAX_NORMAL_TRAITS} normal · {uniqueCount}/{MAX_UNIQUE_TRAITS} unique</span>
@@ -359,7 +362,6 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
               </div>
             }
           >
-            {u.upgrades.length === 0 && <p className="muted small">No traits yet.</p>}
             {u.upgrades.map((up, i) => !edit ? (
               <div key={up.id} className="list-item">
                 <div className="grow">
@@ -463,13 +465,14 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
           <Panel
             id="unit.weapons"
             title="Weapons"
+            fold={edit || u.weapons.length > 4}
+            empty={!u.weapons.length && 'No weapons.'}
             extra={edit && (
               <button onClick={() => set((d) => void d.weapons.push({ id: uid(), name: 'New weapon', count: 1, range: 0, attacks: 1, rules: [], traits: [] }))}>
                 + Weapon
               </button>
             )}
           >
-            {u.weapons.length === 0 && <p className="muted small">No weapons.</p>}
             {u.weapons.map((w, i) => !edit ? <FixedWeapon key={w.id} w={w} /> : (
               <WeaponRow
                 key={w.id}
@@ -489,6 +492,8 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
               id="unit.relics"
               title="Relics"
               h={3}
+              fold={false}
+              empty={!u.relics.length && (theirs || !vaultOf(f).length) && 'None.'}
               extra={
                 <div className="row">
                   <span className="muted small">{u.relics.length}/{relicSlots(u.xp)} slots</span>
@@ -531,8 +536,8 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
                 </div>
               ))}
             </Panel>
-            <Panel id="unit.scars" title="Battle scars" h={3} extra={edit && <button className="danger" onClick={() => setPicker({ kind: 'scar' })}>+ Scar</button>}>
-              {u.scars.length === 0 ? <p className="muted small">Unblemished.</p> : (
+            <Panel id="unit.scars" title="Battle scars" h={3} fold={false} empty={!u.scars.length && 'Unblemished.'} extra={edit && <button className="danger" onClick={() => setPicker({ kind: 'scar' })}>+ Scar</button>}>
+              {u.scars.length > 0 && (
                 <p className="small" style={{ marginTop: 0, color: u.scars.length >= MAX_SCARS ? 'var(--warn)' : undefined }}>{scarText(u)}</p>
               )}
               {u.scars.map((sc, i) => (
@@ -547,7 +552,7 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
             </Panel>
             <UnitRecord f={f} u={u} onPick={theirs ? undefined : (id) => set((d) => pickTitle(d, id))} />
             {u.quirks?.length ? (
-              <Panel id="unit.quirks" title="Sortie quirks" h={3}>
+              <Panel id="unit.quirks" title="Sortie quirks" h={3} fold={u.quirks.length > 4}>
                 <p className="muted small" style={{ marginTop: 0 }}>Picked up on Sorties. They apply on Sorties and in Training; morale quirks only on Sorties.</p>
                 {u.quirks.map((id, i) => {
                   const q = quirkInfo(id);
@@ -582,16 +587,16 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
           </div>
           {/* Only when something is wrong: a level-up to pick has its own box at the top. */}
           {issues.some((i) => i.level !== 'info') && (
-            <Panel id="unit.validation" title="Validation" h={3}>
+            <Panel id="unit.validation" title="Validation" h={3} fold={false}>
               <Issues issues={issues.filter((i) => i.level !== 'info')} />
             </Panel>
           )}
           {theirs ? u.notes && (
-            <Panel id="unit.notes" title="Notes" h={3}>
+            <Panel id="unit.notes" title="Notes" h={3} fold={false}>
               <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{u.notes}</p>
             </Panel>
           ) : (
-            <Panel id="unit.notes" title="Notes" h={3}>
+            <Panel id="unit.notes" title="Notes" h={3} fold={false}>
               <TextArea rows={6} value={u.notes} placeholder="Background, honours, grudges…" onCommit={(v) => set((d) => void (d.notes = v))} />
             </Panel>
           )}
@@ -694,7 +699,7 @@ function WeaponRow({ w, infantry, onChange, onRemove, onAddTrait, onRemoveTrait 
             <button aria-label={`Remove ${t.name}`} onClick={() => onRemoveTrait(t.id)}><Icon name="l:x" /></button>
           </span>
         ))}
-        <button className="ghost small" onClick={onAddTrait}>+ Trait</button>
+        <button className="ghost small tap" onClick={onAddTrait}>+ Trait</button>
         {infantry && <span className="muted small">Infantry: one weapon upgrade = 2 traits</span>}
       </div>
     </div>

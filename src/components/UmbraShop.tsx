@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '../model/store';
 import { uid } from '../model/factory';
 import type { Force, Unit } from '../model/types';
@@ -11,7 +12,7 @@ import type { SectorType } from '../model/types';
 import { isReinforced } from '../rules/production';
 import { attackTargets } from '../rules/orders';
 import { expansionCost, isRunaway } from '../rules/runaway';
-import { Modal, RelicOption, UsAbbr, toast, umbraShards } from './ui';
+import { RelicOption, UsAbbr, toast, umbraShards } from './ui';
 import { localDate } from '../model/date';
 import { Icon } from './Icon';
 
@@ -40,7 +41,7 @@ export function UmbraList({ force, onPick }: { force: Force; onPick: (k: UmbraBu
   return (
     <>
       {UMBRA_SHOP.map((x) => (
-        <button type="button" key={x.key} className={`shop-item${costOf(x) > us ? ' disabled' : ''}`} onClick={() => onPick(x.key)}>
+        <button type="button" key={x.key} data-buy={x.key} className={`shop-item${costOf(x) > us ? ' disabled' : ''}`} onClick={() => onPick(x.key)}>
           <span className="cost" data-tip={x.key === 'relic' && collector ? 'Relic Collector discount' : undefined}>{costOf(x)}{x.key === 'relic' || x.key === 'expansion' ? '+' : ''} <UsAbbr /></span>
           <span className="grow"><b>{x.name}</b><span className="muted small">{x.desc}</span></span>
         </button>
@@ -49,8 +50,8 @@ export function UmbraList({ force, onPick }: { force: Force; onPick: (k: UmbraBu
   );
 }
 
-/** One Umbra Shard item: what you get, who gets it, and Buy. */
-export default function UmbraForm({ force, buyKey: sel, onBack, onClose }: { force: Force; buyKey: UmbraBuy; onBack: () => void; onClose: () => void }) {
+/** One Umbra Shard item: what you get, who gets it, and Buy. Shown inside the Spend window, whose footer is `foot`. */
+export default function UmbraForm({ force, buyKey: sel, onBack, foot }: { force: Force; buyKey: UmbraBuy; onBack: () => void; foot: HTMLElement | null }) {
   const { state, update, c, fid, us, rp, relicUs, costOf } = useUmbra(force);
   const [unitId, setUnitId] = useState('');
   const [choice, setChoice] = useState('');
@@ -162,8 +163,9 @@ export default function UmbraForm({ force, buyKey: sel, onBack, onClose }: { for
       if (sectorFn && d.campaign) sectorFn(d.campaign);
     });
     setResult(outcome);
+    // A clean form, so what is wrong with buying the same thing again doesn't read as this buy failing.
+    setUnitId('');
     setChoice('');
-    if (item.key === 'revive') setUnitId('');
     toast(outcome);
   };
 
@@ -172,9 +174,8 @@ export default function UmbraForm({ force, buyKey: sel, onBack, onClose }: { for
     : `${force.name}.`;
 
   return (
-    <Modal title={item.name} onClose={onClose}
-      footer={<><span className="muted small grow">{why}</span><button onClick={onBack}>Back</button><button className="primary" disabled={!!why} onClick={buy}>Buy ({umbraShards(cost)}{rpCost ? ` + ${rpCost} RP` : ''})</button></>}>
-      <div className="fields">
+    <>
+      <div className="fields" onChange={() => setResult(null)}>
         <dl className="spend-get span-all">
           <dt>You get</dt><dd>{item.desc}</dd>
           <dt>Who gets it</dt><dd>{who}</dd>
@@ -236,8 +237,9 @@ export default function UmbraForm({ force, buyKey: sel, onBack, onClose }: { for
             </select>
           </label>
         )}
-        {result && <div className="span-all panel" style={{ margin: 0 }}><Icon name="l:check" /> {result}</div>}
+        {result && <div className="span-all panel" style={{ margin: 0 }} role="status"><Icon name="l:check" /> {result}</div>}
       </div>
-    </Modal>
+      {foot && createPortal(<><span className="muted small grow">{result ? '' : why}</span><button onClick={onBack}>Back</button><button className="primary" disabled={!!why} onClick={buy}>Buy ({umbraShards(cost)}{rpCost ? ` + ${rpCost} RP` : ''})</button></>, foot)}
+    </>
   );
 }

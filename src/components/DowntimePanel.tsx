@@ -9,19 +9,22 @@ import { TASK_NAMES, claimGarrisons, garrisonClaims, tasksOf } from '../rules/ta
 import { unitName } from '../rules/battle';
 import { href } from '../route';
 import ExpeditionModal from './ExpeditionModal';
+import SendOutModal from './SendOutModal';
 import { useSkirmishes, waitingOn } from './skirmish/useSkirmishes';
 import { useCloud } from '../cloud/CloudSync';
 import { Icon, type IconName } from './Icon';
 import { Panel, toast } from './ui';
 
 /** One between-games mode: what it is, how it's going, and its button (with why it's greyed out, if it is). */
-function Mode({ icon, name, status, blocked, button, onOpen, children }: {
+function Mode({ icon, name, status, blocked, button, onOpen, more, children }: {
   icon: IconName;
   name: string;
   status?: ReactNode;
   blocked?: string;
   button: string;
   onOpen: () => void;
+  /** A second button, with its own reason for being greyed out. */
+  more?: { button: string; blocked?: string; onOpen: () => void };
   children: ReactNode;
 }) {
   return (
@@ -32,7 +35,10 @@ function Mode({ icon, name, status, blocked, button, onOpen, children }: {
         <span className="downtime-what">{children}</span>
         {blocked && <span className="downtime-why">{blocked}</span>}
       </span>
-      <button disabled={!!blocked} onClick={onOpen} data-tip={blocked}>{button}</button>
+      <span className="downtime-buttons">
+        <button disabled={!!blocked} onClick={onOpen} data-tip={blocked}>{button}</button>
+        {more && <button disabled={!!more.blocked} onClick={more.onOpen} data-tip={more.blocked}>{more.button}</button>}
+      </span>
     </div>
   );
 }
@@ -46,7 +52,8 @@ export default function DowntimePanel({ f }: { f: Force }) {
   const c = state.campaign;
   const faction = c && f.nexus && c.factions.find((x) => x.id === f.nexus!.factionId);
   const nexus = faction ? c : undefined;
-  const [open, setOpen] = useState<'expedition' | 'project' | null>(null);
+  // 'jobs' is the job window opened while an Expedition is under way.
+  const [open, setOpen] = useState<'expedition' | 'project' | 'jobs' | null>(null);
   const duels = useSkirmishes();
   const due = waitingOn(duels.games, useCloud().email);
   const blocks = downtimeBlocks(f, nexus, state.forces);
@@ -72,11 +79,12 @@ export default function DowntimePanel({ f }: { f: Force }) {
   const blocked = !nexus ? blocks.task : running || !blocks.task ? undefined : blocks.expedition;
 
   return (
-    <Panel id="force.downtime" title="Between games" h={3} className="downtime">
+    <Panel id="force.downtime" title="Between games" h={3} className="downtime" fold={false}>
       {/* Always listed, so a player outside Nexus Wars sees it exists and what it needs. */}
       <Mode icon="g:telescope" name="Send units out" button={running ? 'Resume' : 'Send out…'} blocked={blocked}
         onOpen={() => setOpen(running || !blocks.expedition ? 'expedition' : 'project')}
-        status={running ? 'Expedition under way' : busy.length > 0 && `${busy.length} busy`}>
+        status={running ? 'Expedition under way' : busy.length > 0 && `${busy.length} busy`}
+        more={running ? { button: 'Send out…', blocked: blocks.task, onOpen: () => setOpen('jobs') } : undefined}>
         Expedition, Mentoring, Project, Recon or Garrison. Each unit takes one job a round; your faction runs {EXPEDITION.perFaction} Expeditions a round.
         Units on a task still fight, Battle-Worn (-1 Quality and -1 Defense).
         {busy.length > 0 && <span className="downtime-what muted">Busy this round: {busy.join(', ')}</span>}
@@ -101,7 +109,9 @@ export default function DowntimePanel({ f }: { f: Force }) {
         <a className="btn" href={href.play(f.id)}>Play</a>
       </div>
 
-      {open && nexus && <ExpeditionModal force={f} c={nexus} job={open} onClose={close} />}
+      {open && nexus && (open === 'jobs'
+        ? <SendOutModal force={f} c={nexus} job="project" onClose={close} />
+        : <ExpeditionModal force={f} c={nexus} job={open} onClose={close} />)}
     </Panel>
   );
 }
