@@ -90,8 +90,8 @@ export interface ExpeditionSite {
 
 export { EXPEDITION_SITES } from './expeditionSites';
 
-// Unit tasks (Nexus Wars): one unit, one task, for the whole round. A unit on a task is busy: it fights in no battle
-// that round, the round's main Battle included. Each takes effect when it's set.
+// Unit tasks (Nexus Wars): one unit, one task, for the whole round. A unit on a task is busy: no patrol, Expedition or
+// second task. It can still fight, Battle-Worn at the table and in a quick battle (not a zone battle). Set at once.
 
 /** Mentoring: a veteran teaches a unit of the same category and a lower level. Both are busy. */
 export const MENTORING = {
@@ -138,8 +138,8 @@ export const PROJECTS: ProjectDef[] = [
   { id: 'fortify', name: 'Fortify', goal: 6, needsUnfortified: true, desc: 'Dig in: the world is Reinforced (+200 Supply defending it, and Marauders are thrown back).', reward: { reinforce: true } },
   { id: 'salvage', name: 'Salvage', goal: 4, desc: 'Strip wrecks and old works: +100 Materials into the world\'s bank.', reward: { materials: 100 } },
   { id: 'research', name: 'Research', goal: 6, desc: 'Study what the world holds: +2 Research for the faction.', reward: { research: 2 } },
-  { id: 'relic', name: 'Forge a relic', goal: 8, desc: 'A free Common relic, taken in the Requisition shop by the force that finishes it.', reward: { relic: 'Common' } },
-  { id: 'rareRelic', name: 'Forge a rare relic', goal: 18, desc: 'A free Rare relic, taken in the Requisition shop by the force that finishes it.', reward: { relic: 'Rare' } },
+  { id: 'relic', name: 'Forge a relic', goal: 8, desc: 'A free Common relic, taken with Spend by the force that finishes it.', reward: { relic: 'Common' } },
+  { id: 'rareRelic', name: 'Forge a rare relic', goal: 18, desc: 'A free Rare relic, taken with Spend by the force that finishes it.', reward: { relic: 'Rare' } },
 ];
 
 /** Off-table XP: the most a unit banks from free Sorties and Training runs together in a week (Monday to Sunday), in a campaign or not: rounds come about twice a week, so a per-round limit paid double. */

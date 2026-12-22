@@ -471,7 +471,7 @@ function NexusRules() {
         <Toc items={[
           ['n-words', 'Words'], ['n-map', 'Sectors'], ['n-danger', 'Difficulty & modifiers'], ['n-benefits', 'Benefits'], ['n-rounds', 'Rounds & income'], ['n-skirmish', 'Skirmishes & Assets'], ['n-attack', 'Attacks'], ['n-detach', 'Detachments'], ['n-cap', 'Supply limit & musters'],
           ['n-home', 'Home challenges'], ['n-echoes', ECHOES.name], ['n-events', 'Galactic Events'], ['n-crisis', 'Nexus Crisis'], ['n-downtime', 'Downtime'], ['n-fog', 'Fog of war & Chronicle'], ['n-night', 'Game night'], ['n-warroom', 'War Room'], ['n-production', 'Production'], ['n-tech', 'Tech tree'], ['n-heroes', 'Heroes & guardians'], ['n-marauders', 'Marauders'], ['n-warlords', 'Warlords'], ['n-catchup', 'Catching up'], ['n-tables', 'Anomaly & Void tables'],
-          ['n-shop', 'Umbra Shard shop'], ['n-games', 'Games in the browser'],
+          ['n-shop', 'Spending Umbra Shards'], ['n-games', 'Games in the browser'],
         ]} />
         <p className="small">
           The Nexus traits are on the <a href={href.rules('traits')}>Traits & weapons</a> page and the Nexus relics on
@@ -612,7 +612,7 @@ function NexusRules() {
         <Rolls title="Void / Space hulk table (D10, once, for beating the AI there)" group="Void table" entries={VOID_TABLE} />
       </Section>
 
-      <Section folded id="n-shop" title="Umbra Shard shop">
+      <Section folded id="n-shop" title="Spending Umbra Shards">
         <Prose lines={NEXUS_TEXT.shop} />
         <table className="compact small">
           <tbody>

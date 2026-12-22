@@ -144,7 +144,7 @@ export function workProject(
     const faction = c.factions.find((x) => x.id === factionId);
     if (r.research && faction) faction.research = (faction.research ?? 0) + r.research;
     if (r.relic && f.nexus) f.nexus.forged = [...(f.nexus.forged ?? []), r.relic];
-    summary += `. Finished: ${projectRewardText(def)}${r.relic ? ' (take it in the Requisition shop)' : ''}`;
+    summary += `. Finished: ${projectRewardText(def)}${r.relic ? ' (take it with Spend on your force page)' : ''}`;
   }
   f.ledger.push({ id: newId(), date, label: summary, rp: 0, supply: 0 });
   return summary;

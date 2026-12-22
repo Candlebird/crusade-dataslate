@@ -174,7 +174,7 @@ export interface ForceNexus {
   journalsPaid?: string[];
   /** Units on a downtime task this round (rules/tasks.ts): busy, they come to any battle that round Battle-Worn. */
   tasks?: { round: number; units: Record<string, UnitTaskKind> };
-  /** Relics forged by a Project, not taken yet: each makes one relic of its tier free in the Requisition shop. */
+  /** Relics forged by a Project, not taken yet: each makes one relic of its tier free in the Spend window. */
   forged?: ('Common' | 'Rare')[];
   /** Garrisons (`sectorId@round`) whose raid XP this force has taken. */
   garrisonsPaid?: string[];
