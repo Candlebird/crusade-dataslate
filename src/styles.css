@@ -2216,3 +2216,4 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
 /* H: Play page and duels */
 .sk-unused { padding-left: 2rem; }
 .sk-unused summary { cursor: pointer; padding: .5rem 0; }
+.duel-result > .game-back { z-index: 65; }

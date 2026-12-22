@@ -618,6 +618,23 @@ describe('skirmish duels in the cloud', () => {
     expect(() => turnDoc(after, { u: 0, aims: [[7, 450, 30]] })).toThrow(/weapon/);
     expect(resignDoc(after, 'a@x')).toMatchObject({ status: 'done', winner: 'b@x', turns: 1 });
   });
+
+  it('lets only the waiting player claim a game, and only after a week without a move', async () => {
+    const { acceptDoc, canClaim, challengeDoc, claimDoc } = await import('./cloud');
+    const m = match(5);
+    const b = m.b!;
+    delete m.b;
+    const d = acceptDoc(challengeDoc('g1', m, 'b@x', 'Bo', '2026-01-01T00:00:00.000Z'), b, '2026-01-01T00:00:00.000Z');
+    const waiting = d.next === 'a@x' ? 'b@x' : 'a@x';
+    const early = '2026-01-07T23:00:00.000Z';
+    const late = '2026-01-08T00:00:00.000Z';
+    expect(canClaim(d, waiting, Date.parse(early))).toBe(false);
+    expect(canClaim(d, d.next, Date.parse(late))).toBe(false);
+    expect(canClaim(d, 'c@x', Date.parse(late))).toBe(false);
+    expect(() => claimDoc(d, waiting, 'win', early)).toThrow(/7 days/);
+    expect(claimDoc(d, waiting, 'win', late)).toMatchObject({ status: 'done', next: '', winner: waiting, turns: d.turns });
+    expect(claimDoc(d, waiting, 'draw', late).winner).toBe('draw');
+  });
 });
 
 describe('what a game leaves out', () => {

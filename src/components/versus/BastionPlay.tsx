@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { other, type Side } from '../../rules/skirmish/data';
 import {
   BASTION, BASTION_RULES, SENDS, cellAt, incomeOf, placeCost, planned, sendCost, upCost, wavePreview, type BMatch, type BOrder, type BState,
@@ -27,6 +27,8 @@ interface Props {
   names: Record<Side, string>;
   onOrder: (o: BOrder) => Promise<void>;
   onResign?: () => void;
+  claim?: ReactNode;
+  ended?: string;
   onClose: () => void;
 }
 
@@ -128,7 +130,7 @@ export function BastionPlay(props: Props) {
 
   return (
     <VersusShell<BOrder, BState>
-      rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} onClose={props.onClose}
+      rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} onClose={props.onClose}
       top={(s) => (
         <>
           <span className="sk-turn">Wave {Math.min(BASTION.waves, s.wave + 1)}/{BASTION.waves}</span>

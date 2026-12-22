@@ -1,25 +1,28 @@
 import { GameIntro } from '../GameIntro';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { Campaign, Force, Unit } from '../../model/types';
 import { uid } from '../../model/factory';
 import { useStore } from '../../model/store';
 import { useCloud } from '../../cloud/CloudSync';
 import { unitName } from '../../rules/battle';
 import { armyOf, fieldable } from '../../rules/skirmish/army';
-import { declineDoc, resignDoc, sideOf, type SkirmishDoc } from '../../rules/skirmish/cloud';
-import { other, type Side } from '../../rules/skirmish/data';
+import { declineDoc, canClaim, resignDoc, sideOf, type SkirmishDoc } from '../../rules/skirmish/cloud';
+import { DUEL_CLAIM_DAYS, other, type Side } from '../../rules/skirmish/data';
 import { BASTION, SENDS, type BMatch } from '../../rules/versus/bastion';
 import { vAcceptDoc, vChallengeDoc, vMatchOf, vOrderDoc } from '../../rules/versus/cloud';
-import { newVMatch, VERSUS_V, type VMatch, type VersusMode } from '../../rules/versus/game';
+import { newVMatch, type VMatch, type VersusMode } from '../../rules/versus/game';
 import { MODE_NAMES } from '../../rules/versus/modes';
 import { MUSTER, type MMatch } from '../../rules/versus/muster';
-import { Modal, toast } from '../ui';
+import { Empty, toast } from '../ui';
 import { Portrait } from '../Emblem';
 import { RoleBadge } from '../warpath/RoleBadge';
 import { roleOfUnit } from '../../rules/archetype/filing';
 import { firebase, useSkirmishes } from '../skirmish/useSkirmishes';
 import { BastionPlay } from './BastionPlay';
 import { MusterPlay } from './MusterPlay';
+import { GameFrame, StartBar } from '../GameFrame';
+import { practiceKey, practiceOver, readPractice, type Practice } from '../duelPractice';
+import { ClaimButtons } from '../skirmish/ClaimButtons';
 import { UnusedNote } from '../skirmish/UnusedNote';
 
 // A wave mode's lobby, from the Play page: challenge another player, answer challenges, and give your orders
@@ -29,23 +32,11 @@ const COLORS: Record<Side, string> = { a: '#8fc7ff', b: '#ff8a6a' };
 /** Most units a list brings: each is something to build, not a model on the table, so points don't matter. */
 export const ROSTER = 8;
 const HIDDEN_KEY = 'versus-hidden';
-const practiceKey = (mode: VersusMode, forceId: string) => `versus-practice:${mode}:${forceId}`;
-
-interface Practice { match: VMatch; bot: boolean }
 
 function readHidden(): string[] {
   try { return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]') as string[]; } catch { return []; }
 }
-function readPractice(mode: VersusMode, forceId: string): Practice | null {
-  try {
-    const p = JSON.parse(localStorage.getItem(practiceKey(mode, forceId)) ?? 'null') as Practice | null;
-    // A practice game made under older rules can't go on: it's dropped (there's no one to tell).
-    return p?.match?.v === VERSUS_V && p.match.mode === mode && p.match.b ? p : null;
-  } catch {
-    return null;
-  }
-}
-function savePractice(mode: VersusMode, forceId: string, p: Practice | null) {
+function savePractice(mode: VersusMode, forceId: string, p: Practice<VMatch> | null) {
   try {
     if (p) localStorage.setItem(practiceKey(mode, forceId), JSON.stringify(p));
     else localStorage.removeItem(practiceKey(mode, forceId));
@@ -84,6 +75,7 @@ export function ModeIntro({ mode }: { mode: VersusMode }) {
   const shared = [
     <>Each round both players give orders, whenever suits them. Once both are in, the round plays out by itself and you can watch it.</>,
     <>Bring up to {ROSTER} of your units. Points don't matter here: each unit's price is what it costs to build, and each copy costs more than the last. Every unit fights as its class, the same classes as in Warpath and Training.</>,
+    <><b>Waiting.</b> After {DUEL_CLAIM_DAYS} days without a move from the other player, you may claim the win or call a draw.</>,
   ];
   if (mode === 'bastion') {
     return (
@@ -117,7 +109,7 @@ export function ModeIntro({ mode }: { mode: VersusMode }) {
 }
 
 /** A match on screen, in whichever mode it is. */
-function Play(p: { match: VMatch; mine: Side[]; bot?: Side; names: Record<Side, string>; onOrder: (o: unknown) => Promise<void>; onResign?: () => void; onClose: () => void }) {
+function Play(p: { match: VMatch; mine: Side[]; bot?: Side; names: Record<Side, string>; onOrder: (o: unknown) => Promise<void>; onResign?: () => void; claim?: ReactNode; ended?: string; onClose: () => void }) {
   return p.match.mode === 'bastion'
     ? <BastionPlay {...p} match={p.match as BMatch} />
     : <MusterPlay {...p} match={p.match as MMatch} />;
@@ -139,7 +131,7 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
   const [opp, setOpp] = useState('');
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(readHidden);
-  const [practice, setPractice] = useState<Practice | null>(() => readPractice(mode, force.id));
+  const [practice, setPractice] = useState(() => readPractice(mode, force.id));
   const [foeForce, setFoeForce] = useState(force.id);
   const [foePicked, setFoePicked] = useState<string[]>(() => autoPick(force));
   const [bot, setBot] = useState(true);
@@ -187,6 +179,9 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(next.slice(-200))); } catch { /* not kept */ }
   };
 
+  // A finished practice game has nothing to resume.
+  const live = useMemo(() => !!practice && !practiceOver(practice.match), [practice]);
+
   // ---- Playing ----
   const playing = view.k === 'play' ? games.find((g) => g.id === view.id) : undefined;
   const playMatch = useMemo(() => (playing ? vMatchOf(playing) : null), [playing]);
@@ -204,6 +199,7 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
     });
   }, [mode, force.id]);
 
+  const claimOf = (g: SkirmishDoc) => (me && canClaim(g, me) ? <ClaimButtons game={g} me={me} /> : undefined);
   if (view.k === 'play' && playing && playMatch?.b && me) {
     const mySide = sideOf(playing, me)!;
     return (
@@ -212,6 +208,8 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
           const fb = await firebase();
           await fb.updateSkirmish(playing.id, playing.turns, (cur) => resignDoc(cur, me));
         }, 'You resigned.') : undefined}
+        claim={claimOf(playing)}
+        ended={playing.status !== 'done' ? undefined : playing.winner === 'draw' ? 'The game ended as a draw.' : playing.winner === me ? 'The game is over: you won.' : 'The game is over: you lost.'}
         onClose={() => setView({ k: 'lobby' })} />
     );
   }
@@ -274,27 +272,30 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
     return (
       <div key={g.id} className={`list-item small${g.next === me ? ' sk-due' : ''}`}>
         <span className="grow">{text}</span>
+        {g.status === 'active' && !!m && claimOf(g)}
         {buttons}
       </div>
     );
   };
 
-  const footer = view.k === 'challenge' ? (
-    <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" disabled={busy || !!problem || !opp} onClick={send}>Send challenge</button></>
+  const back = () => setView({ k: 'lobby' });
+  const bar = view.k === 'challenge' ? (
+    <StartBar label="Send challenge" onStart={send} disabled={busy || !!problem || !opp} why={problem ?? (opp ? undefined : 'Pick who to challenge.')} />
   ) : view.k === 'accept' && accepting ? (
-    <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" disabled={busy || !!problem} onClick={() => accept(accepting)}>Accept with this list</button></>
+    <StartBar label="Accept with this list" onStart={() => accept(accepting)} disabled={busy || !!problem} why={problem} />
   ) : view.k === 'practice' ? (
-    <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" onClick={startPractice}>Start</button></>
+    <StartBar label="Start" onStart={startPractice} disabled={!!problem} why={problem} />
   ) : view.k === 'lobby' ? (
     <>
-      {practice && <button onClick={() => setView({ k: 'practicePlay' })}>Resume practice</button>}
-      <button className={online ? '' : 'primary'} onClick={() => setView({ k: 'practice' })}>{practice ? 'New practice…' : 'Practise'}</button>
+      <span className="grow" />
+      {live && <button onClick={() => setView({ k: 'practicePlay' })}>Resume practice</button>}
+      <button className={online ? '' : 'primary'} onClick={() => setView({ k: 'practice' })}>{live ? 'New practice…' : 'Practise'}</button>
       {online && <button className="primary" disabled={!opponents.length} onClick={() => { setPicked(autoPick(force)); setView({ k: 'challenge' }); }}>Challenge…</button>}
     </>
   ) : undefined;
 
   return (
-    <Modal title={name} onClose={onClose} footer={footer}>
+    <GameFrame title={name} onBack={view.k === 'lobby' ? onClose : back} backTip={view.k === 'lobby' ? 'Leave' : 'Back to your games'} bar={bar} start={<>
       {view.k === 'lobby' && (
         <>
           <ModeIntro mode={mode} />
@@ -306,7 +307,7 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
                 <h3 className="grow" style={{ margin: 0 }}>Your games</h3>
               </div>
               {!ready && <p className="muted small">Loading…</p>}
-              {ready && !listed.length && <p className="muted small">No games yet.</p>}
+              {ready && !listed.length && <Empty>No games yet.</Empty>}
               {listed.map(row)}
             </>
           )}
@@ -355,9 +356,9 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
             </select>
           </h4>
           <RosterPicker force={state.forces.find((f) => f.id === foeForce) ?? force} picked={foePicked} onChange={setFoePicked} />
-          {practice && <p className="small muted">Starting a new practice replaces the one in progress.</p>}
+          {live && <p className="small muted">Starting a new practice replaces the one in progress.</p>}
         </>
       )}
-    </Modal>
+    </>} />
   );
 }

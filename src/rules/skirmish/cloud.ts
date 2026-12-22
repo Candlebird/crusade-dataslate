@@ -1,5 +1,5 @@
 import type { Army } from './army';
-import { other, type Side } from './data';
+import { DUEL_CLAIM_DAYS, other, type Side } from './data';
 import { outcome, pendingSetup, replay, setupProblem, toMove, turnProblem, type Match } from './game';
 import type { Placement, TurnInput } from './sim';
 
@@ -87,4 +87,16 @@ export function resignDoc(d: SkirmishDoc, email: string, at = new Date().toISOSt
   const s = sideOf(d, email);
   if (!s) throw new Error("You're not in that game.");
   return { ...d, status: 'done', next: '', winner: emailOf(d, other(s)), updatedAt: at };
+}
+
+/** May this player end the game because the other hasn't moved for DUEL_CLAIM_DAYS? Only the one waiting. */
+export function canClaim(d: SkirmishDoc, email: string, now = Date.now()): boolean {
+  return d.status === 'active' && !!sideOf(d, email) && !!d.next && d.next !== email
+    && now - Date.parse(d.updatedAt) >= DUEL_CLAIM_DAYS * 86_400_000;
+}
+
+/** The waiting player closes a game left hanging, as their win or as a draw. The match itself is left as it was. */
+export function claimDoc(d: SkirmishDoc, email: string, as: 'win' | 'draw', at = new Date().toISOString()): SkirmishDoc {
+  if (!canClaim(d, email, Date.parse(at))) throw new Error(`You can claim this game after ${DUEL_CLAIM_DAYS} days without a move from them.`);
+  return { ...d, status: 'done', next: '', winner: as === 'win' ? email : 'draw', updatedAt: at };
 }

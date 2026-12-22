@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { DuelResult } from './DuelResult';
 import { DEPLOY, SKIRMISH, other, type Side } from '../../rules/skirmish/data';
 import { moverIn, outcome, pendingSetup, replay, restProblem, strength, type Match } from '../../rules/skirmish/game';
 import { botSetup, botTurn } from '../../rules/skirmish/bot';
@@ -26,6 +27,10 @@ export interface PlayProps {
   /** Send a deployment step. */
   onSetup: (list: Placement[]) => Promise<void>;
   onResign?: () => void;
+  /** Buttons to claim a game the other player has left hanging. */
+  claim?: ReactNode;
+  /** Said when the game ended off the field (a resignation or a claim). */
+  ended?: string;
   onClose: () => void;
 }
 
@@ -42,7 +47,7 @@ const NOTES_KEY = 'skirmish.notesHidden';
 /** Zoom: each button press, the most in (times filling the screen), and the margin round the whole field at the most out. */
 const ZOOM = { step: 1.25, max: 3, margin: 0.92 };
 
-export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResign, onClose }: PlayProps) {
+export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResign, claim, ended, onClose }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // The field shows the turns before the newest one, so that one plays out on opening (unless it was this device's).
   const startAt = useMemo(() => {
@@ -92,8 +97,9 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
   // Deployment first (newer matches), then turns.
   const step = pendingSetup(match);
   const side = step ? step.side : moverIn(w, match);
-  const myTurn = !step && !over && !moving && mine.includes(side) && bot !== side;
-  const mySetup = !!step && !over && mine.includes(step.side) && bot !== step.side;
+  const [seeField, setSeeField] = useState(false);
+  const myTurn = !ended && !step && !over && !moving && mine.includes(side) && bot !== side;
+  const mySetup = !ended && !!step && !over && mine.includes(step.side) && bot !== step.side;
   // This deployment step as planned so far: [unit, x, y], applied in order to a copy of the field.
   const [placed, setPlaced] = useState<Placement[]>([]);
   const [placing, setPlacing] = useState<number | null>(null);
@@ -539,7 +545,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
       <canvas ref={canvas} className="warpath-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}
         onPointerCancel={(e) => { drag.current = null; touches.current.delete(e.pointerId); if (!touches.current.size) pinch.current = null; }} />
       <div className="sk-top" ref={topBar}>
-        <button className="ghost sk-icon" onClick={onClose} aria-label="Back"><Icon name="l:arrow-left" /></button>
+        <button className="ghost sk-icon tap" onClick={onClose} aria-label="Back"><Icon name="l:arrow-left" /></button>
         {(['a', 'b'] as Side[]).map((s) => (
           <div key={s} className={`sk-side${side === s && !over ? ' up' : ''}`}>
             <span className="sk-name" style={{ color: w.armies[s].color }}>{names[s]}</span>
@@ -548,8 +554,8 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
         ))}
         <span className="sk-wind" title="Wind: it pushes every shot but Indirect ones">Wind {windArrows} {windPct}%</span>
         <span className="sk-turn">{step ? 'Deployment' : w.rounds ? `Round ${w.rounds.n + 1}` : `Turn ${w.turn + 1}`}{match.ground === 2 ? ` · ${fieldKind(match.seed)}` : ''}{sudden > 0 ? ` · water rises in ${sudden}` : ' · water rising'}</span>
-        <button className="ghost sk-icon" onClick={() => zoomBy(1 / ZOOM.step)} aria-label="Zoom out">−</button>
-        <button className="ghost sk-icon" onClick={() => zoomBy(ZOOM.step)} aria-label="Zoom in">+</button>
+        <button className="ghost sk-icon tap" onClick={() => zoomBy(1 / ZOOM.step)} aria-label="Zoom out">−</button>
+        <button className="ghost sk-icon tap" onClick={() => zoomBy(ZOOM.step)} aria-label="Zoom in">+</button>
       </div>
 
       {notes.length > 0 && !moving && (
@@ -598,9 +604,11 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
         )}
         {!moving && !over && !myTurn && !mySetup && (
           <div className="sk-row">
-            <span className="grow">{bot === side ? `${names[side]} is thinking…` : step ? `Waiting for ${names[side]} to deploy.` : `Waiting for ${names[side]} to take their turn.`}</span>
-            {onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}
-            {onResign && confirmResign && <button className="danger" onClick={onResign}>Resign: they win</button>}
+            <span className="grow">{ended ?? (bot === side ? `${names[side]} is thinking…` : step ? `Waiting for ${names[side]} to deploy.` : `Waiting for ${names[side]} to take their turn.`)}</span>
+            {claim}
+            {!ended && onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}
+            {!ended && onResign && confirmResign && <button className="danger" onClick={onResign}>Resign: they win</button>}
+            {ended && <button className="primary" onClick={onClose}>Done</button>}
           </div>
         )}
         {myTurn && selBody && selUnit && (
@@ -675,6 +683,9 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
           </>
         )}
       </div>
+      {over && !moving && !seeField && (
+        <DuelResult game="Skirmish" over={over} mine={mine} names={names} how={result!} onClose={onClose} onSeeField={() => setSeeField(true)} />
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { other, type Side } from '../../rules/skirmish/data';
 import { toOrder } from '../../rules/versus/game';
 import {
@@ -24,13 +24,15 @@ interface Props {
   names: Record<Side, string>;
   onOrder: (o: MOrder) => Promise<void>;
   onResign?: () => void;
+  claim?: ReactNode;
+  ended?: string;
   onClose: () => void;
 }
 
 /** The view, with the field mirrored when `flip` so the viewer's castle is on their end. */
 function layout(f: Box, flip: boolean): View {
   const bh = Math.max(80, f.h - f.top - f.bottom);
-  const turn = bh > f.w * 1.1;
+  const turn = f.h > f.w * 1.1;
   const v = fitView(MUSTER.w, MUSTER.h, 4, f.top, f.w - 8, bh, turn);
   if (!flip) return v;
   return {
@@ -133,7 +135,7 @@ export function MusterPlay(props: Props) {
 
   return (
     <VersusShell<MOrder, MState>
-      rules={MUSTER_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} onClose={props.onClose}
+      rules={MUSTER_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} onClose={props.onClose}
       top={(s) => (
         <>
           <span className="sk-turn">Round {Math.min(MUSTER.rounds, s.round + 1)}/{MUSTER.rounds}</span>
