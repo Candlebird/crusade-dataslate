@@ -277,7 +277,7 @@ function BankBox({ c, factionId, all, mine, make }: {
   return (
     <div style={{ marginTop: '0.5rem' }}>
       <div className="muted">
-        Faction bank: <b>{bank} Supply</b>. Field cap this round: {fieldCap(c)} a detachment; Supply earned past it lands here.
+        Faction bank: <b>{bank < 0 ? `owes ${-bank} Supply` : `${bank} Supply`}</b>. Field cap this round: {fieldCap(c)} a detachment; Supply earned past it {bank < 0 ? 'pays that back first' : 'lands here'}.
       </div>
       {bank > 0 && (
         <>

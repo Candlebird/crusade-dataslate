@@ -116,10 +116,31 @@ describe('the faction bank', () => {
     expect(pendingGrants(c, f)).toBe(200);
     // Pending grants count against its room.
     expect(grantProblem(c, f, 200)).toMatch(/room for 100/);
-    expect(claimGrants(c, f, 'd', id)).toBe(200);
+    expect(claimGrants(c, f, 'd')).toBe(200);
     expect(supplyLimit(f)).toBe(1500);
     expect(c.factions[0].grants).toBeUndefined();
-    expect(claimGrants(c, f, 'd', id)).toBe(0);
+    expect(claimGrants(c, f, 'd')).toBe(0);
+  });
+
+  it('collects a handout only once, even if it comes back', () => {
+    const c = campaign();
+    const f = force('f', 'A', 1000);
+    c.factions[0].grants = [{ id: 'g', forceId: 'f', supply: 200 }] as never;
+    expect(claimGrants(c, f, 'd')).toBe(200);
+    c.factions[0].grants = [{ id: 'g', forceId: 'f', supply: 200 }] as never;
+    expect(claimGrants(c, f, 'd')).toBe(0);
+    expect(supplyLimit(f)).toBe(1200);
+  });
+
+  it('spends nothing from a bank that owes Supply, and records every change to it', () => {
+    const c = campaign();
+    const f = force('f', 'A', 1000);
+    c.factions[0].bank = -200;
+    expect(grantProblem(c, f, 100)).toMatch(/owes 200/);
+    expect(foundProblem(c, 'A', 500)).toMatch(/owes 200/);
+    c.factions[0].bank = 300;
+    expect(grantFromBank(c, f, 100, () => 'g1')).toBeUndefined();
+    expect(c.factions[0].bankMoves).toEqual([{ id: 'g1', n: -100 }]);
   });
 
   it('founds a new detachment with at least 500 bank Supply, up to the cap', () => {

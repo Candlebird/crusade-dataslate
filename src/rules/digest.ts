@@ -59,6 +59,8 @@ export function digest(c: Campaign | undefined, myForces: Force[], me?: string):
   const bank = c.factions.find((x) => x.id === me)?.bank ?? 0;
   if (bank > 0) out.push({ key: `bank:${round}:${bank}`, icon: '🏦', href: toForce,
     text: `Your faction bank holds ${bank} Supply: give it to a detachment with room, or found a new one.` });
+  if (bank < 0) out.push({ key: `bank:${round}:${bank}`, icon: '🏦', href: toForce,
+    text: `Your faction bank owes ${-bank} Supply: it was spent twice at once. Supply earned past the field cap pays it back.` });
 
   const report = c.reports?.[c.reports.length - 1];
   if (report) {

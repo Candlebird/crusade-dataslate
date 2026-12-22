@@ -3,7 +3,9 @@ import { useStore } from '../model/store';
 import { toast } from '../components/ui';
 import { GM_EMAIL } from './config';
 import { applyDoc, CAMPAIGN_PATH, COLLECTIONS, fromCloudJson, imageRefs, localDocs, SETTINGS_PATH, toCloudJson } from './docs';
+import { mergeCampaignJson } from './mergeCampaign';
 import { SyncEngine } from './sync';
+import { setSyncBase, syncBase } from '../model/syncBase';
 import type { RunLog } from '../rules/runLog';
 
 type Firebase = typeof import('./firebase');
@@ -60,7 +62,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 /** Signs in with Google and keeps the app state in step with the shared Firestore database. */
 export function CloudProvider({ children }: { children: ReactNode }) {
-  const { state, update, setSignedIn } = useStore();
+  const { state, current, save, update, setSignedIn } = useStore();
   const [fb, setFb] = useState<Firebase | null>(null);
   const [user, setUser] = useState<{ email: string; name: string | null } | null | undefined>(undefined);
   const [status, setStatus] = useState<CloudStatus>('loading');
@@ -69,8 +71,6 @@ export function CloudProvider({ children }: { children: ReactNode }) {
   const [requested, setRequested] = useState(false);
   const [members, setMembers] = useState<Person[]>([]);
   const [requests, setRequests] = useState<Person[]>([]);
-  const stateRef = useRef(state);
-  stateRef.current = state;
   /** Local changes not yet handed to the engine; flushed before every remote snapshot. */
   const flushRef = useRef<(() => void) | null>(null);
   const transferRef = useRef<((forceId: string, to: string) => Promise<void>) | null>(null);
@@ -133,17 +133,52 @@ export function CloudProvider({ children }: { children: ReactNode }) {
     const images = new Map<string, string>();
     let cloudCampaignId: string | undefined;
     let stopped = false;
+    let offline = false;
+    const campaignJson = () => {
+      const c = current().campaign;
+      return c ? toCloudJson(c, images) : null;
+    };
+    const tell = (notes: string[]) => notes.forEach((n) => toast(n, 'error'));
+    const base = syncBase();
     const engine = new SyncEngine(
       {
         push: (d) => fb.push(d, images),
         remove: (path) => fb.remove(path),
-        apply: async (path, json) => {
+        merges: (path) => path === CAMPAIGN_PATH,
+        pushMerged: (d, from) => fb.pushCampaign(d, from, images, me === GM_EMAIL),
+        saveBase: (_, json) => {
+          if (stopped) return;
+          setSyncBase({ email: me, json });
+          save();
+        },
+        wrote: (_, notes) => {
+          if (stopped) return;
+          offline = false;
+          tell(notes);
+        },
+        paused: (_, err) => {
+          console.warn('The campaign could not be saved to the cloud yet', err);
+          if ((err as { code?: string }).code === 'not-found') return;
+          if (!offline && !stopped) toast('No connection to the campaign. Your changes are kept here and sent when it is back.', 'error');
+          offline = true;
+        },
+        apply: async (path, json, from) => {
           if (json !== null) {
             const missing = imageRefs(json).filter((h) => !images.has(h));
             const got = await Promise.all(missing.map((h) => fb.fetchImage(h).catch(() => undefined)));
             missing.forEach((h, i) => got[i] && images.set(h, got[i]!));
           }
           if (stopped) return;
+          if (path === CAMPAIGN_PATH) {
+            // Changes made here since `from` stay, on top of what came in.
+            const mine = campaignJson();
+            if (json !== null && from !== undefined && mine === null) return null;
+            const m = json !== null && from !== undefined && mine !== null && mine !== from ? mergeCampaignJson(from, mine, json, me === GM_EMAIL) : { json, notes: [] };
+            setSyncBase(json === null ? undefined : { email: me, json });
+            update((d) => applyDoc(d, path, m.json === null ? null : fromCloudJson(m.json, images)));
+            tell(m.notes);
+            return campaignJson();
+          }
           update((d) => applyDoc(d, path, json === null ? null : fromCloudJson(json, images)));
         },
         canDelete: (r) =>
@@ -163,25 +198,34 @@ export function CloudProvider({ children }: { children: ReactNode }) {
         },
       },
       readKnown(me),
+      Date.now,
+      base?.email === me ? { [CAMPAIGN_PATH]: base.json } : {},
     );
 
     let timer: number | undefined;
     const flush = () => {
       clearTimeout(timer);
       timer = undefined;
-      engine.setLocal(localDocs(stateRef.current, { email: me, isGm: me === GM_EMAIL, cloudCampaignId }, images));
+      engine.setLocal(localDocs(current(), { email: me, isGm: me === GM_EMAIL, cloudCampaignId }, images));
     };
     flushRef.current = () => {
       clearTimeout(timer);
       timer = window.setTimeout(flush, 400);
     };
     flush();
+    const retry = () => {
+      if (!engine.paused) return;
+      flush();
+      engine.resume();
+    };
+    const retryTimer = window.setInterval(retry, 5000);
+    window.addEventListener('online', retry);
 
     // Written straight to the cloud: once the owner changes, the sync won't push this force any more.
     // The engine then pulls the new version back like any other remote change.
     transferRef.current = async (forceId, to) => {
       flush();
-      const f = stateRef.current.forces.find((x) => x.id === forceId);
+      const f = current().forces.find((x) => x.id === forceId);
       if (!f || f.owner !== me) throw new Error("That force isn't yours to hand over.");
       const moved = { ...f, owner: to, updatedAt: new Date().toISOString() };
       await fb.push(
@@ -192,17 +236,22 @@ export function CloudProvider({ children }: { children: ReactNode }) {
 
     setStatus('syncing');
     const ready = new Set<string>();
+    let guarding = false;
     const offs = COLLECTIONS.map((name) =>
       fb.listen(
         name,
         (docs, fromCache) => {
-          if (timer !== undefined) flush();
+          flush();
           if (name === 'campaign') {
             const c = docs.find((d) => d.path === CAMPAIGN_PATH);
             const id = c ? (JSON.parse(c.json) as { id?: string }).id : undefined;
             if (id !== cloudCampaignId) {
               cloudCampaignId = id;
               flush();
+            }
+            if (c && !c.guarded && !fromCache && me === GM_EMAIL && !guarding) {
+              guarding = true;
+              fb.ensureGm(CAMPAIGN_PATH).catch((err) => console.error("Could not guard the GM's settings", err));
             }
           }
           engine.setRemote(name, docs, fromCache);
@@ -222,11 +271,13 @@ export function CloudProvider({ children }: { children: ReactNode }) {
     return () => {
       stopped = true;
       clearTimeout(timer);
+      clearInterval(retryTimer);
+      window.removeEventListener('online', retry);
       flushRef.current = null;
       transferRef.current = null;
       offs.forEach((o) => o());
     };
-  }, [fb, user, member, update]);
+  }, [fb, user, member, update, current, save]);
 
   useEffect(() => {
     flushRef.current?.();

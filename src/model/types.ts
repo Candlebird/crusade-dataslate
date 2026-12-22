@@ -687,8 +687,11 @@ export interface CampaignFaction {
   thread?: JournalThreadState;
   /** Sectors scouted by Recon units: seen in the round they were scouted and the next. */
   recon?: { round: number; sectorIds: string[] }[];
-  /** Field cap: Supply over a detachment's cap, waiting to be handed to a detachment with room or to found a new one. */
+  /** Field cap: Supply over a detachment's cap, waiting to be handed to a detachment with room or to found a new one.
+   *  Below 0 when two players spent the same Supply at once: owed, and paid back by the next overflow. */
   bank?: number;
+  /** The bank's last changes, each with an id, so the sync counts each one once (cloud/mergeCampaign.ts). */
+  bankMoves?: { id: string; n: number }[];
   /** Supply handed from the bank to another player's detachment, waiting for that player's app to take it in (only a force's
    *  owner can change it). */
   grants?: { id: string; forceId: string; supply: number }[];

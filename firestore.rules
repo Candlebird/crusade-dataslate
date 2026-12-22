@@ -30,11 +30,16 @@ service cloud.firestore {
       allow delete: if gm() || own(id);
     }
 
-    // Players update the campaign after battles; only the GM starts or ends one.
+    // Players update the campaign after battles; only the GM starts or ends one, or changes its settings and factions
+    // (`gm`, which every device puts over the rest: src/cloud/mergeCampaign.ts). Every write counts `rev` up by one, so
+    // none can go over a change its device hadn't read.
+    function newRev() { return request.resource.data.get('rev', 0); }
     match /campaign/{id} {
       allow read: if player();
       allow create, delete: if gm();
-      allow update: if gm() || (player() && request.resource.data.id == resource.data.id);
+      allow update: if (gm() || (player() && request.resource.data.id == resource.data.id
+          && request.resource.data.get('gm', null) == resource.data.get('gm', null)))
+        && newRev() is int && (!('rev' in resource.data) || newRev() == resource.data.rev + 1);
     }
 
     match /books/{id} { allow read, write: if player(); }

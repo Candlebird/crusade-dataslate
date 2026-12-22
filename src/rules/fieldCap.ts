@@ -34,6 +34,23 @@ const factionOf = (c: Campaign, f: Force): CampaignFaction | undefined => c.fact
 /** Does the cap apply to this force: it's in one of the campaign's factions? */
 export const capped = (c: Campaign | undefined, f: Force): c is Campaign => !!c && !!factionOf(c, f);
 
+/** How many bank changes a faction keeps on record. */
+const BANK_MOVES_KEPT = 40;
+
+/** Put a change to a faction's bank on record (it doesn't change the bank): the sync counts each id once (cloud/mergeCampaign.ts). */
+export function recordBankMove(faction: CampaignFaction, id: string, n: number) {
+  faction.bankMoves = [...(faction.bankMoves ?? []), { id, n }].slice(-BANK_MOVES_KEPT);
+}
+
+function moveBank(faction: CampaignFaction, id: string, n: number) {
+  faction.bank = (faction.bank ?? 0) + n;
+  recordBankMove(faction, id, n);
+}
+
+/** What the bank can spend, in words. It can owe Supply when two players spent the same Supply at once. */
+const bankHolds = (bank: number) =>
+  bank < 0 ? `The bank owes ${-bank} Supply; nothing can be spent until that's paid back.` : `The bank holds ${bank} Supply.`;
+
 /**
  * Hold a detachment to its cap. The first time it's checked, Supply already over the cap is grandfathered (`capHold`).
  * After that, any Supply past its cap goes to the faction's bank, with a ledger entry to show where it went. A
@@ -56,22 +73,30 @@ export function sweepCap(c: Campaign | undefined, f: Force, date: string, newId:
   }
   const over = supply - capFor(c, f);
   if (over <= 0) return 0;
-  f.ledger.push({ id: newId(), date, label: 'Nexus — Over the field cap: to the faction bank', rp: 0, supply: -over });
-  const faction = factionOf(c, f)!;
-  faction.bank = (faction.bank ?? 0) + over;
+  // The same sweep on two of a player's devices gets the same id, so the bank is paid once.
+  const same = `sweep-${f.id}-${f.ledger.length}-${over}`;
+  const id = f.ledger.some((l) => l.id === same) ? newId() : same;
+  f.ledger.push({ id, date, label: 'Nexus — Over the field cap: to the faction bank', rp: 0, supply: -over });
+  moveBank(factionOf(c, f)!, id, over);
   return over;
 }
 
 /** Take in any bank Supply handed to this detachment (another player's app may have made the grant). Returns the Supply. */
-export function claimGrants(c: Campaign | undefined, f: Force, date: string, newId: () => string): number {
+export function claimGrants(c: Campaign | undefined, f: Force, date: string): number {
   if (!capped(c, f)) return 0;
   const faction = factionOf(c, f)!;
   const mine = (faction.grants ?? []).filter((g) => g.forceId === f.id);
   if (!mine.length) return 0;
   faction.grants = faction.grants!.filter((g) => g.forceId !== f.id);
   if (!faction.grants.length) delete faction.grants;
-  const supply = mine.reduce((n, g) => n + g.supply, 0);
-  f.ledger.push({ id: newId(), date, label: 'Nexus — Supply from the faction bank', rp: 0, supply });
+  let supply = 0;
+  for (const g of mine) {
+    // Already taken in (on this player's other device, say): each handout counts once.
+    const id = `grant-${g.id}`;
+    if (f.ledger.some((l) => l.id === id)) continue;
+    f.ledger.push({ id, date, label: 'Nexus — Supply from the faction bank', rp: 0, supply: g.supply });
+    supply += g.supply;
+  }
   return supply;
 }
 
@@ -84,7 +109,7 @@ export function grantProblem(c: Campaign, f: Force, supply: number): string | un
   const faction = factionOf(c, f);
   if (!faction) return 'That detachment isn\'t in a faction.';
   if (!Number.isInteger(supply) || supply <= 0) return 'Give a whole number of Supply.';
-  if (supply > (faction.bank ?? 0)) return `The bank holds ${faction.bank ?? 0} Supply.`;
+  if (supply > (faction.bank ?? 0)) return bankHolds(faction.bank ?? 0);
   const room = roomFor(c, f) - pendingGrants(c, f);
   if (supply > room) return `${f.name} has room for ${Math.max(0, room)} more Supply this round.`;
   return undefined;
@@ -95,17 +120,19 @@ export function grantFromBank(c: Campaign, f: Force, supply: number, newId: () =
   const problem = grantProblem(c, f, supply);
   if (problem) return problem;
   const faction = factionOf(c, f)!;
-  faction.bank = (faction.bank ?? 0) - supply;
-  faction.grants = [...(faction.grants ?? []), { id: newId(), forceId: f.id, supply }];
+  const id = newId();
+  moveBank(faction, id, -supply);
+  faction.grants = [...(faction.grants ?? []), { id, forceId: f.id, supply }];
   return undefined;
 }
 
 /** Why a new detachment can't be founded with `supply` from the faction's bank. */
 export function foundProblem(c: Campaign, factionId: string, supply: number): string | undefined {
   const bank = c.factions.find((x) => x.id === factionId)?.bank ?? 0;
+  if (bank < 0) return bankHolds(bank);
   if (bank < FIELD_CAP.foundMin) return `A new detachment needs at least ${FIELD_CAP.foundMin} Supply from the bank; it holds ${bank}.`;
   if (!Number.isInteger(supply) || supply < FIELD_CAP.foundMin) return `Found it with at least ${FIELD_CAP.foundMin} Supply.`;
-  if (supply > bank) return `The bank holds ${bank} Supply.`;
+  if (supply > bank) return bankHolds(bank);
   if (supply > fieldCap(c)) return `No more than the field cap (${fieldCap(c)}).`;
   return undefined;
 }
@@ -117,7 +144,7 @@ export function foundFromBank(c: Campaign, f: Force, supply: number, date: strin
   const problem = foundProblem(c, fid, supply);
   if (problem) return problem;
   const faction = c.factions.find((x) => x.id === fid)!;
-  faction.bank = (faction.bank ?? 0) - supply;
+  moveBank(faction, `found-${f.id}`, -supply);
   f.ledger.push({ id: newId(), date, label: 'Nexus — Founded from the faction bank', rp: 0, supply });
   f.nexus!.capSeen = true;
   return undefined;

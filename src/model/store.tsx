@@ -11,6 +11,8 @@ import { canWriteForce } from './owner';
 import { claimGrants, sweepCap } from '../rules/fieldCap';
 import { toast } from '../components/ui';
 
+import { setSyncBase, syncBase, type SyncBase } from './syncBase';
+
 const STORAGE_KEY = 'opr-crusade-tracker:v1';
 /** Where a save that failed to load is kept, so starting fresh never destroys it. */
 export const UNREADABLE_KEY = 'opr-crusade-tracker:unreadable';
@@ -20,7 +22,8 @@ function load(): AppState {
   try {
     raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as AppState;
+      const { campaignBase, ...parsed } = JSON.parse(raw) as AppState & { campaignBase?: SyncBase };
+      setSyncBase(campaignBase);
       return {
         ...parsed,
         books: withBuiltinBooks(parsed.books ?? []),
@@ -45,6 +48,10 @@ function load(): AppState {
 
 interface Store {
   state: AppState;
+  /** The state as of the last change, even if the page hasn't been drawn with it yet. */
+  current: () => AppState;
+  /** Save to browser storage now, rather than with the next change. */
+  save: () => void;
   /** Mutate a deep copy of the state; the copy becomes the new state. */
   update: (fn: (draft: AppState) => void) => void;
   updateForce: (forceId: string, fn: (f: Force) => void) => void;
@@ -68,15 +75,19 @@ function useStoreApi(initial: () => AppState, persist: boolean, signedIn?: strin
   // Who is signed in: another player's force is read-only here, and the sync undoes any change made to it.
   const me = useRef<string | null>(signedIn ?? null);
 
-  useEffect(() => {
+  const save = useCallback(() => {
     if (!persist) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // The sync's base is saved with the state it belongs to: one without the other would count changes twice.
+      const base = syncBase();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(base ? { ...latest.current, campaignBase: base } : latest.current));
     } catch (e) {
       console.error('Could not save to browser storage', e);
       toast('Browser storage is full — this change was not saved. Remove some pictures or export a backup.', 'error');
     }
-  }, [state, persist]);
+  }, [persist]);
+  useEffect(save, [state, save]);
+  const current = useCallback(() => latest.current, []);
 
   const update = useCallback((fn: (d: AppState) => void) => {
     const draft = structuredClone(latest.current);
@@ -91,7 +102,7 @@ function useStoreApi(initial: () => AppState, persist: boolean, signedIn?: strin
       if (draft.campaign) clawbackDuplicateFeats(f, draft.forces, localDate(), uid);
       // The field cap: take in bank Supply handed to this detachment, then send anything past its cap to the bank.
       // Both change the force and the campaign; stamp them so the sync uploads the change.
-      const moved = claimGrants(draft.campaign, f, localDate(), uid) + sweepCap(draft.campaign, f, localDate(), uid);
+      const moved = claimGrants(draft.campaign, f, localDate()) + sweepCap(draft.campaign, f, localDate(), uid);
       if (moved && draft.campaign) {
         f.updatedAt = draft.campaign.updatedAt = nowIso();
       }
@@ -142,7 +153,7 @@ function useStoreApi(initial: () => AppState, persist: boolean, signedIn?: strin
 
   const setSignedIn = useCallback((email: string | null) => void (me.current = email), []);
 
-  return { state, update, updateForce, updateUnit, addBook, replaceState, setSignedIn };
+  return { state, current, save, update, updateForce, updateUnit, addBook, replaceState, setSignedIn };
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {

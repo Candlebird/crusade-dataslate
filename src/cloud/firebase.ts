@@ -4,6 +4,7 @@ import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signO
 import { collection, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore';
 import { firebaseConfig } from './config';
 import { imageRefs } from './docs';
+import { fingerprint, gmPart, overlayGm, planCampaignWrite, type CampaignDoc, type Sent, type Merged } from './mergeCampaign';
 import type { LocalDoc, RemoteDoc } from './sync';
 import type { Declared, OrderRound, PlayerOrders } from '../rules/orders';
 import type { RunLog } from '../rules/runLog';
@@ -33,10 +34,13 @@ export function listen(
           const v = d.data();
           return {
             path: `${name}/${d.id}`,
-            json: String(v.data ?? ''),
+            // The GM's part of the campaign counts over whatever else is in it (mergeCampaign.ts).
+            json: name === 'campaign' ? overlayGm(String(v.data ?? ''), v.gm as string | undefined) : String(v.data ?? ''),
             updatedAt: String(v.updatedAt ?? ''),
             owner: v.owner as string | undefined,
             confirmed: !d.metadata.hasPendingWrites,
+            ...(typeof v.rev === 'number' ? { rev: v.rev } : {}),
+            guarded: v.gm !== undefined,
           };
         }),
         snap.metadata.fromCache,
@@ -56,6 +60,48 @@ export async function push(d: LocalDoc, images: Map<string, string>): Promise<vo
   for (const h of sent) batch.set(doc(db, 'images', h), { data: images.get(h) });
   await batch.commit();
   for (const h of sent) uploaded.add(h);
+}
+
+/** Campaign changes this session tried to write, by fingerprint: a write whose answer got lost may still have landed. */
+const sentCampaign = new Map<string, Sent>();
+
+/**
+ * Write the campaign, combining it with whatever the server holds by now. Needs a connection (it reads first). Losing
+ * a race with another device can come back as a refusal, so a refused write is tried again before it counts.
+ */
+export async function pushCampaign(d: LocalDoc, base: string | null, images: Map<string, string>, isGm: boolean): Promise<Merged> {
+  const ref = doc(db, d.path);
+  const attempt = () =>
+    runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const { write, result } = planCampaignWrite(snap.data() as CampaignDoc | undefined, d, base, isGm, Date.now(), sentCampaign);
+      const sent = write ? imageRefs(write.data).filter((h) => !uploaded.has(h) && images.has(h)) : [];
+      if (write) tx.set(ref, write);
+      for (const h of sent) tx.set(doc(db, 'images', h), { data: images.get(h) });
+      return { result, sent };
+    });
+  for (let tries = 0; ; tries++) {
+    try {
+      const { result, sent } = await attempt();
+      for (const h of sent) uploaded.add(h);
+      sentCampaign.clear();
+      return result;
+    } catch (err) {
+      sentCampaign.set(fingerprint(d.json), { json: d.json, base });
+      if ((err as { code?: string }).code !== 'permission-denied' || tries >= 2) throw err;
+      await new Promise((r) => setTimeout(r, 300 + Math.random() * 700));
+    }
+  }
+}
+
+/** GM only: guard the GM's part of a campaign saved before that existed. */
+export async function ensureGm(path: string): Promise<void> {
+  const ref = doc(db, path);
+  await runTransaction(db, async (tx) => {
+    const v = (await tx.get(ref)).data() as CampaignDoc | undefined;
+    if (!v || v.gm !== undefined) return;
+    tx.set(ref, { ...v, gm: gmPart(v.data), rev: v.rev !== undefined ? v.rev + 1 : Date.now() });
+  });
 }
 
 export async function remove(path: string): Promise<void> {
