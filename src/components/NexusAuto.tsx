@@ -6,6 +6,7 @@ import { localDate } from '../model/date';
 import { nowIso } from '../model/factory';
 import { currentRound } from '../rules/nexus';
 import { applyLateOrders } from '../rules/lateOrders';
+import { endingLeftOpen, inStep, needsStep } from '../rules/orderRound';
 import { countingOrders, resolveMoves, revealOrders, roundStart } from '../rules/orders';
 import { autoRounds, roundDue, roundStartDate } from '../rules/rounds';
 import { SIEGE, openSieges } from '../rules/sieges';
@@ -50,8 +51,20 @@ function Auto({ c }: { c: Campaign }) {
   useEffect(() => {
     if (!needOrders || busy.current) return;
     busy.current = true;
-    fb!.claimOrdersRound(c.id, R).catch((err) => console.error('Opening the orders failed:', err)).finally(() => void (busy.current = false));
+    fb!.claimOrdersRound({ campaignId: c.id, campaignRound: R, wentBack: c.wentBack }).catch((err) => console.error('Opening the orders failed:', err)).finally(() => void (busy.current = false));
   }, [needOrders, c.id, R]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The GM put an older copy of the campaign back: the orders go back with it, or that round could never end again.
+  const behind = synced && cloud.isGm && !!current && needsStep(current, c, now);
+  useEffect(() => {
+    if (!behind) return;
+    fb!.putOrdersBack(c, R).catch((err) => console.error('Putting the orders back failed:', err));
+  }, [behind, c.wentBack, R, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Opened up to end a round by a device that then went away: hide them again.
+  const leftOpen = synced && cloud.isGm && current && endingLeftOpen(current, now) ? current.ending : undefined;
+  useEffect(() => {
+    if (leftOpen) fb!.closeAgain(leftOpen).catch((err) => console.error('Hiding the orders again failed:', err));
+  }, [leftOpen, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A campaign that never noted when its round began starts the clock today.
   const unstamped = synced && autoRounds(c) && c.factions.length > 0 && !roundStartDate(c);
@@ -76,7 +89,7 @@ function Auto({ c }: { c: Campaign }) {
   }, [due, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The round ended on somebody else's device while this player's picks were saved but not locked in: use them now, once.
-  const late = synced && !due && current && current.campaignRound === R && R > 1
+  const late = synced && !due && current && current.campaignRound === R && inStep(current, c, R) && R > 1
     ? orders.filter((o) => o.email === cloud.email && !o.locked && o.round === current.round - 1) : [];
   const lateSig = late.length ? `${JSON.stringify(late)}|${c.updatedAt}|${state.forces.length}` : '';
   useEffect(() => {
@@ -92,7 +105,8 @@ function Auto({ c }: { c: Campaign }) {
   }, [lateSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Locked-in orders take effect: this device's detachments move (or settle their meetings), table-only attacks open sieges.
-  const counting = current && !due ? countingOrders(orders, current.round, revealed) : [];
+  // Only this round's: the next round's wait for the campaign to get there, and an undone round's never count.
+  const counting = current && !due && inStep(current, c, R) ? countingOrders(orders, current.round, revealed) : [];
   const sig = synced && counting.length ? `${JSON.stringify(counting)}|${c.updatedAt}|${state.forces.length}` : '';
   useEffect(() => {
     if (!sig || !current) return;
