@@ -16,7 +16,7 @@ const when = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeri
 
 /** GM only: take back the last round end, or go back to one of the safety copies this device keeps. */
 export default function FixMistake({ c }: { c: Campaign }) {
-  const { state, update } = useStore();
+  const { state, current: now, update } = useStore();
   const cloud = useCloud();
   const { online, current, revealed, declared } = useSealedOrders(c);
   /** `was` is missing when that copy can't be read; it can still be downloaded. */
@@ -48,12 +48,12 @@ export default function FixMistake({ c }: { c: Campaign }) {
 
   /** Keeps a copy of things as they are, so going back can itself be taken back. */
   const keepNow = async () => {
-    const ok = await keepSafetyCopy(state);
+    const ok = await keepSafetyCopy(now());
     if (!ok) toast("Couldn't keep a copy on this device, so nothing was changed.", 'error');
     return ok;
   };
-  const restore = async (was: Campaign) => {
-    if (!(await keepNow())) return false;
+  const restore = async (was: Campaign, still = () => true) => {
+    if (!(await keepNow()) || !still()) return false;
     update((d) => restoreCampaign(d, was, nowIso()));
     await load();
     return true;
@@ -63,11 +63,17 @@ export default function FixMistake({ c }: { c: Campaign }) {
     if (!last) return;
     if (cloud.email && (!online || !current)) return setWhy(['The orders are not loaded yet, so there is no telling who has locked in. Try again when you are connected.']);
     const locks = current && !revealed ? lockedIn(c, state.forces, declared, current.round) : undefined;
-    const check = undoRoundCheck(c, last.campaign, state.forces, locks?.expected.filter(locks.isDeclared).length ?? 0);
-    setWhy(check.blocked);
+    /** Asked again just before going back: someone's change may arrive while the question is up. */
+    const look = () => {
+      const s = now();
+      const found = undoRoundCheck(s.campaign ?? c, last.campaign, s.forces, locks?.expected.filter(locks.isDeclared).length ?? 0);
+      setWhy(found.blocked);
+      return found;
+    };
+    const check = look();
     if (check.blocked.length) return;
     if (!confirmAction(`Undo the end of round ${round - 1}?\n\nThe campaign goes back to the copy made ${when(last.at)}, and round ${round - 1} starts its week again today. Also going back:\n- ${check.lost.join('\n- ')}\n\nForces are not changed. A copy of things as they are now is kept first.`)) return;
-    if (await restore(undoneRound(last.campaign))) toast(`Round ${round - 1} is open again.`);
+    if (await restore(undoneRound(last.campaign), () => !look().blocked.length)) toast(`Round ${round - 1} is open again.`);
   };
 
   return (

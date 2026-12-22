@@ -5,7 +5,7 @@ import { CAMPAIGN_PATH, SETTINGS_PATH } from './docs';
 
 const emptyState = () => ({ forces: [], books: [], settings: {} }) as unknown as AppState;
 const refused = (c: Partial<Clash>): Clash => ({ id: 'x', path: CAMPAIGN_PATH, at: '2026-01-02', where: [], kept: null, name: '', refused: true, ...c });
-const campaign = (over: object = {}) => ({ id: 'c', name: 'Campaign', description: 'Old', updatedAt: '1', ...over }) as unknown as Campaign;
+const campaign = (over: object = {}) => ({ id: 'c', name: 'Campaign', description: 'Old', factions: [], sectors: [], log: [], updatedAt: '1', ...over }) as unknown as Campaign;
 
 describe('trying a refused change again', () => {
   it('puts only what was changed back into the campaign', () => {
