@@ -11,8 +11,8 @@ import { aiDefended, setPiece } from './difficulty';
 // Nobody sees anyone else's picks until that player locks them in. Locking in is final: the player's moves are made on
 // the map straight away (resolveMoves) and their attacks are theirs to fight. The GM can still reveal everyone's at once
 // and correct an order. Each force linked to a faction is a detachment and declares its own order, within its reach on
-// the map (movement.ts). The round ends on its own at the weekly rollover (rounds.ts roundDue); orders not locked in by
-// then don't count.
+// the map (movement.ts). The round ends on its own at the weekly rollover (rounds.ts roundDue); picks saved but not
+// locked in by then are used as it ends (lateOrders.ts), though an attack nobody fought in time lapses.
 
 export const HOLD = 'hold';
 
@@ -91,7 +91,8 @@ export interface Declared {
   locked?: boolean;
 }
 
-/** The orders that count this round: everyone's once the GM has revealed them, else those locked in. */
+/** The orders that count while the round runs: everyone's once the GM has revealed them, else those locked in.
+ *  Picks saved but never locked in are used when it ends (lateOrders.ts). */
 export const countingOrders = (orders: PlayerOrders[], round: number, revealed: boolean) =>
   orders.filter((o) => o.round === round && (revealed || o.locked));
 
