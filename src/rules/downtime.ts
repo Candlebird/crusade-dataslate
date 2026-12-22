@@ -2,7 +2,7 @@
 import type { Campaign, Force, SortieBoardEntry, Unit } from '../model/types';
 import { SCAR_TABLE } from './data';
 import { EXPEDITION, EXPEDITION_SITES, OFF_TABLE_XP, SOLO_PATROL, SORTIE, SORTIE_BOONS, SORTIE_QUIRKS, type ExpeditionCheck, type ExpeditionReward, type ExpeditionSite, type ExpeditionVariant } from './downtimeData';
-import { applyScar, levelForXp } from './engine';
+import { applyScar, rollScarEntry, levelForXp } from './engine';
 import { awardFeats, type FeatId } from './feats';
 import { hexDistance } from './hexmap';
 import { currentRound } from './nexus';
@@ -261,15 +261,16 @@ export interface PressOnResult {
 }
 
 /** Go deeper: roll a D6, and if it's no higher than the danger the squad is ambushed and one of its units is hurt. */
-export function pressOn(e: Expedition, rand: Rand = Math.random): PressOnResult | undefined {
+export function pressOn(e: Expedition, rand: Rand = Math.random, units: Unit[] = []): PressOnResult | undefined {
   if (e.phase !== 'crossroads') return undefined;
   const roll = d6(rand);
   let ambush: ExpeditionInjury | undefined;
   if (roll <= e.danger && e.squad.length) {
     const unitId = e.squad[Math.floor(rand() * e.squad.length)];
     if (d6(rand) <= EXPEDITION.ambushScarOn) {
-      const scars = SCAR_TABLE.filter((s) => s.name !== 'Comatose');
-      ambush = { unitId, scar: scars[Math.floor(rand() * scars.length)].name };
+      // Not one the unit has already, from before or from an earlier ambush on this run.
+      const held = [...(units.find((u) => u.id === unitId)?.scars ?? []), ...e.injuries.flatMap((x) => (x.unitId === unitId && x.scar ? [{ name: x.scar }] : []))];
+      ambush = { unitId, scar: rollScarEntry(held, rand, false).name };
     } else ambush = { unitId };
     e.injuries.push(ambush);
   }
@@ -399,8 +400,7 @@ export function applySortie(force: Force, run: SortieRun, date: string, newId: (
     const u = units.find((x) => x.id === f.id);
     if (!u) continue;
     if (d6(rand) <= EXPEDITION.ambushScarOn) {
-      const scars = SCAR_TABLE.filter((s) => s.name !== 'Comatose');
-      const scar = scars[Math.floor(rand() * scars.length)];
+      const scar = rollScarEntry(u.scars, rand, false);
       const r = applyScar(u, { id: newId(), name: scar.name, desc: scar.desc });
       bits.push(`${u.name || u.unitType}: ${scar.name}${r === 'removed' ? ' (removed)' : ''}`);
     } else {

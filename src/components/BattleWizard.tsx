@@ -13,7 +13,7 @@ import { AGENDAS, MAX_AGENDAS, REWARD_TABLES, SCAR_TABLE, type RewardTableKey } 
 import { matchBonusesEarned } from '../rules/detachments';
 import { ECHOES, emptyNexusPick, nexusEntry, nexusGeneration, recordSectorGame, takeOneOff, unitsUsed, type NexusContext, type NexusPick } from '../rules/nexus';
 import { depositNearest, depositText, rewardOrigin } from '../rules/production';
-import { deathDiceCount, deathOutcome, forceTotals, levelForXp, rollDice, rollDie, xpShown, type DeathOutcome } from '../rules/engine';
+import { deathDiceCount, deathOutcome, forceTotals, levelForXp, rollDice, rollScarEntry, xpShown, type DeathOutcome } from '../rules/engine';
 import {
   RESULT_LABEL,
   battleScarUnits,
@@ -585,7 +585,7 @@ function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInp
           const outcome = deathOutcome(dice);
           setUnit(u.id, { death: { dice, outcome }, scar: outcome === 'scar' ? r.scar : '' });
         };
-        const rollScar = () => setUnit(u.id, { scar: `scar:${SCAR_TABLE[rollDie(SCAR_TABLE.length) - 1].name}` });
+        const rollScar = () => setUnit(u.id, { scar: `scar:${rollScarEntry(u.scars).name}` });
         const scarEntry = r.scar.startsWith('scar:') ? SCAR_TABLE.find((s) => `scar:${s.name}` === r.scar) : undefined;
         return (
           <div key={u.id} className="reward">

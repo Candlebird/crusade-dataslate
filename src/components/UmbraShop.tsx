@@ -3,6 +3,7 @@ import { useStore } from '../model/store';
 import { uid } from '../model/factory';
 import type { Force, Unit } from '../model/types';
 import { NEXUS_TRAITS, RELICS, type RelicTier } from '../rules/data';
+import { carryProblem } from '../rules/relicVault';
 import { forceTotals, relicCost as relicRp, relicHolders, relicTaken, xpShown } from '../rules/engine';
 import { unitName } from '../rules/battle';
 import { COMBAT_MANIPULATIONS, EXPANSION_US, MANIPULATION_PREFIX, NEXUS_RELIC_US, NEXUS_ROUNDS, SECTOR_TYPES, UMBRA_SHOP, homeOf, ownedSectors, type UmbraBuy } from '../rules/nexus';
@@ -68,6 +69,8 @@ export default function UmbraShop({ force, onClose }: { force: Force; onClose: (
     if (item.key === 'revive' && !units.length) return 'No unit is comatose.';
     if (NEEDS_UNIT.has(item.key) && !unit) return 'Choose a unit.';
     if ((item.key === 'manipulation' || item.key === 'relic' || item.key === 'evolution') && !choice) return 'Make a choice.';
+    const noRoom = item.key === 'relic' && unit ? carryProblem(unit, { tier }) : undefined;
+    if (noRoom) return noRoom;
     if (item.key === 'expansion' && c && fid && !sectorChoices.length) return 'No unguarded, unheld sector borders your territory or lies in a Warp Gate’s reach.';
     if ((item.key === 'reinforce' || item.key === 'expansion') && !choice) return c && fid ? 'Choose a sector.' : 'Link this force to a campaign faction first.';
     // The sector may have been taken, reinforced or deleted since it was picked.
@@ -116,7 +119,7 @@ export default function UmbraShop({ force, onClose }: { force: Force; onClose: (
           const s = d.sectors.find((x) => x.id === choice);
           if (s) s.reinforced = true;
         };
-        outcome = `${sector?.name} is reinforced. Tell the GM to update the campaign file.`;
+        outcome = `${sector?.name} is reinforced.`;
         break;
       case 'expansion':
         label += `: ${sector?.name}`;
@@ -124,7 +127,7 @@ export default function UmbraShop({ force, onClose }: { force: Force; onClose: (
           const s = d.sectors.find((x) => x.id === choice);
           if (s) s.owner = fid;
         };
-        outcome = `You take ${sector?.name}. Tell the GM to update the campaign file.`;
+        outcome = `You take ${sector?.name}.`;
         break;
       case 'relic': {
         const def = RELICS.find((r) => r.name === choice);
@@ -183,7 +186,7 @@ export default function UmbraShop({ force, onClose }: { force: Force; onClose: (
                   Unit
                   <select value={unitId} onChange={(e) => { setUnitId(e.target.value); if (item.key === 'evolution') setChoice(''); }}>
                     <option value="">— choose —</option>
-                    {units.map((u) => <option key={u.id} value={u.id}>{unitName(u)} ({xpShown(u.xp)} XP)</option>)}
+                    {units.map((u) => { const no = item.key === 'relic' ? carryProblem(u, { tier }) : undefined; return <option key={u.id} value={u.id} disabled={!!no}>{unitName(u)} ({xpShown(u.xp)} XP){no ? `: ${no}` : ''}</option>; })}
                   </select>
                 </label>
               )}
@@ -229,7 +232,6 @@ export default function UmbraShop({ force, onClose }: { force: Force; onClose: (
                     <option value="">— choose —</option>
                     {sectorChoices.map((s) => <option key={s.id} value={s.id}>{s.name}{item.key === 'expansion' ? ` (${SECTOR_TYPES[s.type].label}, ${umbraShards(expansionCost(c, fid, s.type)!)})` : ''}</option>)}
                   </select>
-                  <span className="muted small">Changes only your copy of the campaign. Tell the GM.</span>
                 </label>
               )}
               {result && <div className="span-all panel" style={{ margin: 0 }}><Icon name="l:check" /> {result}</div>}

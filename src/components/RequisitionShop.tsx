@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useStore } from '../model/store';
 import { uid } from '../model/factory';
 import type { Force, Unit } from '../model/types';
-import { RELICS, REQUISITIONS, SCAR_TABLE, SUPPLY_BUY, type Requisition } from '../rules/data';
-import { applyScar, forceTotals, hasRule, relicHolders, relicSlots, relicTaken, relicTierAllowed, rollDice, rollDie, xpShown } from '../rules/engine';
-import { NEEDS_UNIT, RELIC_TIER, requisitionEligible, requisitionProblem } from '../rules/requisition';
+import { RELICS, REQUISITIONS, SUPPLY_BUY, type Requisition } from '../rules/data';
+import { applyScar, forceTotals, hasRule, relicHolders, relicTaken, rollDice, rollDie, rollScarEntry, xpShown } from '../rules/engine';
+import { ELITE_XP, NEEDS_UNIT, RELIC_TIER, RISEN_TOUGH, requisitionProblem, requisitionReason } from '../rules/requisition';
 import { unitName } from '../rules/battle';
 import { isRunaway, supplyBuysThisRound, supplyGain, supplyRpCost } from '../rules/runaway';
 import { capped, roomFor } from '../rules/fieldCap';
@@ -52,17 +52,12 @@ export default function RequisitionShop({ force, onClose }: { force: Force; onCl
     setResult(null);
   };
 
-  const eligible: Unit[] = !sel ? [] : units.filter((u) => requisitionEligible(sel.name, u));
+  const reasonFor = (u: Unit) => (sel ? requisitionReason(sel.name, u) : undefined);
 
   const why = requisitionProblem(sel && { ...sel, cost }, rp, unit, choice, held);
 
   let warning: string | null = null;
   if (unit && sel?.name === 'Heroic Rise' && (unit.category !== 'Infantry' || unit.tough > 1)) warning = 'Heroic Rise is for Tough(1) infantry.';
-  if (unit && tier) {
-    if (!relicTierAllowed(tier, unit.xp)) warning = `${unitName(unit)} normally lacks the XP for a ${tier} relic.`;
-    else if (unit.relics.length >= relicSlots(unit.xp)) warning = `${unitName(unit)} has no free relic slot (${unit.relics.length}/${relicSlots(unit.xp)}).`;
-  }
-
   const buy = () => {
     if (!sel || why) return;
     const today = localDate();
@@ -87,7 +82,7 @@ export default function RequisitionShop({ force, onClose }: { force: Force; onCl
         const dice = rollDice(6, 3);
         const base = dice.reduce((a, b) => a + b, 0);
         const d6 = rollDie();
-        const scar = d6 === 1 ? SCAR_TABLE[rollDie(SCAR_TABLE.length) - 1] : null;
+        const scar = d6 === 1 ? rollScarEntry(unit!.scars) : null;
         const bonus = d6 === 6 ? 3 : d6 === 1 ? 0 : 1;
         mutate = (u) => {
           u.xp += base + bonus;
@@ -98,14 +93,14 @@ export default function RequisitionShop({ force, onClose }: { force: Force; onCl
         break;
       }
       case 'Elite Reinforcements':
-        mutate = (u) => void (u.xp = Math.max(u.xp, 10));
-        outcome = `${unitName(unit!)} starts at ${xpShown(Math.max(unit!.xp, 10))} XP.`;
+        mutate = (u) => void (u.xp = Math.max(u.xp, ELITE_XP));
+        outcome = `${unitName(unit!)} starts at ${xpShown(Math.max(unit!.xp, ELITE_XP))} XP.`;
         break;
       case 'Heroic Rise':
         mutate = (u) => {
           u.heroicRise = true;
           u.bpAdjust += 1;
-          u.tough = 3;
+          u.tough = RISEN_TOUGH;
           u.rules = [...u.rules.filter((r) => !hasRule([r], 'Tough')), 'Tough(3)'];
         };
         outcome = `${unitName(unit!)} rises: Tough(3), a relic slot, +1 BP.`;
@@ -160,7 +155,7 @@ export default function RequisitionShop({ force, onClose }: { force: Force; onCl
                   Unit{NEEDS_UNIT.has(sel.name) ? '' : ' (optional)'}
                   <select value={unitId} onChange={(e) => { setUnitId(e.target.value); setChoice(''); }}>
                     <option value="">— choose —</option>
-                    {eligible.map((u) => <option key={u.id} value={u.id}>{unitName(u)} ({xpShown(u.xp)} XP)</option>)}
+                    {units.map((u) => { const no = reasonFor(u); return <option key={u.id} value={u.id} disabled={!!no}>{unitName(u)} ({xpShown(u.xp)} XP){no ? `: ${no}` : ''}</option>; })}
                   </select>
                 </label>
               )}

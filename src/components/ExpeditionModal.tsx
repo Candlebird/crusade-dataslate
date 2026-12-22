@@ -220,7 +220,7 @@ export default function ExpeditionModal({ force, c, onClose }: { force: Force; c
     footer = e.phase === 'crossroads' ? (
       <>
         <button onClick={() => { const x = structuredClone(e); headHome(x); setE(x); apply(x); }}>Head home</button>
-        <button className="primary" onClick={() => step((x) => void pressOn(x))}>Press on</button>
+        <button className="primary" onClick={() => step((x) => void pressOn(x, Math.random, force.units))}>Press on</button>
       </>
     ) : e.phase === 'done' ? (
       <>
