@@ -1,5 +1,5 @@
 import type { Campaign, Force, Settings, Unit, Weapon, WeaponTrait } from '../model/types';
-import {
+import { SCAR_TABLE,
   type Category,
   type RelicTier,
   LEVEL_THRESHOLDS,
@@ -337,6 +337,15 @@ export function applyScar(u: Unit, scar: { id: string; name: string; desc?: stri
     return 'removed';
   }
   return 'scarred';
+}
+
+/**
+ * A random entry of the scar table the unit doesn't already have: no unit gets the same scar twice.
+ * "Comatose" adds no scar, so it can come up again; `comatose: false` leaves it out.
+ */
+export function rollScarEntry(held: { name: string }[], rand: () => number = Math.random, comatose = true) {
+  const pool = SCAR_TABLE.filter((s) => (comatose || s.name !== 'Comatose') && !held.some((x) => x.name === s.name));
+  return pool[Math.floor(rand() * pool.length)];
 }
 
 /** XP after losing a trait instead of a scar: the start of the previous bracket. */

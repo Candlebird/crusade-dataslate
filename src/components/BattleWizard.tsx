@@ -7,13 +7,15 @@ import { claims, mvpForce, score, sideOfForce, teamName, wizardPrefill, type Tea
 import { clearDraft, draftKey, loadDraft, mergeDraft, saveDraft } from '../rules/reportDraft';
 import { keepUndo, makeUndo, type CampaignUndo } from '../rules/undoBattle';
 import UndoReport from './UndoReport';
+import { isTheirs, useTheirs } from './editMode';
+import { gmFixing } from '../model/gmFix';
 import { uid } from '../model/factory';
 import type { BattleResult, Campaign, Force, Unit } from '../model/types';
 import { AGENDAS, MAX_AGENDAS, REWARD_TABLES, SCAR_TABLE, type RewardTableKey } from '../rules/data';
 import { matchBonusesEarned } from '../rules/detachments';
 import { ECHOES, emptyNexusPick, nexusEntry, nexusGeneration, recordSectorGame, takeOneOff, unitsUsed, type NexusContext, type NexusPick } from '../rules/nexus';
 import { depositNearest, depositText, rewardOrigin } from '../rules/production';
-import { deathDiceCount, deathOutcome, forceTotals, levelForXp, rollDice, rollDie, xpShown, type DeathOutcome } from '../rules/engine';
+import { deathDiceCount, deathOutcome, forceTotals, levelForXp, rollDice, rollScarEntry, xpShown, type DeathOutcome } from '../rules/engine';
 import {
   RESULT_LABEL,
   battleScarUnits,
@@ -65,11 +67,19 @@ export default function BattleWizard(props: Props) {
   const { state } = useStore();
   const cloud = useCloud();
   const f = state.forces.find((x) => x.id === forceId);
+  const theirs = useTheirs(f);
   const past = battleId ? state.battleHistory?.find((b) => b.id === battleId) : undefined;
   const there = !!f && (!battleId || (past ? past.sides.some((x) => x.id === sideId) : state.battle?.id === battleId));
   // Once open, the report stays open: saving the battle it came from must not pull the page out from under it.
   const [open, setOpen] = useState(there);
   if (there && !open) setOpen(true);
+  // Another player's force (unless the GM is fixing it): a report would change units only they may change.
+  if (f && theirs) return (
+    <div className="panel empty">
+      <p>Only {cloud.nameOf(f.owner)} can record battles for {f.name}. The GM can too, after switching on GM fixing on its page.</p>
+      <p><a href={href.force(f.id)}>Back to {f.name}</a></p>
+    </div>
+  );
   if (f && open) return <Report {...props} />;
 
   // Still fetching: don't call anything missing yet.
@@ -97,6 +107,7 @@ export default function BattleWizard(props: Props) {
 function Report({ forceId, battleId, sideId }: Props) {
   const { state, current, update, updateForce } = useStore();
   const { mine } = useWaiting();
+  const cloud = useCloud();
   const f = state.forces.find((x) => x.id === forceId)!;
   // A past battle being claimed, or an ended game in the battle tracker that this force played, fills the report in.
   const [source] = useState(() => {
@@ -203,6 +214,8 @@ function Report({ forceId, battleId, sideId }: Props) {
     if (!confirmAction(msg)) return;
     // Another device may have recorded this side while the question was up.
     const now = current();
+    // It may have been handed to another player meanwhile.
+    if (isTheirs(now.forces.find((x) => x.id === f.id), cloud.email) && !gmFixing(f.id)) return toast('Only its owner or the GM can record a battle for this force.', 'error');
     if (source && source.side in claims(live(now)!, now.forces)) return toast('This battle has already been recorded.', 'error');
     /** What this changes in the campaign, so the report can be undone. */
     const done: CampaignUndo = campaign && linked ? { round: campaign.round ?? 1 } : {};
@@ -587,7 +600,7 @@ function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInp
           const outcome = deathOutcome(dice);
           setUnit(u.id, { death: { dice, outcome }, scar: outcome === 'scar' ? r.scar : '' });
         };
-        const rollScar = () => setUnit(u.id, { scar: `scar:${SCAR_TABLE[rollDie(SCAR_TABLE.length) - 1].name}` });
+        const rollScar = () => setUnit(u.id, { scar: `scar:${rollScarEntry(u.scars).name}` });
         const scarEntry = r.scar.startsWith('scar:') ? SCAR_TABLE.find((s) => `scar:${s.name}` === r.scar) : undefined;
         return (
           <div key={u.id} className="reward">

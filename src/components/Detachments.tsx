@@ -143,7 +143,7 @@ function ReorganiseModal({ forces: existing, first, make, payer, c, onClose }: {
   };
 
   const apply = () => {
-    if (over.length && !confirmAction(`${over.map((f) => f.name).join(', ')} would field more points than their Supply Limit. Reorganise anyway?`)) return;
+    if (over.length && !confirmAction(`${over.map((f) => f.name).join(', ')} would field more points than their Supply limit. Reorganise anyway?`)) return;
     const ids = new Set(existing.map((f) => f.id));
     const date = localDate();
     let failed: string[] = [];
@@ -165,11 +165,11 @@ function ReorganiseModal({ forces: existing, first, make, payer, c, onClose }: {
     <Modal title="Reorganise detachments" onClose={onClose} wide
       footer={<><span className="muted small grow">Costs {shards(COST)}. Once a round for the whole faction.</span><button onClick={onClose}>Cancel</button><button className="primary" disabled={problems.length > 0 || !moved} data-tip={moved ? undefined : 'Move some Supply, shards or a unit first'} onClick={apply}>Reorganise</button></>}>
       <p className="muted small">
-        Split the faction's Supply Limit and Umbra Shards and move units between its forces. Units keep their XP, traits, scars and relics.
+        Split the faction's Supply limit and Umbra Shards and move units between its forces. Units keep their XP, traits, scars and relics.
       </p>
       <div className="table-wrap">
         <table className="stack">
-          <thead><tr><th>Force</th><th className="num">Points</th><th>Supply Limit</th><th>Umbra Shards</th></tr></thead>
+          <thead><tr><th>Force</th><th className="num">Points</th><th>Supply limit</th><th>Umbra Shards</th></tr></thead>
           <tbody>
             {forces.map((f) => (
               <tr key={f.id}>
@@ -221,7 +221,7 @@ function ReorganiseModal({ forces: existing, first, make, payer, c, onClose }: {
       {(problems.length > 0 || over.length > 0 || pastCap.length > 0) && (
         <ul className="issues">
           {problems.map((p) => <li key={p} className="error">{p}</li>)}
-          {pastCap.map((f) => <li key={`cap${f.id}`} className="warn">{f.name}'s Supply limit is {capFor(c, f)}: {plan.supply[f.id] - capFor(c, f)} Supply would go to the faction bank.</li>)}
+          {pastCap.map((f) => <li key={`cap${f.id}`} className="warn">{f.name}'s Supply limit can only grow to {capFor(c, f)} this round: {plan.supply[f.id] - capFor(c, f)} Supply would go to the faction bank.</li>)}
           {over.map((f) => <li key={f.id} className="warn">{f.name} would field {points[f.id]} pts on {plan.supply[f.id]} Supply.</li>)}
         </ul>
       )}
@@ -281,7 +281,7 @@ function BankBox({ c, factionId, all, mine, make }: {
   return (
     <div style={{ marginTop: '0.5rem' }}>
       <div className="muted">
-        Faction bank: <b>{bank < 0 ? `owes ${-bank} Supply` : `${bank} Supply`}</b>. Supply limit this round: {fieldCap(c)} a detachment; Supply earned past it {bank < 0 ? 'pays that back first' : 'lands here'}.
+        Faction bank: <b>{bank < 0 ? `owes ${-bank} Supply` : `${bank} Supply`}</b>. This round a detachment's Supply limit can grow to {fieldCap(c)}; Supply earned past it {bank < 0 ? 'pays that back first' : 'lands here'}.
       </div>
       {bank > 0 && (
         <>

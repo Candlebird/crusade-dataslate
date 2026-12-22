@@ -2397,3 +2397,41 @@ button.link:hover:not(:disabled) { background: none; text-decoration: underline;
 .join-steps .done { opacity: 0.6; }
 .panel.warn-notice { border-color: var(--warn); }
 .home .grid-cards + .panel { margin-top: 1rem; }
+
+/* E: forces, spending and sending units out */
+button.shop-item { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; font: inherit; color: inherit; text-transform: none; letter-spacing: normal; }
+button.shop-item .grow { display: flex; flex-direction: column; }
+.spend-get { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.3rem 0.8rem; margin: 0; }
+.spend-get dt { color: var(--muted); }
+.spend-get dd { margin: 0; }
+
+.send-jobs { flex-wrap: wrap; }
+.send-why { display: block; font-size: 0.85rem; color: var(--warn); }
+
+/* Force page: units, two lines each. The name link is stretched over the whole row. */
+.unit-rows { list-style: none; margin: 0; padding: 0; }
+.unit-rows li { position: relative; padding: 0.55rem 0.25rem; border-bottom: 1px solid var(--line); }
+.unit-rows li:last-child { border-bottom: 0; }
+.unit-rows li:hover { background: var(--panel-2); }
+.unit-rows li.removed { opacity: 0.55; }
+.unit-rows li.removed .unit-row-link { text-decoration: line-through; }
+.unit-row-head { display: flex; gap: 0.75rem; align-items: baseline; }
+.unit-row-link { flex: 1; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.unit-row-link::after { content: ''; position: absolute; inset: 0; }
+.unit-row-pts { white-space: nowrap; }
+.unit-row-line { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; align-items: center; margin-top: 0.2rem; }
+.unit-row-line .xpbar { width: 4rem; flex: none; }
+/* Tags keep their tooltips and buttons above the stretched link. */
+.unit-row-line .tag, .unit-row-line button { position: relative; z-index: 1; }
+/* The site name goes where there is no room for all of it; the sigil stays, and the name is still read out. */
+@media (max-width: 370px), (min-width: 761px) and (max-width: 899px) {
+  .brand-name { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+
+/* E: tag controls in reach of a thumb, and no text under 13px. */
+.tag-editor .tag-add { font-size: 0.82rem; }
+@media (pointer: coarse) {
+  .tag-editor .tag button { position: relative; padding: 0 0.25rem; }
+  .tag-editor .tag button::after { content: ''; position: absolute; inset: -0.7rem -0.5rem; }
+  .tag-editor .tag-add { min-height: 2.25rem; padding-inline: 0.7rem; }
+}

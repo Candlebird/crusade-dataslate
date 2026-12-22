@@ -2,13 +2,14 @@ import { ZONE_REWARDS } from './zone/rewards';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type Campaign } from '../model/types';
 import { newForce, newUnit } from '../model/factory';
-import { applyExpedition, broughtHome, checkOdds, declinePatrol, scanSite, rollPatrolEnemy, chooseOption, currentEncounter, DEFAULT_NAMES, expeditionNames, fillNames, headHome, pressOn, scaledReward, squadBonus, startExpedition } from './downtime';
+import { applyExpedition, bringHome, broughtHome, expeditionsLeft, setOut, checkOdds, declinePatrol, scanSite, rollPatrolEnemy, chooseOption, currentEncounter, DEFAULT_NAMES, expeditionNames, fillNames, headHome, pressOn, scaledReward, squadBonus, startExpedition } from './downtime';
 import { EXPEDITION, EXPEDITION_SITES, SOLO_PATROL } from './downtimeData';
 import { emptyUnitBattle, participationXp, resolveBattle, rewardRows, type BattleInput } from './battle';
 import { STANDARD_MISSION } from './missions';
 import { patrolBattle, wizardPrefill } from './tracker';
 import { PARTICIPATION_XP } from './data';
 import { markUnitsUsed, unitsUsed } from './nexus';
+import { busyReason, freeUnits } from './tasks';
 
 // A rand that returns the given values in turn, then the last one forever.
 const seq = (...xs: number[]) => {
@@ -214,7 +215,7 @@ describe('expeditions', () => {
     expect(f.umbraShards).toBe(1);
     expect(f.ledger[f.ledger.length - 1]).toMatchObject({ rp: 1, supply: 15, us: 1, date: '2026-10-20' });
     expect(summary).toMatch(/^Expedition — Derelict Space Hulk: \+2 XP each.*\(1 of 3 units brought the haul home: 1\/3 of the \+45 Supply, \+2 RP, \+3 Umbra Shards found\)/);
-    expect(summary).toMatch(/Bravo: Lost/);
+    expect(summary).toMatch(/Bravo: Comatose/);
   });
 
   it('shares the haul out by the squad that comes home unhurt', () => {
@@ -328,5 +329,48 @@ describe('solo patrol sightings', () => {
     expect(f.units.map((u) => u.xp)).toEqual([2 + SOLO_PATROL.declineXp, SOLO_PATROL.declineXp, 0]);
     expect(summary).toContain('550 pts');
     expect(f.ledger[f.ledger.length - 1]).toMatchObject({ rp: 0, supply: 0, label: summary });
+  });
+});
+
+describe('a saved expedition', () => {
+  const setUp = () => {
+    const f = newForce('1st Warhost');
+    f.nexus = { factionId: 'f1', permanentTables: [], tempTables: [], traitTokens: 0, pending: [], expeditionScan: 'hulk' };
+    for (const id of ['a', 'b', 'c', 'd']) f.units.push(newUnit({ id, name: id }));
+    const c = { id: 'c', name: 'War', updatedAt: '', log: [], factions: [{ id: 'f1', name: 'A' }], sectors: [] } as unknown as Campaign;
+    return { f, c };
+  };
+
+  it('keeps the squad out and counts against the faction from the moment it sets out', () => {
+    const { f, c } = setUp();
+    setOut(f, c, startExpedition('hulk', ['a', 'b'], () => 0.5));
+    expect(f.nexus!.run?.squad).toEqual(['a', 'b']);
+    expect(unitsUsed(f, c)).toEqual(['a', 'b']);
+    expect(busyReason(f, c, 'a')).toBe('Out on an Expedition.');
+    expect(busyReason(f, c, 'c')).toBeUndefined();
+    expect(expeditionsLeft(f, [f], c)).toBe(EXPEDITION.perFaction - 1);
+    // Not a second one on top.
+    setOut(f, c, startExpedition('hulk', ['c'], () => 0.5));
+    expect(f.nexus!.run?.squad).toEqual(['a', 'b']);
+  });
+
+  it('still keeps the squad out if the round ends before it comes home', () => {
+    const { f, c } = setUp();
+    setOut(f, c, startExpedition('hulk', ['a'], () => 0.5));
+    f.nexus!.usedUnits = undefined;
+    expect(freeUnits(f, c).map((u) => u.id)).toEqual(['b', 'c', 'd']);
+  });
+
+  it('is paid once', () => {
+    const { f, c } = setUp();
+    setOut(f, c, startExpedition('hulk', ['a'], () => 0.5));
+    f.nexus!.run!.haul.xp = 2;
+    expect(bringHome(f, c, '2026-01-01', () => 'l1')).not.toBeNull();
+    expect(f.units[0].xp).toBe(2);
+    expect(f.nexus!.run).toBeUndefined();
+    expect(f.nexus!.expeditionScan).toBeUndefined();
+    expect(expeditionsLeft(f, [f], c)).toBe(EXPEDITION.perFaction - 1);
+    expect(bringHome(f, c, '2026-01-01', () => 'l2')).toBeNull();
+    expect(f.units[0].xp).toBe(2);
   });
 });

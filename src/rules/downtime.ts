@@ -2,10 +2,11 @@
 import type { Campaign, Force, SortieBoardEntry, Unit } from '../model/types';
 import { SCAR_TABLE } from './data';
 import { EXPEDITION, EXPEDITION_SITES, OFF_TABLE_XP, SOLO_PATROL, SORTIE, SORTIE_BOONS, SORTIE_QUIRKS, type ExpeditionCheck, type ExpeditionReward, type ExpeditionSite, type ExpeditionVariant } from './downtimeData';
-import { applyScar, levelForXp } from './engine';
+import { applyScar, rollScarEntry, levelForXp } from './engine';
 import { awardFeats, type FeatId } from './feats';
 import { hexDistance } from './hexmap';
-import { currentRound } from './nexus';
+import { currentRound, markUnitsUsed } from './nexus';
+import { depositNearest, depositText, rewardOrigin } from './production';
 import { earnTitles, heldTitles, sortieTitles, titleInfo } from './training/titles';
 import { addQuirk, beastInfo, bossOf, bountyOf, fallenUnits, keepsHaul, memberName, memberUp, memberXp, quirkInfo, regionName, regionOf, relicsOf, runXp, threadDone, tierOf, unlockedBoons, markHeat, weekKey, weeklyScore, type SortieRun } from './sortie';
 
@@ -261,15 +262,16 @@ export interface PressOnResult {
 }
 
 /** Go deeper: roll a D6, and if it's no higher than the danger the squad is ambushed and one of its units is hurt. */
-export function pressOn(e: Expedition, rand: Rand = Math.random): PressOnResult | undefined {
+export function pressOn(e: Expedition, rand: Rand = Math.random, units: Unit[] = []): PressOnResult | undefined {
   if (e.phase !== 'crossroads') return undefined;
   const roll = d6(rand);
   let ambush: ExpeditionInjury | undefined;
   if (roll <= e.danger && e.squad.length) {
     const unitId = e.squad[Math.floor(rand() * e.squad.length)];
     if (d6(rand) <= EXPEDITION.ambushScarOn) {
-      const scars = SCAR_TABLE.filter((s) => s.name !== 'Comatose');
-      ambush = { unitId, scar: scars[Math.floor(rand() * scars.length)].name };
+      // Not one the unit has already, from before or from an earlier ambush on this run.
+      const held = [...(units.find((u) => u.id === unitId)?.scars ?? []), ...e.injuries.flatMap((x) => (x.unitId === unitId && x.scar ? [{ name: x.scar }] : []))];
+      ambush = { unitId, scar: rollScarEntry(held, rand, false).name };
     } else ambush = { unitId };
     e.injuries.push(ambush);
   }
@@ -298,11 +300,11 @@ export const carried = (e: Expedition, r: ExpeditionReward) => shareOf(unhurt(e)
  */
 export const broughtHome = (e: Expedition) => carried(e, e.haul);
 
-/** Expeditions the force's faction recorded this round, across all its forces. */
+/** Expeditions the force's faction recorded this round, across all its forces, plus any still under way. */
 export const factionExpeditions = (force: Force, forces: Force[], c: Campaign) =>
   forces
     .filter((f) => f.id === force.id || (!!force.nexus && f.nexus?.factionId === force.nexus.factionId))
-    .reduce((n, f) => n + (f.nexus?.expeditions?.round === currentRound(c) ? f.nexus.expeditions.n : 0), 0);
+    .reduce((n, f) => n + (f.nexus?.expeditions?.round === currentRound(c) ? f.nexus.expeditions.n : 0) + (f.nexus?.run ? 1 : 0), 0);
 
 /** Expeditions the force's faction can still record this round (EXPEDITION.perFaction, shared by all its forces). */
 export const expeditionsLeft = (force: Force, forces: Force[], c: Campaign) =>
@@ -316,6 +318,7 @@ export function applyExpedition(force: Force, e: Expedition, date: string, newId
   const site = expeditionSite(e.site)!;
   // The Scan is used up: the next Expedition scans again.
   if (force.nexus?.expeditionScan === e.site) delete force.nexus.expeditionScan;
+  if (force.nexus) delete force.nexus.run;
   if (c && force.nexus) {
     const round = currentRound(c);
     force.nexus.expeditions = { round, n: (force.nexus.expeditions?.round === round ? force.nexus.expeditions.n : 0) + 1 };
@@ -331,7 +334,7 @@ export function applyExpedition(force: Force, e: Expedition, date: string, newId
       hurt.push(`${u.name}: ${inj.scar}${r === 'removed' ? ' (removed)' : ''}`);
     } else {
       u.status = 'comatose';
-      hurt.push(`${u.name}: Lost, sits out the next battle`);
+      hurt.push(`${u.name}: Comatose, sits out the next battle`);
     }
   }
   const home = broughtHome(e);
@@ -399,8 +402,7 @@ export function applySortie(force: Force, run: SortieRun, date: string, newId: (
     const u = units.find((x) => x.id === f.id);
     if (!u) continue;
     if (d6(rand) <= EXPEDITION.ambushScarOn) {
-      const scars = SCAR_TABLE.filter((s) => s.name !== 'Comatose');
-      const scar = scars[Math.floor(rand() * scars.length)];
+      const scar = rollScarEntry(u.scars, rand, false);
       const r = applyScar(u, { id: newId(), name: scar.name, desc: scar.desc });
       bits.push(`${u.name || u.unitType}: ${scar.name}${r === 'removed' ? ' (removed)' : ''}`);
     } else {
@@ -597,4 +599,28 @@ export function declinePatrol(force: Force, unitIds: string[], enemyPoints: numb
   const summary = `Solo patrol — turned down a ${enemyPoints} pts enemy: +${SOLO_PATROL.declineXp} XP to ${units.map((u) => u.name || u.unitType).join(', ')}`;
   force.ledger.push({ id: newId(), date, label: summary, rp: 0, supply: 0 });
   return summary;
+}
+
+/** Set out: the run is saved on the force and its squad is out for the round, so closing the page costs nothing and gives nothing back. */
+export function setOut(force: Force, c: Campaign, run: Expedition) {
+  if (!force.nexus || force.nexus.run) return;
+  force.nexus.run = run;
+  markUnitsUsed(force, c, run.squad);
+}
+
+/**
+ * Head home (if the run isn't over) and record the saved run: the haul, the injuries and the Materials, all in one change.
+ * Null when there is no run, so it can never be paid twice. Mutates the force and the campaign.
+ */
+export function bringHome(force: Force, c: Campaign, date: string, newId: () => string): { run: Expedition; summary: string; banked: string } | null {
+  if (!force.nexus?.run) return null;
+  const run = structuredClone(force.nexus.run);
+  if (run.phase !== 'done') headHome(run);
+  const materials = broughtHome(run).materials;
+  // The haul's Materials go to the faction's bank nearest this force.
+  const banked = materials ? depositText(materials, depositNearest(c, force.nexus.factionId, materials, rewardOrigin(c, force))) : '';
+  if (materials) c.updatedAt = new Date().toISOString();
+  const summary = applyExpedition(force, run, date, newId, banked || undefined, c);
+  markUnitsUsed(force, c, run.squad);
+  return { run, summary, banked };
 }

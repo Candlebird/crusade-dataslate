@@ -88,7 +88,7 @@ export default function ListPage({ forceId, listId }: { forceId: string; listId:
 
         {theirs && (
           <div className="panel notice">
-            <b>{capital(cloud.nameOf(f.owner))}</b>'s list. You can view and print it, but only they can change it.
+            <b>{capital(cloud.nameOf(f.owner))}</b>'s list. You can view and print it, but only they or the GM can change it.
           </div>
         )}
 

@@ -34,6 +34,8 @@ export function downtimeBlocks(f: Force, c: Campaign | undefined, forces: Force[
       out.expedition = `Your faction has run its ${EXPEDITION.perFaction} Expeditions this round, across all its forces. More when the GM ends the round.`;
     }
   } else out.task = NO_FACTION;
+  // A saved Expedition can always be resumed, whatever else has happened since it set out.
+  if (c && f.nexus?.run) delete out.expedition;
   for (const k of Object.keys(out) as DowntimeMode[]) if (!out[k]) delete out[k];
   return out;
 }

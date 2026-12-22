@@ -9,8 +9,8 @@ import { isReinforced, produces } from './production';
 
 // Unit tasks (Nexus Wars downtime): one unit, one task, for the whole round. Mentoring, a Project, Recon, Garrison or a
 // Shard Sortie.
-// Each takes effect when it's set; the unit is busy for the rest of the round and fights in no battle, the round's main
-// Battle included. The numbers are in downtimeData.ts.
+// Each takes effect when it's set; the unit can't go on anything else for the rest of the round, and comes to any
+// battle that round Battle-Worn. The numbers are in downtimeData.ts.
 
 export const TASK_NAMES: Record<UnitTaskKind, string> = { mentor: 'Mentoring', project: 'Project', recon: 'Recon', garrison: 'Garrison', sortie: 'Sortie' };
 
@@ -25,8 +25,16 @@ export const unitsBusy = (f: Force, c: Campaign | undefined) => Object.keys(task
 
 /** Units that can still be set to a task: active, and not in a game, an Expedition or another task this round. */
 export function freeUnits(f: Force, c: Campaign): Unit[] {
-  const used = new Set(unitsUsed(f, c));
+  const used = new Set([...unitsUsed(f, c), ...(f.nexus?.run?.squad ?? [])]);
   return f.units.filter((u) => u.status === 'active' && !used.has(u.id));
+}
+
+/** Why an active unit can't be sent out now, or undefined when it can. The one reason shown for any job. */
+export function busyReason(f: Force, c: Campaign, unitId: string): string | undefined {
+  if (f.nexus?.run?.squad.includes(unitId)) return 'Out on an Expedition.';
+  const task = tasksOf(f, c)[unitId];
+  if (task) return `Busy with ${TASK_NAMES[task]} this round.`;
+  return unitsUsed(f, c).includes(unitId) ? 'Already went out this round.' : undefined;
 }
 
 /** Throws unless the unit can still be set to a task this round. */
@@ -65,9 +73,9 @@ export function mentor(f: Force, c: Campaign, mentorId: string, pupilId: string,
   const why = mentorProblem(m, p);
   if (why) throw new Error(why);
   const xp = mentorXp(m!);
-  p!.xp += xp;
   free(f, c, m!);
   free(f, c, p!);
+  p!.xp += xp;
   setBusy(f, c, [m!.id, p!.id], 'mentor');
   const summary = `Mentoring — ${unitName(m!)} (level ${levelForXp(m!.xp)}) taught ${unitName(p!)}: +${xp} XP`;
   f.ledger.push({ id: newId(), date, label: summary, rp: 0, supply: 0 });
