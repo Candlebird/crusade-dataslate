@@ -29,13 +29,13 @@ export const BASE_ICON: IconName = 'g:castle';
 /** Dangerous terrain alternates between thorn brush and ruins (by where it lies, so a patch keeps its look). */
 export const COVER_ICONS: IconName[] = ['g:berry-bush', 'g:ancient-ruins'];
 
-/** Mix a hex colour toward grey for low grades: grade 1 is mostly grey, grade 5 the full colour, a little lighter. */
+/** Mix a hex colour toward grey for low grades: grade 1 is mostly grey, grade 5 the full colour, a little lighter, a Perfect lighter still. */
 export function gradeTint(color: string, grade: Grade): string {
   const n = parseInt(color.slice(1), 16);
   const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  const share = 0.35 + (grade - 1) * 0.16;
+  const share = Math.min(1, 0.35 + (grade - 1) * 0.16);
   const grey = 110;
-  const lift = grade === 5 ? 1.12 : 1;
+  const lift = grade === 6 ? 1.3 : grade === 5 ? 1.12 : 1;
   const [r, g, b] = rgb.map((c) => Math.min(255, Math.round((grey + (c - grey) * share) * lift)));
   return `rgb(${r}, ${g}, ${b})`;
 }

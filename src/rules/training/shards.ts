@@ -12,10 +12,13 @@ import type { Grade, KeepOption, Piece, RubblePiece, ShardPiece, Tile, TowerGun,
 export const shardValue = (g: Grade) => 2 ** (g - 1);
 
 export const SHARD_KINDS = Object.keys(SHARD_TYPES) as ShardType[];
+/** The best grade drawn or merged to at the keep. */
 const TOP: Grade = 5;
+/** Perfect: above Pristine, only ever fused (emplacements.ts PERFECTS). */
+export const PERFECT: Grade = 6;
 
-/** "Cracked" … "Pristine". */
-export const gradeName = (g: Grade): string => TRAINING.shards.grades[g - 1];
+/** "Cracked" … "Pristine", then "Perfect". */
+export const gradeName = (g: Grade): string => (g === PERFECT ? 'Perfect' : TRAINING.shards.grades[g - 1]);
 
 /** The luck a draft rolls its grades at: the run's, + a Shard Rush's (nexus.ts), capped at the odds table. */
 export const draftLuck = (run: TrainingRun): number =>

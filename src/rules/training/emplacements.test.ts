@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { SHARD_TYPES, TRAINING } from '../downtimeData';
 import { towerDps } from './dps';
 import {
-  craftDefault, craftDefaultProblem, defaultHidden, defaultsFor, DEFAULTS, freedDefaults, defaultTower, defaultValue, emplacementUses,
-  defaultUpgradeCost, defaultUpgradeProblem, readyDefaults, upgradeDefault,
+  COMBINED, craftDefault, craftDefaultProblem, defaultByKey, defaultHidden, defaultsFor, DEFAULTS, freedDefaults, defaultTower, defaultValue, emplacementUses,
+  defaultUpgradeCost, defaultUpgradeProblem, PERFECTS, perfectsFor, readyDefaults, upgradeDefault,
 } from './emplacements';
 import { dmgMul, reach } from './harm';
 import { recipesFor, unitTower } from './recipes';
-import { shardPiece, shardValue } from './shards';
+import { gradeName, shardDps, shardPiece, shardValue } from './shards';
 import { FORCES } from './testForces';
 import { blankRun } from './testRun';
 import type { ShardType } from '../downtimeData';
@@ -126,17 +126,64 @@ describe('default strength', () => {
 
   // Since 2026-11-13 a default matches a unit's damage floor for the same Shards (TRAINING.unitFloor); its limit is
   // its one upgrade against a unit's levels.
-  it.each(DEFAULTS.map((d) => [d.key, d] as const))('%s does dpsShare of the pinned unit figure, no more than a unit of the same Shards', (_k, d) => {
+  // The Citadel and the combined Perfects have a `strength` on top, and may out-hit one.
+  it.each([...DEFAULTS, ...COMBINED].map((d) => [d.key, d] as const))('%s does dpsShare of the pinned unit figure times its strength, no more than a unit of the same Shards without one', (_k, d) => {
     const t = defaultTower(d, 1, { x: 10, y: 10 });
     const dps = towerDps(t, TRAINING.defaults.dpsDefense) / defaultValue(d);
-    expect(dps / TRAINING.defaults.unitDps).toBeCloseTo(TRAINING.defaults.dpsShare, 2);
-    expect(dps / unitPer).toBeLessThanOrEqual(1.0001);
+    expect(dps / TRAINING.defaults.unitDps).toBeCloseTo(TRAINING.defaults.dpsShare * (d.strength ?? 1), 2);
+    if (!d.strength) expect(dps / unitPer).toBeLessThanOrEqual(1.0001);
   });
 
   it('takes no XP, levels, traits or relics', () => {
     const t = defaultTower(DEFAULTS[0], 1, { x: 10, y: 10 });
     for (const k of ['xp', 'up', 'cap', 'relics', 'quirks', 'skills', 'unitId']) expect(t).not.toHaveProperty(k);
     expect(t.guns.every((g) => g.shard)).toBe(true);
+  });
+});
+
+describe('Perfects', () => {
+  it('are one a type, and a combined one for each pair of types, with keys of their own', () => {
+    expect(PERFECTS).toHaveLength(8);
+    expect(COMBINED).toHaveLength(28);
+    const all = [...DEFAULTS, ...PERFECTS, ...COMBINED];
+    expect(new Set(all.map((d) => d.key)).size).toBe(all.length);
+    for (const d of all) expect(defaultByKey(d.key)).toBe(d);
+  });
+
+  it('fuse from two alike kept Pristines, and out-hit the two', () => {
+    const run = blankRun();
+    const [a, b] = [put(run, 'breach', 5), put(run, 'breach', 5)];
+    expect(readyDefaults(run)).toEqual([{ key: 'perfect-breach', uses: [a.id, b.id] }]);
+    craftDefault(run, 'perfect-breach', [a.id, b.id], b.id);
+    const p = run.pieces.find((x) => x.id === b.id)!;
+    expect(p).toMatchObject({ kind: 'shard', type: 'breach', grade: 6, draft: false, quality: 2 });
+    expect(gradeName(6)).toBe('Perfect');
+    expect(run.pieces.find((x) => x.id === a.id)!.kind).toBe('rubble');
+    expect(shardDps('breach', 6)).toBeGreaterThan(2 * shardDps('breach', 5));
+  });
+
+  it('take a drafted Pristine with a kept one, in place of the keep', () => {
+    const run = blankRun();
+    const a = put(run, 'swift', 5);
+    const [b, c] = [put(run, 'swift', 5, true), put(run, 'blast', 1, true)];
+    run.draft = { step: 'keep', hand: [], placed: [b.id, c.id] };
+    craftDefault(run, 'perfect-swift', [a.id, b.id], a.id);
+    expect(run.draft.step).toBe('done');
+    expect(run.pieces.filter((x) => x.kind === 'rubble').map((x) => x.id)).toEqual([b.id, c.id]);
+  });
+
+  it('do not fuse from unlike Pristines, and two unlike Perfects combine into one tower with both guns', () => {
+    const run = blankRun();
+    put(run, 'swift', 5); put(run, 'vigor', 5);
+    expect(readyDefaults(run)).toEqual([]);
+    expect(perfectsFor(run)).toHaveLength(8);
+    const [a, b] = [put(run, 'breach', 6), put(run, 'command', 6)];
+    expect(perfectsFor(run)).toHaveLength(8 + 13);
+    expect(readyDefaults(run).map((r) => r.key)).toEqual(['combined-breach-command']);
+    craftDefault(run, 'combined-breach-command', [a.id, b.id], a.id);
+    const t = run.pieces.find((x) => x.id === a.id)!;
+    expect(t).toMatchObject({ kind: 'default', slots: [['breach', 6], ['command', 6]] });
+    expect(t.kind === 'default' && t.guns.map((g) => g.shard)).toEqual(['breach', 'command']);
   });
 });
 

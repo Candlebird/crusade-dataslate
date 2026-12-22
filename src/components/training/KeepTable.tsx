@@ -1,6 +1,6 @@
 import { SHARD_TYPES } from '../../rules/downtimeData';
 import {
-  defaultsFor, gradeName, keep, keepOptions, pieceById, shardsOnMap, type Grade, type KeepOption, type ShardPiece, type TrainingRun,
+  defaultsFor, gradeName, keep, keepOptions, perfectsFor, pieceById, shardsOnMap, type Grade, type KeepOption, type ShardPiece, type TrainingRun,
 } from '../../rules/training';
 import { act } from './act';
 import { defaultProgress, recipeProgress } from './recipeView';
@@ -12,7 +12,7 @@ import { ShardBadge } from './ShardBadge';
 /** A recipe or default a kept Shard moves on: its name, and its slots met after the keep, of all. */
 export interface KeepHint { name: string; have: number; need: number }
 
-/** What keeping a `type` Shard at `grade` moves on: each open recipe (then default) it fills a slot of that the kept
+/** What keeping a `type` Shard at `grade` moves on: each open recipe (then default, then Perfect) it fills a slot of that the kept
  *  Shards don't fill already, with how many of its slots are met then. */
 export function keepHints(run: TrainingRun, type: ShardPiece['type'], grade: Grade): KeepHint[] {
   const kept = shardsOnMap(run, false);
@@ -24,7 +24,7 @@ export function keepHints(run: TrainingRun, type: ShardPiece['type'], grade: Gra
     const have = met(recipeProgress(r, after));
     if (have > met(recipeProgress(r, kept))) out.push({ name: r.name, have, need: r.slots.length });
   }
-  for (const d of defaultsFor(run)) {
+  for (const d of [...defaultsFor(run), ...perfectsFor(run)]) {
     const have = met(defaultProgress(d, after));
     if (have > met(defaultProgress(d, kept))) out.push({ name: d.name, have, need: d.slots.length });
   }

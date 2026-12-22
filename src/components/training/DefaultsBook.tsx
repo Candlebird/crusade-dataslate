@@ -1,6 +1,6 @@
 import type { DefaultRecipeDef } from '../../rules/downtimeData';
 import { SHARD_TYPES } from '../../rules/downtimeData';
-import { craftDefaultProblem, defaultsFor, gradeName, readyDefaults, type TrainingRun } from '../../rules/training';
+import { craftDefaultProblem, defaultsFor, gradeName, perfectsFor, readyDefaults, type TrainingRun } from '../../rules/training';
 import type { Crafting } from './RecipeBook';
 import { countable, defaultProgress, kept, slotNote } from './recipeView';
 import { ShardBadge } from './ShardBadge';
@@ -13,12 +13,13 @@ export interface DefaultsBookProps {
 
 /**
  * The default towers (emplacements.ts): fixed Shard sets of exact grades, any number of each, weaker than a unit and
- * never levelled. Ready ones first with a Build button; the rest folded away. Shards on the map glow in their slots.
+ * never levelled; and the Perfects, built the same way. Ready ones first with a Build button; the rest folded away. Shards on the map glow in their slots.
  */
 export function DefaultsBook({ run, crafting, onCraft }: DefaultsBookProps) {
   const ready = new Map(readyDefaults(run).map((r) => [r.key, r.uses]));
   const shards = countable(run);
   const all = defaultsFor(run);
+  const perfects = perfectsFor(run);
   const row = (d: DefaultRecipeDef) => (
     <DefaultRow key={d.key} run={run} d={d} progress={defaultProgress(d, shards)} uses={ready.get(d.key)}
       active={crafting?.def === d.key} onCraft={onCraft} />
@@ -28,10 +29,15 @@ export function DefaultsBook({ run, crafting, onCraft }: DefaultsBookProps) {
       <div className="training-panel-title">
         <b>Defences</b> <span className="muted">· exact Shards · {ready.size} ready</span>
       </div>
-      {all.filter((d) => ready.has(d.key)).map(row)}
+      {[...perfects, ...all].filter((d) => ready.has(d.key)).map(row)}
       <details className="training-defaults-fold">
         <summary className="muted">All defences ({all.length})</summary>
         {all.filter((d) => !ready.has(d.key)).map(row)}
+      </details>
+      <details className="training-defaults-fold">
+        <summary className="muted">Perfects ({perfects.length})</summary>
+        <div className="muted">Fuse two alike Pristine Shards into a Perfect, then two Perfects of different types into one tower.</div>
+        {perfects.filter((d) => !ready.has(d.key)).map(row)}
       </details>
     </div>
   );

@@ -368,6 +368,8 @@ export const TRAINING = {
    * while one of the force's uncrafted unit recipes can be filled from its Shards. Each can be upgraded once between
    * waves (emplacements.upgradeDefault): `upgrade.dmg` more damage and `upgrade.reach` cells more reach, for
    * `upgrade.perValue` credits a point of its Shards' value (Cracked 1 … Pristine 16; at least `upgrade.min`).
+   * A recipe's `strength` multiplies its damage: the Citadel, four Pristines, out-hits a unit of the same Shards.
+   * `combined`: the strength of a combined Perfect (two Perfects of different types fused; emplacements.ts COMBINED).
    */
   defaults: {
     upgrade: { dmg: 0.25, reach: 1, perValue: 4, min: 10 },
@@ -375,6 +377,7 @@ export const TRAINING = {
     unitDps: 1.384,
     dpsDefense: 5,
     qualityBonus: 1,
+    combined: 1.75,
     recipes: [
       { key: 'picket', name: 'Picket Post', text: 'A sentry nest that watches the sky.', slots: [['firepower', 1], ['swift', 1], ['command', 1]], guns: ['firepower'] },
       { key: 'barricade', name: 'Barricade', text: 'Sharpened stakes behind a sandbag wall.', slots: [['bulwark', 1], ['assault', 1], ['vigor', 1]], guns: ['assault'] },
@@ -388,7 +391,7 @@ export const TRAINING = {
       { key: 'hellfire', name: 'Hellfire Array', text: 'Burning shells that leave the road aflame.', slots: [['blast', 4], ['breach', 4], ['vigor', 4]], guns: ['blast'] },
       { key: 'spire', name: 'Storm Spire', text: 'A crackling mast that strikes fast and far.', slots: [['swift', 4], ['swift', 5], ['firepower', 5]], guns: ['swift'] },
       { key: 'titan', name: 'Titan Bulwark', text: 'A wall of iron fists.', slots: [['assault', 4], ['assault', 5], ['bulwark', 5]], guns: ['assault'] },
-      { key: 'citadel', name: 'Nexus Citadel', text: 'A fortress that does a little of everything.', slots: [['breach', 5], ['blast', 5], ['command', 5], ['vigor', 5]], guns: ['breach', 'blast'] },
+      { key: 'citadel', name: 'Nexus Citadel', text: 'A fortress that does a little of everything.', slots: [['breach', 5], ['blast', 5], ['command', 5], ['vigor', 5]], guns: ['breach', 'blast'], strength: 1.5 },
     ] as DefaultRecipeDef[],
   },
   /**
@@ -585,7 +588,7 @@ export const TRAINING = {
       [0.15, 0.25, 0.3, 0.2, 0.1],
     ],
     luckCost: [12, 16, 25, 33, 38, 46, 60, 76, 94, 110],
-    quality: [5, 4, 4, 3, 3],
+    quality: [5, 4, 4, 3, 3, 2],
     /** Every Shard tower's hits do this many times their damage (a plain Shard holds the maze a little longer). */
     dmg: 1.3,
     recipes: [
@@ -985,6 +988,10 @@ export interface DefaultRecipeDef {
   /** The slot types that carry its weapon (one, but for a theme that needs two), each at its slot's grade; every
    *  slot's rule (daze, slow, aura, bleed) still counts. */
   guns: ShardType[];
+  /** Times the damage dpsShare gives it (default 1). */
+  strength?: number;
+  /** It makes a Perfect Shard of this type (grade 6), not a tower of its own. */
+  perfect?: ShardType;
 }
 
 export type ShardType = 'assault' | 'firepower' | 'breach' | 'blast' | 'bulwark' | 'swift' | 'command' | 'vigor';

@@ -15,8 +15,9 @@ export type { Dot, Enemy, NemesisState, RunBeast, RunNemesis, SpawnPlan } from '
 
 export type { Tile };
 
-/** Shard grade: 1 Cracked … 5 Pristine. A grade's value is 2^(grade-1). */
-export type Grade = 1 | 2 | 3 | 4 | 5;
+/** Shard grade: 1 Cracked … 5 Pristine, and 6 Perfect (never drawn: fused from two alike Pristines, emplacements.ts).
+ *  A grade's value is 2^(grade-1). */
+export type Grade = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type Phase = 'build' | 'wave' | 'over';
 

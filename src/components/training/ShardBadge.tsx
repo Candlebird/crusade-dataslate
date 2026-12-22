@@ -20,7 +20,7 @@ export interface ShardBadgeProps {
   quiet?: boolean;
 }
 
-/** One Shard for the panels: its type's crystal, tinted dull (Cracked) to bright (Pristine), with 1–5 grade pips. */
+/** One Shard for the panels: its type's crystal, tinted dull (Cracked) to bright (Perfect), with its grade pips. */
 export function ShardBadge({ type, grade, size = 22, faded, glow, fresh, noPips, quiet }: ShardBadgeProps) {
   const def = SHARD_TYPES[type];
   const color = shardColor(type);
@@ -37,11 +37,11 @@ export function ShardBadge({ type, grade, size = 22, faded, glow, fresh, noPips,
   );
 }
 
-/** 1–5 pips for a grade. */
+/** 1–5 pips for a grade; a Perfect has a sixth. */
 export function GradePips({ grade }: { grade: Grade }) {
   return (
     <span className="shard-pips" aria-hidden>
-      {Array.from({ length: 5 }, (_, i) => <i key={i} className={i < grade ? 'on' : ''} />)}
+      {Array.from({ length: Math.max(5, grade) }, (_, i) => <i key={i} className={i < grade ? 'on' : ''} />)}
     </span>
   );
 }
