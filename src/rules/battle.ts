@@ -537,9 +537,14 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
             o.lostTrait = up.name;
           } else warnings.push(`${name}: the trait to lose no longer exists.`);
         } else if (r.scar.startsWith('scar:')) {
-          o.scarName = r.scar.slice(5);
-          if (undoBattleScar.has(u.id)) o.scarUndone = true;
-          else o.scarResult = applyScar(u, { id: newId(), name: o.scarName, desc: SCAR_TABLE.find((s) => s.name === o.scarName)?.desc });
+          const scar = r.scar.slice(5);
+          // No unit gets the same scar twice (rollScarEntry): one it already has is left for another roll or pick.
+          if (!undoBattleScar.has(u.id) && u.scars.some((s) => s.name === scar)) warnings.push(`${name}: already has ${scar}, so roll or pick another scar.`);
+          else {
+            o.scarName = scar;
+            if (undoBattleScar.has(u.id)) o.scarUndone = true;
+            else o.scarResult = applyScar(u, { id: newId(), name: scar, desc: SCAR_TABLE.find((s) => s.name === scar)?.desc });
+          }
         } else warnings.push(`${name}: scar not resolved.`);
       }
     }
