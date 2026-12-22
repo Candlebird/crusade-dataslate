@@ -144,6 +144,10 @@ export type Hook =
   | { k: 'impactPer'; models: number; max: number }
   /** Enemies charging it get -1 Impact per model with this weapon (Counter). */
   | { k: 'counter' }
+  /** When it charges, Counter and strike-first weapons don't work against it (Phase Assault). */
+  | { k: 'noCounter' }
+  /** Slow doesn't slow it (Nexus Engine). */
+  | { k: 'noSlow' }
   | { k: 'fearless' }
   | { k: 'morale'; n: number; c?: Cond }
   /** Always passes morale tests. */
@@ -172,7 +176,7 @@ export type Hook =
   /** Skips the battle (Comatose). */
   | { k: 'absent' }
   // Active: heals, hits, buffs and marks, with a timing.
-  | { k: 'heal'; n: Dice; at: Timing; who: 'self' | 'friend'; range?: number; targets?: number; per?: Per; revive?: boolean; toughOnly?: boolean; on?: number }
+  | { k: 'heal'; n: Dice; at: Timing; who: 'self' | 'friend'; range?: number; targets?: number; per?: Per; revive?: boolean; toughOnly?: boolean; on?: number; /** What the healed units also get until the round ends. */ give?: Hook[] }
   | { k: 'hits'; n: Dice; ap: number; rules?: string[]; at: Timing; range: number; who: 'enemy' | 'enemies' | 'all'; per?: Per; on?: number; los?: boolean; targets?: number }
   /** Gives hooks to units: friends (`side: 'friend'`), or as a mark on enemies that friendly units use against them. */
   | { k: 'buff'; give: Hook[]; side: 'friend' | 'enemy'; mark?: boolean; range: number; at: Timing; targets?: number; per?: Per; los?: boolean; self?: boolean; until: 'once' | 'round' | 'next' | 'game'; on?: number; enemyRule?: boolean }
@@ -465,8 +469,8 @@ const CRUSADE: Record<string, RuleDef> = {
   'unstable matter projector': unit([at('move', { adv: 7, rush: 0 }), at('strider')]),
   'archeotech combat restoratives': def([at('heal', { n: 'D3+1', at: 'activation', who: 'friend', range: 6, revive: true })]),
   'null-field disruptor': def([at('aura', { give: [at('hit', { n: -1 })], side: 'enemy', range: 9 })]),
-  'nanite hive field': def([at('heal', { n: 3, at: 'activation', who: 'friend', range: 9, targets: 3, per: 'game' })]),
-  'celestial nullification matrix': def([at('buff', { give: [at('def', { n: -1 })], side: 'enemy', range: 12, targets: 99, at: 'activation', per: 'game', until: 'round', enemyRule: true })]),
+  'nanite hive field': def([at('heal', { n: 3, at: 'activation', who: 'friend', range: 9, targets: 3, per: 'game', give: [at('ignore', { on: 5, regen: true })] })], 'Waits until someone is hurt, then reaches up to 3 hurt units; Regeneration is not raised to 4+'),
+  'celestial nullification matrix': def([at('buff', { give: [at('def', { n: -1 })], side: 'enemy', range: 12, targets: 99, at: 'activation', per: 'game', until: 'round', enemyRule: true })], 'The casting part is not played'),
   'servitor power cell': def([at('heal', { n: 'D3', at: 'activation', who: 'self', per: 'game' })]),
   'korvane guard standard': def([at('aura', { give: [at('morale', { n: 1 })], side: 'friend', range: 6 }), at('buff', { give: [at('hit', { n: 1 })], side: 'friend', self: true, range: 0, at: 'activation', per: 'game', until: 'round' })]),
   'the carrion crown': unit([at('flying'), at('hits', { n: 'D3', ap: 1, at: 'charge', range: 3, who: 'enemies' })]),
@@ -485,38 +489,38 @@ const CRUSADE: Record<string, RuleDef> = {
   'umbral tether': def([at('buff', { give: [at('move', { adv: -2, rush: -4 })], side: 'enemy', range: 12, at: 'activation', until: 'round', enemyRule: true })]),
   'oblivion orb': def([at('hits', { n: '2D6', ap: 2, at: 'activation', range: 24, who: 'enemy', per: 'game' })], 'Hits one enemy unit, not everything near a point'),
   'nexus resonator': def([at('hits', { n: 6, ap: 1, at: 'activation', range: 12, who: 'enemies', per: 'game' })]),
-  'crown of the last lord': def([at('aura', { give: [at('morale', { n: 1 })], side: 'friend', range: 12 })], 'Read as a morale aura'),
+  'crown of the last lord': def([at('buff', { give: [at('def', { n: -1 })], side: 'enemy', range: 18, at: 'activation', per: 'round', until: 'round', enemyRule: true })]),
   // Nexus traits.
   shadowmeld: unit([at('hitIn', { n: -1, c: { when: 'shoot', over: 9 } })]),
   'chrono-distortion': def([at('def', { n: 1, c: shoot }), at('hit', { n: 1, c: melee })]),
   voidwalk: unit([at('reposition', { d: 'D3+1', who: 'self' })]),
   'umbral command': none('Activates another unit at once'),
   'soul siphon': def([at('heal', { n: 1, at: 'kill', who: 'self' })]),
-  'dread presence': def([at('aura', { give: [at('morale', { n: -1 })], side: 'enemy', range: 12 })]),
+  'dread presence': unit([at('aura', { give: [at('morale', { n: -1 })], side: 'enemy', range: 6 }), at('hitIn', { n: -1, c: { when: 'charged' } })]),
   'umbral veil': def([at('veil', { over: 18 })]),
   'temporal surge': def([at('buff', { give: [FAST], side: 'friend', self: true, range: 0, at: 'activation', per: 'game', until: 'once' })]),
   'shard-laced armour': def([at('def', { n: 1, c: { when: 'shoot', over: 12 } })]),
   'void resilience': def([at('ignore', { on: 6 })]),
-  'phase assault': def([at('move', { adv: 0, rush: 2 })]),
+  'phase assault': unit([at('noCounter'), at('hit', { n: 1, c: charge })]),
   'umbral rally': def([at('rally')]),
   'shard infusion': def([at('hit', { n: 1, c: { vsHurt: true } })], 'Read as +1 to hit against hurt units'),
   'shroud of despair': def([at('terror', { range: 12, hits: 3, per: 'twice' })]),
   wraithstep: def([at('strider'), at('move', { adv: 0, rush: 2 })]),
   'null aura': none('Spell defence only'),
-  "hunter's mark": def([at('buff', { give: [at('hit', { n: 1 })], side: 'enemy', mark: true, range: 18, los: true, at: 'activation', until: 'once' })]),
+  "hunter's mark": def([at('buff', { give: [at('hit', { n: 1 })], side: 'enemy', mark: true, range: 18, los: true, at: 'activation', per: 'round', until: 'round' })]),
   'shardborn fury': def([at('buff', { give: [at('attacks', { n: 1 })], side: 'friend', self: true, range: 0, at: 'activation', per: 'game', until: 'once' })]),
   shadowbound: def([at('halve')]),
   'nexus amplification': def([at('luck', { n: 1 })]),
   'void-forged plating': def([at('def', { n: 1, c: { vsAp: 2 } })]),
   'shard-spiked bulk': def([at('impact', { n: 3 })]),
-  'nexus engine': def([FAST]),
+  'nexus engine': def([FAST, at('noSlow')]),
   'echo repair': def([at('heal', { n: 'D3', at: 'roundStart', who: 'self' })]),
   'umbral bombardment': def([at('ap', { n: 1, c: { within: 18 } })]),
   'warp-engine': none('Placed at a table edge'),
   'shadow wake': none('Debuffs units it moves over'),
   'phase hull': def([at('hitIn', { n: -1, c: { when: 'shoot', over: 18 } })]),
   'shadow strafe': def([at('hits', { n: 'D3+1', ap: 1, at: 'activation', range: 6, who: 'enemy' })], 'Read as a nearby enemy, not one it flew over'),
-  'interceptor protocols': def([at('hit', { n: 1, c: { when: 'shoot', vsFlying: true } }), at('ap', { n: 1, c: { when: 'shoot', vsFlying: true } })]),
+  'interceptor protocols': def([at('hit', { n: 1, c: { when: 'shoot', vsFlying: true } }), at('ap', { n: 1, c: { when: 'shoot', vsFlying: true } })], 'Only against flyers, not units fresh from Ambush'),
   'warp-anchor': none('Stops enemy teleports'),
   'nexus resonance': def([at('aura', { give: [at('morale', { n: 1 })], side: 'friend', range: 12 }), at('aura', { give: [at('morale', { n: -1 })], side: 'enemy', range: 12 })]),
   'umbral battery': def([at('hits', { n: 'D3', ap: 2, at: 'activation', range: 24, who: 'enemy', per: 'round', los: true })]),
@@ -849,6 +853,8 @@ export function hookText(h: Hook): string {
     case 'impact': return `Impact(${h.n})`;
     case 'impactPer': return `Impact(1) per ${h.models} model${h.models > 1 ? 's' : ''} charging`;
     case 'counter': return 'chargers lose Impact';
+    case 'noCounter': return 'Counter and striking first do not work against its charge';
+    case 'noSlow': return 'ignores Slow';
     case 'fearless': return 'failed morale passes on 4+';
     case 'morale': return `${sign(h.n)} to morale${condText(h.c)}`;
     case 'steadfast': return 'always passes morale';

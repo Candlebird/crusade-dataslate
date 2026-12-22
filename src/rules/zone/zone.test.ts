@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { applySelection, normalizeBook } from '../../armyforge/book';
 import { unitFromCatalog } from '../../model/factory';
 import { ATTACK_DEFEND_MISSIONS, FACE_OFF_MISSIONS, PROGRESSIVE_MISSIONS, STANDARD_MISSION } from '../missions';
-import { bookRules } from '../oprRules';
+import { bookRules, resolve } from '../oprRules';
 import { dist, los, makeBoard, reachable, zoneOf } from './board';
 import { mulberry32 } from './dice';
 import { join, maxWoundsOf, profileOf, unitHooks, woundsOf } from './profile';
-import { woundsLeft } from './combat';
+import { rulesOf, woundsLeft } from './combat';
 import { playOut, quickBattle, randomArmy, simSetup } from './sim';
 import { act, actions, arriveSquares, attackNow, autoDeploy, chargeTargets, createBattle, speed, deploySquares, isHeroUnit, onActivation, ready, deploy, pickDeploy, startDeploy, toDeploy } from './engine';
 import { onTable } from './state';
@@ -399,5 +399,121 @@ describe('charges and melee', () => {
     expect(out.some((l) => l.kind === 'melee' && l.unit === me.id)).toBe(true);
     expect(out.some((l) => l.kind === 'melee' && l.text.includes('Impact')), 'no Impact without a charge').toBe(false);
     expect(b.pending).toBeUndefined();
+  });
+
+  describe('relics and traits do what their text says', () => {
+    /** Puts a Crusade rule on a unit the way its profile would. */
+    const give = (u: ZUnit, name: string) => {
+      const r = resolve(name)!;
+      u.p = r.scope === 'unit'
+        ? { ...u.p, shared: [...u.p.shared, ...r.hooks] }
+        : { ...u.p, kits: u.p.kits.map((k) => ({ ...k, hooks: [...k.hooks, ...r.hooks] })) };
+    };
+    const beside = () => {
+      const d = duel();
+      d.me.sq = d.at(1, 3);
+      d.foe.sq = d.at(3, 3);
+      return d;
+    };
+    const needs = (b: ZBattle, u: ZUnit) => b.log.filter((l) => l.kind === 'melee' && l.unit === u.id).flatMap((l) => l.dice ?? []).filter((x) => x.label.endsWith('to hit')).map((x) => x.need);
+    const plainNeed = () => { const d = beside(); act(d.b, { unit: d.me.id, action: 'charge', target: d.foe.id }); return needs(d.b, d.me)[0]!; };
+
+    it('Crown of the Last Lord: one enemy within 18" gets -1 to Defense rolls until the round ends', () => {
+      const { b, me, foe, at } = duel();
+      give(me, 'Crown of the Last Lord');
+      me.sq = at(1, 3);
+      foe.sq = at(4, 3);
+      expect(onActivation(b, me).some((x) => x.targets.includes(foe))).toBe(true);
+      act(b, { unit: me.id, action: 'hold', aid: foe.id }, 'always');
+      expect(foe.effects).toMatchObject([{ give: [{ k: 'def', n: -1 }], until: 'round' }]);
+      expect(rulesOf(b, me).some((h) => h.k === 'morale')).toBe(false);
+    });
+
+    it('Phase Assault: no Counter, no striking first, and +1 to hit when it charges', () => {
+      const armed = (phase: boolean) => {
+        const d = beside();
+        d.foe.p = { ...d.foe.p, guns: d.foe.p.guns.map((g) => (g.range ? g : { ...g, hooks: [...g.hooks, { k: 'strikeFirst' as const }, { k: 'counter' as const }] })) };
+        d.me.p = { ...d.me.p, shared: [...d.me.p.shared, { k: 'impact', n: 1 }] };
+        if (phase) give(d.me, 'Phase Assault');
+        act(d.b, { unit: d.me.id, action: 'charge', target: d.foe.id });
+        return { ...d, first: d.b.log.some((l) => l.text.includes('strikes first')), impact: d.b.log.flatMap((l) => l.dice ?? []).find((x) => x.label === 'Impact')?.rolls.length ?? 0 };
+      };
+      const off = armed(false);
+      const on = armed(true);
+      expect(off.first).toBe(true);
+      expect(on.first).toBe(false);
+      expect(on.impact).toBeGreaterThan(off.impact);
+      expect(needs(on.b, on.me)[0]).toBe(plainNeed() - 1);
+      expect(speed(on.b, on.me).rush, 'it does not move further').toBe(2);
+    });
+
+    it('Dread Presence: -1 to morale within 6", and chargers get -1 to hit', () => {
+      const { b, me, foe, at } = beside();
+      give(foe, 'Dread Presence');
+      expect(rulesOf(b, me).some((h) => h.k === 'morale' && h.n === -1), '12" away is out of reach').toBe(false);
+      me.sq = at(2, 3);
+      expect(rulesOf(b, me).some((h) => h.k === 'morale' && h.n === -1)).toBe(true);
+      me.sq = at(1, 3);
+      act(b, { unit: me.id, action: 'charge', target: foe.id });
+      expect(needs(b, me)[0]).toBe(plainNeed() + 1);
+    });
+
+    it.each(['Choir-Throat Torc', 'Celestial Nullification Matrix', 'Chrono-Disruptor Matrix'])('%s: every enemy within 12", not one', (name) => {
+      const { b, me, foe, at } = beside();
+      give(me, name);
+      const second = b.units.find((u) => u.side === foe.side && u !== foe && u.sq === 0)!;
+      second.sq = at(1, 5);
+      expect(onActivation(b, me).some((x) => x.auto && x.label.includes('every enemy'))).toBe(true);
+      act(b, { unit: me.id, action: 'hold' }, 'always');
+      expect([foe.effects.length, second.effects.length]).toEqual([1, 1]);
+    });
+
+    it('Momentum on a weapon: Impact(1) for each model with it, even when others have none', () => {
+      const { b, me, foe } = beside();
+      const gun = me.p.guns.findIndex((g) => g.range === 0);
+      const bearer = { ...me.p.guns[gun], bearer: resolve('Momentum')!.hooks };
+      me.p = { ...me.p, guns: [...me.p.guns, bearer], models: me.p.models.map((m, i) => (i === 0 ? { ...m, guns: [...m.guns, me.p.guns.length] } : m)) };
+      if (me.p.models.length === 1) me.p.models.push({ ...me.p.models[0], guns: [gun] });
+      act(b, { unit: me.id, action: 'charge', target: foe.id });
+      expect(b.log.flatMap((l) => l.dice ?? []).find((x) => x.label === 'Impact')?.rolls).toHaveLength(1);
+    });
+
+    it('Nexus Engine: ignores Slow', () => {
+      const { b, me, at } = duel();
+      me.sq = at(1, 3);
+      give(me, 'Nexus Engine');
+      const fast = speed(b, me);
+      me.effects.push({ give: [{ k: 'slow' }], until: 'round', round: b.round, from: 'test' });
+      expect(speed(b, me)).toEqual(fast);
+    });
+
+    it('Soul Siphon: a kill in melee gives a wound back', () => {
+      const { b, me, foe } = beside();
+      give(me, 'Soul Siphon');
+      me.p = { ...me.p, shared: [...me.p.shared, { k: 'impact', n: 60 }], kits: me.p.kits.map((k) => ({ ...k, tough: 3 })) };
+      me.p.models[0].hurt = 1;
+      act(b, { unit: me.id, action: 'charge', target: foe.id });
+      expect(b.log.some((l) => l.kind === 'ability' && l.unit === me.id && l.text.includes('heals itself'))).toBe(true);
+    });
+
+    it("Hunter's Mark: lasts the round, not one attack", () => {
+      const { b, me, foe } = beside();
+      give(me, "Hunter's Mark");
+      foe.p = { ...foe.p, kits: foe.p.kits.map((k) => ({ ...k, tough: 40 })) };
+      act(b, { unit: me.id, action: 'charge', target: foe.id });
+      expect(needs(b, me)[0]).toBe(plainNeed() - 1);
+      expect(foe.effects.some((e) => e.mark === me.side)).toBe(true);
+    });
+
+    it('Nanite Hive Field: the units it heals also get Regeneration until the round ends', () => {
+      const { b, me, at } = duel();
+      me.sq = at(1, 3);
+      give(me, 'Nanite Hive Field');
+      me.p = { ...me.p, kits: me.p.kits.map((k) => ({ ...k, tough: 6 })) };
+      me.p.models[0].hurt = 4;
+      act(b, { unit: me.id, action: 'hold' }, 'always');
+      expect(me.p.models[0].hurt).toBe(1);
+      expect(me.effects).toMatchObject([{ give: [{ k: 'ignore', on: 5, regen: true }], until: 'round' }]);
+    });
   });
 });

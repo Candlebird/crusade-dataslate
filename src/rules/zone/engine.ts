@@ -433,7 +433,7 @@ export function speed(b: ZBattle, u: ZUnit): { advance: number; rush: number } {
   const view = { b, me: u };
   let adv = 6, rush = 12;
   for (const x of h) if (x.k === 'move' && holds(x.c, view)) { adv += x.adv; rush += x.rush; }
-  if (has(h, 'slow')) { adv -= 2; rush -= 4; }
+  if (has(h, 'slow') && !has(h, 'noSlow')) { adv -= 2; rush -= 4; }
   if (u.used[`pinned:${b.round}`]) return { advance: 0, rush: 0 };
   return { advance: moveSquares(adv), rush: moveSquares(rush) };
 }
@@ -702,13 +702,17 @@ function fight(c: Ctx, u: ZUnit, t: ZUnit, from: number, charging: boolean) {
   if (u.destroyed || u.routed || t.destroyed || t.routed) { settle(c); return; }
   if (!charging) line(c, { side: u.side, unit: u.id, target: t.id, kind: 'move', text: `${u.name} attacks ${t.name} in melee.` });
   const dealt = [0, 0];
+  /** Who killed in this fight, for rules that go off on a kill. */
+  const slew = new Set<ZUnit>();
   // Impact: hits on 2+, less one for each model with Counter.
-  const imp = !charging ? 0 : impactOf(u) - alive(t.p).filter((m) => modelHooks(t.p, m).some((h) => h.k === 'counter') || m.guns.some((g) => t.p.guns[g].hooks.some((h) => h.k === 'counter'))).length;
+  const past = charging && has(rulesOf(b, u), 'noCounter');
+  const imp = !charging ? 0 : impactOf(u) - (past ? [] : alive(t.p)).filter((m) => modelHooks(t.p, m).some((h) => h.k === 'counter') || m.guns.some((g) => t.p.guns[g].hooks.some((h) => h.k === 'counter'))).length;
   if (imp > 0) {
     const rolls = Array.from({ length: imp }, () => d6(c.rng));
     const hits = rolls.filter((r) => r >= 2).length;
     const res = hits ? defendRaw(c, t, hits, 0, 'Impact', [], u) : { wounds: 0, kills: 0, dice: [] };
     dealt[0] += res.wounds;
+    if (res.kills) slew.add(u);
     line(c, { side: u.side, unit: u.id, target: t.id, kind: 'melee', wounds: res.wounds, text: `${u.name} slams into ${t.name}: ${res.wounds} wound${res.wounds === 1 ? '' : 's'} from Impact.`, dice: [{ label: 'Impact', need: 2, rolls, ok: hits }, ...res.dice] });
   }
   const strike = (a: ZUnit, d: ZUnit, guns: (gi: number) => boolean, who: 'first' | 'charge' | 'back') => {
@@ -727,6 +731,7 @@ function fight(c: Ctx, u: ZUnit, t: ZUnit, from: number, charging: boolean) {
       r.dice.push({ label: 'Ravage', need: 6, rolls: rs, ok: n6 });
     }
     dealt[a === u ? 0 : 1] += r.wounds + ravW;
+    if (r.kills) slew.add(a);
     const verb = who === 'first' ? 'strikes first at' : who === 'charge' ? 'fights' : 'strikes back at';
     line(c, {
       side: a.side, unit: a.id, target: d.id, kind: 'melee', wounds: r.wounds + ravW,
@@ -735,9 +740,10 @@ function fight(c: Ctx, u: ZUnit, t: ZUnit, from: number, charging: boolean) {
     });
     settle(c);
   };
-  strike(t, u, (gi) => isFirst(t, gi), 'first');
+  if (!past) strike(t, u, (gi) => isFirst(t, gi), 'first');
   strike(u, t, () => true, 'charge');
-  strike(t, u, (gi) => !isFirst(t, gi), 'back');
+  strike(t, u, (gi) => past || !isFirst(t, gi), 'back');
+  for (const x of slew) fire(c, x, 'kill');
   u.fought = true;
   t.fought = true;
   // Who won: wounds dealt, Fear counting as more.
@@ -760,7 +766,9 @@ function impactOf(u: ZUnit): number {
   const models = alive(u.p);
   for (const m of models) n += modelHooks(u.p, m).filter((h) => h.k === 'impact').reduce((s, h) => s + (h as { n: number }).n, 0);
   for (const h of u.p.shared) if (h.k === 'impact') n += h.n * models.length;
-  const per = unitHooks(u.p).find((h) => h.k === 'impactPer') as { models: number; max: number } | undefined;
+  // Momentum: each model that carries the weapon; Heavy Training: the unit, by its size.
+  n += models.filter((m) => modelHooks(u.p, m).some((h) => h.k === 'impactPer' && h.models === 1)).length;
+  const per = unitHooks(u.p).find((h) => h.k === 'impactPer' && h.models > 1) as { models: number; max: number } | undefined;
   if (per) n += Math.min(per.max, Math.floor(models.length / per.models));
   return n;
 }
@@ -839,6 +847,7 @@ function fire(c: Ctx, u: ZUnit, at: string, targetId?: string) {
         const r = h.on ? d6(c.rng) : 7;
         if (h.on && r < h.on) continue;
         const n = heal(t, roll(h.n, c.rng), h.revive);
+        if (h.give) t.effects.push({ give: h.give, until: 'round', round: b.round, from: u.name });
         if (n) line(c, { side: u.side, unit: u.id, target: t.id, kind: 'ability', text: `${u.name} heals ${t === u ? 'itself' : t.name}: ${n} wound${n === 1 ? '' : 's'} back.` });
       }
     } else if (h.k === 'hits' && h.at === at) {
@@ -860,8 +869,8 @@ function fire(c: Ctx, u: ZUnit, at: string, targetId?: string) {
       let pool = h.self && !enemy ? [u] : onTable(b).filter((x) => (enemy ? x.side !== u.side : x.side === u.side && x !== u) && inches(b, u, x) <= h.range + 2 && (!h.los || canSee(b, u, x)));
       if (!pool.length) return;
       if (enemy) {
-        const t = pool.find((x) => x.id === targetId) ?? pool.sort((x, y) => dist(b.board, u.sq, x.sq) - dist(b.board, u.sq, y.sq))[0];
-        pool = [t];
+        const near = pool.sort((x, y) => dist(b.board, u.sq, x.sq) - dist(b.board, u.sq, y.sq));
+        pool = h.targets ? near.slice(0, h.targets) : [near.find((x) => x.id === targetId) ?? near[0]];
       } else if (!h.self) pool = pool.sort((x, y) => Number(y.id === targetId) - Number(x.id === targetId) || Number(x.activated) - Number(y.activated) || y.points - x.points).slice(0, h.targets ?? 1);
       if (!perOk(u, key, h.per, b.round)) return;
       if (h.on) { const r = d6(c.rng); if (r < h.on) return; }
@@ -927,12 +936,13 @@ export function onActivation(b: ZBattle, u: ZUnit): Usable[] {
       if (!perLeft(b, u, key, h.per)) return;
       const enemy = h.side === 'enemy';
       if (h.self && !enemy) { out.push({ label: `Aids itself${odds}`, targets: [], auto: true }); return; }
+      if (enemy && h.targets) { out.push({ label: `Hinders${odds}: every enemy within ${h.range}"`, targets: [], auto: true }); return; }
       const t = onTable(b).filter((x) => (enemy ? x.side !== u.side : x.side === u.side && x !== u) && inches(b, u, x) <= h.range + 2 && (!h.los || canSee(b, u, x)));
       out.push({ label: `${h.mark ? 'Marks' : enemy ? 'Hinders' : 'Aids'}${odds}: ${enemy ? 'an enemy' : 'a friend'} within ${h.range}"`, targets: t });
     } else if (h.k === 'terror') {
       if (!perLeft(b, u, key, h.per)) return;
       const t = onTable(b).filter((x) => x.side !== u.side && inches(b, u, x) <= h.range + 2);
-      out.push(h.targets ? { label: `Terror on ${h.targets} enem${h.targets === 1 ? 'y' : 'ies'} within ${h.range}"`, targets: [], auto: true } : { label: `Terror: an enemy within ${h.range}" tests morale`, targets: t });
+      out.push(h.targets ? { label: `Terror on every enemy within ${h.range}"`, targets: [], auto: true } : { label: `Terror: an enemy within ${h.range}" tests morale`, targets: t });
     }
   });
   return out;
