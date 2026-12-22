@@ -20,7 +20,7 @@ export function TodoList({ items }: { items: RoundTodo[] }) {
             <span className="todo-icon" aria-hidden><Glyph g={t.icon} /></span>
             <span className="grow">
               {t.text}
-              {t.urgent && <span className="tag gold small" data-tip="Lost, or goes against you, if it's still open when the round ends">Before the round ends</span>}
+              {t.urgent && <span className="tag next small" data-tip="Lost, or goes against you, if it's still open when the round ends">Before the round ends</span>}
             </span>
             <Icon name="l:chevron-right" />
           </a>
@@ -79,7 +79,7 @@ export function RoundChecklist({ c }: { c: Campaign }) {
   const steps = useMemo(() => gmTodos(c), [c]);
   const locks = current && !revealed ? lockedIn(c, state.forces, declared, current.round) : undefined;
   const ordersFor = (id: string) => {
-    if (!online) return <span className="muted" data-tip="Sealed orders live in the cloud: sign in to see them">—</span>;
+    if (!online) return <span className="muted" data-tip="Sign in to see orders">—</span>;
     if (!current) return <span className="muted">Not open</span>;
     if (revealed) return <span className="muted">Revealed</span>;
     const own = locks!.expected.filter((f) => f.nexus!.factionId === id);
@@ -101,10 +101,10 @@ export function RoundChecklist({ c }: { c: Campaign }) {
                 <tr key={r.id}>
                   <td className="s-full" data-label="Faction"><b>{r.name}</b>{r.player && <span className="muted"> · {r.player}</span>}</td>
                   <td data-label="Orders">{ordersFor(r.id)}</td>
-                  <td data-label="Assets left">{r.assetsLeft ? <span className="tag gold">{r.assetsLeft}</span> : <span className="muted">0</span>}</td>
+                  <td data-label="Assets left">{r.assetsLeft ? <span className="tag">{r.assetsLeft}</span> : <span className="muted">0</span>}</td>
                   <td data-label="Echo marks">
                     {r.openMarks.length ? <span className="tag red" data-tip="Fall at round end unless a detachment stands there">{r.openMarks.join(', ')}</span> : <span className="muted">None open</span>}
-                    {r.breaks > 0 && <span className="tag gold">Can break {r.breaks}</span>}
+                    {r.breaks > 0 && <span className="tag">Can break {r.breaks}</span>}
                   </td>
                   <td data-label="Journal">{r.journal === 'none' || r.journal === 'done' ? <span className="muted">{JOURNAL[r.journal]}</span> : <span className="tag">{JOURNAL[r.journal]}</span>}</td>
                   <td data-label="Warlord">{r.warlord ?? <span className="muted">None</span>}</td>

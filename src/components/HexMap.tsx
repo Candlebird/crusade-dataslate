@@ -1,17 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { nowIso, uid } from '../model/factory';
 import { useStore } from '../model/store';
 import { readImageAsDataUrl } from '../model/io';
 import type { Campaign, CampaignEvent, Force, Marauder, Sector, SectorType } from '../model/types';
 import {
-  cells, clampToMap, defaultCounts, defaultMap, frontier, generateMap, hexCorners, hexKey, isPlaced, randomSeed, rng, rollSector, toPixel,
+  cells, clampToMap, defaultCounts, defaultMap, frontier, generateMap, hexKey, isPlaced, randomSeed, rng, rollSector, toPixel,
   type GenCounts, type GenOptions, type Hex,
 } from '../rules/hexmap';
 import {
-  BENEFITS, ECHOES, SECTOR_TYPES, SECTOR_TYPE_KEYS, activeCrisis, activeEvent, benefitOf, factionColor, factionName, homeChallengeBlock, isStronghold, lordById, sidesOf, stormed,
+  BENEFITS, ECHOES, SECTOR_TYPES, SECTOR_TYPE_KEYS, activeCrisis, activeEvent, benefitOf, currentRound, factionColor, factionName, homeChallengeBlock, isStronghold, lordById, sidesOf, stormed,
 } from '../rules/nexus';
 import { breakMark, breaksLeft, holders, markOn, pickSpread, restoreMark, spreadInto, spreadTargets } from '../rules/voidspawn';
-import { aiDefended, bandFightSize, rateSectors, ratingFor } from '../rules/difficulty';
+import { bandFightSize, rateSectors, ratingFor } from '../rules/difficulty';
 import {
   bankCap, build, buildBlock, buildCost, buildingById, buildingSlots, cancelBuilding, coreBlock, demolish, exchange, exchangeBlock, freeSlots, hasBuilding, installCore,
   factionBanked, isReinforced, isStation, produces, productionRate, tradeBonus, type ExchangeTrade,
@@ -21,7 +21,7 @@ import { sightMap, type Sight } from '../rules/fog';
 import { positionOf, reach, setPosition } from '../rules/movement';
 import { detachmentName } from '../rules/detachments';
 import { emblemLayers } from '../model/emblem';
-import { EmblemBadge, EmblemShapes } from './Emblem';
+import { EmblemBadge } from './Emblem';
 import { MARAUDER_ID, bandHeading, bandsAt, isRaided, marauderTier, payToll, recordMarauderGame } from '../rules/marauders';
 import { bandBattle, bandBlocker, bandHunters, foughtBand } from '../rules/bandBattle';
 import ZoneFight from './ZoneFight';
@@ -29,14 +29,16 @@ import type { TrackedBattle } from '../rules/tracker';
 import { BUILDINGS, GUARDIANS, MARAUDERS, PRODUCTION } from '../rules/nexusData';
 import { removeGuardian } from '../rules/guardians';
 import { go, href } from '../route';
-import { Modal, Panel, Stepper, TextArea, TextField, confirmAction, toast, umbraShards } from './ui';
+import { Modal, Stepper, TextArea, TextField, confirmAction, toast, umbraShards } from './ui';
 import SectorDanger from './SectorDanger';
 import { localDate } from '../model/date';
-import { GLYPHS, Glyph, Icon, SvgIcon } from './Icon';
+import { Glyph, Icon, SvgIcon, type IconName } from './Icon';
+import { GLYPH, MARK_TIP, MapHexes, MapSky, SIZE, STATION_GLYPH, hasStation, stepHex } from './MapHexes';
 import { AskOrder, OrderLayer, SquadDetail, SquadTray, type Choices } from './SquadOrders';
 import { orderChoices, readOrder, type OrderChoice } from '../rules/orderMap';
 import { siegeOf } from '../rules/sieges';
-import type { MyOrders } from './sealedOrders';
+import { useSealedOrders, type MyOrders } from './sealedOrders';
+import { foughtFor, revealOrders, roundStart } from '../rules/orders';
 
 const MIN_ZOOM = 0.5, MAX_ZOOM = 6;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
@@ -45,24 +47,16 @@ const NO_CHOICES: Choices = new Map();
 type SetC = (fn: (c: Campaign) => void) => void;
 type Tool = 'select' | 'type' | 'owner' | 'move' | 'unplace';
 
-const SIZE = 40;
-const GLYPH: Record<SectorType, string> = { home: '♜', planet: '◉', research: '⌬', void: '✠', anomaly: '✺', empty: '·', voidspawn: '☣', archive: '❖' };
-const STATION_GLYPH = '🛰';
-/** A space station that's built (or building) something: held empty space with a building. */
-const hasStation = isStation;
-/** A sector's glyph drawn in the map: its icon, a space station's, or the plain dot for empty space. */
-function HexGlyph({ type, x, y, station }: { type: SectorType; x: number; y: number; station?: boolean }) {
-  const g = station ? STATION_GLYPH : GLYPH[type];
-  const name = GLYPHS[g];
-  return name ? <SvgIcon name={name} x={x} y={y - 4} size={18} className="hex-glyph" /> : <text x={x} y={y + 3} className="hex-glyph">{g}</text>;
-}
-const TOOLS: { key: Tool; label: string; hint: string }[] = [
-  { key: 'select', label: 'Select', hint: 'Click a hex to see or edit it' },
-  { key: 'type', label: 'Paint type', hint: 'Click hexes to set their type (empty space gets a new sector)' },
-  { key: 'owner', label: 'Paint owner', hint: 'Click sectors to hand them to a faction' },
-  { key: 'move', label: 'Move', hint: 'Click a sector, then its new hex (swaps if occupied)' },
-  { key: 'unplace', label: 'Take off map', hint: 'Click sectors to remove them from the map (they stay in the list)' },
+const TOOLS: { key: Tool; label: string; icon: IconName; hint: string }[] = [
+  { key: 'select', label: 'Select', icon: 'l:eye', hint: 'Pick a hex to see or edit it.' },
+  { key: 'type', label: 'Paint type', icon: 'l:pencil', hint: 'Paint type: pick hexes to set their type. Empty space gets a new sector.' },
+  { key: 'owner', label: 'Paint owner', icon: 'l:flag', hint: 'Paint owner: pick sectors to hand them to a faction.' },
+  { key: 'move', label: 'Move', icon: 'l:arrow-left-right', hint: 'Move: pick a sector, then its new hex. If that hex is taken, they swap.' },
+  { key: 'unplace', label: 'Take off map', icon: 'l:x', hint: 'Take off map: pick sectors to remove them from the map. They stay in the list.' },
 ];
+/** On a phone the map opens close enough to read the sector names: at least this many screen pixels to a map unit. */
+const READABLE = 1.2;
+const PHONE = 600;
 
 /**
  * The sector map. The GM's map (gm) has the editing tools and can be seen as any faction sees it; a player's map is fogged
@@ -104,6 +98,7 @@ export interface Focus { sectorId: string; n: number }
 
 function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign; setC: SetC; onRecord?: (sectorId: string) => void; gm: boolean; fog?: string; focus?: Focus; orders?: MyOrders }) {
   const map = c.map!;
+  const forces = useStore().state.forces;
   const [tools, setTool] = useState<Tool>('select');
   const tool: Tool = gm ? tools : 'select';
   const [paintType, setPaintType] = useState<SectorType>('planet');
@@ -113,13 +108,6 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
   const viewAs = gm ? gmView : fog ?? '';
   const sight = useMemo(() => sightMap(c, viewAs || undefined), [c, viewAs]);
   const [sel, setSel] = useState<Hex | null>(null);
-  useEffect(() => {
-    const s = focus?.n ? c.sectors.find((x) => x.id === focus.sectorId) : undefined;
-    if (!s || !isPlaced(s)) return;
-    setSel({ q: s.q!, r: s.r! });
-    setEditing(false);
-    document.getElementById('sector-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [focus?.n]);
   const [moving, setMoving] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [genOpen, setGenOpen] = useState(false);
@@ -134,6 +122,9 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
   const [squadId, setSquadId] = useState('');
   const [shownId, setShownId] = useState('');
   const [ask, setAsk] = useState<OrderChoice | null>(null);
+  // On a phone the picked sector slides up from the bottom; it stays down when a tap was about an order.
+  const [sheet, setSheet] = useState(false);
+  const sheetRef = useRef<HTMLElement>(null);
 
   const all = useMemo(() => cells(map), [map.cols, map.rows]);
   const bounds = useMemo(() => {
@@ -153,25 +144,32 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     const zoom = Math.min(3, Math.max(1, Math.min(bounds.w / (x1 - x0), bounds.h / (y1 - y0))));
     return { zoom, pan: { x: (x0 + x1) / 2 - (bounds.x0 + bounds.w / 2), y: (y0 + y1) / 2 - (bounds.y0 + bounds.h / 2) } };
   }, [c.sectors, sight, viewAs, bounds]);
+  const centreOn = (h: { x: number; y: number }) => setPan({ x: h.x - (bounds.x0 + bounds.w / 2), y: h.y - (bounds.y0 + bounds.h / 2) });
   const resetView = () => {
-    setZoom(known?.zoom ?? 1);
-    setPan(known && known.zoom > 1 ? known.pan : { x: 0, y: 0 });
+    const box = svgRef.current?.getBoundingClientRect();
+    const zoom = known?.zoom ?? 1;
+    const near = box?.width && box.width < PHONE ? clampZoom(READABLE / Math.min(box.width / bounds.w, box.height / bounds.h)) : 0;
+    setZoom(Math.max(zoom, near));
+    // Close up, start on your own detachments, or your home.
+    const mine = near > zoom && viewAs ? forces.filter((f) => f.nexus?.factionId === viewAs).map((f) => positionOf(c, f)) : [];
+    const spots = [...mine, ...(mine.some(Boolean) ? [] : [near > zoom && viewAs ? c.sectors.find((s) => s.owner === viewAs && s.type === 'home') : undefined])]
+      .filter((s): s is Sector => !!s && isPlaced(s)).map((s) => toPixel(s as Hex, SIZE));
+    if (spots.length) centreOn({ x: spots.reduce((n, p) => n + p.x, 0) / spots.length, y: spots.reduce((n, p) => n + p.y, 0) / spots.length });
+    else setPan(known && known.zoom > 1 ? known.pan : { x: 0, y: 0 });
   };
   // Once per faction looked through (not on every change to the campaign, which would yank the view about).
   useEffect(resetView, [viewAs, map.cols, map.rows]);
-  const stars = useMemo(() => {
-    const rand = rng(map.seed);
-    const n = Math.round((bounds.w * bounds.h) / 900);
-    return Array.from({ length: n }, () => ({ x: bounds.x0 + rand() * bounds.w, y: bounds.y0 + rand() * bounds.h, r: rand() < 0.08 ? 1.4 : 0.4 + rand() * 0.6, o: 0.25 + rand() * 0.6 }));
-  }, [map.seed, bounds]);
-  const nebulae = useMemo(() => {
-    const rand = rng(map.seed + '-neb');
-    const hues = ['#5fb3b3', '#8e44ad', '#b3352b', '#c9a24a'];
-    return Array.from({ length: 3 }, () => ({ x: bounds.x0 + rand() * bounds.w, y: bounds.y0 + rand() * bounds.h, r: (0.25 + rand() * 0.3) * Math.max(bounds.w, bounds.h), c: hues[Math.floor(rand() * hues.length)] }));
-  }, [map.seed, bounds]);
-
-  const bySector = new Map(c.sectors.filter(isPlaced).map((s) => [hexKey(s.q, s.r), s]));
-  const forces = useStore().state.forces;
+  // A sector a link points at. After the view is set, so a phone's close-up lands on it.
+  useEffect(() => {
+    const s = focus?.n ? c.sectors.find((x) => x.id === focus.sectorId) : undefined;
+    if (!s || !isPlaced(s)) return;
+    setSel({ q: s.q!, r: s.r! });
+    setSheet(true);
+    setEditing(false);
+    if ((svgRef.current?.clientWidth ?? PHONE) < PHONE) centreOn(toPixel(s as Hex, SIZE));
+    document.getElementById('sector-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [focus?.n]);
+  const bySector = useMemo(() => new Map(c.sectors.filter(isPlaced).map((s) => [hexKey(s.q, s.r), s])), [c.sectors]);
   // Where the detachments stand, and where the viewer's can get to this round (the sectors bordering its territory if it has none).
   const posted = useMemo(() => detachmentsBySector(c, forces), [c, forces]);
   const front = useMemo(() => {
@@ -181,7 +179,6 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     return new Set(mine.flatMap((f) => [...reach(c, f).keys()]));
   }, [c, forces, viewAs]);
   const unplaced = c.sectors.filter((s) => !isPlaced(s));
-  const color = (id?: string) => factionColor(c, id);
   const selSector = sel ? bySector.get(hexKey(sel.q, sel.r)) : undefined;
   const selSight = selSector && sight(selSector);
 
@@ -208,6 +205,12 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     setZoom(Math.min(4, Math.max(1, fit)));
     setPan({ x: (x0 + x1) / 2 - (bounds.x0 + bounds.w / 2), y: (y0 + y1) / 2 - (bounds.y0 + bounds.h / 2) });
   };
+  // On a phone, fitting everywhere it can go makes the names tiny: once it has its order, move back in close.
+  const hadSquad = useRef(false);
+  useEffect(() => {
+    if (hadSquad.current && !squad && (svgRef.current?.clientWidth ?? PHONE) < PHONE) resetView();
+    hadSquad.current = !!squad;
+  }, [!!squad]);
   const pickSquad = (f: Force | undefined) => {
     setSquadId(f?.id ?? '');
     if (f) setShownId(f.id);
@@ -230,8 +233,8 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     setSquadId('');
     setAsk(null);
   };
-  /** A tap (or right-click) while orders are open: picks a detachment, or sends the picked one there. */
-  const orderHex = (h: Hex, badge: boolean, right: boolean) => {
+  /** A tap while orders are open: picks a detachment, or sends the picked one there. Says whether it did either. */
+  const orderHex = (h: Hex, badge: boolean): boolean => {
     const s = bySector.get(hexKey(h.q, h.r));
     setAsk(null);
     const here = s ? orders!.mine.filter((f) => positionOf(c, f)?.id === s.id) : [];
@@ -243,13 +246,16 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
       // Several in one sector take turns; tapping the only one again puts it down.
       const i = here.findIndex((f) => f.id === squad?.id);
       pickSquad(i >= 0 ? here[i + 1] : here.find((f) => orders!.idle.includes(f)) ?? here[0]);
-    } else if (squad && right) {
-      toast(`${orders!.label(squad)} can't reach there this round. Pick a lit sector.`, 'error');
+    } else {
+      if (squad && !siegeOf(c, squad.id)) toast(`${orders!.label(squad)} can't reach there this round. Pick a lit sector.`, 'error');
+      return false;
     }
+    return true;
   };
 
-  const clickHex = (h: Hex, badge = false, right = false) => {
-    if (giving) orderHex(h, badge, right);
+  const clickHex = (h: Hex, badge = false) => {
+    setSheet(!(giving && orderHex(h, badge)));
+    setAt(h);
 
     const s = bySector.get(hexKey(h.q, h.r));
     switch (tool) {
@@ -350,8 +356,41 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     if ((e.nativeEvent as PointerEvent).pointerType === 'touch') return;
     drag.current = null;
     const hex = hexAt(e.target);
-    if (hex) clickHex(hex, false, true);
+    if (hex) clickHex(hex);
   };
+
+  // The keyboard's way round the map: Tab stops at one hex, the arrows move it, Enter or Space picks it.
+  const [at, setAt] = useState<Hex | null>(null);
+  const start = useMemo(() => {
+    const own = viewAs ? c.sectors.find((s) => isPlaced(s) && s.owner === viewAs && s.type === 'home') : undefined;
+    return (own ?? c.sectors.find(isPlaced) ?? all[0]) as Hex | undefined;
+  }, [c.sectors, viewAs, all]);
+  const stop = at ?? start;
+  const onKey = (e: ReactKeyboardEvent<SVGSVGElement>) => {
+    const from = hexAt(e.target);
+    if (!from) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      clickHex(from);
+      return;
+    }
+    const to = stepHex(from, e.key);
+    if (!to) return;
+    e.preventDefault();
+    const el = svgRef.current?.querySelector<SVGElement>(`.hex[data-q="${to.q}"][data-r="${to.r}"]`);
+    if (!el) return;
+    setAt(to);
+    el.focus({ preventScroll: true });
+    const p = toPixel(to, SIZE);
+    if (p.x < vx + SIZE || p.x > vx + vw - SIZE || p.y < vy + SIZE || p.y > vy + vh - SIZE) centreOn(p);
+  };
+  // Keep the picked hex in sight above the sheet (offsetTop: where it ends up, not where its slide begins).
+  useEffect(() => {
+    if (!sheet || !sel || !sheetRef.current || getComputedStyle(sheetRef.current).position !== 'fixed') return;
+    const hex = svgRef.current?.querySelector(`.hex[data-q="${sel.q}"][data-r="${sel.r}"]`)?.getBoundingClientRect();
+    const under = hex ? hex.bottom + 12 - sheetRef.current.offsetTop : 0;
+    if (under > 0) window.scrollBy({ top: under, behavior: 'smooth' });
+  }, [sheet, sel]);
 
   const resize = (cols: number, rows: number) =>
     setC((d) => {
@@ -368,7 +407,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     clone.setAttribute('width', String(bounds.w * scale));
     clone.setAttribute('height', String(bounds.h * scale));
     clone.querySelectorAll('.hex-sel, .hex-front').forEach((n) => n.classList.remove('hex-sel', 'hex-front'));
-    // Orders are sealed: never in a picture that gets shared.
+    // Orders are hidden from the others: never in a picture that gets shared.
     clone.querySelectorAll('.order-layer').forEach((n) => n.remove());
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     style.textContent = MAP_EXPORT_CSS;
@@ -397,22 +436,16 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     img.src = url;
   };
 
-  const hint = tool === 'move' && moving ? `Moving ${c.sectors.find((s) => s.id === moving)?.name} — click its new hex.` : TOOLS.find((t) => t.key === tool)!.hint;
+  const hint = tool === 'move' && moving ? `Moving ${c.sectors.find((s) => s.id === moving)?.name}: now pick its new hex.` : TOOLS.find((t) => t.key === tool)!.hint;
 
   return (
     <>
-      <Panel id={gm ? 'campaign.map' : 'campaign.playerMap'} domId="sector-map" title="Sector map" extra={
-        <div className="row">
-          {gm && <button onClick={() => setGenOpen(true)} data-tip="Make a new map: asks before replacing any sectors">Generate…</button>}
-          {gm && <SpreadButton c={c} setC={setC} />}
-          <button onClick={exportPng} data-tip="Download the whole map as a picture">Export PNG</button>
-        </div>
-      }>
-
+      <section className="panel map-panel" id="sector-map">
+        <h2 className="hidden-text">{gm ? 'Sector map' : 'War map'}</h2>
         {gm && <><div className="map-toolbar">
           <div className="seg">
             {TOOLS.map((t) => (
-              <button key={t.key} className={tool === t.key ? 'on' : ''} data-tip={t.hint} onClick={() => { setTool(t.key); setMoving(null); }}>{t.label}</button>
+              <button key={t.key} className={tool === t.key ? 'on' : ''} aria-pressed={tool === t.key} aria-label={t.label} data-tip={t.hint} onClick={() => { setTool(t.key); setMoving(null); }}><Icon name={t.icon} /><span className="tool-name">{t.label}</span></button>
             ))}
           </div>
           {tool === 'type' && (
@@ -428,23 +461,23 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
           )}
           <span className="spacer" />
           <label className="row small">
-            View as
-            <select value={viewAs} onChange={(e) => setViewAs(e.target.value)} data-tip="See that faction's fog of war and where its detachments can reach this round">
+            <span className="tool-name">View as</span>
+            <select aria-label="View as" value={viewAs} onChange={(e) => setViewAs(e.target.value)} data-tip="See that faction's fog of war and where its detachments can reach this round">
               <option value="">Everything (GM)</option>
               {c.factions.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select>
           </label>
-          <span className="row small">
-            Size <Stepper value={map.cols} min={3} onChange={(n) => resize(Math.min(n, 30), map.rows)} /> × <Stepper value={map.rows} min={3} onChange={(n) => resize(map.cols, Math.min(n, 30))} />
-          </span>
         </div>
-        <p className="muted small" style={{ margin: '0.25rem 0' }}>{hint}</p></>}
+        <p className="muted small map-hint">{hint}</p></>}
 
         {giving && <SquadTray c={c} orders={orders!} squad={squad} onSquad={pickCard} />}
-        <div className="map-wrap">
+        <div className="map-wrap" onKeyDown={(e) => { if (e.key === 'Escape') setSheet(false); }}>
           <div className="map-view">
             <svg
               ref={svgRef}
+              role="group"
+              aria-label="Sector map. Arrow keys move between hexes, Enter picks one."
+              onKeyDown={onKey}
               className={`hexmap tool-${tool}${squad ? ' ordering' : ''}`}
               viewBox={`${vx} ${vy} ${vw} ${vh}`}
               xmlns="http://www.w3.org/2000/svg"
@@ -456,88 +489,9 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
               onContextMenu={onMenu}
               onWheel={(e) => setZoom((z) => clampZoom(z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))}
             >
-              <defs>
-                {nebulae.map((n, i) => (
-                  <radialGradient key={i} id={`neb${i}`}>
-                    <stop offset="0" stopColor={n.c} stopOpacity="0.22" />
-                    <stop offset="1" stopColor={n.c} stopOpacity="0" />
-                  </radialGradient>
-                ))}
-                {c.sectors.filter((s) => isPlaced(s) && s.image).map((s) => {
-                  const p = toPixel(s as Hex, SIZE);
-                  return <clipPath key={s.id} id={`clip-${s.id}`}><polygon points={hexCorners(p.x, p.y, SIZE - 1)} /></clipPath>;
-                })}
-              </defs>
-              <rect x={bounds.x0 - bounds.w} y={bounds.y0 - bounds.h} width={bounds.w * 3} height={bounds.h * 3} fill="#07080b" />
-              {nebulae.map((n, i) => <circle key={i} cx={n.x} cy={n.y} r={n.r} fill={`url(#neb${i})`} />)}
-              {stars.map((s, i) => <circle key={i} cx={s.x} cy={s.y} r={s.r} fill="#fff" opacity={s.o} />)}
-
-              {all.map((h) => {
-                const p = toPixel(h, SIZE);
-                const s = bySector.get(hexKey(h.q, h.r));
-                const isSel = !!sel && sel.q === h.q && sel.r === h.r;
-                const known: Sight = s ? sight(s) : 'hidden';
-                if (!s || known === 'hidden') {
-                  return <polygon key={hexKey(h.q, h.r)} data-q={h.q} data-r={h.r} className={`hex hex-blank${isSel ? ' hex-sel' : ''}`} points={hexCorners(p.x, p.y, SIZE - 1)} />;
-                }
-                if (known === 'remembered') {
-                  // Seen before: its type and name, nothing of who holds it now.
-                  return (
-                    <g key={s.id} data-q={h.q} data-r={h.r} className={`hex hex-${s.type}${isSel ? ' hex-sel' : ''}`} opacity={0.45}>
-                      <polygon points={hexCorners(p.x, p.y, SIZE - 1)} className="hex-base" fill="#121418" />
-                      <polygon points={hexCorners(p.x, p.y, SIZE - 1)} fill="none" className="hex-edge" stroke="#4a525c" strokeWidth={1} strokeDasharray="3 3" />
-                      <HexGlyph type={s.type} x={p.x} y={p.y} />
-                      <text x={p.x} y={p.y + 21} className="hex-name">{s.name.length > 16 ? s.name.slice(0, 15) + '…' : s.name}</text>
-                    </g>
-                  );
-                }
-                const col = color(s.owner);
-                const dim = front && s.owner !== viewAs && !front.has(s.id);
-                return (
-                  <g key={s.id} data-q={h.q} data-r={h.r} className={`hex hex-${s.type}${isSel ? ' hex-sel' : ''}${front?.has(s.id) ? ' hex-front' : ''}${moving === s.id ? ' hex-moving' : ''}`} opacity={dim ? 0.45 : 1}>
-                    <polygon points={hexCorners(p.x, p.y, SIZE - 1)} className="hex-base" fill={s.type === 'empty' ? '#0e1014' : '#1a1d22'} />
-                    {s.image && <image href={s.image} x={p.x - SIZE} y={p.y - SIZE} width={SIZE * 2} height={SIZE * 2} preserveAspectRatio="xMidYMid slice" clipPath={`url(#clip-${s.id})`} opacity="0.75" />}
-                    {col && <polygon points={hexCorners(p.x, p.y, SIZE - 1)} fill={col} fillOpacity={s.image ? 0.15 : 0.3} />}
-                    <polygon points={hexCorners(p.x, p.y, SIZE - (col ? 3 : 1))} fill="none" className="hex-edge" stroke={col ?? (front?.has(s.id) ? '#5fb3b3' : '#4a525c')} strokeWidth={col || front?.has(s.id) ? 3 : 1} />
-                    <HexGlyph type={s.type} x={p.x} y={p.y} station={hasStation(s)} />
-                    <text x={p.x} y={p.y + 21} className="hex-name">{s.name.length > 16 ? s.name.slice(0, 15) + '…' : s.name}</text>
-                    {isReinforced(s) && <SvgIcon name="g:checked-shield" x={p.x - 15} y={p.y - 21} size={11} className="hex-mark" title="Reinforced" />}
-                    {s.type === 'void' && s.rewardClaimed && <SvgIcon name="g:check-mark" x={p.x + 15} y={p.y - 21} size={11} className="hex-mark" title="Reward claimed" />}
-                    {stormed(c, s.id) && <SvgIcon name="g:tornado" x={p.x} y={p.y - 21} size={11} className="hex-mark" title={`${activeEvent(c)?.name}: can't be attacked this round`} />}
-                    {activeCrisis(c)?.sectorId === s.id && <SvgIcon name="g:crowned-skull" x={p.x - 15} y={p.y - 21} size={11} className="hex-mark" title={`Nexus Crisis: ${lordById(activeCrisis(c)!.lord)?.name}`} />}
-                    {s.guardian && <SvgIcon name="g:warlord-helmet" x={p.x + 15} y={p.y - 21} size={11} className="hex-mark" title={`Guardian: ${s.guardian.name} (${s.guardian.tier})`} />}
-                    {markOn(c, s.id) && !markOn(c, s.id)!.brokenBy && (
-                      <SvgIcon name="g:hazard-sign" x={p.x + 19} y={p.y + 9} size={11} className="hex-mark hex-echo" title={MARK_TIP} />
-                    )}
-                    {ratingFor(s, viewAs, c) !== undefined && aiDefended(s) && <text x={p.x} y={p.y + 32} className="hex-diff" data-tip={`AI garrison: ${ratingFor(s, viewAs, c)} Supply${s.cut ? ` (raids cut it ${Math.round(s.cut * 100)}%)` : ''}`}>{ratingFor(s, viewAs, c)}</text>}
-                    {/* Detachments: your own always, anyone else's only while you can see the sector. */}
-                    {(() => {
-                      const here = (posted.get(s.id) ?? []).filter((f) => !viewAs || known === 'visible' || f.nexus?.factionId === viewAs);
-                      return here.length > 0 && (
-                        <g className="hex-force" transform={`translate(${p.x - 19}, ${p.y + 9})`} data-tip={here.map((x) => detachmentName(c, forces, x)).join(', ')}>
-                          {(() => {
-                            // The first detachment's emblem if it has one, ringed in its faction's colour; else the plain marker.
-                            const layers = emblemLayers(here[0].emblem);
-                            const col = color(here[0].nexus?.factionId) ?? '#888';
-                            if (!layers) return <>
-                              <circle r={6.5} fill={col} stroke="#07080b" strokeWidth={1.5} />
-                              {here.length > 1 ? <text y={3} className="hex-force-n">{here.length}</text> : <SvgIcon name="g:barbute" x={0} y={0} size={9} className="hex-force-n" />}
-                            </>;
-                            return <>
-                              <circle r={9} fill="#07080b" stroke={col} strokeWidth={1.6} />
-                              <g transform="translate(-7 -7) scale(0.14)"><EmblemShapes layers={layers} /></g>
-                              {here.length > 1 && <>
-                                <circle cx={7} cy={-7} r={4.2} fill={col} stroke="#07080b" strokeWidth={1} />
-                                <text x={7} y={-5} className="hex-force-n" style={{ fontSize: 6 }}>{here.length}</text>
-                              </>}
-                            </>;
-                          })()}
-                        </g>
-                      );
-                    })()}
-                  </g>
-                );
-              })}
+              <MapSky seed={map.seed} bounds={bounds} />
+              <MapHexes c={c} all={all} forces={forces} posted={posted} sight={sight} viewAs={viewAs} front={front}
+                sel={sel ? hexKey(sel.q, sel.r) : undefined} at={stop && hexKey(stop.q, stop.r)} moving={moving} />
               {/* Marauders: everyone sees them, fog or not, and the road each one takes next. */}
               {(c.marauders ?? []).map((m) => {
                 const h = bandHeading(c, m);
@@ -576,18 +530,36 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
           </div>
 
           <div className="map-side">
-            {shown && <SquadDetail key={shown.id} c={c} f={shown} orders={orders!} choices={choices} onOrder={(pick, choice) => giveOrder(shown, pick, choice)} />}
+            {shown && <SquadDetail key={shown.id} c={c} f={shown} orders={orders!} choices={choices} onOrder={(pick, choice) => giveOrder(shown, pick, choice)}
+              onSector={(s) => { if (isPlaced(s)) { setSel({ q: s.q!, r: s.r! }); setEditing(false); setSheet(true); } }} />}
             {!sel && !shown && <SideIntro c={c} unplaced={gm ? unplaced : []} />}
-            {sel && selSector && selSight !== 'hidden' && (editing && gm
-              ? <SectorEditor c={c} s={selSector} setSector={(fn) => setSector(selSector.id, fn)} setC={setC} onDone={() => setEditing(false)} onDeleted={() => setSel(null)} />
-              : <SectorView c={c} s={selSector} sight={selSight!} gm={gm} viewer={viewAs} setC={setC}
-                onEdit={() => setEditing(true)} onRecord={onRecord && (() => onRecord(selSector.id))} />)}
-            {sel && (selSector ? selSight === 'hidden' : !gm) && <Uncharted />}
-            {selSector && <MarauderBox c={c} s={selSector} gm={gm} viewer={viewAs} setC={setC} />}
-            {sel && !selSector && gm && <EmptyHex c={c} h={sel} unplaced={unplaced} setC={setC} />}
+            {sel && (
+              <section ref={sheetRef} className={`sector-sheet${sheet ? ' open' : ''}`} aria-label={selSector && selSight !== 'hidden' ? selSector.name : 'Picked hex'}>
+                <button className="icon tap sheet-close" aria-label="Close" onClick={() => setSheet(false)}><Icon name="l:x" /></button>
+                {selSector && selSight !== 'hidden' && (editing && gm
+                  ? <SectorEditor c={c} s={selSector} setSector={(fn) => setSector(selSector.id, fn)} setC={setC} onDone={() => setEditing(false)} onDeleted={() => setSel(null)} />
+                  : <SectorView c={c} s={selSector} sight={selSight!} gm={gm} viewer={viewAs} setC={setC}
+                    onEdit={() => setEditing(true)} onRecord={onRecord && (() => onRecord(selSector.id))} />)}
+                {(selSector ? selSight === 'hidden' : !gm) && <Uncharted />}
+                {selSector && <MarauderBox c={c} s={selSector} gm={gm} viewer={viewAs} setC={setC} />}
+                {!selSector && gm && <EmptyHex c={c} h={sel} unplaced={unplaced} setC={setC} />}
+              </section>
+            )}
           </div>
         </div>
 
+        {gm && (
+          <details className="map-key map-setup small">
+            <summary>Map setup</summary>
+            <div className="row">
+              <span className="row">
+                Size <Stepper value={map.cols} min={3} onChange={(n) => resize(Math.min(n, 30), map.rows)} /> × <Stepper value={map.rows} min={3} onChange={(n) => resize(map.cols, Math.min(n, 30))} />
+              </span>
+              <button onClick={() => setGenOpen(true)} data-tip="Make a new map: asks before replacing any sectors">Generate…</button>
+              <SpreadButton c={c} setC={setC} />
+            </div>
+          </details>
+        )}
         <details className="map-key small">
         <summary>Map key</summary>
         {!gm && viewAs && <p className="muted">Fog of war: you see what your sectors see. Dimmed sectors were seen before; their current holder is unknown.</p>}
@@ -608,8 +580,8 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
           {sidesOf(c).map((f) => <span key={f.id}><i className="swatch" style={{ background: f.color }} /> {f.name}</span>)}
         </div>
         </details>
-      </Panel>
-      {/* Outside the panel so Generate… still opens it while the map is collapsed. */}
+        <button className="small ghost map-save" onClick={exportPng} data-tip="Download the whole map as a picture">Save the map as a picture</button>
+      </section>
       {genOpen && <GenerateDialog c={c} setC={setC} onClose={() => setGenOpen(false)} />}
     </>
   );
@@ -649,6 +621,12 @@ function SectorView({ c, s, sight, gm, viewer, setC, onEdit, onRecord }: {
   const blocked = homeChallengeBlock(c, s);
   const ownerColor = factionColor(c, s.owner);
   const running = useStore().state.battle;
+  // An attack ordered on this sector that nobody has fought yet: one of yours, or anyone's for the GM.
+  const sealed = useSealedOrders(c);
+  const waiting = useMemo(() => !!sealed.current && revealOrders(roundStart(c, sealed.current.round), sealed.counting, sealed.current.round, forces).attacks
+    .some((a) => a.sectorId === s.id && (gm || a.factionId === viewer) && !foughtFor(c, a, currentRound(c))), [c, s.id, gm, viewer, forces, sealed.current, sealed.counting]);
+  const crisis = activeCrisis(c)?.sectorId === s.id ? activeCrisis(c) : undefined;
+  const lord = crisis && lordById(crisis.lord);
   if (sight === 'remembered') {
     return (
       <>
@@ -673,10 +651,13 @@ function SectorView({ c, s, sight, gm, viewer, setC, onEdit, onRecord }: {
         {isReinforced(s) && <span className="tag"><Icon name="g:checked-shield" /> Reinforced{hasBuilding(s, 'walls') ? ' (Walls)' : ''}</span>}
         {s.type === 'void' && s.rewardClaimed && <span className="tag"><Icon name="l:check" /> Reward claimed</span>}
         {stormed(c, s.id) && <span className="tag red"><Icon name="g:tornado" /> {activeEvent(c)?.name}: can't be attacked this round</span>}
-        {activeCrisis(c)?.sectorId === s.id && <span className="tag red"><Icon name="g:crowned-skull" /> Nexus Crisis: {lordById(activeCrisis(c)!.lord)?.name} rises here</span>}
+        {crisis && <span className="tag red"><Icon name="g:crowned-skull" /> Nexus Crisis: {lord?.name ?? 'an Echo Lord'} rises here</span>}
         {isRaided(c, s) && <span className="tag red"><Icon name="g:hood" /> Raided: produces nothing this round</span>}
         <EchoMarkTag c={c} s={s} gm={gm} viewer={viewer} setC={setC} />
       </div>
+      {lord && (
+        <p className="small"><b>{lord.name}:</b> {lord.desc} <span className="muted">This power belongs to the Echoes' most expensive unit in the battle for this sector.</span></p>
+      )}
       <p className="small">{benefit ? <><b>{benefit.name}:</b> {benefit.desc}</> : SECTOR_TYPES[s.type].desc}</p>
       <SectorDanger s={s} factionId={viewer} c={c} />
       {g && (
@@ -699,13 +680,13 @@ function SectorView({ c, s, sight, gm, viewer, setC, onEdit, onRecord }: {
       {games.length > 0 && (
         <div className="small">
           <b>Recent games</b>
-          {games.map((e) => <div key={e.id} className="muted">{e.date}: {e.crisis ? `Nexus Crisis — ${e.winner === ECHOES.id ? 'the Echo Lord prevailed' : 'the Echo Lord fell'}` : `${factionName(c, e.attacker)} vs ${factionName(c, e.defender)} — ${e.winner ? `${factionName(c, e.winner)} won` : 'draw'}`}</div>)}
+          {games.map((e) => <div key={e.id} className="muted">{e.date}: {e.crisis ? `Nexus Crisis: ${e.winner === ECHOES.id ? 'the Echo Lord prevailed' : 'the Echo Lord fell'}` : `${factionName(c, e.attacker)} vs ${factionName(c, e.defender)}, ${e.winner ? `${factionName(c, e.winner)} won` : 'draw'}`}</div>)}
         </div>
       )}
       {blocked && <p className="small"><span className="tag red">{blocked}</span></p>}
       {running?.sectorId === s.id && <p className="small"><Icon name="g:crossed-swords" /> <a href={href.tracker()}>{running.mission.name}</a> is being fought here, round {running.round}.</p>}
       <div className="row" style={{ marginTop: '0.75rem' }}>
-        <a className="btn primary" href={href.tracker(s.id)} data-tip="Open the battle tracker for this sector; the result updates the map"><Icon name="g:crossed-swords" /> Start a battle here</a>
+        <a className={`btn${waiting ? ' primary' : ''}`} href={href.tracker(s.id)} data-tip="Open the battle tracker for this sector; the result updates the map"><Icon name="g:crossed-swords" /> Start a battle here</a>
         {gm && onRecord && <button onClick={onRecord} data-tip="Log a game you didn't track">Record a game here</button>}
         {gm && <button onClick={onEdit}>Edit</button>}
       </div>
@@ -955,7 +936,7 @@ function ProductionBox({ s }: { s: Sector }) {
           <div key={id} className="row" data-tip={x?.desc}>
             <span className="grow">
               <Glyph g={x?.icon} /> {x?.name ?? id} {x?.rule === 'table' && <span className="tag" data-tip="Not applied by the app: remember it at the table">at the table</span>}{' '}
-              <span className="muted">— {x?.desc}</span>
+              <span className="muted">{x?.desc}</span>
             </span>
             <button className="ghost icon" aria-label={`Tear down ${x?.name ?? id}`} data-tip="Tear down (no refund)"
               onClick={() => confirmAction(`Tear down the ${x?.name ?? id} at ${s.name}? There's no refund.`) && edit((y) => demolish(y, id))}><Icon name="l:x" /></button>
@@ -965,8 +946,8 @@ function ProductionBox({ s }: { s: Sector }) {
       {k && (
         <div className="row" data-tip={going?.desc}>
           <span className="grow">
-            <Icon name="g:crane" /> {going?.name ?? k.id} <span className="tag gold">building</span>{' '}
-            <span className="muted">— done when round {k.round} ends. Paid {price({ cost: k.supply, shards: k.shards })}.</span>
+            <Icon name="g:crane" /> {going?.name ?? k.id} <span className="tag">building</span>{' '}
+            <span className="muted">Done when round {k.round} ends. Paid {price({ cost: k.supply, shards: k.shards })}.</span>
           </span>
           <button className="ghost" data-tip="Stop building for a full refund"
             onClick={() => confirmAction(`Stop building the ${going?.name ?? k.id}? The ${price({ cost: k.supply, shards: k.shards })} paid comes back.`)
@@ -979,7 +960,7 @@ function ProductionBox({ s }: { s: Sector }) {
             <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Building to start" style={{ minWidth: 0, flex: 1 }}>
               <option value="">Start a building…</option>
               {options.map((x) => (
-                <option key={x.id} value={x.id}>{x.icon} {x.name} — {price(priced(x))}</option>
+                <option key={x.id} value={x.id}>{x.icon} {x.name}: {price(priced(x))}</option>
               ))}
             </select>
             <button className="primary" disabled={!pick || !!block} data-tip={block} onClick={() => {
@@ -1008,7 +989,7 @@ function ProductionBox({ s }: { s: Sector }) {
       {!k && free <= 0 && <div className="muted">All slots full. Tear one down (<Icon name="l:x" />) to build something else.</div>}
       {hasBuilding(s, 'exchange') && (
         <div className="row" style={{ marginTop: '0.25rem' }}>
-          <span className="grow"><Icon name="l:arrow-left-right" /> Grand Exchange{s.exchanged === (c?.round ?? 1) ? <span className="muted"> — traded this round</span> : <span className="muted"> — once a round, with {payer?.name ?? 'a force'}</span>}</span>
+          <span className="grow"><Icon name="l:arrow-left-right" /> Grand Exchange{s.exchanged === (c?.round ?? 1) ? <span className="muted">: traded this round</span> : <span className="muted">: once a round, with {payer?.name ?? 'a force'}</span>}</span>
           {([['buyShard', `${X.materials} Materials → ${umbraShards(X.shards)}`], ['sellShard', `${umbraShards(X.shards)} → ${X.back} Materials`]] as [ExchangeTrade, string][]).map(([t, label]) => (
             <button key={t} disabled={!!trade1(t)} data-tip={trade1(t)} onClick={() => {
               edit((y, cc, fs) => {
@@ -1077,7 +1058,7 @@ function SectorEditor({ c, s, setSector, setC, onDone, onDeleted }: {
         <label className="field span-all">
           Benefit
           <select value={s.benefit ?? ''} onChange={(e) => setSector((d) => void (d.benefit = e.target.value || undefined))}>
-            <option value="">— choose —</option>
+            <option value="">Choose one</option>
             {benefits.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </label>
@@ -1143,7 +1124,7 @@ function EmptyHex({ c, h, unplaced, setC }: { c: Campaign; h: Hex; unplaced: Sec
             Place an existing sector
             <span className="row">
               <select value={place} onChange={(e) => setPlace(e.target.value)}>
-                <option value="">— choose —</option>
+                <option value="">Choose one</option>
                 {unplaced.map((s) => <option key={s.id} value={s.id}>{s.name} ({factionName(c, s.owner)})</option>)}
               </select>
               <button disabled={!place} onClick={() => setC((d) => { const s = d.sectors.find((x) => x.id === place); if (s) [s.q, s.r] = [h.q, h.r]; })}>Place</button>
@@ -1185,7 +1166,7 @@ function GenerateDialog({ c, setC, onClose }: { c: Campaign; setC: SetC; onClose
   return (
     <Modal title="Generate sector map" onClose={onClose} wide
       footer={<><span className="muted small grow">{tooSmall ? `${total} sectors won't fit on a ${o.cols}×${o.rows} grid.` : `${total} sectors on a ${o.cols}×${o.rows} grid.`}</span><button onClick={onClose}>Cancel</button><button className="primary" onClick={run}>Generate</button></>}>
-      {c.factions.length === 0 && <p className="small" style={{ color: 'var(--warn)' }}>Add factions first — their home sectors are spread across the map.</p>}
+      {c.factions.length === 0 && <p className="small" style={{ color: 'var(--warn)' }}>Add factions first: their home sectors are spread across the map.</p>}
       <div className="cols-2">
         <div className="fields">
           <label className="field">Columns<Stepper value={o.cols} min={3} onChange={(n) => resize(Math.min(n, 30), o.rows)} /></label>
@@ -1231,9 +1212,6 @@ const MAP_EXPORT_CSS = `
   .hex-force-n { fill: #07080b; font: 700 8px sans-serif; text-anchor: middle; }
   .band-road { fill: none; stroke: #e05a4a; stroke-width: 2px; stroke-dasharray: 5 4; opacity: 0.85; }
 `;
-
-const MARK_TIP = `The ${ECHOES.name} are massing here. It falls at round end unless your detachment stands here `
-  + `or someone breaks the mark by winning a Battle against the ${ECHOES.name}.`;
 
 /** A sector the Echoes have marked: who's holding the line, and a way to break the mark with a Battle won against them. */
 function EchoMarkTag({ c, s, gm, viewer, setC }: { c: Campaign; s: Sector; gm: boolean; viewer: string; setC: SetC }) {

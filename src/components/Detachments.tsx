@@ -58,7 +58,7 @@ export function DetachmentsBox({ f, c }: { f: Force; c: Campaign }) {
       {all.map((x) => (
         <div key={x.id}>
           {x.id === f.id ? <b>{x.name}</b> : <a href={href.force(x.id)}>{x.name}</a>}
-          <span className="muted"> — {supplyLimit(x)} / {capFor(c, x)} Supply · {x.umbraShards} <UsAbbr />{x.owner && x.owner !== cloud.email ? ` · ${x.owner}` : ''}</span>
+          <span className="muted">: {supplyLimit(x)} / {capFor(c, x)} Supply · {x.umbraShards} <UsAbbr />{x.owner && x.owner !== cloud.email ? ` · ${x.owner}` : ''}</span>
         </div>
       ))}
       <div className="row" style={{ marginTop: '0.35rem' }}>
@@ -221,7 +221,7 @@ function ReorganiseModal({ forces: existing, first, make, payer, c, onClose }: {
       {(problems.length > 0 || over.length > 0 || pastCap.length > 0) && (
         <ul className="issues">
           {problems.map((p) => <li key={p} className="error">{p}</li>)}
-          {pastCap.map((f) => <li key={`cap${f.id}`} className="warn">{f.name}'s cap is {capFor(c, f)}: {plan.supply[f.id] - capFor(c, f)} Supply would go to the faction bank.</li>)}
+          {pastCap.map((f) => <li key={`cap${f.id}`} className="warn">{f.name}'s Supply limit is {capFor(c, f)}: {plan.supply[f.id] - capFor(c, f)} Supply would go to the faction bank.</li>)}
           {over.map((f) => <li key={f.id} className="warn">{f.name} would field {points[f.id]} pts on {plan.supply[f.id]} Supply.</li>)}
         </ul>
       )}
@@ -281,7 +281,7 @@ function BankBox({ c, factionId, all, mine, make }: {
   return (
     <div style={{ marginTop: '0.5rem' }}>
       <div className="muted">
-        Faction bank: <b>{bank < 0 ? `owes ${-bank} Supply` : `${bank} Supply`}</b>. Field cap this round: {fieldCap(c)} a detachment; Supply earned past it {bank < 0 ? 'pays that back first' : 'lands here'}.
+        Faction bank: <b>{bank < 0 ? `owes ${-bank} Supply` : `${bank} Supply`}</b>. Supply limit this round: {fieldCap(c)} a detachment; Supply earned past it {bank < 0 ? 'pays that back first' : 'lands here'}.
       </div>
       {bank > 0 && (
         <>
@@ -337,11 +337,16 @@ function TransferRow({ c, mine, all }: { c: Campaign; mine: Force[]; all: Force[
     });
     setUnit('');
     if (err) toast(err, 'error');
-    else toastUndo(`${unit!.name || unit!.unitType} moved to ${to.name}${cost ? ` for ${shards(cost)}` : ''}. It fights Battle-Worn this round.`, () => update((d) => {
-      const a = d.forces.find((x) => x.id === from.id);
-      const b = d.forces.find((x) => x.id === to.id);
-      if (a && b && undoTransfer(a, b, before, unitId, wasUsed)) a.updatedAt = b.updatedAt = new Date().toISOString();
-    }));
+    else toastUndo(`${unit!.name || unit!.unitType} moved to ${to.name}${cost ? ` for ${shards(cost)}` : ''}. It fights Battle-Worn this round.`, () => {
+      let undone = false;
+      update((d) => {
+        const a = d.forces.find((x) => x.id === from.id);
+        const b = d.forces.find((x) => x.id === to.id);
+        undone = !!a && !!b && undoTransfer(a, b, before, unitId, wasUsed);
+        if (a && b && undone) a.updatedAt = b.updatedAt = new Date().toISOString();
+      });
+      if (!undone) toast('Could not undo: one of the two detachments has changed since.', 'error');
+    });
   };
   return (
     <div className="row" style={{ marginTop: '0.35rem' }}>

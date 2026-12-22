@@ -40,11 +40,12 @@ export function SquadTray({ c, orders, squad, onSquad }: { c: Campaign; orders: 
   return (
     <div className="squad-tray">
       <div className="squad-say" role="status">
+        <b className="squad-count">{done} of {mine.length}</b>{' '}
         {squad
-          ? pinned ? <><b>{orders.label(squad)}</b> is pinned by its siege and needs no order.</>
-            : <>Now pick where <b>{orders.label(squad)}</b> goes: <span className="say-move">blue moves</span>, <span className="say-attack">red attacks</span>.</>
-          : idle.length ? <>Pick a detachment, then pick where it goes.</>
-            : <><b>All set.</b> Lock in when you&apos;re happy, or pick a detachment to change its order.</>}
+          ? pinned ? <>ordered. <b>{orders.label(squad)}</b> is pinned by its siege and needs no order.</>
+            : <>ordered. Where does <b>{orders.label(squad)}</b> go? <span className="say-move">blue moves</span>, <span className="say-attack">red attacks</span>.</>
+          : idle.length ? <>ordered. Pick a detachment, then where it goes.</>
+            : <>ordered. Lock in when you&apos;re happy.</>}
       </div>
       <div className="squad-cards">
         {mine.map((f) => {
@@ -63,18 +64,24 @@ export function SquadTray({ c, orders, squad, onSquad }: { c: Campaign; orders: 
         })}
       </div>
       <button className={`squad-lock${idle.length ? '' : ' primary'}`} onClick={orders.lockIn} data-tip="Final: your moves are made and your attacks open to fight">
-        <Icon name="l:lock" /> Lock in <span className="squad-count">{done} of {mine.length} ordered</span>
+        <Icon name="l:lock" /> Lock in
       </button>
     </div>
   );
 }
 
 /** The picked detachment beside the map: what its order means, the marks an attack can carry, and its targets as a list. */
-export function SquadDetail({ c, f, orders, choices, onOrder }: { c: Campaign; f: Force; orders: MyOrders; choices: Choices; onOrder: (pick: string, choice?: OrderChoice) => void }) {
+export function SquadDetail({ c, f, orders, choices, onOrder, onSector }: {
+  c: Campaign; f: Force; orders: MyOrders; choices: Choices; onOrder: (pick: string, choice?: OrderChoice) => void;
+  /** Show a sector's own panel: the one it stands in. */
+  onSector: (s: Sector) => void;
+}) {
   const picked = orders.pickFor(f);
   const read = readOrder(c, f, picked);
   const { move, why } = moveOf(c, f);
   const siege = siegeOf(c, f.id);
+  const here = positionOf(c, f);
+  const bands = here ? (c.marauders ?? []).filter((m) => m.sectorId === here.id) : [];
   const list = (kind: 'move' | 'attack') => [...choices.values()].filter((o) => o[kind]).map((o) => {
     const s = o.sector;
     const r = kind === 'attack' && aiDefended(s) ? ratingFor(s, f.nexus!.factionId, c) : undefined;
@@ -89,7 +96,8 @@ export function SquadDetail({ c, f, orders, choices, onOrder }: { c: Campaign; f
   return (
     <div className="squad-detail">
       <h3>{orders.label(f)}</h3>
-      <p className="muted small" data-tip={why.join(', ') || undefined}>At {positionOf(c, f)?.name ?? 'no sector'}, moves {move}</p>
+      <p className="muted small" data-tip={why.join(', ') || undefined}>At {here ? <button className="link" onClick={() => onSector(here)}>{here.name}</button> : 'no sector'}, moves {move}</p>
+      {here && bands.length > 0 && <p className="small"><button className="link" onClick={() => { onSector(here); setTimeout(() => document.querySelector('.marauder-box')?.scrollIntoView({ block: 'nearest' })); }}><Icon name="g:hood" /> {bands.map((m) => m.name).join(' and ')} {bands.length > 1 ? 'bands are' : 'band is'} here: fight them</button></p>}
       {siege ? <p className="small">Besieging <b>{sectorOf(c, siege.sectorId)?.name}</b> until round {siege.until}. It attacks again this round and can&apos;t move. Play the battle at the table to end it.</p> : (
         <>
           <p className="small"><OrderMeans c={c} f={f} pick={picked} /></p>
@@ -99,8 +107,8 @@ export function SquadDetail({ c, f, orders, choices, onOrder }: { c: Campaign; f
             {picked && <button onClick={() => orders.pick(f.id, '')}><Icon name="l:x" /> Clear order</button>}
           </div>
           {(moves.length > 0 || attacks.length > 0) && (
-            <details className="squad-list">
-              <summary>Pick from a list ({choices.size} in reach)</summary>
+            <details className="squad-list" open>
+              <summary>Where to? <span className="muted">{choices.size} in reach</span></summary>
               {attacks.length > 0 && <><h4>Attack</h4>{attacks}</>}
               {moves.length > 0 && <><h4>Move</h4>{moves}</>}
             </details>
@@ -123,7 +131,7 @@ export function AskOrder({ choice, onOrder, onClose }: { choice: OrderChoice; on
   );
 }
 
-/** Your orders drawn over the map: where the picked detachment can go, and an arrow for each order. They are sealed, so an
+/** Your orders drawn over the map: where the picked detachment can go, and an arrow for each order. They are hidden from the others, so an
  *  exported picture must leave this layer out (HexMap's exportPng removes `.order-layer`). */
 export function OrderLayer({ c, orders, squad, choices, size }: { c: Campaign; orders: MyOrders; squad?: Force; choices: Choices; size: number }) {
   const at = (s?: Sector) => (s && isPlaced(s) ? toPixel(s as Hex, size) : undefined);

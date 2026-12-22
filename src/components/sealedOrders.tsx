@@ -147,7 +147,7 @@ export function OrderMeans({ c, f, pick, kind }: { c: Campaign; f: Force; pick: 
   }
   const underdog = underdogXp(rating, supply);
   return (
-    <><span className="tag red">Attack</span> Fights for {target.name}: a battle against {rating !== undefined ? `its ${rating} Supply AI garrison` : factionName(c, target.owner)}, at the table
+    <><span className="tag red">Attack</span> Fights for {target.name}: a battle against {rating !== undefined ? `its ${rating} Supply AI garrison` : target.owner ? factionName(c, target.owner) : 'its AI garrison'}, at the table
       {zoneOn ? ' or as a zone battle' : !overrunBlock(target, f, c) ? ' or as a quick battle' : ''}, once you lock in. Win and it moves in{target.type === 'empty' && !target.owner ? ', and the space is yours: a space station' : ''}.
       {underdog > 0 && <> Outnumbered: each unit that fights gets +{underdog} XP on a win.</>}
       {!parsed.apart && factionForces(state.forces, f.nexus!.factionId).length > 1 && <> If another of your faction&apos;s detachments attacks it too, they muster: one army, and all move in on a win.</>}</>

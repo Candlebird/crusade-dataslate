@@ -7,10 +7,10 @@ import { NEXUS_DETACHMENTS } from './nexusData';
 
 export const factionForces = (forces: Force[], factionId: string) => forces.filter((f) => f.nexus?.factionId === factionId);
 
-/** "Faction", or "Faction — Force" when the faction fields more than one detachment. */
+/** "Faction", or "Faction: Force" when the faction fields more than one detachment. */
 export function detachmentName(c: Campaign, forces: Force[], f: Force): string {
   const faction = factionName(c, f.nexus?.factionId);
-  return factionForces(forces, f.nexus?.factionId ?? '').length > 1 ? `${faction} — ${f.name}` : faction;
+  return factionForces(forces, f.nexus?.factionId ?? '').length > 1 ? `${faction}: ${f.name}` : faction;
 }
 
 /** The last round any of the faction's forces claimed income for. */

@@ -93,7 +93,7 @@ function ForceDetail({ s }: { s: ForceStats }) {
         <div className="stat" data-tip="The best opponent's VP, averaged"><b>{vp(s.avgOppVp)}</b><span>Opp. VP</span></div>
       </div>
       {s.mvp && (
-        <p><Icon name="g:medal" /> <b>MVP: {s.mvp.name}</b> <span className="muted">— {s.mvp.kills} kills in {s.mvp.games} game{s.mvp.games === 1 ? '' : 's'}, wiped {s.mvp.wiped}×</span></p>
+        <p><Icon name="g:medal" /> <b>MVP: {s.mvp.name}</b> <span className="muted">{s.mvp.kills} kills in {s.mvp.games} game{s.mvp.games === 1 ? '' : 's'}, wiped {s.mvp.wiped}×</span></p>
       )}
 
       <div className="cols-2">
