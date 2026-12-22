@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import { nowIso, uid } from '../model/factory';
 import { useStore } from '../model/store';
 import { readImageAsDataUrl } from '../model/io';
-import type { Campaign, CampaignEvent, Force, Sector, SectorType } from '../model/types';
+import type { Campaign, CampaignEvent, Force, Marauder, Sector, SectorType } from '../model/types';
 import {
   cells, clampToMap, defaultCounts, defaultMap, frontier, generateMap, hexCorners, hexKey, isPlaced, randomSeed, rng, rollSector, toPixel,
   type GenCounts, type GenOptions, type Hex,
@@ -23,14 +23,12 @@ import { detachmentName } from '../rules/detachments';
 import { emblemLayers } from '../model/emblem';
 import { EmblemBadge, EmblemShapes } from './Emblem';
 import { MARAUDER_ID, bandHeading, bandsAt, isRaided, marauderTier, payToll, recordMarauderGame } from '../rules/marauders';
-import { bandBattle, bandBlocker } from '../rules/bandBattle';
-import type { AutoResult } from '../rules/autoBattle';
-import ZoneFight, { useZoneBattles } from './ZoneFight';
+import { bandBattle, bandBlocker, bandHunters, foughtBand } from '../rules/bandBattle';
+import ZoneFight from './ZoneFight';
 import type { TrackedBattle } from '../rules/tracker';
-import AutoBattleModal from './AutoBattleModal';
 import { BUILDINGS, GUARDIANS, MARAUDERS, PRODUCTION } from '../rules/nexusData';
 import { removeGuardian } from '../rules/guardians';
-import { href } from '../route';
+import { go, href } from '../route';
 import { Modal, Panel, Stepper, TextArea, TextField, confirmAction, toast, umbraShards } from './ui';
 import SectorDanger from './SectorDanger';
 import { localDate } from '../model/date';
@@ -724,45 +722,49 @@ function headingText(c: Campaign, band: string, h: NonNullable<ReturnType<typeof
 }
 
 function MarauderBox({ c, s, gm, viewer, setC }: { c: Campaign; s: Sector; gm: boolean; viewer: string; setC: SetC }) {
-  const { state } = useStore();
+  const { state, update } = useStore();
   const bands = bandsAt(c, s.id);
   const [by, setBy] = useState('');
-  // A band's fight against a faction that barred it, out on the auto-battle.
-  const [auto, setAuto] = useState<{ bandId: string; factionId: string; b: TrackedBattle } | null>(null);
-  const [zone, setZone] = useState<{ bandId: string; factionId: string; b: TrackedBattle } | null>(null);
-  const zoneOn = useZoneBattles();
-  const zoneId = (bandId: string, fid: string) => `band-${bandId}-${fid}`;
+  // The band's fight that is open: against a faction that barred it, or a detachment here that went looking for it.
+  const [zone, setZone] = useState<{ bandId: string; factionId: string; forceId?: string; b: TrackedBattle } | null>(null);
+  const [hunter, setHunter] = useState('');
+  const zoneId = (bandId: string, fid: string, forceId?: string) => `band-${bandId}-${fid}${forceId ? `-${forceId}` : ''}`;
   // Bands coming for this sector, and the ones whose road runs through it.
   const coming = (c.marauders ?? []).flatMap((m) => {
     const h = bandHeading(c, m);
     return h && h.road.some((x) => x.id === s.id) ? [{ m, h }] : [];
   });
   if (!bands.length && !coming.length) return null;
-  const who = by || s.owner && c.factions.some((f) => f.id === s.owner) && s.owner || c.factions[0]?.id || '';
+  // Who fought, when the GM logs a game: a detachment, or a faction whose detachments aren't on the site.
+  const fighters = [
+    ...state.forces.filter((f) => f.nexus && c.factions.some((x) => x.id === f.nexus!.factionId))
+      .map((f) => ({ id: f.id, factionId: f.nexus!.factionId, forceId: f.id, name: `${f.name} (${factionName(c, f.nexus!.factionId)})` })),
+    ...c.factions.filter((x) => !state.forces.some((f) => f.nexus?.factionId === x.id)).map((x) => ({ id: x.id, factionId: x.id, forceId: undefined, name: x.name })),
+  ];
   const record = (bandId: string, fid: string, winner: string, notes = '', forceId?: string, stories: string[] = []) => setC((d) => {
     const e: CampaignEvent = { id: uid(), date: localDate(), sectorId: s.id, attacker: fid, defender: MARAUDER_ID, winner, notes, ...(forceId ? { forceId } : {}), ...(stories.length ? { stories } : {}) };
     recordMarauderGame(d, e, bandId);
     toast(winner === fid ? `${factionName(d, fid)} broke the band${e.loot ? ` and found ${e.loot.name}` : ''}.`
       : winner ? `The Marauders held${e.toll ? ` and took ${e.toll} Materials` : ''}.` : 'Draw: the band stays but takes no toll.');
   });
-  const fight = (bandId: string, won: boolean) => record(bandId, who, won ? who : MARAUDER_ID);
+  const fight = (m: Marauder, won: boolean) => {
+    const x = fighters.find((y) => y.id === by);
+    if (!x || !confirmAction(won ? `Log that ${x.name} beat ${m.name}? The band leaves the map and they roll for loot.` : `Log that ${x.name} lost to ${m.name}? The band stays.`)) return;
+    record(m.id, x.factionId, won ? x.factionId : MARAUDER_ID, '', x.forceId);
+  };
   const pay = (bandId: string, fid: string) => {
     if (!confirmAction(`Pay ${MARAUDERS.toll} Materials to be left alone?`)) return;
     setC((d) => toast(`Paid ${payToll(d, bandId, fid)} Materials.`));
   };
-  const startAuto = (bandId: string, fid: string) => {
-    const m = c.marauders?.find((x) => x.id === bandId);
-    if (!m) return;
-    const v = { bandId, factionId: fid, b: bandBattle(c, m, fid, state.forces, state.books, state.settings) };
-    if (zoneOn) setZone(v);
-    else setAuto(v);
+  const setUp = (m: Marauder, fid: string, forceId?: string) =>
+    bandBattle(c, m, fid, state.forces, state.books, state.settings, Math.random, forceId);
+  const startZone = (m: Marauder, fid: string, forceId?: string) => setZone({ bandId: m.id, factionId: fid, forceId, b: setUp(m, fid, forceId) });
+  const toTable = (m: Marauder, f: Force) => {
+    if (state.battle) return toast('There is already a battle on the tracker. Finish or discard it first.', 'error');
+    update((d) => { d.battle = { ...setUp(m, f.nexus!.factionId, f.id), startedAt: new Date().toISOString() }; });
+    go(href.tracker());
   };
-  const applyAuto = (r: AutoResult, stories: string[]) => {
-    if (!auto) return;
-    const winner = r.winner === 'A' ? auto.factionId : r.winner === 'B' ? MARAUDER_ID : '';
-    const m = c.marauders?.find((x) => x.id === auto.bandId);
-    record(auto.bandId, auto.factionId, winner, 'Auto-battle', m && bandBlocker(c, m, auto.factionId, state.forces)?.id, stories);
-  };
+  const resumes = (id: string) => state.zoneSaves?.some((z) => z.id === id);
   return (
     <div className="marauder-box small">
       {bands.map((m) => {
@@ -771,7 +773,7 @@ function MarauderBox({ c, s, gm, viewer, setC }: { c: Campaign; s: Sector; gm: b
         return (
           <div key={m.id}>
             <span className="tag red"><Icon name="g:hood" /> Marauders</span> <b>{m.name}</b>: <b>{m.strength} Supply</b>{size < m.strength ? ` (fights at ${size} here, the sector's band)` : ''}, about since round {m.since}.
-            {' '}Beat them and roll <span className={`tag${tier === 'Legendary' ? ' gold' : tier === 'Rare' ? ' red' : ''}`}>{tier}</span> Guardian loot.
+            {' '}Beat them and roll <span className={`tag${tier === 'Legendary' ? ' gold' : ''}`}>{tier}</span> Guardian loot.
             {(() => {
               const h = bandHeading(c, m);
               return h ? <div className="muted">{headingText(c, 'They', h)}</div> : null;
@@ -785,22 +787,40 @@ function MarauderBox({ c, s, gm, viewer, setC }: { c: Campaign; s: Sector; gm: b
                 {m.barred.by.filter((id) => gm || id === viewer).map((id) => (
                   <div key={id} className="row" style={{ marginTop: '0.35rem' }}>
                     <b>{factionName(c, id)}</b>
-                    {zoneOn ? (
-                      <button onClick={() => startAuto(m.id, id)} data-tip="Fight the band as a zone battle with the detachment that barred them. The force keeps no losses">
-                        <Icon name="g:crossed-swords" /> {state.zoneSaves?.some((z) => z.id === zoneId(m.id, id)) ? 'Resume zone battle' : 'Zone battle'}</button>
-                    ) : <button onClick={() => startAuto(m.id, id)} data-tip="Auto-battle the band with the detachment that barred them"><Icon name="g:power-lightning" /> Auto-battle</button>}
+                    <button onClick={() => startZone(m, id)} data-tip="Fight the band as a zone battle with the detachment that barred them. The force keeps no losses">
+                      <Icon name="g:crossed-swords" /> {resumes(zoneId(m.id, id)) ? 'Resume zone battle' : 'Zone battle'}</button>
                     <button onClick={() => pay(m.id, id)} data-tip={`Pay ${MARAUDERS.toll} Materials from your banks`}>Pay {MARAUDERS.toll}</button>
                   </div>
                 ))}
               </div>
             )}
-            {gm && c.factions.length > 0 && (
-              <div className="row" style={{ marginTop: '0.35rem' }}>
-                <select value={who} onChange={(e) => setBy(e.target.value)} aria-label="Faction fighting the band">
-                  {c.factions.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {(gm || viewer) && (() => {
+              const here = bandHunters(c, m, state.forces, gm ? undefined : viewer).filter((f) => !m.barred?.by.includes(f.nexus!.factionId));
+              const f = here.find((x) => x.id === hunter) ?? here[0];
+              if (!f) return m.barred && (gm || m.barred.by.includes(viewer)) ? null : <p className="muted">Move a detachment here to fight them.</p>;
+              const fid = f.nexus!.factionId;
+              const done = foughtBand(c, m, fid) && 'They have fought this band this round. Try again next round';
+              return (
+                <div className="row band-fight">
+                  {here.length > 1 && (
+                    <select value={f.id} onChange={(e) => setHunter(e.target.value)} aria-label="Detachment to fight the band">
+                      {here.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                  )}
+                  <button disabled={!!done} data-tip={done || `${f.name} fights the band here as a zone battle. The force keeps no losses and earns no XP`} onClick={() => startZone(m, fid, f.id)}>
+                    <Icon name="g:crossed-swords" /> {resumes(zoneId(m.id, fid, f.id)) ? 'Resume this fight' : 'Fight this band'}</button>
+                  <button disabled={!!done} data-tip={done || `Sets up the battle tracker with ${f.name} and the band. The GM logs the result here afterwards`} onClick={() => toTable(m, f)}>Play it at the table</button>
+                </div>
+              );
+            })()}
+            {gm && fighters.length > 0 && (
+              <div className="row band-fight">
+                <select value={by} onChange={(e) => setBy(e.target.value)} aria-label="Who fought the band">
+                  <option value="">Log a game: who fought?</option>
+                  {fighters.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
-                <button onClick={() => fight(m.id, true)} data-tip="Log a win: the band breaks and the winner rolls loot">Beat them</button>
-                <button onClick={() => fight(m.id, false)} data-tip="Log a loss: the band stays">Lost</button>
+                <button disabled={!by} data-tip={by ? undefined : 'Pick who fought first'} onClick={() => fight(m, true)}>Beat them</button>
+                <button disabled={!by} data-tip={by ? undefined : 'Pick who fought first'} onClick={() => fight(m, false)}>Lost</button>
               </div>
             )}
           </div>
@@ -815,7 +835,7 @@ function MarauderBox({ c, s, gm, viewer, setC }: { c: Campaign; s: Sector; gm: b
         </div>
       ))}
       {zone && (
-        <ZoneFight id={zoneId(zone.bandId, zone.factionId)} title={`${factionName(c, zone.factionId)} against the Marauders`} tracked={zone.b}
+        <ZoneFight id={zoneId(zone.bandId, zone.factionId, zone.forceId)} title={`${factionName(c, zone.factionId)} against the Marauders`} tracked={zone.b}
           ctx={{ kind: 'band', bandId: zone.bandId, factionId: zone.factionId }} onClose={() => setZone(null)}
           stakes="Only the outcome counts: win and the band is broken, lose and it takes its toll. The force keeps no losses and earns no XP."
           onApply={(z) => {
@@ -824,13 +844,8 @@ function MarauderBox({ c, s, gm, viewer, setC }: { c: Campaign; s: Sector; gm: b
             const side = zone.b.sides.find((x) => x.team === team);
             const winner = !side ? '' : side.ai ? MARAUDER_ID : zone.factionId;
             const m = c.marauders?.find((x) => x.id === zone.bandId);
-            record(zone.bandId, zone.factionId, winner, 'Zone battle', m && bandBlocker(c, m, zone.factionId, state.forces)?.id, z.result ? [z.result.why] : []);
+            record(zone.bandId, zone.factionId, winner, 'Zone battle', zone.forceId ?? (m && bandBlocker(c, m, zone.factionId, state.forces)?.id), z.result ? [z.result.why] : []);
           }} />
-      )}
-      {auto && (
-        <AutoBattleModal b={auto.b} onClose={() => setAuto(null)} onApply={applyAuto}
-          set={(fn) => setAuto((a) => { if (!a) return a; const b = structuredClone(a.b); fn(b); return { ...a, b }; })}
-          applyNote="Applying logs the game against the band. The force keeps no losses." />
       )}
     </div>
   );

@@ -102,3 +102,29 @@ export function reorganise(forces: Force[], plan: ReorganisePlan, round: number,
   }
   return [];
 }
+
+/**
+ * Take back a unit just sent to another detachment (fieldCap.ts transferUnit): it comes home with its place in the saved
+ * lists and the shards it cost. `before`: the sender as it was. `wasUsed`: the unit already counted as used by the other
+ * detachment. False when the unit is no longer there. Anything else either force did since stays.
+ */
+export function undoTransfer(from: Force, to: Force, before: Force, unitId: string, wasUsed = false): boolean {
+  const u = to.units.find((x) => x.id === unitId);
+  if (!u || from.units.some((x) => x.id === unitId)) return false;
+  to.units = to.units.filter((x) => x.id !== unitId);
+  from.units.splice(Math.max(0, before.units.findIndex((x) => x.id === unitId)), 0, u);
+  for (const old of before.lists ?? []) {
+    const l = from.lists?.find((x) => x.id === old.id);
+    if (!l || !old.unitIds.includes(unitId)) continue;
+    l.unitIds.push(unitId);
+    for (const [hero, unit] of Object.entries(old.joins)) if (hero === unitId || unit === unitId) l.joins[hero] = unit;
+  }
+  // The one line the transfer wrote: newer than the copy, about this unit.
+  const paid = from.ledger.filter((e) => !before.ledger.some((x) => x.id === e.id) && (e.us ?? 0) < 0 && e.label.includes(`Sent ${u.name} to `)).pop();
+  if (paid) {
+    from.umbraShards -= paid.us ?? 0;
+    from.ledger = from.ledger.filter((e) => e.id !== paid.id);
+  }
+  if (!wasUsed && to.nexus?.usedUnits) to.nexus.usedUnits.ids = to.nexus.usedUnits.ids.filter((id) => id !== unitId);
+  return true;
+}

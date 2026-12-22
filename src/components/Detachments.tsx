@@ -3,13 +3,13 @@ import { useStore } from '../model/store';
 import { useCloud } from '../cloud/CloudSync';
 import { newForce, uid } from '../model/factory';
 import type { Campaign, Force } from '../model/types';
-import { currentRound, emptyNexus, factionName } from '../rules/nexus';
+import { currentRound, emptyNexus, factionName, unitsUsed } from '../rules/nexus';
 import { NEXUS_DETACHMENTS } from '../rules/nexusData';
 import {
-  factionForces, plannedPoints, reorganise, reorganisePlan, reorganiseProblems, reorganisedThisRound, supplyLimit, type ReorganisePlan,
+  factionForces, plannedPoints, reorganise, reorganisePlan, reorganiseProblems, reorganisedThisRound, supplyLimit, undoTransfer, type ReorganisePlan,
 } from '../rules/detachments';
 import { href } from '../route';
-import { Modal, Stepper, UsAbbr, confirmAction, toast } from './ui';
+import { Modal, Stepper, UsAbbr, confirmAction, toast, toastUndo } from './ui';
 import { localDate } from '../model/date';
 import {
   capFor, fieldCap, foundFromBank, foundProblem, grantFromBank, grantProblem, pendingGrants, roomFor, transferCost, transferProblem, transferUnit,
@@ -112,6 +112,10 @@ function ReorganiseModal({ forces: existing, first, make, payer, c, onClose }: {
     return p;
   });
   const problems = useMemo(() => reorganiseProblems(forces, plan), [forces, plan]);
+  // Nothing moved yet: only the cost has been taken off. Reorganising now would spend it for nothing.
+  const [start] = useState(plan);
+  const moved = fresh.length > 0 || Object.entries(plan.units).some(([u, to]) => !existing.find((f) => f.id === to)?.units.some((x) => x.id === u))
+    || existing.some((f) => plan.supply[f.id] !== start.supply[f.id] || plan.us[f.id] !== start.us[f.id]);
   const points = useMemo(() => plannedPoints(forces, plan), [forces, plan]);
   const supplyTotal = forces.reduce((n, f) => n + supplyLimit(f), 0);
   const usTotal = forces.reduce((n, f) => n + f.umbraShards, 0) - COST;
@@ -159,7 +163,7 @@ function ReorganiseModal({ forces: existing, first, make, payer, c, onClose }: {
 
   return (
     <Modal title="Reorganise detachments" onClose={onClose} wide
-      footer={<><span className="muted small grow">Costs {shards(COST)}. Once a round for the whole faction.</span><button onClick={onClose}>Cancel</button><button className="primary" disabled={problems.length > 0} onClick={apply}>Reorganise</button></>}>
+      footer={<><span className="muted small grow">Costs {shards(COST)}. Once a round for the whole faction.</span><button onClick={onClose}>Cancel</button><button className="primary" disabled={problems.length > 0 || !moved} data-tip={moved ? undefined : 'Move some Supply, shards or a unit first'} onClick={apply}>Reorganise</button></>}>
       <p className="muted small">
         Split the faction's Supply Limit and Umbra Shards and move units between its forces. Units keep their XP, traits, scars and relics.
       </p>
@@ -315,27 +319,35 @@ function TransferRow({ c, mine, all }: { c: Campaign; mine: Force[]; all: Force[
   const to = others.find((x) => x.id === toId) ?? others[0];
   const units = from.units.filter((u) => u.status !== 'removed');
   const [unitId, setUnit] = useState('');
-  const unit = units.find((u) => u.id === unitId) ?? units[0];
+  const unit = units.find((u) => u.id === unitId);
   if (!to) return null;
   const cost = transferCost(c, from, to);
-  const why = unit ? transferProblem(c, all, from, to, unit.id) : `${from.name} has no units.`;
+  const why = unit ? transferProblem(c, all, from, to, unit.id) : units.length ? 'Choose a unit first' : `${from.name} has no units.`;
   const send = () => {
     let err: string | undefined;
+    const before = structuredClone(from);
+    const wasUsed = unitsUsed(to, c).includes(unitId);
     update((d) => {
       const dc = d.campaign;
       const a = d.forces.find((x) => x.id === from.id);
       const b = d.forces.find((x) => x.id === to.id);
       if (!dc || !a || !b) return;
-      err = transferUnit(dc, d.forces, a, b, unit!.id, localDate(), uid);
+      err = transferUnit(dc, d.forces, a, b, unitId, localDate(), uid);
       if (!err) a.updatedAt = b.updatedAt = new Date().toISOString();
     });
+    setUnit('');
     if (err) toast(err, 'error');
-    else toast(`${unit!.name || unit!.unitType} moved to ${to.name}${cost ? ` for ${shards(cost)}` : ''}. It fights Battle-Worn this round.`);
+    else toastUndo(`${unit!.name || unit!.unitType} moved to ${to.name}${cost ? ` for ${shards(cost)}` : ''}. It fights Battle-Worn this round.`, () => update((d) => {
+      const a = d.forces.find((x) => x.id === from.id);
+      const b = d.forces.find((x) => x.id === to.id);
+      if (a && b && undoTransfer(a, b, before, unitId, wasUsed)) a.updatedAt = b.updatedAt = new Date().toISOString();
+    }));
   };
   return (
     <div className="row" style={{ marginTop: '0.35rem' }}>
       <span className="muted">Send</span>
       <select aria-label="Unit to send" value={unit?.id ?? ''} onChange={(e) => setUnit(e.target.value)}>
+        <option value="">a unit…</option>
         {units.map((u) => <option key={u.id} value={u.id}>{u.name || u.unitType} ({u.points})</option>)}
       </select>
       <select aria-label="From detachment" value={from.id} onChange={(e) => { setFrom(e.target.value); setUnit(''); }}>
@@ -345,7 +357,7 @@ function TransferRow({ c, mine, all }: { c: Campaign; mine: Force[]; all: Force[
         {others.map((x) => <option key={x.id} value={x.id}>to {x.name}</option>)}
       </select>
       <button disabled={!!why} data-tip={why ?? (cost ? `Different sectors: ${shards(cost)}` : 'Same sector: free')} onClick={send}>
-        Send{cost ? ` (${cost} US)` : ''}
+        Send{cost ? ` for ${shards(cost)}` : ''}
       </button>
     </div>
   );
