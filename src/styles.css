@@ -2444,3 +2444,9 @@ button.shop-item .grow { display: flex; flex-direction: column; }
   .squad-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 260px)); }
   .squad-card { min-width: 0; }
 }
+
+/* Emblem colours and reset: a full tap area on phones. */
+@media (max-width: 700px) {
+  .emblem-swatch { width: 44px; height: 44px; }
+  .emblem-reset { min-height: 44px; }
+}

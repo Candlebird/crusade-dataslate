@@ -109,8 +109,8 @@ export function EmblemEditor({ emblem, onChange, readOnly, fallback, fixedLayers
           <div className="row">
             <button onClick={() => onChange(roll())}><Icon name="g:perspective-dice-six-faces-six" /> Random</button>
             {fallback
-              ? <button className="ghost" disabled={!emblemLayers(emblem) || JSON.stringify(emblem) === JSON.stringify(fallback)} onClick={() => onChange(undefined)}>Back to default</button>
-              : <button className="ghost" onClick={() => onChange(undefined)}>Remove emblem</button>}
+              ? <button className="ghost emblem-reset" disabled={!emblemLayers(emblem) || JSON.stringify(emblem) === JSON.stringify(fallback)} onClick={() => onChange(undefined)}>Back to default</button>
+              : <button className="ghost emblem-reset" onClick={() => onChange(undefined)}>Remove emblem</button>}
           </div>
         </>
       )}
