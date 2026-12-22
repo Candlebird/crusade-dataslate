@@ -10,6 +10,8 @@ import { toast } from '../ui';
 import { RoleBadge } from '../warpath/RoleBadge';
 import { drawAgent, drawGround, drawShots, fieldRect, fitView, type View } from './drawFight';
 import { VersusShell, type Frame } from './VersusShell';
+import { RulesButton } from '../GameRules';
+import { ModeIntro } from './ModeIntro';
 
 // Muster on screen: the field with your castle on the left (or, on a tall phone, at the bottom). Between rounds: pick
 // what to build (a treasury, or a post for one of your list's units) and tap a plot of your yard; tap a building to
@@ -154,6 +156,7 @@ export function MusterPlay(props: Props) {
       rules={MUSTER_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} onClose={props.onClose}
       top={(s) => (
         <>
+          <RulesButton name="Castle War" className="ghost sk-icon tap"><ModeIntro mode="muster" open /></RulesButton>
           <span className="sk-turn">Round {Math.min(MUSTER.rounds, s.round + 1)}/{MUSTER.rounds}</span>
           {(['a', 'b'] as Side[]).map((side) => {
             const c = castleOf(s, side);

@@ -9,6 +9,7 @@ import { startZoneBattle } from '../rules/zone/setup';
 import type { ZBattle } from '../rules/zone/state';
 import type { TrackedBattle } from '../rules/tracker';
 import { GameFrame, StartBar } from './GameFrame';
+import { GameRules } from './GameRules';
 import { Icon } from './Icon';
 
 const ZoneBattleModal = lazyPage(() => import('./ZoneBattleModal'));
@@ -115,7 +116,7 @@ export default function ZoneFight({ id, title, tracked, ctx, modes = ['command',
     </>
   );
   return (
-    <GameFrame title={<><Icon name="g:crossed-swords" /> {title}</>} onBack={onClose} backTip="Nothing has started yet" start={intro}
+    <GameFrame title={<><Icon name="g:crossed-swords" /> {title}</>} onBack={onClose} backTip="Nothing has started yet" start={intro} tools={<GameRules game="zone" />}
       bar={<StartBar label="Start battle" onStart={start} note={MODE_TEXT[mode].label} />} />
   );
 }

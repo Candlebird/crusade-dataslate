@@ -11,6 +11,7 @@ import { ZONE_REWARDS, type ZoneMode } from '../rules/zone/setup';
 import { handOver, onTable, playerSide, unitById, type LogLine, type SideIx, type ZBattle, type ZUnit } from '../rules/zone/state';
 import { confirmAction } from './ui';
 import { GameFrame } from './GameFrame';
+import { GameRules } from './GameRules';
 import { ResultPage } from './ResultPage';
 import { useDialog } from './useDialog';
 import { ObjectiveRing, TerrainPicture, ZoneKey, ZoneMission, terrainClass, terrainTip } from './ZoneTerrain';
@@ -504,7 +505,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   }
 
   return (
-    <GameFrame title={title} onBack={onClose} fill result={result}
+    <GameFrame title={title} onBack={onClose} fill result={result} tools={<GameRules game="zone" />}
       end={z.phase === 'battle' ? {
         label: 'End now',
         banks: `The battle stops here and is scored as it stands: ${sideName(0)} ${vp[0]}, ${sideName(1)} ${vp[1]}.${z.practice ? '' : ' Losses so far count.'}`,

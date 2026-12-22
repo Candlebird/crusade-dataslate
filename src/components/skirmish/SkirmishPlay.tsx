@@ -9,6 +9,8 @@ import { applySetup, canAct, stepUnits, zoneOf, type Placement } from '../../rul
 import { bodyOf, cloneWorld, contactFoe, gunNames, modelsLeft, outOfReach, moveBudget, trace, TurnRunner, unitOf, volley, type Body, type TurnInput, type World } from '../../rules/skirmish/sim';
 import { Icon } from '../Icon';
 import { toast } from '../ui';
+import { RulesButton } from '../GameRules';
+import { BarrageIntro } from './BarrageIntro';
 import { drawField, GroundPainter, type Cam } from './draw';
 
 // A Skirmish match on screen. Every turn, the player's own and the other side's, arrives as a new turn on `match` and is
@@ -555,6 +557,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
         ))}
         <span className="sk-wind" title="Wind: it pushes every shot but Indirect ones">Wind {windArrows} {windPct}%</span>
         <span className="sk-turn">{step ? 'Deployment' : w.rounds ? `Round ${w.rounds.n + 1}` : `Turn ${w.turn + 1}`}{match.ground === 2 ? ` · ${fieldKind(match.seed)}` : ''}{sudden > 0 ? ` · water rises in ${sudden}` : ' · water rising'}</span>
+        <RulesButton name={GAME_NAMES.skirmish} className="ghost sk-icon tap"><BarrageIntro open /></RulesButton>
         <button className="ghost sk-icon tap" onClick={() => zoomBy(1 / ZOOM.step)} aria-label="Zoom out">−</button>
         <button className="ghost sk-icon tap" onClick={() => zoomBy(ZOOM.step)} aria-label="Zoom in">+</button>
       </div>
