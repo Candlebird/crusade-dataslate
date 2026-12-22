@@ -44,9 +44,10 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
   const [projectId, setProjectId] = useState(PROJECTS[0].id);
   const [done, setDone] = useState<string | null>(null);
 
-  const units = force.units.filter((u) => u.status === 'active');
+  // Comatose units are listed too, greyed out with the reason; the fallen are gone.
+  const units = force.units.filter((u) => u.status !== 'removed');
   // A unit that stopped being free since it was picked (another device, another window) drops out of the pick.
-  const picked = picks.flatMap((id) => units.filter((u) => u.id === id && !busyReason(force, c, id)));
+  const picked = picks.flatMap((id) => units.filter((u) => u.id === id && u.status === 'active' && !busyReason(force, c, id)));
   const seats = SEATS[job];
   const left = expeditionsLeft(force, state.forces, c);
   const scan = force.nexus?.expeditionScan;
@@ -72,6 +73,7 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
 
   /** Why this unit can't be ticked for this job now. */
   const why = (id: string): string | undefined => {
+    if (units.find((x) => x.id === id)?.status === 'comatose') return 'Comatose: sits out the next battle.';
     const busy = busyReason(force, c, id);
     if (busy) return busy;
     if (seats === 1 || picks.includes(id)) return undefined;
@@ -86,7 +88,8 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
   // Why the job can't start yet, or null when it can.
   const problem =
     job === 'expedition'
-      ? !left ? downtimeBlocks(force, c, state.forces).expedition ?? 'Your faction has no Expeditions left this round.'
+      ? force.nexus?.run ? 'An Expedition is already under way. Resume it from the force page.'
+      : !left ? downtimeBlocks(force, c, state.forces).expedition ?? 'Your faction has no Expeditions left this round.'
         : site && !picked.length ? 'Pick at least one unit.' : null
       : !unit ? 'Choose a unit.'
       : (job === 'project' || job === 'garrison') && !worlds.length ? 'Your faction holds no worlds yet, so there is none to work on or guard.'

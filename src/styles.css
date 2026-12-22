@@ -1525,7 +1525,8 @@ table.ledger td:first-child { white-space: nowrap; }
 
 /* === UX pass: forces and units === */
 .downtime-mode { align-items: flex-start; padding: 0.45rem 0; }
-.downtime-mode > button { flex-shrink: 0; margin-top: 0.1rem; }
+.downtime-mode > button, .downtime-buttons { flex-shrink: 0; margin-top: 0.1rem; }
+.downtime-buttons { display: flex; gap: 0.5rem; }
 .downtime-icon { color: var(--muted-2); font-size: 1.35rem; line-height: 1; padding-top: 0.15rem; width: 1.5rem; flex-shrink: 0; text-align: center; }
 .downtime-what { display: block; }
 .downtime-why { display: block; color: var(--warn); }
@@ -1976,7 +1977,7 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
   .book-row > .grow { padding-right: 2.5rem; }
   .book-row > button.icon { position: absolute; top: 0.4rem; right: 0; }
   .downtime-mode > .grow { flex-basis: calc(100% - 3rem); }
-  .downtime-mode > button, .downtime-mode > .btn { margin-left: 2.25rem; }
+  .downtime-mode > button, .downtime-buttons, .downtime-mode > .btn { margin-left: 2.25rem; }
   .fields.unit-profile { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem 0.4rem; }
   .fields.unit-profile .field { font-size: 0.7rem; letter-spacing: 0.02em; min-width: 0; }
   /* Fingers need room. */
