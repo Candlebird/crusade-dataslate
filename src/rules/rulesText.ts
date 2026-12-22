@@ -93,6 +93,7 @@ export const NEXUS_TEXT = {
     `Zone battles: an attack, a meeting engagement, a Marauder fight or a tracked battle can be played out in the app on a board of 12" zones, each split into four 6" squares. Units Advance a square and Rush or Charge two, guns reach in squares (24" is 4), and both sides take turns to deploy and to activate a unit, as at the table (a unit that moves and shoots does it in two steps: the move, then the shooting from where it ended up). On your turn, tap a unit to light the squares it can Advance to (cyan) and Rush to (gold) and ring the enemies it can charge; tap a square to move there, an enemy to charge it, or the unit itself to hold. Command: you give every order for your side and the AI plays the other, for ${Math.round(ZONE_REWARDS.command.xp * 100)}% of the XP and the reward rolls. Quick: the AI plays both sides while you watch, for ${Math.round(ZONE_REWARDS.quick.xp * 100)}% of the XP and no rolls. Neither pays the match bonus or a Strategic Asset. Losses carry over as after a table game (meeting engagements and Marauder fights excepted, as ever). A zone battle is saved after every step, so it can be closed and picked up later on any device.`,
     "Zone battles never replace the table for the Voidspawn, the Echo Lord, a home challenge or a battle between players.",
     "Practice: any force can fight a practice zone battle (Practice, on its force page) against an Echo army of its size. Nothing is lost and nothing is earned.",
+    'Practice game: a table battle started as a "Practice game" uses the same tracker, but nobody earns XP or RP and the war map does not change. You can still make it count before it ends.',
   ],
   rounds: [
     'The campaign is played in rounds. Each round has two parts: skirmishes, played whenever you like, and then the attacks on sectors.',
@@ -103,7 +104,7 @@ export const NEXUS_TEXT = {
   ],
   skirmishes: [
     'Play as many skirmishes as you like during a round, against another player or the AI, with any mission. They earn the full Crusade rewards (XP, levels, reward rolls) and the match bonus, but no sector changes hands.',
-    `Each skirmish your faction wins earns a Strategic Asset, and so does each Weekly Siege a force of your faction tops (see Training), up to ${R.assetsMax} a round in all. Spend them during the attacks (mark them on the War page so everyone can see). Unspent Assets are lost when the round ends.`,
+    `Each skirmish your faction wins earns a Strategic Asset, and so does each Weekly Siege a force of your faction tops (see Training), up to ${R.assetsMax} a round in all. Spend them during the attacks (mark them on the War page so everyone can see). Assets marked for the round add themselves to your side in the battle tracker, in one battle. Unspent Assets are lost when the round ends.`,
     `Patrols: a skirmish won against the ${ECHOES.name} lowers their threat by ${R.threatPerPatrolWin} at the round's end.`,
     'Record a skirmish in the app by finishing the battle with "Skirmish (no sector)" picked: the win goes into the campaign log.',
   ],
@@ -125,6 +126,7 @@ export const NEXUS_TEXT = {
     `A detachment starts with ${D.startingSupply} Supply: it gets its Supply Limit from the faction's other forces. Once a round, for ${D.reorganiseCost} Umbra Shard${D.reorganiseCost === 1 ? '' : 's'}, a faction may reorganise: share out its forces' Supply Limit and Umbra Shards between them and move units from one to another. Units keep their XP, traits, scars and relics. Apart from the cost, the totals never change: reorganising only moves what the faction already has.`,
     "The faction's round income and the match bonus are paid once for the whole faction, not per detachment. Claim the income on any one of its forces; the match bonus cap counts every detachment's matches.",
     'Table unlocks, Combat Manipulations and other Nexus rewards stay with the force that earned them.',
+    "Combat Manipulations last one match. After a zone battle or a quick battle, any the battle did not use are kept for the next one.",
   ],
   fieldCap: [
     `The Supply limit: no one detachment holds more than ${FIELD_CAP.base} Supply + ${FIELD_CAP.perRound} a round (round 5: ${FIELD_CAP.base + 5 * FIELD_CAP.perRound}), up to ${FIELD_CAP.max}. The GM can change all three on the GM page, under Setup. Your force page shows your Supply and the limit.`,
@@ -145,7 +147,7 @@ export const NEXUS_TEXT = {
     'Whoever wins a home-sector challenge, attacker or defender, gains one round of the loser\'s sector income on top of their own. The loser gets only the basic Crusade rewards and forfeits their Nexus rewards for that match. The home sector never changes hands.',
   ],
   echoes: [
-    `The ${ECHOES.name} are the AI's faction. They hold the Voidspawn sectors, which can be attacked but never taken, and spread out from their territory into neighbouring sectors when a round ends.`,
+    `The ${ECHOES.name} are the AI's faction. They hold the Voidspawn sectors, which can be attacked but never taken, and spread out from their territory into neighbouring sectors when a round ends. The GM can also spread them by hand, under Map setup on the map.`,
     `They show their hand first: when a round begins, the sectors they'll take at its end are marked ⚠ on the map (and listed in the turn report). A marked sector falls when the round ends unless the line is held there.`,
     `Hold the line: a detachment of the sector's own faction standing in it when the round ends keeps the ${ECHOES.name} out (in an unclaimed sector, anyone's detachment will do). Or win a Battle against the ${ECHOES.name}: each win breaks ${ECHO_MARKS.breaksPerWin === 1 ? 'one mark' : `${ECHO_MARKS.breaksPerWin} marks`} anywhere on the map, yours or a neighbour's. A break you haven't spent by the round's end goes to your own marked sector. A mark the ${ECHOES.name} no longer border, or one an Echo Ward covers, fades.`,
     `Their threat starts at ${R.threatStart} and runs from 0 to ${R.threatMax}. When a round ends it rises by ${R.threatPerRound}, then falls by ${R.threatPerWin} for every Battle won against the Echoes that round (${R.threatPerVoidspawnWin} for a win at a Voidspawn) and ${R.threatPerPatrolWin} for every patrol. The new threat sets how many sectors they mark for the next round.`,
@@ -266,23 +268,23 @@ export const NEXUS_TEXT = {
     `Fight a band in the sector it stands in: the GM fields an AI army at its Supply. Beat it and the band is broken, and you roll on the Guardian loot table: Common below ${MARAUDERS.rareAt} Supply, Rare from ${MARAUDERS.rareAt}, Legendary from ${MARAUDERS.legendaryAt}. Fighting a band never changes who holds the sector, and it isn't the faction's attack for the round.`,
   ],
   warlords: [
-    `Each faction names one Hero from its forces its Warlord, on the Warlords panel of the War page, and picks a Path for it: ${WARLORDS.paths.map((p) => p.name).join(', ')}. A later Warlord follows the same Path. The faction can change its Path while it has a Warlord, but the Warlord starts back at level 1 and levels up again with the XP it gains from then on (the unit's own XP and level are untouched).`,
+    `Each faction names one Hero from its forces its Warlord, on the War page (under Our side), and picks a Path for it: ${WARLORDS.paths.map((p) => p.name).join(', ')}. A later Warlord follows the same Path. The faction can change its Path while it has a Warlord, but the Warlord starts back at level 1 and levels up again with the XP it gains from then on (the unit's own XP and level are untouched).`,
     `Each Path has three perks, unlocked as the Warlord reaches levels ${WARLORDS.levels.join(', ')} (its level comes from its XP, as for any unit). Perks that name the Warlord's force only work for the detachment the Warlord is in; the others help the whole faction.`,
     `If the Warlord is removed for good, or its force leaves the faction, the perks go. A new Warlord can be named ${WARLORDS.replaceAfter} round${WARLORDS.replaceAfter === 1 ? '' : 's'} later. A Warlord can also step down, with the same wait.`,
   ],
   duels: [
-    "A Nexus Duel is a battle between two players' own armies, away from the map, for a wager. Challenge another faction on the Nexus Duels panel of the War page and pick which force fights on each side. Nothing is forced: the other player can decline.",
+    "A Nexus Duel is a battle between two players' own armies, away from the map, for a wager. Challenge another faction on the War page (The war, then Duels) and pick which force fights on each side. Nothing is forced: the other player can decline.",
     'Each side puts something up: Umbra Shards, Materials, Research, Blueprints, Building Expansions, Archive unlocks, relics its force carries, and anything else you agree on (written as a note, settled at the table). Either player can change either wager until the result is in, but any change asks both of you to agree again.',
     `Once both sides agree, play the battle as usual and record it for XP and rewards, then record the duel's result: the loser's stakes go to the winner. Materials come out of the loser's fullest banks and go into the winner's (home first, up to each bank's cap). A side that can't cover its stake pays what it has. A draw moves nothing. The duel doesn't change who holds any sector, and it isn't the faction's attack for the round. The last ${NEXUS_DUELS.keep} results stay on the panel, and a result entered by mistake can be undone there: the stakes go back and the duel reopens.`,
     "Umbra Shards and relics belong to forces, so each player's app pays or collects its own: the loser's are taken as soon as it opens the War page, and the winner picks which Hero carries a won relic.",
   ],
   reports: [
     "When the GM ends a round, a turn report tells what happened: battles won and lost, the Echoes' spread, new sectors on the map, guardians, hero offers and your planets' production. You only read about what your faction fought in or could see.",
-    "The War page's Chronicle tab tells the whole war round by round: games, captures, raids, galactic events, new Warlords, and your own Crossroads Journals and duels. Pick a faction to read only its story; click an entry to see the game in the log or the sector on the map.",
+    "The Chronicle (War page, under The war) tells the whole war round by round: games, captures, raids, galactic events, new Warlords, and your own Crossroads Journals and duels. Pick a faction to read only its story; click an entry to see the game in the log or the sector on the map.",
     'The Home page has a Since you last looked panel: the news since your last visit, each line a link. Mark all seen clears it.',
   ],
   gameNight: [
-    "The Game night tab plans the evening. Each player ticks that they're coming (the GM can tick anyone); the list starts fresh each round.",
+    "Game night (War page, under The war) plans the evening. Each player ticks that they're coming (the GM can tick anyone); the list starts fresh each round.",
     `Once orders are locked in, every attack whose attacker is coming gets a table: against the defender when they're coming too, otherwise the GM plays the defender's side with the Echoes. AI-held sectors and guardians are fought at the sector's Supply rating. Both sides bring the attacking detachment's Supply Limit (rounded down to ${GAME_NIGHT.step}; ${GAME_NIGHT.fallbackPoints} without one).`,
     'Players left over take on the nearest Marauder band, then each other in a skirmish, and the last one plays a patrol against the Echoes. Each table gets a mission.',
   ],

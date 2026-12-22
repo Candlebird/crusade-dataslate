@@ -452,7 +452,7 @@ function SetupStep({ input, set, campaign, filled }: { input: BattleInput; set: 
                 </optgroup>
               </select>
               <span className="muted small">
-                {input.sectorId ? "The round's Battle: an attack from the sealed orders." : "Any game away from the map. A win earns a Strategic Asset, and vs the AI it's also a patrol."}
+                {input.sectorId ? "The round's Battle: an attack you locked in." : "Any game away from the map. A win earns a Strategic Asset, and vs the AI it's also a patrol."}
               </span>
             </label>
           )}
@@ -483,11 +483,13 @@ function SetupStep({ input, set, campaign, filled }: { input: BattleInput; set: 
         {AGENDAS.map((a) => {
           const on = input.agendas.includes(a.name);
           const full = !on && input.agendas.length >= MAX_AGENDAS;
+          const tally = input.agendaTally?.find((t) => t.name === a.name);
           return (
             <label key={a.name} className={`shop-item${on ? ' selected' : ''}${full ? ' disabled' : ''}`}>
               <input type="checkbox" checked={on} disabled={full} onChange={() => toggleAgenda(a.name)} />
               <div className="grow">
                 <b>{a.name}</b> {a.special && <span className="tag cyan">special</span>}
+                {tally && (tally.done || tally.count > 0) && <> <span className={`tag${tally.done ? ' green' : ''}`}>{[tally.done && 'done', tally.count > 0 && `counted ${tally.count}`].filter(Boolean).join(', ')} in the tracker</span></>}
                 <div className="muted small">{a.desc}</div>
               </div>
             </label>

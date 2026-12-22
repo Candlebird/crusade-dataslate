@@ -474,8 +474,6 @@ export function enemyPoints(b: TrackedBattle, side: TrackerSide, c: Campaign | u
   return (loaded || b.points || 0) + reinforced;
 }
 
-/** The biggest army a table plays with until somebody picks a number. */
-export const DEFAULT_POINTS = 1000;
 
 /** Make an AI side's Echo army: the sector's own garrison when it holds one, else a random one of that size. Units with the same name get a letter. */
 export function echoArmy(b: TrackedBattle, side: TrackerSide, c: Campaign | undefined, book: CatalogBook, points: number, rand = Math.random) {

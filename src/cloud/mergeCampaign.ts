@@ -156,7 +156,7 @@ function mergeBank(b: CampaignFaction | undefined, m: CampaignFaction, t: Campai
     notes.push(`Someone else spent from the faction bank first, so your ${g.supply} Supply handout was cancelled.`);
   }
   if (out.bank < 0 && (t.bank ?? 0) >= 0) {
-    notes.push(`The faction bank was spent twice, so it now owes ${-out.bank} Supply. Supply earned past the field cap pays it back.`);
+    notes.push(`The faction bank was spent twice, so it now owes ${-out.bank} Supply. Supply earned past the Supply limit pays it back.`);
   }
   if (!out.grants.length) delete out.grants;
   if (!out.bankMoves.length) delete out.bankMoves;

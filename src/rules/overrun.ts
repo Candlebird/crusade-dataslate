@@ -30,14 +30,14 @@ export const attackSupply = (a: Pick<Attack, 'forceId' | 'forceIds'>, forces: Fo
  * table: its garrison matches the raiders, so it's an even fight either way.
  */
 export function overrunBlock(s: Sector, force: Force | undefined, c?: Campaign, o: { supply?: number; raid?: boolean; muster?: boolean } = {}): string {
-  if (!aiDefended(s)) return 'only AI-held sectors can be overrun';
+  if (!aiDefended(s)) return 'only AI-held sectors can be settled as a quick battle';
   if (s.type === 'home' || s.type === 'voidspawn') return 'set pieces are fought at the table';
   if (s.guardian) return `${s.guardian.name} is fought at the table`;
   if (o.raid) return force ? '' : 'the raiders are not known';
   const rating = ratingFor(s, force?.nexus?.factionId, c);
   if (!force || rating === undefined) return 'the sector is not rated yet';
   const max = overrunMax(o.supply ?? supplyLimit(force));
-  return rating > max ? `its ${rating} Supply garrison is over the ${max} ${o.muster ? 'this muster' : 'this detachment'} can overrun` : '';
+  return rating > max ? `its ${rating} Supply garrison is over the ${max} ${o.muster ? 'this muster' : 'this detachment'} can settle as a quick battle` : '';
 }
 
 /** The defender's detachment for an attack fought without the table: the one dug in, else one there, else any of theirs. */

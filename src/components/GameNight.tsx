@@ -49,8 +49,8 @@ export default function GameNightPanel({ c, setC, me, gm }: { c: Campaign; setC:
           </label>
         ))}
         <p className="muted small">
-          {!online ? 'Offline. Sign in to see attacks from sealed orders.'
-            : !current ? 'No sealed orders open. Everyone coming plays marauders or skirmishes.'
+          {!online ? 'Offline. Sign in to see the attacks locked in.'
+            : !current ? 'No orders open this round. Everyone coming plays marauders or skirmishes.'
             : !attacks.length ? 'No attacks locked in yet. Until there are, everyone plays marauders or skirmishes.'
             : `${attacks.length} attack${attacks.length === 1 ? '' : 's'} locked in this round.`}
         </p>

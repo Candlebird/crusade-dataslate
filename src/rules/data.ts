@@ -454,6 +454,8 @@ export const NO_AGENDA_XP = 3;
 export const MARKED_XP = 3;
 /** RP every force gains for playing a match. */
 export const BATTLE_RP = 1;
+/** The biggest army a table plays with until somebody picks a number. */
+export const DEFAULT_POINTS = 1000;
 export const MAX_AGENDAS = 2;
 
 export interface Agenda {

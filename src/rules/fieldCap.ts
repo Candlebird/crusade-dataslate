@@ -76,7 +76,7 @@ export function sweepCap(c: Campaign | undefined, f: Force, date: string, newId:
   // The same sweep on two of a player's devices gets the same id, so the bank is paid once.
   const same = `sweep-${f.id}-${f.ledger.length}-${over}`;
   const id = f.ledger.some((l) => l.id === same) ? newId() : same;
-  f.ledger.push({ id, date, label: 'Nexus — Over the field cap: to the faction bank', rp: 0, supply: -over });
+  f.ledger.push({ id, date, label: 'Nexus — Over the Supply limit: to the faction bank', rp: 0, supply: -over });
   moveBank(factionOf(c, f)!, id, over);
   return over;
 }
@@ -133,7 +133,7 @@ export function foundProblem(c: Campaign, factionId: string, supply: number): st
   if (bank < FIELD_CAP.foundMin) return `A new detachment needs at least ${FIELD_CAP.foundMin} Supply from the bank; it holds ${bank}.`;
   if (!Number.isInteger(supply) || supply < FIELD_CAP.foundMin) return `Found it with at least ${FIELD_CAP.foundMin} Supply.`;
   if (supply > bank) return bankHolds(bank);
-  if (supply > fieldCap(c)) return `No more than the field cap (${fieldCap(c)}).`;
+  if (supply > fieldCap(c)) return `No more than the Supply limit (${fieldCap(c)}).`;
   return undefined;
 }
 

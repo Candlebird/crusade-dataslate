@@ -7,10 +7,11 @@ import { useCloud } from '../cloud/CloudSync';
 import { SECTOR_TYPES, activeCrisis, currentRound, factionName, homeChallengeBlock, lordById, unitsUsed } from '../rules/nexus';
 import { allMissions, rollAdvancedMission, type MissionDef } from '../rules/missions';
 import {
-  DEFAULT_POINTS, FORMATS, addExtras, atCrisis, atSector, atTable, echoArmy, enemyPoints, loadForce, newBattle, reformat, sectorDefences, sidePoints, startProblem, suggestUnits,
+  FORMATS, addExtras, atCrisis, atSector, atTable, echoArmy, enemyPoints, loadForce, newBattle, reformat, sectorDefences, sidePoints, startProblem, suggestUnits,
   type TrackedBattle, type TrackerSide,
 } from '../rules/tracker';
 import { unitName } from '../rules/battle';
+import { DEFAULT_POINTS } from '../rules/data';
 import { echoesBook } from '../rules/echoForce';
 import { ECHOES, NEXUS_CRISIS, NEXUS_REINFORCE_BONUS, NEXUS_ROUNDS, RAID } from '../rules/nexusData';
 import { supplyLimit } from '../rules/detachments';

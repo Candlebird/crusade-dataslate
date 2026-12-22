@@ -713,7 +713,7 @@ export const WARLORDS = {
     ] },
     { id: 'conqueror', name: 'Conqueror', icon: '⚔', desc: 'Leads from the front: faster detachments, harder fighting.', perks: [
       { id: 'march', name: 'Spearhead', desc: "+1 move for the Warlord's detachment." },
-      { id: 'onslaught', name: 'Onslaught', desc: "In auto-battles, the Warlord gets +1 to hit and its force +1 to Morale tests." },
+      { id: 'onslaught', name: 'Onslaught', desc: "In quick battles, the Warlord gets +1 to hit and its force +1 to Morale tests." },
       { id: 'blitz', name: 'Blitzkrieg', desc: "+1 move for every detachment of the faction (the Warlord's too)." },
     ] },
     { id: 'warmaster', name: 'Warmaster', icon: '🎖', desc: 'Raises armies: produced units come trained, and plans are sharper.', perks: [

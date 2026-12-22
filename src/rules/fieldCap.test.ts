@@ -150,7 +150,7 @@ describe('the faction bank', () => {
     expect(foundProblem(c, 'A', 400)).toMatch(/at least 500/);
     c.factions[0].bank = 2000;
     expect(foundProblem(c, 'A', 300)).toMatch(/at least 500/);
-    expect(foundProblem(c, 'A', 1800)).toMatch(/field cap/);
+    expect(foundProblem(c, 'A', 1800)).toMatch(/Supply limit/);
     const f = force('new', 'A', 0);
     expect(foundFromBank(c, f, 700, 'd', id)).toBeUndefined();
     expect(supplyLimit(f)).toBe(700);
