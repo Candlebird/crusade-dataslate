@@ -93,7 +93,7 @@ export function drawIcon(ctx: CanvasRenderingContext2D, name: IconName, x: numbe
 /** Bold centred text `px` high (at least 8). */
 export function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, color: string) {
   ctx.fillStyle = color;
-  ctx.font = `bold ${Math.max(8, Math.round(px))}px Rajdhani, 'Segoe UI', system-ui, sans-serif`;
+  ctx.font = `bold ${Math.max(8, Math.round(px))}px 'Barlow Semi Condensed', 'Segoe UI', system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y);

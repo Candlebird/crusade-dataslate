@@ -1,3 +1,5 @@
+import { GameIntro } from '../GameIntro';
+import { GAME_NAMES } from '../gameNames';
 import { useCallback, useMemo, useState } from 'react';
 import type { Campaign, Force, Unit } from '../../model/types';
 import { uid } from '../../model/factory';
@@ -257,40 +259,40 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" disabled={busy || !!problem} onClick={() => accept(accepting)}>Accept with this list</button></>
   ) : view.k === 'practice' ? (
     <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" onClick={startPractice}>Start</button></>
+  ) : view.k === 'lobby' ? (
+    <>
+      {practice && <button onClick={() => setView({ k: 'practicePlay' })}>Resume practice</button>}
+      <button className={online ? '' : 'primary'} onClick={() => setView({ k: 'practice' })}>{practice ? 'New practice…' : 'Practise'}</button>
+      {online && <button className="primary" disabled={!opponents.length} onClick={() => { setPicked(autoPick(force)); setView({ k: 'challenge' }); }}>Challenge…</button>}
+    </>
   ) : undefined;
 
   return (
-    <Modal title="Skirmish" onClose={onClose} footer={footer}>
+    <Modal title={GAME_NAMES.skirmish} onClose={onClose} footer={footer}>
       {view.k === 'lobby' && (
         <>
-          <p className="small muted">
-            A turn-based artillery duel: {SKIRMISH.points} pts a side on a field you can blow apart. First both sides deploy in
-            their own zone. Ambushers then go anywhere outside the enemy zone, at least {DEPLOY.gap}" from every enemy, and Scouts
-            move up to {DEPLOY.scout}". Immobile units deploy like Ambushers but never move. Play goes in rounds: the sides take
-            turns, and each unit acts once a round. A side with no unit left waits until the other side has used all of its
-            units. Each turn, one of your units walks, flies, or leaps (aimed like a shot), then every ranged weapon fires on its
-            own aim. Melee weapons strike
-            whatever enemy it lands on or walks into. All its models fight, and it loses models as it takes wounds. Wind pushes
-            every shot except Indirect ones. Long falls hurt, the water drowns, and from turn {SKIRMISH.sudden.turn} the water rises.
-          </p>
+          <GameIntro
+            what={<>A turn-based artillery duel, {SKIRMISH.points} pts a side, on ground you can blow apart. The last side with a unit standing wins.</>}
+            how={[
+              <><b>Deploying.</b> First both sides deploy in their own zone. Ambushers then go anywhere outside the enemy zone, at least {DEPLOY.gap}" from every enemy, and Scouts move up to {DEPLOY.scout}". Immobile units deploy like Ambushers but never move.</>,
+              <><b>Rounds.</b> The sides take turns, and each unit acts once a round. A side with no unit left to act waits until the other side has used all of its units.</>,
+              <><b>A turn.</b> One of your units walks, flies, or leaps (aimed like a shot), then every ranged weapon fires on its own aim. Melee weapons strike whatever enemy it lands on or walks into.</>,
+              <><b>Losses.</b> All its models fight, and it loses models as it takes wounds.</>,
+              <><b>The field.</b> Wind pushes every shot except Indirect ones. Long falls hurt, the water drowns, and from turn {SKIRMISH.sudden.turn} the water rises.</>,
+            ]}
+          />
           {!online && <p className="small">Sign in to the campaign to challenge other players. You can still practise here.</p>}
           {error && <p className="small bad">{error}</p>}
           {online && (
             <>
               <div className="row">
                 <h3 className="grow" style={{ margin: 0 }}>Your games</h3>
-                <button className="primary" disabled={!opponents.length} onClick={() => { setPicked(autoPick(force)); setView({ k: 'challenge' }); }}>New challenge…</button>
               </div>
               {!ready && <p className="muted small">Loading…</p>}
               {ready && !listed.length && <p className="muted small">No games yet.</p>}
               {listed.map(row)}
             </>
           )}
-          <div className="row" style={{ marginTop: '0.75rem' }}>
-            <h3 className="grow" style={{ margin: 0 }}>Practice</h3>
-            {practice && <button onClick={() => setView({ k: 'practicePlay' })}>Resume</button>}
-            <button onClick={() => setView({ k: 'practice' })}>New practice…</button>
-          </div>
         </>
       )}
 

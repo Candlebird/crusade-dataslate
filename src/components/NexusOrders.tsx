@@ -27,50 +27,6 @@ import { OrderMarks, OrderMeans, errorText, lockedIn, useMyOrders, useSealedOrde
 
 export { lockedIn, useSealedOrders };
 
-/** A short line near the top of the campaign page: how many detachments have locked in orders, and whose. It never shows the picks.
- *  `byFaction` (the players' view): one row per faction instead, yes or no. */
-export function OrdersLockStrip({ c, byFaction }: { c: Campaign; byFaction?: boolean }) {
-  const { state } = useStore();
-  const { current, revealed, declared } = useSealedOrders(c);
-  if (!current || revealed) return null;
-  const { expected, isDeclared } = lockedIn(c, state.forces, declared, current.round);
-  if (!expected.length) return null;
-  if (byFaction) {
-    // Only factions with detachments to declare for; the AI and empty factions don't pick orders.
-    const rows = c.factions.flatMap((x) => {
-      const own = expected.filter((f) => f.nexus!.factionId === x.id);
-      return own.length ? [{ id: x.id, name: x.name, locked: own.every(isDeclared) }] : [];
-    });
-    const n = rows.filter((r) => r.locked).length;
-    return (
-      <div className="panel small lock-rows">
-        <b><Icon name="l:lock" /> Sealed orders locked in: {n} of {rows.length} faction{rows.length === 1 ? '' : 's'}</b>
-        <ul>
-          {rows.map((r) => (
-            <li key={r.id}>
-              <span>{r.name}</span>
-              {r.locked
-                ? <span className="tag green"><Icon name="l:check" /> Locked in</span>
-                : <span className="tag" data-tip="Still picking">… Not yet</span>}
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-  const done = expected.filter(isDeclared).length;
-  return (
-    <div className="panel row small" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
-      <b><Icon name="l:lock" /> Orders locked in: {done} of {expected.length}</b>
-      {expected.map((f) => (
-        <span key={f.id} className={`tag${isDeclared(f) ? ' green' : ''}`} data-tip={isDeclared(f) ? 'Locked in' : 'Still picking'}>
-          {isDeclared(f) ? <Icon name="l:check" /> : '…'} {detachmentName(c, state.forces, f)}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 /** Sealed orders: every player picks a move, an attack or a hold per detachment, then locks them in and fights their battles.
  *  `onMap`: the map above takes the orders (SquadTray), so this panel only follows them. */
 export default function OrdersPanel({ c, onMap }: { c: Campaign; onMap?: boolean }) {

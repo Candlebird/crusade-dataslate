@@ -1,3 +1,4 @@
+import { GameIntro } from '../GameIntro';
 import { useState } from 'react';
 import type { Campaign, Force } from '../../model/types';
 import { localDate } from '../../model/date';
@@ -63,6 +64,7 @@ export function StartScreen({ force, c, saved, cleared, siege, onSiege, mode, on
   };
   return (
     <div className="training-start">
+      <GameIntro what="Draft shards into a maze, craft your units from them and hold out against the waves. The Rules tab explains the rest." />
       <section className="training-launch">
         {onSiege && (
           <div className="seg training-kind" role="group" aria-label="Which run">

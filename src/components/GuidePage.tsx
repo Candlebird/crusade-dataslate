@@ -23,7 +23,6 @@ export default function GuidePage() {
     <>
       <div className="page-head">
         <div>
-          <div className="crumbs">Crusade Command</div>
           <h1>Getting started</h1>
         </div>
       </div>
@@ -125,21 +124,22 @@ export default function GuidePage() {
         <Step n={5} title="Build a battle list" where="Battle lists">
           <p>Press <b>+ New list</b>, pick units for a game, and print them with stats, traits, relics and rules.</p>
         </Step>
-        <Step n={6} title="Play between games" where="Between games">
+        <Step n={6} title="Play between games" where={<a href={href.play()}>Play</a>}>
           <p>
-            Under the force's stats: <b>Solo patrol</b>, plus <b>Expedition</b> and <b>Unit task</b> in a Nexus War. A greyed-out
-            button says why it can't start yet. <b>Custom games</b> opens the rest: the Training sim, Sortie and Warpath on your own,
-            and Muster, Bastion and Skirmish against another player, a turn whenever suits you.
+            The <b>Play</b> page has every game: <b>Solo patrol</b>, plus an <b>Expedition</b> in a Nexus War. A greyed-out
+            button says why it can't start yet. There too are Training, Sortie and Warpath on your own,
+            and Castle War, Bastion and Barrage against another player, a turn whenever suits you.
           </p>
         </Step>
-        <Step n={7} title="Check what's waiting on you" where="Top of the force page">
-          <p>Units with upgrades to pick and round income ready to claim show in a <b>Waiting on you</b> box at the top.</p>
+        <Step n={7} title="Check what's waiting on you" where={<a href={href.home()}>Home</a>}>
+          <p><b>To do</b> on the Home page lists it all: orders to give, rewards and income to claim, units to level up, and games where it's your turn.</p>
         </Step>
       </Panel>
 
       <Panel id="guide.claim" domId="guide-claim" title="4 · Claim rewards from past battles">
         <p className="muted small" style={{ marginTop: 0 }}>
-          Finished tracker games are shared with the group. Each player claims their own XP, RP and rewards whenever they like.
+          If you ran the battle, <b>Save and claim rewards</b> takes you straight to yours. Everyone else claims theirs whenever
+          they like: it waits under <b>To do</b> on their <a href={href.home()}>Home</a> page. You can also find any battle this way:
         </p>
         <p className="muted small">
           No time to play? Press <b><Icon name="g:power-lightning" /> Auto-battle</b> on a running battle. Each player picks their
@@ -155,7 +155,7 @@ export default function GuidePage() {
           The Voidspawn, the Echo Lord, home challenges and battles between players stay at the table.
         </p>
         <Step n={1} title="Open Past battles" where={<a href={href.tracker()}>Battle</a>}>
-          <p>The <b>Past battles</b> panel is at the bottom of the Battle page.</p>
+          <p>The <b>Past battles</b> panel is at the bottom of the Battle page, under Play.</p>
         </Step>
         <Step n={2} title="Show only the battles waiting on you">
           <p>
@@ -164,8 +164,8 @@ export default function GuidePage() {
         </Step>
         <Step n={3} title="Claim the rewards">
           <p>
-            Press <b>Claim rewards</b> next to your side. The post-battle wizard opens with the result, mission and units filled in.
-            Check them, record deaths, roll rewards, and apply. Your side then shows <span className="tag green"><Icon name="l:check" /> claimed</span>.
+            Press <b>Claim rewards</b> next to your side. The result, mission, units and losses are already filled in from the battle.
+            Check them, roll your rewards, and apply. Your side then shows <span className="tag green"><Icon name="l:check" /> claimed</span>.
           </p>
           <p className="small muted">
             See <b>Claim as…</b>? No force was loaded for that side, so pick the force you played. Claimed battles are listed in the
@@ -179,14 +179,14 @@ export default function GuidePage() {
           One detachment holds at most the field cap: {FIELD_CAP.base} Supply + {FIELD_CAP.perRound} a round, up to {FIELD_CAP.max}.
           The force page shows <b>Supply x / cap y</b> under its name. Sector garrisons are sized to the cap too, not to your faction's total.
         </p>
-        <Step n={1} title="Supply past the cap goes to the bank" where="Detachments box">
+        <Step n={1} title="Supply past the cap goes to the bank" where="War page, your faction's box">
           <p>
             Increase Supply, feats and reorganising still pay in full; what's over the cap lands in your faction's bank. Any of your
             faction's players can <b>Give</b> it to a detachment with room, or <b>Found</b> a new detachment with it
             (at least {FIELD_CAP.foundMin} Supply).
           </p>
         </Step>
-        <Step n={2} title="Send units where they're needed" where="Detachments box">
+        <Step n={2} title="Send units where they're needed" where="War page, your faction's box">
           <p>
             <b>Send</b> moves one unit to another of your detachments: free in the same sector, {FIELD_CAP.transferUs} Umbra Shards
             otherwise. It fights Battle-Worn that round. A detachment fielding {FIELD_CAP.lean} pts or less is <b>Lean</b> and moves one hex further.

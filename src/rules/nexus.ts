@@ -331,6 +331,21 @@ function foughtEchoes(c: Campaign, factionId: string, s: Sector) {
   return s.owner === factionId && c.log.some((e) => e.sectorId === s.id && e.winner === factionId && (e.undo?.owner === '' || e.undo?.owner === ECHOES.id) && (e.round ?? 1) === currentRound(c));
 }
 
+/** Is a sector's one-off reward gone? Finishing a tracked battle marks the sector claimed, but the reward stays that battle's until one of its players takes it. */
+function oneOffGone(c: Campaign, s: Sector, battleId?: string) {
+  const game = battleId ? c.log.find((e) => e.battleId === battleId && e.sectorId === s.id && e.undo?.rewardClaimed) : undefined;
+  return game ? !!game.rewardTaken : !!s.rewardClaimed;
+}
+
+/** Mark a sector's one-off reward as taken, on the sector and on the battle that won it. */
+export function takeOneOff(c: Campaign, sectorId: string, battleId?: string) {
+  const s = c.sectors.find((x) => x.id === sectorId);
+  if (!s) return;
+  s.rewardClaimed = true;
+  const game = battleId ? c.log.find((e) => e.battleId === battleId && e.sectorId === sectorId) : undefined;
+  if (game) game.rewardTaken = true;
+}
+
 /** The guardian a faction beat at a sector: still standing there (the game isn't logged yet), or taken by its win this round. */
 function slainGuardian(c: Campaign, factionId: string, s: Sector): SectorGuardian | undefined {
   if (s.guardian) return s.guardian;
@@ -361,8 +376,8 @@ export function homeChallengeBlock(c: Campaign, s: Sector | undefined): string |
  *  Sector income is paid once per round instead (rounds.ts). `opponent` is the enemy faction, if known. */
 export function nexusGeneration(
   c: Campaign | undefined, factionId: string | undefined, sectorId: string, result: BattleResult, vsAi: boolean, opponent?: string,
-  /** From a tracked battle: its Crisis round (if it was the Nexus Crisis), the recording force, and the battle's MVP force. */
-  battle?: { crisis?: number; forceId?: string; mvp?: string; zone?: ZoneMode },
+  /** From a tracked battle: its id, its Crisis round (if it was the Nexus Crisis), the recording force, and the battle's MVP force. */
+  battle?: { battleId?: string; crisis?: number; forceId?: string; mvp?: string; zone?: ZoneMode },
 ): NexusContext {
   if (!c || !factionId || !c.factions.some((f) => f.id === factionId)) return { items: [], notes: [] };
   const won = result === 'win';
@@ -411,11 +426,11 @@ export function nexusGeneration(
   if (won && home?.benefit === 'relicCollector') items.push({ key: home.id, kind: 'relicRoll', source: `${home.name}: Relic Collector` });
 
   if (fought?.type === 'void' && vsAi && won) {
-    if (fought.rewardClaimed) notes.push(`${fought.name}'s one-off reward has already been claimed.`);
+    if (oneOffGone(c, fought, battle?.battleId)) notes.push(`${fought.name}'s one-off reward has already been claimed.`);
     else items.push({ key: 'void', kind: 'void', source: `${fought.name}: Void / Space hulk` });
   }
   if (fought?.type === 'archive' && vsAi && won)
-    notes.push(fought.rewardClaimed
+    notes.push(oneOffGone(c, fought, battle?.battleId)
       ? `${fought.name} has already been plundered.`
       : `Took ${fought.name}: +1 Archive unlock for ${factionName(c, factionId)}: research any 1 building, ignoring requirements.`);
   const guardian = fought && won && vsAi ? slainGuardian(c, factionId, fought) : undefined;

@@ -38,16 +38,16 @@ export function digest(c: Campaign | undefined, myForces: Force[], me?: string):
 
   // The field cap: a note once, when it comes in, and the faction bank whenever it holds Supply.
   const home = myForces.find((f) => f.nexus?.factionId === me);
-  const toForce = home ? href.force(home.id) : href.campaign();
+  const toFaction = href.campaign('map', 'faction');
   // What's new with the field cap, one item each, so a player can tick them off.
   const rules = href.rules('nexus');
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   out.push(
-    { key: 'fieldcap:intro', icon: '⚖', href: toForce,
+    { key: 'fieldcap:intro', icon: '⚖', href: home ? href.force(home.id) : toFaction,
       text: `New: the field cap. One detachment holds at most ${fieldCap(c)} Supply this round, growing ${FIELD_CAP.perRound} a round up to ${FIELD_CAP.max}. Your force page shows "Supply x / cap y". A detachment already over it keeps what it has but grows no more until the cap catches up.` },
-    { key: 'fieldcap:bank', icon: '🏦', href: toForce,
-      text: `New: the faction bank. Supply earned past the cap goes there, not lost. Anyone in the faction can give it to a detachment with room, or found a new detachment with ${FIELD_CAP.foundMin}+ (Detachments box on your force page).` },
-    { key: 'fieldcap:send', icon: '⇄', href: toForce,
+    { key: 'fieldcap:bank', icon: '🏦', href: toFaction,
+      text: `New: the faction bank. Supply earned past the cap goes there, not lost. Anyone in the faction can give it to a detachment with room, or found a new detachment with ${FIELD_CAP.foundMin}+ (your faction's panel on the War page).` },
+    { key: 'fieldcap:send', icon: '⇄', href: toFaction,
       text: `New: send a unit between your detachments: free in the same sector, else ${FIELD_CAP.transferUs} Umbra Shards. It arrives Battle-Worn.` },
     { key: 'fieldcap:ratings', icon: '◎', href: rules,
       text: `Changed: sector garrisons now follow the field cap, not your faction's total Supply, so growing no longer makes every fight harder. Near home ${RATING_BANDS.near}× the cap, far out ${RATING_BANDS.far}×, set pieces ${RATING_BANDS.setPiece}×. Attack a garrison bigger than you and win: +1 XP a unit per ${pct(UNDERDOG_XP.gap)} it was bigger (up to +${UNDERDOG_XP.max}).` },
@@ -57,9 +57,9 @@ export function digest(c: Campaign | undefined, myForces: Force[], me?: string):
       text: `New: musters. Your faction's detachments that attack the same sector fight as one army (tick "Fight apart" to opt out), and all move in on a win. Big musters get a bigger zone board. Lean detachments (${FIELD_CAP.lean} pts or less fielded) move ${FIELD_CAP.leanMove} more hex${FIELD_CAP.leanMove === 1 ? '' : 'es'}.` },
   );
   const bank = c.factions.find((x) => x.id === me)?.bank ?? 0;
-  if (bank > 0) out.push({ key: `bank:${round}:${bank}`, icon: '🏦', href: toForce,
+  if (bank > 0) out.push({ key: `bank:${round}:${bank}`, icon: '🏦', href: toFaction,
     text: `Your faction bank holds ${bank} Supply: give it to a detachment with room, or found a new one.` });
-  if (bank < 0) out.push({ key: `bank:${round}:${bank}`, icon: '🏦', href: toForce,
+  if (bank < 0) out.push({ key: `bank:${round}:${bank}`, icon: '🏦', href: toFaction,
     text: `Your faction bank owes ${-bank} Supply: it was spent twice at once. Supply earned past the field cap pays it back.` });
 
   const report = c.reports?.[c.reports.length - 1];

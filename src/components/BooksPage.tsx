@@ -66,14 +66,13 @@ export default function BooksPage() {
     <>
       <div className="page-head">
         <div>
-          <div className="crumbs">Crusade Command</div>
           <h1>Army Books</h1>
         </div>
       </div>
 
       <Panel id="books.add" title="Add an army book">
         <p className="small" style={{ marginTop: 0 }}>
-          On Army Forge, open the army, use <b>Share</b> (or copy the address) and paste the link here. The whole group gets the book;
+          On Army Forge, open the army, use <b>Share</b> (or copy the address) and paste the link here. The whole group gets the book;{' '}
           <b>Refresh</b> pulls in later changes.
         </p>
         <div className="row">
@@ -204,11 +203,11 @@ function BookBrowser({ uid }: { uid: string }) {
       extra={
         <div className="row">
           {(['units', 'rules', 'spells', 'battle'] as const).map((t) => (
-            <button key={t} className={tab === t ? 'primary' : ''} onClick={() => setTab(t)} {...(t === 'battle' ? { 'data-tip': 'How the zone battle plays each rule and spell' } : {})}>{t === 'battle' ? 'In battle' : t[0].toUpperCase() + t.slice(1)}</button>
+            <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)} {...(t === 'battle' ? { 'data-tip': 'How the zone battle plays each rule and spell' } : {})}>{t === 'battle' ? 'In battle' : t[0].toUpperCase() + t.slice(1)}</button>
           ))}
           <input placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} />
           {tab === 'units' && (
-            <button className={editMode ? 'primary' : ''} onClick={() => setEditMode(!editMode)} data-tip="Change, add or remove datasheets by hand">
+            <button className={editMode ? 'on' : ''} onClick={() => setEditMode(!editMode)} data-tip="Change, add or remove datasheets by hand">
               {editMode ? 'Done editing' : 'Edit units'}
             </button>
           )}
@@ -291,7 +290,7 @@ function BookBrowser({ uid }: { uid: string }) {
           </p>
           <div className="row" style={{ marginBottom: 8 }}>
             {(['all', 'full', 'partial', 'none'] as const).map((k) => (
-              <button key={k} className={shown === k ? 'primary' : ''} onClick={() => setShown(k)}>
+              <button key={k} className={shown === k ? 'on' : ''} onClick={() => setShown(k)}>
                 {k === 'all' ? 'All' : AUDIT_LABEL[k]} ({k === 'all' ? audit.length : audit.filter((r) => r.status === k).length})
               </button>
             ))}

@@ -60,7 +60,7 @@ function readKnown(email: string): Set<string> {
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** Signs in with Google and keeps the app state in step with the shared Firestore database. */
+/** Signs in and keeps the app state in step with the shared Firestore database. */
 export function CloudProvider({ children }: { children: ReactNode }) {
   const { state, current, save, update, setSignedIn } = useStore();
   const [fb, setFb] = useState<Firebase | null>(null);

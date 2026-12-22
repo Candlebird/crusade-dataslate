@@ -11,26 +11,31 @@ import { Panel } from './ui';
 import { Glyph, Icon } from './Icon';
 
 /** The to-do list itself: each line a link to where it's done, the ones lost at round end marked. */
-function TodoList({ items }: { items: RoundTodo[] }) {
+export function TodoList({ items }: { items: RoundTodo[] }) {
   return (
-    <ul className="report todo-list">
+    <ul className="todo-list">
       {items.map((t) => (
         <li key={t.key} className={t.urgent ? 'todo-urgent' : undefined}>
-          <span className="report-icon" aria-hidden><Glyph g={t.icon} /></span>
-          <a href={t.href}>{t.text}</a>
-          {t.urgent && <span className="tag red small" data-tip="Lost, or goes against you, if it's still open when the round ends">Before round end</span>}
+          <a href={t.href} onClick={() => { if (location.hash === t.href) document.getElementById('war-round')?.scrollIntoView({ behavior: 'smooth' }); }}>
+            <span className="todo-icon" aria-hidden><Glyph g={t.icon} /></span>
+            <span className="grow">
+              {t.text}
+              {t.urgent && <span className="tag gold small" data-tip="Lost, or goes against you, if it's still open when the round ends">Before the round ends</span>}
+            </span>
+            <Icon name="l:chevron-right" />
+          </a>
         </li>
       ))}
     </ul>
   );
 }
 
-/** A player's "This round": what their faction (me) could still do, the sealed orders first. */
-export function ThisRound({ c, me }: { c: Campaign; me: string }) {
+/** What a player's faction (me) could still do this round, the sealed orders first. */
+export function useRoundItems(c: Campaign, me: string): RoundTodo[] {
   const { state } = useStore();
   const cloud = useCloud();
   const { current, revealed, declared, counting } = useSealedOrders(c);
-  const items = useMemo(() => {
+  return useMemo(() => {
     const out = roundTodos(c, state.forces, me);
     if (!current) return out;
     const mine = myDetachments(c, state.forces, cloud.email).filter((f) => f.nexus!.factionId === me);
@@ -46,15 +51,19 @@ export function ThisRound({ c, me }: { c: Campaign; me: string }) {
       const left = mine.filter((f) => !isDeclared(f));
       if (left.length)
         out.unshift({ key: 'orders', icon: '🔒', urgent: true, href: href.campaign('map'),
-          text: left.length === 1 ? `Give ${left[0].name} its orders on the map.` : `Give your ${left.length} squads their orders on the map.` });
+          text: left.length === 1 ? `Give ${left[0].name} its orders on the map.` : `Give your ${left.length} detachments their orders on the map.` });
     }
     return out;
   }, [c, state.forces, me, current, revealed, declared, counting, cloud.email]);
+}
 
+/** A player's "This round" panel on the war page. */
+export function ThisRound({ c, me }: { c: Campaign; me: string }) {
+  const items = useRoundItems(c, me);
   return (
     <Panel id="campaign.todo" title="This round" extra={items.length > 0 && <span className="muted small">{items.length} thing{items.length === 1 ? '' : 's'} to do</span>}>
       {items.length === 0
-        ? <p className="muted small">Nothing is waiting on you. Send units out from your force page (patrols, expeditions, tasks, Training), or play a game.</p>
+        ? <p className="muted small">Nothing is waiting on you. Play a game, or send units out on a patrol, expedition or task.</p>
         : <TodoList items={items} />}
     </Panel>
   );
@@ -83,7 +92,7 @@ export function RoundChecklist({ c }: { c: Campaign }) {
     <Panel id="campaign.checklist" title="Round checklist"
       extra={<span className="muted small">{steps.length ? `${steps.length} step${steps.length === 1 ? '' : 's'} open` : 'Round steps done'}</span>}>
       {steps.length > 0 && <TodoList items={steps} />}
-      {rows.length === 0 ? <p className="muted small">No factions yet: add them on the Map tab.</p> : (
+      {rows.length === 0 ? <p className="muted small">No factions yet: add them on the Setup tab.</p> : (
         <div className="table-wrap">
           <table className="compact stack round-check">
             <thead><tr><th>Faction</th><th>Orders</th><th>Assets left</th><th>Echo marks</th><th>Journal</th><th>Warlord</th><th>Game night</th></tr></thead>
@@ -106,7 +115,6 @@ export function RoundChecklist({ c }: { c: Campaign }) {
           </table>
         </div>
       )}
-      <p className="muted small" style={{ marginBottom: 0 }}>When everyone has played what they will this round, press <b>End round…</b> in the Round panel below.</p>
     </Panel>
   );
 }

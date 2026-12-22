@@ -4,6 +4,7 @@ import { nowIso, uid } from '../model/factory';
 import type { Force } from '../model/types';
 import { go, href } from '../route';
 import { useCloud } from '../cloud/CloudSync';
+import { useWaiting } from './useWaiting';
 import { AGENDAS, MAX_AGENDAS } from '../rules/data';
 import { COMBAT_MANIPULATIONS, MANIPULATION_PREFIX, SECTOR_TYPES, activeCrisis, crisisUntil, factionName, homeChallengeBlock, lordById, recordSectorGame, sectorEffect } from '../rules/nexus';
 import { DEPLOYMENT_STYLES, SEIZE_RULE, allMissions, rollAdvancedMission, rollDeployment, type MissionDef } from '../rules/missions';
@@ -81,6 +82,7 @@ export default function BattleTracker({ sectorId, attacker, forceId, raid, crisi
   const [auto, setAuto] = useState(false);
   const [zone, setZone] = useState(false);
   const cloud = useCloud();
+  const { mine } = useWaiting();
   const zoneOn = useZoneBattles();
   const zoneSave = useZoneSave(b?.id);
   // Opened as "Back to past battles": go straight to the list, past any battle in progress.
@@ -113,7 +115,7 @@ export default function BattleTracker({ sectorId, attacker, forceId, raid, crisi
     update((s) => {
       // Already finished (a second click, or on another device): don't put it in the history twice.
       if (s.battle?.id !== b.id) return;
-      s.battleHistory = [finishBattle(s.battle, nowIso()), ...(s.battleHistory ?? [])];
+      s.battleHistory = [finishBattle(s.battle, nowIso(), s.campaign, s.forces), ...(s.battleHistory ?? [])];
       delete s.battle;
       // The Nexus map follows the result; a battle is only ever logged once.
       if (game && 'event' in game && s.campaign && !s.campaign.log.some((e) => e.battleId === b.id)) {
@@ -135,7 +137,9 @@ export default function BattleTracker({ sectorId, attacker, forceId, raid, crisi
         ? `The Echo Lord is defeated!${mvp ? ` MVP: ${mvp.name}, who takes a ${NEXUS_CRISIS.mvpTier} relic.` : ''} Each side claims its rewards from the battle.`
         : `The Echo Lord stands. Beat it by the end of round ${crisisUntil(state.campaign.crisis!)}, or the Echoes take a sector from each faction.`);
     }
-    go(href.tracker());
+    // Straight on to this player's rewards, filled in from the battle; everyone else claims theirs from their own Home page.
+    const claim = b.sides.find((s) => !s.ai && !b.recorded.includes(s.id) && mine.some((f) => f.id === s.forceId));
+    go(claim ? href.battle(claim.forceId!, b.id, claim.id) : href.pastBattles());
   };
 
   return (
@@ -152,8 +156,8 @@ export default function BattleTracker({ sectorId, attacker, forceId, raid, crisi
           {!b.ended && !zoneOn && <button onClick={() => setAuto(true)} disabled={!!autoBlock}
             data-tip={autoBlock ? `Play this one at the table (no overrun: ${autoBlock}). The GM can still auto-battle it.` : 'Let the units fight it out on their stats'}><Icon name="g:power-lightning" /> Auto-battle</button>}
           {!b.ended && <button className={last ? 'primary' : ''} onClick={() => set((d) => void (d.ended = true))}
-            data-tip="Stop scoring and go on to recording the result. Resume takes you back.">End battle</button>}
-          <button className="danger" onClick={() => confirmAction('Throw away this battle?') && update((s) => void delete s.battle)}
+            data-tip="Stop scoring and go on to the result. Resume takes you back.">End battle</button>}
+          <button className="danger quiet" onClick={() => confirmAction('Throw away this battle?') && update((s) => void delete s.battle)}
             data-tip="Throw the battle away without recording it">Discard</button>
         </div>
       </div>
@@ -369,6 +373,7 @@ function StartBattle({ sectorId, preset, presetForce, raid, crisis: wantCrisis }
   const resumable = (state.zoneSaves ?? []).filter((z) => z.ctx.kind === 'tracker' && (!z.owner || z.owner === cloud.email || cloud.isGm));
   const missions = allMissions(state.customMissions);
   const [id, setId] = useState(missions[0]?.id ?? '');
+  const [pickingMission, setPickingMission] = useState(false);
   // An unclaimed or void sector is held by the AI; a claimed one by its faction's player.
   // The Crisis: every faction's player together against the AI.
   const [format, setFormat] = useState<Format>(() => (crisis && c ? randomFormat(Math.max(1, c.factions.length), true)
@@ -496,9 +501,9 @@ function StartBattle({ sectorId, preset, presetForce, raid, crisis: wantCrisis }
         <h3>1. Players</h3>
         <div className="row">
           {FORMATS.map((f) => (
-            <button key={f.label} className={f.label === format.label ? 'primary' : ''} onClick={() => choose(f)}>{f.label}</button>
+            <button key={f.label} className={f.label === format.label ? 'on' : ''} onClick={() => choose(f)}>{f.label}</button>
           ))}
-          {!FORMATS.some((f) => f.label === format.label) && <button className="primary">{format.label}</button>}
+          {!FORMATS.some((f) => f.label === format.label) && <button className="on">{format.label}</button>}
         </div>
         <details className="start-random">
           <summary className="small">Roll a random battle…</summary>
@@ -537,16 +542,25 @@ function StartBattle({ sectorId, preset, presetForce, raid, crisis: wantCrisis }
         )}
         <h3>3. Mission</h3>
         <div className="row">
-          <button className="small" onClick={() => setId(rollAdvancedMission().id)} data-tip="Roll the mission type (1-2 Face-Off, 3-4 Progressive, 5-6 Attack & Defend), then a D6"><Icon name="g:perspective-dice-six-faces-six" /> Random OPR mission</button>
+          <button aria-expanded={pickingMission} onClick={() => setPickingMission(!pickingMission)}>{pickingMission ? 'Done choosing' : `Choose from ${missions.length} missions…`}</button>
+          <button onClick={() => { setId(rollAdvancedMission().id); setPickingMission(false); }} data-tip="Roll the mission type (1-2 Face-Off, 3-4 Progressive, 5-6 Attack & Defend), then a D6"><Icon name="g:perspective-dice-six-faces-six" /> Random OPR mission</button>
           <a className="small" href={href.missions()}>Make your own in the Mission library</a>
         </div>
-        {groups.map(([group, list]) => (
+        {m && !pickingMission && (
+          <div className="shop-item selected">
+            <div className="grow">
+              <b>{m.name}</b> <span className="tag">{m.source}</span>{m.roles && <span className="tag">Attacker / Defender</span>}
+              <div className="muted small">{m.summary}</div>
+            </div>
+          </div>
+        )}
+        {(pickingMission || !m) && groups.map(([group, list]) => (
           <div key={group}>
             <h4 className="start-group">{group}</h4>
             <div className="mission-pick">
               {list.map((x) => (
                 <label key={x.id} className={`shop-item${x.id === m?.id ? ' selected' : ''}`}>
-                  <input type="radio" name="mission" checked={x.id === m?.id} onChange={() => setId(x.id)} />
+                  <input type="radio" name="mission" checked={x.id === m?.id} onChange={() => setId(x.id)} onClick={() => x.id === m?.id && setPickingMission(false)} />
                   <div className="grow">
                     <b>{x.name}</b> <span className="tag">{x.source}</span>{x.roles && <span className="tag">Attacker / Defender</span>}
                     <div className="muted small">{x.summary}</div>
@@ -584,7 +598,7 @@ function SoloPatrol({ mission }: { mission?: MissionDef }) {
         No group tonight? Send up to {SOLO_PATROL.points} pts of one force on patrol ({mission?.name ?? 'the mission picked above'}). It meets {SOLO_PATROL.enemyMin}–{SOLO_PATROL.enemyMax} pts
         of the {ECHOES.name}: fight them vs the AI, or turn back for +{SOLO_PATROL.declineXp} XP each. Units earn half the usual participation and kill XP, no RP or reward rolls.
         In a campaign, a win counts as a patrol against the {ECHOES.name} and earns a Strategic Asset. Each force can record 1 patrol per campaign round.
-        You can also send one from the force's page.
+        You can also send one from the Play page.
       </p>
       <div className="row">
         <select value={forceId} onChange={(e) => setForceId(e.target.value)}>
@@ -596,20 +610,6 @@ function SoloPatrol({ mission }: { mission?: MissionDef }) {
       {open && f && <PatrolModal force={f} mission={mission} onClose={() => setOpen(false)} />}
     </Panel>
   );
-}
-
-/** Past battles one of this player's forces fought in without claiming its side yet, and those forces. */
-function useWaiting() {
-  const { state } = useStore();
-  const cloud = useCloud();
-  const all = state.battleHistory ?? [];
-  // Forces this player can record into: their own, or ones kept only on this device.
-  const mine = state.forces.filter((f) => !f.owner || f.owner === cloud.email);
-  const waiting = all.filter((x) => {
-    const done = claims(x, state.forces);
-    return x.sides.some((side) => !side.ai && !(side.id in done) && mine.some((f) => f.id === side.forceId));
-  });
-  return { all, mine, waiting };
 }
 
 /** Top-of-page nudge: rewards from a finished battle (maybe finished on another device) are waiting to be claimed. */
@@ -653,7 +653,7 @@ function PastBattles() {
         </span>
       }
     >
-      {!all.length && <p className="muted">No finished battles yet. End a battle, then <b>Finish & save result</b> to share it here.</p>}
+      {!all.length && <p className="muted">No finished battles yet. End a battle, then press <b>Save result</b>, and it shows here for everyone who played.</p>}
       {all.length > 0 && !past.length && <p className="muted">Nothing waiting on you. All your forces' battles are claimed.</p>}
       {past.map((x) => {
         const sc = score(x);
@@ -711,9 +711,11 @@ function Result({ b, set, onFinish, game, crisis }: { b: TrackedBattle; set: Set
   const sc = score(b);
   const teams = teamsOf(b);
   const title = resultTitle(b);
-  const toRecord = b.sides.filter((s) => s.forceId && !b.recorded.includes(s.id) && state.forces.some((f) => f.id === s.forceId));
+  const { mine } = useWaiting();
+  const mineToClaim = b.sides.filter((s) => !s.ai && !b.recorded.includes(s.id) && mine.some((f) => f.id === s.forceId)).length;
+  const others = b.sides.filter((s) => !s.ai && s.forceId && !b.recorded.includes(s.id) && state.forces.some((f) => f.id === s.forceId) && !mine.some((f) => f.id === s.forceId));
   const logs = !!c && !!game && !('problem' in game);
-  const finishLabel = logs ? 'Finish & log to Nexus Wars' : 'Finish & save result';
+  const finishLabel = mineToClaim ? 'Save and claim rewards' : 'Save result';
   return (
     <div className="panel result-panel">
       <div className="panel-title">
@@ -721,27 +723,11 @@ function Result({ b, set, onFinish, game, crisis }: { b: TrackedBattle; set: Set
         <button className="ghost" onClick={() => set((d) => { d.ended = false; delete d.auto; delete d.zoneMode; })}
           data-tip={b.auto ? 'Back to the tracker. Drops the battle result, but its losses and kill XP stay on the units.' : undefined}>Resume</button>
       </div>
-      <p className="save-nudge">
-        <b>Not saved yet.</b>{' '}
-        {logs
-          ? <>Recording it for each force only updates that force. The battle reaches the Nexus Wars campaign log when someone presses <b>{finishLabel}</b> in step 2.</>
-          : <>Recording it for each force only updates that force. Press <b>{finishLabel}</b> in step 2 to close the battle and save the result.</>}
-      </p>
-      <h3>1. Record it for each force{toRecord.length > 0 && <span className="muted small"> · {toRecord.length} to go</span>}</h3>
-      <p className="muted small">Each crusade force records the battle in its own log: the wizard is filled in from this battle, so check it, add rewards, then apply. A player can also do it later from Past battles.</p>
-      <div className="row">
-        {b.sides.map((s) => {
-          if (!s.forceId) return <span key={s.id} className="muted small">{s.name}: no force loaded.</span>;
-          if (b.recorded.includes(s.id)) return <span key={s.id} className="tag green">{s.name} recorded <Icon name="l:check" /></span>;
-          if (!state.forces.some((f) => f.id === s.forceId)) return <span key={s.id} className="muted small">{s.name}: its force was deleted.</span>;
-          return <a key={s.id} className="btn primary" href={href.battle(s.forceId)}><Icon name="g:crossed-swords" /> Record battle for {s.name}</a>;
-        })}
-      </div>
       {c && game && (
         <p className="small" style={{ marginTop: '0.75rem' }}>
           <b>Nexus Wars.</b>{' '}
           {'problem' in game
-            ? <span style={{ color: 'var(--warn)' }}>{game.problem} Until then, finishing won't touch the campaign. You can still record it by hand on the Nexus Wars page.</span>
+            ? <span style={{ color: 'var(--warn)' }}>{game.problem} Until then, finishing won't touch the campaign. You can still record it by hand: the GM does that in the GM controls on the War page.</span>
             : <>Finishing adds this to the campaign log: {factionName(c, game.event.attacker)} attacking {factionName(c, game.event.defender)}, {game.event.winner ? `${factionName(c, game.event.winner)} wins` : 'a draw'}. {sectorEffect(c, game.event) || "The sector doesn't change hands."}</>}
         </p>
       )}
@@ -758,17 +744,13 @@ function Result({ b, set, onFinish, game, crisis }: { b: TrackedBattle; set: Set
               : `A loss leaves the Lord standing: it can be fought again until the end of round ${crisisUntil(c.crisis!)}. Still standing then, the ${ECHOES.name} take a sector from each faction.`}
         </p>
       )}
-      <h3>2. Finish and save{logs ? ' to Nexus Wars' : ''} <span className="muted small">· required</span></h3>
-      <div className="row">
-        <span className="muted small">{logs ? 'Logs the result to the Nexus Wars campaign, then ' : ''}closes the battle and shares it under Past battles, where anyone who hasn't recorded it yet can claim their rewards.</span>
-        <span className="spacer" />
-        <button
-          className="primary finish-save"
-          onClick={() => {
-            if (toRecord.length && !confirmAction(`${toRecord.length} force${toRecord.length === 1 ? " hasn't" : "s haven't"} recorded yet (${toRecord.map((s) => s.name).join(', ')}). Finish anyway? ${toRecord.length === 1 ? 'It' : 'They'} can still claim it from Past battles.`)) return;
-            onFinish();
-          }}
-        ><Icon name="l:check" /> {finishLabel}</button>
+      <div className="row result-save">
+        <button className="primary finish-save" onClick={onFinish}><Icon name="l:check" /> {finishLabel}</button>
+        <span className="grow muted small">
+          Saves the result{logs ? ', updates the Nexus map' : ''} and closes the battle.{' '}
+          {mineToClaim > 0 ? 'Your rewards come next, already filled in from this battle. ' : ''}
+          {others.length > 0 && <>{others.map((s) => s.name).join(' and ')} can claim theirs from their own Home page.</>}
+        </span>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { GameIntro } from '../GameIntro';
+import { useCallback, useMemo, useState } from 'react';
 import type { Campaign, Force, Unit } from '../../model/types';
 import { uid } from '../../model/factory';
 import { useStore } from '../../model/store';
@@ -20,7 +21,7 @@ import { firebase, useSkirmishes } from '../skirmish/useSkirmishes';
 import { BastionPlay } from './BastionPlay';
 import { MusterPlay } from './MusterPlay';
 
-// A wave mode's lobby, from a force's Custom games: challenge another player, answer challenges, and give your orders
+// A wave mode's lobby, from the Play page: challenge another player, answer challenges, and give your orders
 // in any number of games at once. Or practise on this device against the bot, or passing the phone.
 
 const COLORS: Record<Side, string> = { a: '#8fc7ff', b: '#ff8a6a' };
@@ -74,43 +75,40 @@ function RosterPicker({ force, picked, onChange }: { force: Force; picked: strin
   );
 }
 
-/** How a mode is played, for its lobby. */
-export function ModeRulesText({ mode }: { mode: VersusMode }): ReactNode {
+/** What a mode is and how it's played, for its lobby. */
+export function ModeIntro({ mode }: { mode: VersusMode }) {
+  const shared = [
+    <>Each round both players give orders, whenever suits them. Once both are in, the round plays out by itself and you can watch it.</>,
+    <>Bring up to {ROSTER} of your units. Points don't matter here: each unit's price is what it costs to build, and each copy costs more than the last. Every unit fights as its class, the same classes as in Warpath and Training.</>,
+  ];
   if (mode === 'bastion') {
     return (
-      <>
-        Two lanes, one each, the same waves of creeps down both, and a tug of war over ground: you each start with
-        {' '}{BASTION.ground}, and what one loses the other takes. Each wave is a race: the lane that finishes its wave sooner
-        takes ground, more the bigger the gap. Whatever gets through your lane gives ground up: a whole wave is worth
-        {' '}{BASTION.stake.wave} ({BASTION.stake.boss} with a warbeast), and every wave is worth more than the last. Whoever
-        is behind gets extra gold to rally with. You see each wave before it comes, and what beats it: armoured brutes
-        want AP, swarms want Blast, the warbeast every {BASTION.cardsEvery}th wave wants Deadly. Between waves you spend gold
-        putting your list's units on your grid; each copy of a unit costs more than the last, so level up what you have
-        and build a mix. Defenders are back at their posts for the next wave. After every warbeast wave you pick one of
-        three cards that makes one of your units better. Send raiders ({SENDS.map((s) => s.name).join(', ')}) into the
-        other lane's next wave to slow it and break through: they cost gold (more as the waves grow) but raise your
-        income for good. Run out of ground and you lose; after wave {BASTION.waves}, whoever holds more wins.
-      </>
+      <GameIntro
+        what={<>Hold your lane against the same waves as the other player. Clear yours faster to take their ground: run out and you lose, and after wave {BASTION.waves} whoever holds more wins.</>}
+        how={[
+          ...shared,
+          <><b>Ground.</b> You each start with {BASTION.ground}, and what one loses the other takes. The lane that finishes its wave sooner takes ground, more the bigger the gap. Whatever gets through your lane gives ground up: a whole wave is worth {BASTION.stake.wave} ({BASTION.stake.boss} with a warbeast), and every wave is worth more than the last.</>,
+          <><b>Waves.</b> You see each one before it comes, and what beats it: armoured brutes want AP, swarms want Blast, the warbeast every {BASTION.cardsEvery}th wave wants Deadly.</>,
+          <><b>Gold.</b> Between waves, put your units on your grid, level up what you have and build a mix. Whoever is behind gets extra gold. Defenders are back at their posts for the next wave.</>,
+          <><b>Cards.</b> After every warbeast wave, pick one of three that makes one of your units better.</>,
+          <><b>Raiders</b> ({SENDS.map((s) => s.name).join(', ')}) go into the other lane's next wave to slow it and break through. They cost gold, more as the waves grow, but raise your income for good.</>,
+        ]}
+      />
     );
   }
   return (
-    <>
-      A castle each, at either end of a field, a yard of plots in front of it, and a battle line between. Between rounds
-      you spend gold on buildings. A post musters one of your list's units twice a round: first at the line, formed up
-      as your yard is laid out (front plots in front), then again from the post as reserves. Immobile units go up as
-      towers instead. The armies fight, and the line moves up to {MUSTER.line.step}" towards whoever came out of the
-      clash with less; what is left of the winner goes on to raid the castle. Then both armies stand down. The further
-      the line is pushed into your half, the harder your army fights ({Math.round(MUSTER.line.home * 100)}% an inch) and the
-      nearer your castle's guns are, so ground lost can be won back. Every post and tower adds
-      {' '}{Math.round(MUSTER.perPost * 100)}% of what you've spent on it (levels too) to your income each round, and kills
-      pay too; a treasury adds more, but each one costs more than the last. Each copy of a unit costs more too, so level
-      up and build a mix that answers what you see in their yard. Every {MUSTER.cardsEvery} rounds you pick one of three
-      cards that makes one of your units better. Only towers and the castle can be attacked; the castle's guns hit
-      harder every round, melee classes (Charger, Reaver, Phantom, Bulwark) have {Math.round((MUSTER.melee - 1) * 100)}% more
-      wounds, and Artillery hits towers and castles twice as hard. From round {MUSTER.fury.from}, every hit lands harder.
-      Bring their castle down. After round {MUSTER.rounds}, the castle with more of its walls left wins; if they're
-      level, whoever has won more in kills.
-    </>
+    <GameIntro
+      what={<>Build posts that send out your units, push the battle line back and bring down the enemy castle. After round {MUSTER.rounds}, the castle with more of its walls left wins.</>}
+      how={[
+        ...shared,
+        <><b>Posts.</b> Each sends out one of your units twice a round: first at the line, formed up as your yard is laid out (front plots in front), then again from the post as reserves. Immobile units go up as towers instead.</>,
+        <><b>The line</b> moves up to {MUSTER.line.step}" towards whoever came out of the clash with less, and what is left of the winner raids the castle. Then both armies stand down. The further it is pushed into your half, the harder your army fights ({Math.round(MUSTER.line.home * 100)}% an inch) and the nearer your castle's guns are, so lost ground can be won back.</>,
+        <><b>Gold.</b> Every post and tower adds {Math.round(MUSTER.perPost * 100)}% of what you've spent on it (levels too) to your income each round, and kills pay too. A treasury adds more, but each one costs more than the last.</>,
+        <><b>Cards.</b> Every {MUSTER.cardsEvery} rounds, pick one of three that makes one of your units better.</>,
+        <><b>Castles.</b> Only towers and the castle can be attacked. The castle's guns hit harder every round, and Artillery hits towers and castles twice as hard. Melee classes (Charger, Reaver, Phantom, Bulwark) have {Math.round((MUSTER.melee - 1) * 100)}% more wounds.</>,
+        <>From round {MUSTER.fury.from}, every hit lands harder. If the walls are level at the end, whoever has won more in kills wins.</>,
+      ]}
+    />
   );
 }
 
@@ -283,35 +281,31 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
     <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" disabled={busy || !!problem} onClick={() => accept(accepting)}>Accept with this list</button></>
   ) : view.k === 'practice' ? (
     <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" onClick={startPractice}>Start</button></>
+  ) : view.k === 'lobby' ? (
+    <>
+      {practice && <button onClick={() => setView({ k: 'practicePlay' })}>Resume practice</button>}
+      <button className={online ? '' : 'primary'} onClick={() => setView({ k: 'practice' })}>{practice ? 'New practice…' : 'Practise'}</button>
+      {online && <button className="primary" disabled={!opponents.length} onClick={() => { setPicked(autoPick(force)); setView({ k: 'challenge' }); }}>Challenge…</button>}
+    </>
   ) : undefined;
 
   return (
     <Modal title={name} onClose={onClose} footer={footer}>
       {view.k === 'lobby' && (
         <>
-          <p className="small muted"><ModeRulesText mode={mode} /></p>
-          <p className="small muted">
-            Each round both players give orders, whenever suits them. Once both are in, the round plays out by itself and you
-            can watch it. Bring up to {ROSTER} of your units; points don't matter here, each unit's price is what it costs to build. Every unit fights as its class, the same classes as in Warpath and the Training sim.
-          </p>
+          <ModeIntro mode={mode} />
           {!online && <p className="small">Sign in to the campaign to challenge other players. You can still practise here.</p>}
           {error && <p className="small bad">{error}</p>}
           {online && (
             <>
               <div className="row">
                 <h3 className="grow" style={{ margin: 0 }}>Your games</h3>
-                <button className="primary" disabled={!opponents.length} onClick={() => { setPicked(autoPick(force)); setView({ k: 'challenge' }); }}>New challenge…</button>
               </div>
               {!ready && <p className="muted small">Loading…</p>}
               {ready && !listed.length && <p className="muted small">No games yet.</p>}
               {listed.map(row)}
             </>
           )}
-          <div className="row" style={{ marginTop: '0.75rem' }}>
-            <h3 className="grow" style={{ margin: 0 }}>Practice</h3>
-            {practice && <button onClick={() => setView({ k: 'practicePlay' })}>Resume</button>}
-            <button onClick={() => setView({ k: 'practice' })}>New practice…</button>
-          </div>
         </>
       )}
 

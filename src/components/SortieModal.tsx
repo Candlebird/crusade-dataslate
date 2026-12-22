@@ -1,3 +1,4 @@
+import { GameIntro } from './GameIntro';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../model/store';
 import { useRunLog } from './review/useRunLog';
@@ -229,7 +230,6 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
   const [bestiaryOpen, setBestiaryOpen] = useState(false);
   const [marks, setMarks] = useState<SortieMarkId[]>([]);
   const [boonsOpen, setBoonsOpen] = useState(false);
-  const [rulesOpen, setRulesOpen] = useState(false);
   const week = weekKey(localDate());
   const offKey = offTableKey(c, localDate());
   const story = (state.forces.find((f) => f.id === force.id) ?? force).sortie;
@@ -410,20 +410,15 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
           </>
         }
       >
-        <p className="small" style={{ marginTop: 0 }}>
-          A party of 3 crosses a branching map of Echo fights, camps, shrines and caches to an Echo lord.
-          {' '}<button className="ghost small" aria-expanded={rulesOpen} onClick={() => setRulesOpen(!rulesOpen)}>
-            How fights work <Icon name={rulesOpen ? 'l:chevron-up' : 'l:chevron-down'} />
-          </button>
-        </p>
-        {rulesOpen && (
-          <p className="muted small">
-            The party stands Front, Middle and Back,
-            and shifts every round: Middle to Front, Front to Back, Back to Middle. A Fortification always holds the Back. Echo squads stand Close, Mid
-            or Far, and each slot behind the Front adds 1 step of distance. Blades and Charges work only from the Front. Guns reach as far as their range allows.
-            Every attack, yours and the Echoes', rolls to hit twice and keeps the better. Wounds carry over between fights.
-          </p>
-        )}
+        <GameIntro
+          what="Lead three units along a branching map of Echo fights, camps, shrines and caches to an Echo Lord."
+          how={[
+            <>The party stands Front, Middle and Back, and shifts every round: Middle to Front, Front to Back, Back to Middle. A Fortification always holds the Back.</>,
+            <>Echo squads stand Close, Mid or Far, and each slot behind the Front adds 1 step of distance. Blades and Charges work only from the Front. Guns reach as far as their range allows.</>,
+            <>Every attack, yours and the Echoes', rolls to hit twice and keeps the better.</>,
+            <>Wounds carry over between fights.</>,
+          ]}
+        />
         <div className="small" style={{ marginBottom: 4 }}><b>Party</b> <span className="muted">({picked.length}/3)</span></div>
         {fit.length < 3 && <p className="muted small">A Sortie needs 3 active units.</p>}
         <div className="sortie-pick">
@@ -447,8 +442,8 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
         <div className="sortie-choice">
           <div className="small"><b>Kind of run</b></div>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            <button className={mode === 'free' ? 'primary' : ''} onClick={() => setMode('free')}>Free</button>
-            <button className={mode === 'shard' ? 'primary' : ''} onClick={() => setMode('shard')}>Shard run ({SORTIE.cost} Umbra Shards)</button>
+            <button className={mode === 'free' ? 'on' : ''} onClick={() => setMode('free')}>Free</button>
+            <button className={mode === 'shard' ? 'on' : ''} onClick={() => setMode('shard')}>Shard run ({SORTIE.cost} Umbra Shards)</button>
           </div>
           <p className="muted small" style={{ margin: '4px 0 0' }}>
             {mode === 'free'
@@ -457,8 +452,8 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
           </p>
           <div className="small" style={{ marginTop: 8 }}><b>Map</b></div>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            <button className={!weekly ? 'primary' : ''} onClick={() => setWeekly(false)}>New map</button>
-            <button className={weekly ? 'primary' : ''} onClick={() => setWeekly(true)}>Weekly challenge ({week})</button>
+            <button className={!weekly ? 'on' : ''} onClick={() => setWeekly(false)}>New map</button>
+            <button className={weekly ? 'on' : ''} onClick={() => setWeekly(true)}>Weekly challenge ({week})</button>
           </div>
           {weekly ? (
             <>
@@ -472,15 +467,15 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
           ) : <>
           <div className="small" style={{ marginTop: 8 }}><b>Length</b></div>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            <button className={length === 'short' ? 'primary' : ''} onClick={() => setLength('short')}>Short: {SORTIE.rows.short} rows, up to {caps.short} XP</button>
-            <button className={length === 'long' ? 'primary' : ''} onClick={() => setLength('long')}>Long: {SORTIE.rows.long} rows, up to {caps.long} XP</button>
+            <button className={length === 'short' ? 'on' : ''} onClick={() => setLength('short')}>Short: {SORTIE.rows.short} rows, up to {caps.short} XP</button>
+            <button className={length === 'long' ? 'on' : ''} onClick={() => setLength('long')}>Long: {SORTIE.rows.long} rows, up to {caps.long} XP</button>
           </div>
           {force.sortie?.deep?.length ? (
             <>
               <div className="small" style={{ marginTop: 8 }}><b>Where</b></div>
               <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                <button className={!deepOn ? 'primary' : ''} onClick={() => setDeepOn(false)}>Anywhere</button>
-                <button className={deepOn ? 'primary' : ''} onClick={() => setDeepOn(true)}>Deep: {SORTIE_REGIONS.filter((r) => force.sortie?.deep?.includes(r.id)).map((r) => r.deep.name).join(' or ')}</button>
+                <button className={!deepOn ? 'on' : ''} onClick={() => setDeepOn(false)}>Anywhere</button>
+                <button className={deepOn ? 'on' : ''} onClick={() => setDeepOn(true)}>Deep: {SORTIE_REGIONS.filter((r) => force.sortie?.deep?.includes(r.id)).map((r) => r.deep.name).join(' or ')}</button>
               </div>
               <p className="muted small" style={{ margin: '4px 0 0' }}>
                 Deep regions have {Math.round((SORTIE.deep.budget - 1) * 100)}% bigger fights and {Math.round((SORTIE.deep.haul - 1) * 100)}% more loot.
@@ -492,7 +487,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
               <div className="small" style={{ marginTop: 8 }}><b>Difficulty</b></div>
               <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                 {SORTIE.tiers.slice(0, topTier + 1).map((t, i) => (
-                  <button key={t.name} className={tier === i ? 'primary' : ''} data-tip={t.text} onClick={() => setTier(i)}>{t.name}{i ? ` ×${t.pay}` : ''}</button>
+                  <button key={t.name} className={tier === i ? 'on' : ''} data-tip={t.text} onClick={() => setTier(i)}>{t.name}{i ? ` ×${t.pay}` : ''}</button>
                 ))}
               </div>
               <p className="muted small" style={{ margin: '4px 0 0' }}>
@@ -505,7 +500,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
                   <div className="small" style={{ marginTop: 8 }}><b>Ascension</b></div>
                   <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
                     {Array.from({ length: topAsc + 1 }, (_, i) => (
-                      <button key={i} className={asc === i ? 'primary' : ''} data-tip={i ? SORTIE.ascension.curses[i - 1].text : 'No curses'} onClick={() => setAsc(i)}>
+                      <button key={i} className={asc === i ? 'on' : ''} data-tip={i ? SORTIE.ascension.curses[i - 1].text : 'No curses'} onClick={() => setAsc(i)}>
                         {i || 'Off'}
                       </button>
                     ))}

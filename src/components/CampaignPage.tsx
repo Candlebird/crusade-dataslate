@@ -3,12 +3,13 @@ import { useStore } from '../model/store';
 import { nowIso, uid } from '../model/factory';
 import { exportCampaign } from '../model/io';
 import type { Campaign, Sector, SectorType } from '../model/types';
-import { BENEFITS, ECHOES, SECTOR_TYPES, SECTOR_TYPE_KEYS, benefitOf, factionColor, factionName, ownedSectors, recordSectorGame, removeSectorGame, sectorEffect, sidesOf } from '../rules/nexus';
+import { BENEFITS, ECHOES, currentRound, SECTOR_TYPES, SECTOR_TYPE_KEYS, benefitOf, factionColor, factionName, ownedSectors, recordSectorGame, removeSectorGame, sectorEffect, sidesOf } from '../rules/nexus';
 import { href } from '../route';
 import { useCloud } from '../cloud/CloudSync';
 import { logFor, type ChronicleEntry } from '../rules/chronicle';
 import { reportFor } from '../rules/report';
-import OrdersPanel, { OrdersLockStrip } from './NexusOrders';
+import OrdersPanel from './NexusOrders';
+import FactionPanel from './FactionPanel';
 import RoundPanel, { CampaignSettingsPanel } from './RoundPanel';
 import { RoundChecklist, ThisRound } from './RoundTodo';
 import TechTreePanel from './TechTree';
@@ -41,14 +42,16 @@ export function newCampaign(): Campaign {
  * round, their turn report and the games they know of. The GM's page (gm, #/campaign/gm) has the whole map and every
  * editor and control.
  */
-export default function CampaignPage({ gm = false, tab: openTab, at }: { gm?: boolean; tab?: string; at?: string }) {
+export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { gm?: boolean; tab?: string; at?: string;
+  /** New on every navigation, so following the same link again works again. */
+  visit?: object }) {
   const { state, update } = useStore();
   const cloud = useCloud();
   const importFiles = useImporter();
   const c = state.campaign;
   const [recordAt, setRecordAt] = useState<{ sectorId: string; n: number }>({ sectorId: '', n: 0 });
   const [pickedView, setViewAs] = useState<string>();
-  const [tab, setTab] = useCampaignTab();
+  const [tab, setTab] = useCampaignTab(gm);
   const [logSeen, setLogSeen] = useState(tab === 'chronicle');
   if (tab === 'chronicle' && !logSeen) setLogSeen(true);
   const [focus, setFocus] = useState<Focus>();
@@ -67,9 +70,9 @@ export default function CampaignPage({ gm = false, tab: openTab, at }: { gm?: bo
       el.classList.add('flash');
     }, 50);
   };
-  // The turn report (a link from Since you last looked): its panel on the Map tab, opened and flashed.
-  const showReport = () => setTimeout(() => {
-    const el = document.getElementById('turn-report');
+  // A panel of the Map tab a link points at (the turn report, your faction): opened and flashed.
+  const showPanel = (id: string) => setTimeout(() => {
+    const el = document.getElementById(id);
     if (!el) return;
     if (el.classList.contains('collapsed')) el.querySelector<HTMLButtonElement>('.fold')?.click();
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -80,22 +83,26 @@ export default function CampaignPage({ gm = false, tab: openTab, at }: { gm?: bo
   const jump = (e: ChronicleEntry) => (e.eventId ? showGame(e.eventId) : e.sectorId && showSector(e.sectorId));
   // A link to a tab (#/campaign/:tab[/:at]): a game to show on the log, a sector on the map.
   useEffect(() => {
-    const t = tabOf(openTab);
+    const t = tabOf(openTab, TABS);
     if (!t) return;
     if (openTab === 'log' && at) showGame(at);
-    else if (t === 'map' && at === 'report') {
+    else if (t === 'map' && (at === 'report' || at === 'faction')) {
       setTab('map');
-      showReport();
+      showPanel(at === 'report' ? 'turn-report' : 'war-faction');
     } else if (t === 'map' && at) showSector(at);
     else setTab(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openTab, at, !!state.campaign]);
+  }, [visit, openTab, at, !!state.campaign]);
   // Signed out, this browser is the GM's own copy.
   const canGm = cloud.isGm || !cloud.email;
-  const mine = state.forces.find((f) => f.nexus?.factionId && (!f.owner || f.owner === cloud.email))?.nexus?.factionId;
-  const myFaction = c?.factions.some((f) => f.id === mine) ? mine : undefined;
-  // The player page's eyes: your faction's, or (for the GM only) any faction's or everything (''). '-' sees nothing.
-  const viewAs = canGm ? pickedView ?? myFaction ?? '' : myFaction ?? '-';
+  // The factions this player has a force in: usually one.
+  const mine = new Set(state.forces.filter((f) => !f.owner || f.owner === cloud.email).map((f) => f.nexus?.factionId));
+  const first = state.forces.find((f) => f.nexus?.factionId && (!f.owner || f.owner === cloud.email))?.nexus?.factionId;
+  const myFactions = c?.factions.filter((f) => mine.has(f.id)) ?? [];
+  const myFaction = myFactions.find((f) => f.id === first)?.id ?? myFactions[0]?.id;
+  // The player page's eyes: one of your factions', or (for the GM only) any faction's or everything (''). '-' sees nothing.
+  const viewAs = canGm ? pickedView ?? myFaction ?? '' : myFactions.some((f) => f.id === pickedView) ? pickedView! : myFaction ?? '-';
+  const views = canGm ? c?.factions ?? [] : myFactions;
 
   const importer = (
     <Dropzone accept=".json,application/json" onFiles={importFiles}>
@@ -115,7 +122,7 @@ export default function CampaignPage({ gm = false, tab: openTab, at }: { gm?: bo
           </div>
           <div className="panel">
             <div className="panel-title"><h2>Game master</h2></div>
-            <p className="muted">Start a campaign, add factions and sectors, and record games as players report them. Export <b>campaign.json</b> to Drive after each change — yours is the master copy.</p>
+            <p className="muted">Start a campaign, add factions and sectors, and record games as players report them. It syncs to your group while you're signed in; <b>Save a backup</b> keeps a copy.</p>
             <button className="primary" onClick={() => update((d) => void (d.campaign = newCampaign()))}>New campaign</button>
           </div>
         </div>
@@ -177,38 +184,41 @@ export default function CampaignPage({ gm = false, tab: openTab, at }: { gm?: bo
       <>
         <div className="page-head">
           <div>
-            <div className="crumbs">Nexus Wars · updated {localDate(c.updatedAt)}</div>
             <h1>{c.name}</h1>
+            <p className="muted small page-sub">
+              {viewAs === '-'
+                ? <>Link a force to a faction on its force page to see the war through its eyes.</>
+                : <>Round {currentRound(c)}, as {viewAs ? <b>{factionName(c, viewAs)}</b> : 'the GM'} sees it.</>}
+              {' '}<a href={href.rules('nexus')}>Rules</a>
+            </p>
           </div>
           <div className="row">
-            {canGm && (
+            {(canGm || views.length > 1) && (
               <label className="row small" style={{ gap: '0.35rem' }} data-tip="Whose fog of war the page shows">
                 <span className="muted">Viewing as</span>
                 <select value={viewAs} onChange={(e) => setViewAs(e.target.value)}>
-                  <option value="">Everything</option>
-                  {c.factions.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                  {canGm && <option value="">Everything</option>}
+                  {views.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                 </select>
               </label>
             )}
-            {canGm && <a className="btn primary" href={href.campaignGm()}>GM controls <Icon name="l:arrow-right" /></a>}
+            {canGm && <a className="btn" href={href.campaignGm()}>GM controls <Icon name="l:arrow-right" /></a>}
           </div>
         </div>
-        <p className="muted small">
-          {viewAs === '-'
-            ? <>Link a force to a faction on its force page to see the war through its eyes.</>
-            : <>The war as {viewAs ? <b>{factionName(c, viewAs)}</b> : 'the GM'} sees it.</>}
-          {' '}Pick a sector to see what's known and <b>Start a battle here</b>. Full rules: <a href={href.rules('nexus')}>Rules</a>.
-        </p>
-
-        {viewAs && viewAs !== '-' && <ThisRound c={c} me={viewAs} />}
         <CampaignTabs tab={tab} setTab={setTab} />
         {tab === 'map' && (
-          <>
-            <PlayerMap c={c} setC={setC} viewAs={viewAs} focus={focus} />
-            <RoundPanel c={c} gm={false} viewer={fog} />
-            <ReportPanel key={c.reports?.[c.reports.length - 1]?.round} c={c} viewer={fog} />
-            {viewAs !== '-' && <TechTreePanel c={c} setC={setC} faction={viewAs || undefined} />}
-          </>
+          <div className="war-grid">
+            <div className="war-map"><PlayerMap c={c} setC={setC} viewAs={viewAs} focus={focus} /></div>
+            <div className="war-side">
+              {viewAs && viewAs !== '-' && <ThisRound c={c} me={viewAs} />}
+              {viewAs && viewAs !== '-' && <FactionPanel key={viewAs} c={c} me={viewAs} />}
+              <RoundPanel c={c} gm={false} viewer={fog} />
+            </div>
+            <div className="war-more">
+              <ReportPanel key={c.reports?.[c.reports.length - 1]?.round} c={c} viewer={fog} />
+              {viewAs !== '-' && <TechTreePanel c={c} setC={setC} faction={viewAs || undefined} />}
+            </div>
+          </div>
         )}
         {tab === 'warlord' && (viewAs !== '-'
           ? <WarlordsPanel c={c} setC={setC} faction={viewAs || undefined} gm={canGm} />
@@ -237,35 +247,31 @@ export default function CampaignPage({ gm = false, tab: openTab, at }: { gm?: bo
       <div className="page-head">
         <div>
           <div className="crumbs">Nexus Wars · GM · updated {localDate(c.updatedAt)}</div>
-          <h1><TextField value={c.name} onCommit={(v) => setC((d) => void (d.name = v || 'Nexus Wars'))} /></h1>
+          <h1>{c.name}</h1>
         </div>
         <div className="row">
           <a className="btn" href={href.campaign()}><Icon name="l:arrow-left" /> Player view</a>
-          <button className="primary" onClick={() => exportCampaign(c)}>Export campaign.json</button>
+          <button onClick={() => exportCampaign(c)} data-tip="Saves the whole campaign to a file: your backup, and the way to hand it to someone who isn't signed in">Save a backup</button>
         </div>
       </div>
-      <p className="muted small">
-        Run the round from the checklist below, then <b>End round…</b>. Your campaign.json is the master copy: export it after changes.
-        Full rules: <a href={href.rules('nexus')}>Rules</a>.
-      </p>
-
-      <RoundChecklist c={c} />
-      <RoundPanel c={c} />
-      <CampaignSettingsPanel c={c} />
-      <OrdersLockStrip c={c} />
-      <CampaignTabs tab={tab} setTab={setTab} />
+      <CampaignTabs tabs={GM_TABS} tab={tab} setTab={setTab} />
+      {tab === 'round' && (
+        <>
+          <RoundPanel c={c} />
+          <RoundChecklist c={c} />
+          <OrdersPanel c={c} />
+          <ReportPanel key={c.reports?.[c.reports.length - 1]?.round} c={c} />
+        </>
+      )}
       {tab === 'map' && (
         <>
-          <ReportPanel key={c.reports?.[c.reports.length - 1]?.round} c={c} />
-          <FactionsPanel c={c} setC={setC} />
           <Suspense fallback={<Loading />}><HexMapPanel c={c} setC={setC} focus={focus} onRecord={(sectorId) => {
             setRecordAt((p) => ({ sectorId, n: p.n + 1 }));
             setTab('chronicle');
             setTimeout(() => document.getElementById('record-game')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
           }} /></Suspense>
-          <OrdersPanel c={c} />
-          <TechTreePanel c={c} setC={setC} />
           <SectorsPanel c={c} setC={setC} />
+          <TechTreePanel c={c} setC={setC} />
         </>
       )}
       {tab === 'warlord' && <WarlordsPanel c={c} setC={setC} gm />}
@@ -285,12 +291,21 @@ export default function CampaignPage({ gm = false, tab: openTab, at }: { gm?: bo
         </div>
       )}
       {tab === 'chronicle' && <ChroniclePanel c={c} onJump={jump} />}
-      {footer}
+      {tab === 'setup' && (
+        <>
+          <Panel id="campaign.name" title="Campaign name">
+            <TextField value={c.name} onCommit={(v) => setC((d) => void (d.name = v || 'Nexus Wars'))} />
+          </Panel>
+          <FactionsPanel c={c} setC={setC} />
+          <CampaignSettingsPanel c={c} />
+          {footer}
+        </>
+      )}
     </>
   );
 }
 
-type CampaignTab = 'map' | 'warlord' | 'duels' | 'stats' | 'night' | 'chronicle';
+type CampaignTab = 'round' | 'setup' | 'map' | 'warlord' | 'duels' | 'stats' | 'night' | 'chronicle';
 const TABS: { id: CampaignTab; label: string }[] = [
   { id: 'map', label: 'Map' },
   { id: 'warlord', label: 'Warlord' },
@@ -299,18 +314,23 @@ const TABS: { id: CampaignTab; label: string }[] = [
   { id: 'night', label: 'Game night' },
   { id: 'chronicle', label: 'Chronicle & log' },
 ];
+/** The GM's page adds the round's controls in front and the rarely touched settings at the end. */
+const GM_TABS: typeof TABS = [{ id: 'round', label: 'This round' }, ...TABS, { id: 'setup', label: 'Setup' }];
 /** A tab id from a link or an older save: the Log tab is part of the Chronicle's now. */
-const tabOf = (t: string | null | undefined): CampaignTab | undefined =>
-  t === 'log' ? 'chronicle' : TABS.find((x) => x.id === t)?.id;
+const tabOf = (t: string | null | undefined, tabs: typeof TABS): CampaignTab | undefined =>
+  t === 'log' ? 'chronicle' : tabs.find((x) => x.id === t)?.id;
 const TAB_KEY = 'opr-campaign-tab';
+const GM_TAB_KEY = 'opr-campaign-gm-tab';
 
 /** The campaign page's open tab, remembered per device. */
-function useCampaignTab(): [CampaignTab, (t: CampaignTab) => void] {
+function useCampaignTab(gm: boolean): [CampaignTab, (t: CampaignTab) => void] {
+  const key = gm ? GM_TAB_KEY : TAB_KEY;
   const [tab, setTab] = useState<CampaignTab>(() => {
+    const first = gm ? 'round' : 'map';
     try {
-      return tabOf(localStorage.getItem(TAB_KEY)) ?? 'map';
+      return tabOf(localStorage.getItem(key), gm ? GM_TABS : TABS) ?? first;
     } catch {
-      return 'map';
+      return first;
     }
   });
   return [tab, (t) => {
@@ -318,17 +338,17 @@ function useCampaignTab(): [CampaignTab, (t: CampaignTab) => void] {
     // A link's tab (#/campaign/:tab) would come back on a reload; the page's own tab wins from here.
     if (/^#\/campaign\/(?!gm)/.test(location.hash)) history.replaceState(null, '', href.campaign());
     try {
-      localStorage.setItem(TAB_KEY, t);
+      localStorage.setItem(key, t);
     } catch {
       // Blocked storage: the tab still opens, it just isn't remembered.
     }
   }];
 }
 
-function CampaignTabs({ tab, setTab }: { tab: CampaignTab; setTab: (t: CampaignTab) => void }) {
+function CampaignTabs({ tabs = TABS, tab, setTab }: { tabs?: typeof TABS; tab: CampaignTab; setTab: (t: CampaignTab) => void }) {
   return (
     <div className="seg campaign-tabs" role="tablist">
-      {TABS.map((t) => (
+      {tabs.map((t) => (
         <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
       ))}
     </div>
@@ -551,7 +571,7 @@ function RecordPanel({ c, setC, preset }: { c: Campaign; setC: SetC; preset: { s
         <span className="spacer" />
         <button className="primary" disabled={!ready} onClick={() => {
           setC((d) => recordSectorGame(d, { id: uid(), ...ev }));
-          toast('Game recorded. Export campaign.json to share it.');
+          toast('Game recorded.');
           setEv(blank());
         }}>Record</button>
       </div>

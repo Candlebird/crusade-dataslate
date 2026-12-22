@@ -140,7 +140,7 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
   const endNow = () => {
     // One fact per line: confirm() can't format more, but a list reads at a glance.
     const facts = [
-      'Sector income is fixed (players claim it on their force page).',
+      'Sector income is fixed (players claim it on the War page).',
       marked
         ? `The ${ECHOES.name} take ${open.length ? open.join(', ') : 'nothing (the line held everywhere)'}; their threat goes to ${coming}.`
         : `The ${ECHOES.name}' threat goes to ${coming}; they spread ${spreads} sector${spreads === 1 ? '' : 's'}${grace ? ' (into unclaimed space only)' : ''}.`,
@@ -160,7 +160,7 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
     d.campaign.updatedAt = nowIso();
   });
   return (
-    <Panel id="campaign.round" title={`Round ${round}`}
+    <Panel id="campaign.round" domId="war-round" title={`Round ${round}`}
       extra={gm && (
         <span className="row" style={{ gap: 8 }}>
           <label className="row small" style={{ gap: 4 }} data-tip={`On: the round ends on its own at the weekly rollover (${WEEKDAYS[NEXUS_ROUNDS.endDay]} at midnight), on whichever player's device is open first. Off: you end rounds by hand`}>
@@ -211,7 +211,7 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
         <span className="tag" data-tip={`Bands of the field cap (${fieldCap(c)} a detachment this round): about ${RATING_BANDS.near}× near the homes, ${RATING_BANDS.far}× at the far reach, ${RATING_BANDS.setPiece}× for set pieces; × ${difficultyLevel(c).scale} for ${difficultyLevel(c).name} difficulty. Rescaled when the round ends`}>
           Field cap {fieldCap(c)} · sectors {range.min}–{range.max} Supply
         </span>
-        {gm && <span className="muted">Difficulty and rescaling: <b>Campaign settings</b>, below.</span>}
+        {gm && <span className="muted">Change these on the <b>Setup</b> tab.</span>}
       </div>
       {grace && (
         <p className="small" style={{ margin: '0.5rem 0 0' }}>
@@ -284,7 +284,7 @@ export function CampaignSettingsPanel({ c }: { c: Campaign }) {
     toast(placed.length ? `Guardians re-rolled: ${placed.map((s) => s.name).join(', ')}.` : 'Guardians re-rolled: none this time.');
   };
   return (
-    <Panel id="campaign.settings" title="Campaign settings" collapsed>
+    <Panel id="campaign.settings" title="Difficulty and sectors">
       <div className="settings-list small">
         <div>
           <label className="row" style={{ gap: '0.35rem' }}>

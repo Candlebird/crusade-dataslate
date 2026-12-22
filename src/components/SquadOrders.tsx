@@ -43,8 +43,8 @@ export function SquadTray({ c, orders, squad, onSquad }: { c: Campaign; orders: 
         {squad
           ? pinned ? <><b>{orders.label(squad)}</b> is pinned by its siege and needs no order.</>
             : <>Now pick where <b>{orders.label(squad)}</b> goes: <span className="say-move">blue moves</span>, <span className="say-attack">red attacks</span>.</>
-          : idle.length ? <>Pick a squad, then pick where it goes.</>
-            : <><b>All set.</b> Lock in when you&apos;re happy, or pick a squad to change its order.</>}
+          : idle.length ? <>Pick a detachment, then pick where it goes.</>
+            : <><b>All set.</b> Lock in when you&apos;re happy, or pick a detachment to change its order.</>}
       </div>
       <div className="squad-cards">
         {mine.map((f) => {

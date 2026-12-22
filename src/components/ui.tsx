@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LEVEL_THRESHOLDS } from '../rules/data';
 import { xpProgress, xpShown, type Issue } from '../rules/engine';
 import { Icon, IconText } from './Icon';
@@ -234,9 +234,10 @@ export function useCollapsed(id: string, initial = false): [boolean, () => void]
 }
 
 /** A panel whose body can be folded away with the chevron next to its heading. `extra` stays visible either way. */
-export function Panel({ id, title, extra, h = 2, className, domId, collapsed, lead, children }: {
+export function Panel({ id, title, extra, h = 2, className, style, domId, collapsed, lead, children }: {
   id: string;
   title: ReactNode;
+  style?: CSSProperties;
   extra?: ReactNode;
   h?: 2 | 3;
   className?: string;
@@ -250,7 +251,7 @@ export function Panel({ id, title, extra, h = 2, className, domId, collapsed, le
   const [closed, toggle] = useCollapsed(id, collapsed);
   const H = h === 2 ? 'h2' : 'h3';
   return (
-    <div id={domId} className={`panel${className ? ` ${className}` : ''}${closed ? ' collapsed' : ''}`}>
+    <div id={domId} style={style} className={`panel${className ? ` ${className}` : ''}${closed ? ' collapsed' : ''}`}>
       <div className="panel-title">
         <span className="panel-head">
           <button type="button" className="ghost icon fold" onClick={toggle} aria-expanded={!closed} data-tip={closed ? 'Expand' : 'Collapse'} aria-label={closed ? 'Expand' : 'Collapse'}>

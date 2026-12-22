@@ -31,7 +31,7 @@ describe('roundTodos', () => {
     const c = campaign();
     const a = force('A');
     expect(keys(c, [a], 'A')).toContain('income');
-    expect(roundTodos(c, [a], 'A').find((t) => t.key === 'income')!.href).toContain(a.id);
+    expect(roundTodos(c, [a], 'A').find((t) => t.key === 'income')!.href).toBe('#/campaign/map/faction');
     expect(keys(c, [a, force('A', 4)], 'A')).not.toContain('income');
   });
 

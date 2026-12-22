@@ -357,3 +357,23 @@ describe('battles over a Nexus sector', () => {
     expect(sectorGame(b, c, fs)).toMatchObject({ event: { attacker: 'red', defender: 'blue', winner: 'red' } });
   });
 });
+
+describe('underdog XP', () => {
+  it('survives the result being logged, when the won sector has no garrison left', () => {
+    const c: Campaign = {
+      id: 'c', name: '', updatedAt: '', log: [], factions: [{ id: 'red', name: 'Red', player: '', color: '#f00' }],
+      sectors: [{ id: 'p', name: 'Planet', type: 'planet', notes: '', difficulty: 100000 }],
+    };
+    const f = Object.assign(newForce('Reds'), { id: 'f', nexus: { ...emptyNexus('red') } });
+    const b = newBattle(STANDARD_MISSION, 'b', '', () => 0);
+    Object.assign(b, { sectorId: 'p', attacker: 'A' });
+    b.sides[0].forceId = 'f';
+    const blank = { units: {} } as BattleInput;
+    const before = wizardPrefill(b, b.sides[0].id, blank, f, c, [f]).underdog;
+    expect(before).toBeGreaterThan(0);
+    const past = finishBattle(b, 'later', c, [f]);
+    recordSectorGame(c, { id: 'e', date: '', sectorId: 'p', attacker: 'red', defender: 'ai', winner: 'red', notes: '', battleId: 'b' });
+    expect(c.sectors[0].owner).toBe('red');
+    expect(wizardPrefill(past, b.sides[0].id, blank, f, c, [f]).underdog).toBe(before);
+  });
+});

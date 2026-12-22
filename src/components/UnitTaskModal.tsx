@@ -107,7 +107,7 @@ export default function UnitTaskModal({ force, c, onClose }: { force: Force; c: 
       <div className="fields">
         <div className="span-all row" role="radiogroup" aria-label="Task">
           {(Object.keys(TASK_DESC) as (keyof typeof TASK_DESC)[]).map((t) => (
-            <button key={t} role="radio" aria-checked={task === t} className={task === t ? 'primary' : ''} onClick={() => pick(t)}>{TASK_NAMES[t]}</button>
+            <button key={t} role="radio" aria-checked={task === t} className={task === t ? 'on' : ''} onClick={() => pick(t)}>{TASK_NAMES[t]}</button>
           ))}
         </div>
         <p className="span-all muted small" style={{ margin: 0 }}>{TASK_DESC[task]}</p>

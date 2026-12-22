@@ -102,7 +102,8 @@ export interface TrackedBattle {
   patrol?: boolean;
   /** Nexus Wars: a raid (rules/fieldCap.ts): the garrison matches the raiders; a win cuts it instead of taking the sector. */
   raid?: boolean;
-  /** Nexus Wars: XP each attacking unit gets on a win for taking on a garrison over its Supply (rules/fieldCap.ts underdogXp). */
+  /** Nexus Wars: XP each attacking unit gets on a win for taking on a garrison over its Supply (rules/fieldCap.ts underdogXp). Fixed when the battle is
+   *  finished: a won sector has no garrison left to measure. */
   underdog?: number;
   /** Fought as a zone battle instead of at the table: Command or Quick rewards (zone/setup.ts ZONE_REWARDS). */
   zoneMode?: ZoneMode;
@@ -515,7 +516,7 @@ export function wizardPrefill(b: TrackedBattle, sideId: string, input: BattleInp
       return { raid: true, ...(f ? { raidUs: raidShards(c, supplyLimit(f)) } : {}) };
     })(),
     ...(() => {
-      const xp = side.team === b.attacker ? battleUnderdog(b, c, forces) : 0;
+      const xp = side.team === b.attacker ? b.underdog ?? battleUnderdog(b, c, forces) : 0;
       return xp ? { underdog: xp } : {};
     })(),
   };
@@ -548,7 +549,10 @@ export interface FinishedBattle extends TrackedBattle {
   finishedAt: string;
 }
 
-export const finishBattle = (b: TrackedBattle, finishedAt: string): FinishedBattle => ({ ...structuredClone(b), ended: true, finishedAt });
+/** Call it before the result goes into the campaign (recordSectorGame): it keeps what the sector was worth. */
+export const finishBattle = (b: TrackedBattle, finishedAt: string, c?: Campaign, forces: Force[] = []): FinishedBattle => ({
+  ...structuredClone(b), ...(c && b.sectorId ? { underdog: battleUnderdog(b, c, forces) } : {}), ended: true, finishedAt,
+});
 
 /**
  * Sides whose rewards have been claimed, with the force that claimed them. A claim is the battle log entry

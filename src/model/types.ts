@@ -749,6 +749,8 @@ export interface CampaignEvent {
   notes: string;
   /** The tracked battle this game was recorded from, if any. */
   battleId?: string;
+  /** A one-off sector reward (a Space hulk's) this game won has been rolled for: its other players can't take it again. */
+  rewardTaken?: boolean;
   /** An auto-battle's war stories: its most notable moments, a line each (rules/autoBattle.ts warStories). */
   stories?: string[];
   /** Not a game: the Void Echoes spread into the sector at the end of a round. */

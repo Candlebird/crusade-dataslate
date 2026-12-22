@@ -209,7 +209,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
 
   if (!run) {
     return (
-      <Modal title="Training sim" onClose={onClose} footer={<>
+      <Modal title="Training" onClose={onClose} footer={<>
         <button onClick={onClose}>Close</button>
         {saved && <button className="primary" onClick={() => begin(saved.run)}>Resume</button>}
         <button className={saved ? '' : 'primary'} disabled={!force.units.length} data-tip={saved ? 'Starts over: the saved run ends here' : undefined} onClick={newRun}>{siege ? 'Start the siege' : 'New run'}</button>
@@ -303,7 +303,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   // The map (with the HUD over it) is the stage; the panels sit beside it, or under it on a phone. The header's ×
   // closes (the run saves between waves); the run summary comes up over the map when the base falls.
   return (
-    <Modal title="Training sim" onClose={close}>
+    <Modal title="Training" onClose={close}>
       <div className="training-game">
         <div className="training-stage">
           <HudBar

@@ -3,7 +3,7 @@ import { newForce, newUnit } from '../model/factory';
 import type { Campaign } from '../model/types';
 import { emptyUnitBattle, resolveBattle, rewardRows, type BattleInput } from './battle';
 import { REWARD_TABLES } from './data';
-import { ECHOES, MANIPULATION_PREFIX, RELIC_TAKEN, emptyNexus, homeChallengeBlock, nexusAccess, nexusGeneration, recordSectorGame, removeSectorGame } from './nexus';
+import { ECHOES, MANIPULATION_PREFIX, RELIC_TAKEN, emptyNexus, homeChallengeBlock, nexusAccess, nexusGeneration, recordSectorGame, removeSectorGame, takeOneOff } from './nexus';
 
 function campaign(): Campaign {
   return {
@@ -46,6 +46,18 @@ describe('nexus generation', () => {
     expect(kinds(nexusGeneration(c, 'A', 'v', 'loss', true))).not.toContain('void:void');
     c.sectors[5].rewardClaimed = true;
     expect(kinds(nexusGeneration(c, 'A', 'v', 'win', true))).not.toContain('void:void');
+  });
+
+  it('keeps the void reward for the battle that won it after its result is logged, for one player only', () => {
+    const c = campaign();
+    recordSectorGame(c, { id: 'e', date: '', sectorId: 'v', attacker: 'A', defender: ECHOES.id, winner: 'A', notes: '', battleId: 'b1' });
+    expect(c.sectors[5]).toMatchObject({ owner: 'A', rewardClaimed: true });
+    const claim = (battleId?: string) => kinds(nexusGeneration(c, 'A', 'v', 'win', true, undefined, { battleId }));
+    expect(claim('b1')).toContain('void:void');
+    expect(claim('b2')).not.toContain('void:void');
+    expect(claim()).not.toContain('void:void');
+    takeOneOff(c, 'v', 'b1');
+    expect(claim('b1')).not.toContain('void:void');
   });
 
   it('forfeits benefits for losing a home challenge and grants the loser\'s benefits once for winning one', () => {

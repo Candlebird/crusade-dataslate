@@ -119,7 +119,7 @@ function stamp(ctx: CanvasRenderingContext2D, name: IconName, color: string, x: 
   ctx.drawImage(s, x - size / 2 - pad, y - size / 2 - pad, size + pad * 2, size + pad * 2);
 }
 
-const fontOf = (size: number) => `bold ${size}px Rajdhani, 'Segoe UI', system-ui, sans-serif`;
+const fontOf = (size: number) => `bold ${size}px 'Barlow Semi Condensed', 'Segoe UI', system-ui, sans-serif`;
 
 /** A floating number: bold, with a dark outline so it reads over the swarm. */
 function number(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, color: string) {

@@ -1,3 +1,4 @@
+import { useWaiting } from './useWaiting';
 import { useMemo, useState } from 'react';
 import { useStore } from '../model/store';
 import { ZONE_REWARDS } from '../rules/zone/rewards';
@@ -6,7 +7,7 @@ import { uid } from '../model/factory';
 import type { BattleResult, Campaign, Force, Unit } from '../model/types';
 import { AGENDAS, MARKED_XP, MAX_AGENDAS, REWARD_TABLES, SCAR_TABLE, type RewardTableKey } from '../rules/data';
 import { matchBonusesEarned } from '../rules/detachments';
-import { ECHOES, currentRound, emptyNexusPick, markUnitsUsed, nexusEntry, nexusGeneration, recordSectorGame, unitsUsed, type NexusContext, type NexusPick } from '../rules/nexus';
+import { ECHOES, currentRound, emptyNexusPick, markUnitsUsed, nexusEntry, nexusGeneration, recordSectorGame, takeOneOff, unitsUsed, type NexusContext, type NexusPick } from '../rules/nexus';
 import { depositNearest, depositText, rewardOrigin } from '../rules/production';
 import { deathDiceCount, deathOutcome, forceTotals, levelForXp, rollDice, rollDie, xpShown, type DeathOutcome } from '../rules/engine';
 import {
@@ -53,6 +54,7 @@ function initialInput(f: Force, bp: number): BattleInput {
 
 export default function BattleWizard({ forceId, battleId, sideId }: { forceId: string; battleId?: string; sideId?: string }) {
   const { state, update, updateForce } = useStore();
+  const { mine } = useWaiting();
   const f = state.forces.find((x) => x.id === forceId);
   const [step, setStep] = useState(0);
   // A past battle being claimed, or an ended game in the battle tracker that this force played, fills the report in.
@@ -74,7 +76,12 @@ export default function BattleWizard({ forceId, battleId, sideId }: { forceId: s
     const blank = initialInput(f, forceTotals(f, state.settings).bp);
     return source ? wizardPrefill(source.battle, source.side, blank, f, state.campaign, state.forces) : blank;
   });
+  const [blank, setBlank] = useState(false);
   const [applied, setApplied] = useState<BattleOutcome | null>(null);
+  // Steps with nothing to do are left out: no death rolls when nothing died, no reward rolls on a Solo patrol.
+  const steps = STEPS.map((_, i) => i).filter((i) =>
+    (i !== 2 || Object.values(input?.units ?? {}).some((r) => r.in && r.destroyed)) && (i !== 3 || !input?.patrol));
+  const at = steps.indexOf(step);
 
   const campaign = state.campaign;
   const factionId = f?.nexus?.factionId;
@@ -82,7 +89,7 @@ export default function BattleWizard({ forceId, battleId, sideId }: { forceId: s
     const crisis = source?.battle.crisis;
     // A solo patrol earns no Nexus rewards (a win still counts as a patrol, below).
     const ctx = nexusGeneration(input?.patrol ? undefined : campaign, factionId, input?.sectorId ?? '', input?.result ?? 'draw', !!input?.vsAi, undefined,
-      { forceId: f?.id, ...(crisis ? { crisis, mvp: mvpForce(source.battle) } : {}), ...(input?.zone ? { zone: input.zone } : {}) });
+      { battleId: source?.battle.id, forceId: f?.id, ...(crisis ? { crisis, mvp: mvpForce(source.battle) } : {}), ...(input?.zone ? { zone: input.zone } : {}) });
     if (factionId && ctx.round) ctx.matchesElsewhere = matchBonusesEarned(state.forces, factionId, ctx.round, f?.id);
     return ctx;
   }, [campaign, factionId, input?.sectorId, input?.result, input?.vsAi, input?.patrol, input?.zone, state.forces, f?.id, source]);
@@ -111,6 +118,7 @@ export default function BattleWizard({ forceId, battleId, sideId }: { forceId: s
     set({ rewards: { ...input.rewards, [key]: { ...(input.rewards[key] ?? emptyPick()), ...patch } } });
   const setNexusPick = (key: string, patch: Partial<NexusPick>) =>
     set({ nexusPicks: { ...input.nexusPicks, [key]: { ...(input.nexusPicks?.[key] ?? emptyNexusPick()), ...patch } } });
+  const goStep = (i: number) => { setStep(i); window.scrollTo(0, 0); };
   const linked = !!(campaign && f.nexus && campaign.factions.some((x) => x.id === f.nexus!.factionId));
 
   const apply = () => {
@@ -139,8 +147,7 @@ export default function BattleWizard({ forceId, battleId, sideId }: { forceId: s
     const voidItem = nexus.items.find((i) => i.kind === 'void');
     if (voidItem && nexusEntry(voidItem, input.nexusPicks?.void))
       update((d) => {
-        const sec = d.campaign?.sectors.find((x) => x.id === input.sectorId);
-        if (sec) sec.rewardClaimed = true;
+        if (d.campaign && input.sectorId) takeOneOff(d.campaign, input.sectorId, source?.battle.id);
       });
     // A won skirmish goes into the campaign log: it earns a Strategic Asset, and against the Echoes it's a patrol.
     const battleId = source?.battle.id;
@@ -162,13 +169,21 @@ export default function BattleWizard({ forceId, battleId, sideId }: { forceId: s
     toast('Battle recorded.');
   };
 
+  // After claiming a saved battle: this player's next force from the same battle, if any still has rewards waiting.
+  const done = source?.past ? claims(source.battle, state.forces) : {};
+  const next = source?.past
+    ? source.battle.sides.find((x) => !x.ai && x.id !== source.side && !(x.id in done) && mine.some((g) => g.id === x.forceId))
+    : undefined;
   // Recording from the battle tracker leads back to it; a claimed past battle back to the Battle page's list.
   const back = source ? { href: source.past ? href.pastBattles() : href.tracker(), label: source.past ? 'Back to past battles' : 'Back to the battle' } : undefined;
   // Forces from the same tracker battle that still have to record it.
   const waiting = source && !source.past
     ? source.battle.sides.filter((x) => x.forceId && x.id !== source.side && !state.battle?.recorded.includes(x.id) && state.forces.some((g) => g.id === x.forceId)).map((x) => x.name)
     : undefined;
-  if (applied) return <Applied force={f} outcome={applied} back={back} waiting={waiting} />;
+  if (applied) return (
+    <Applied force={f} outcome={applied} waiting={waiting}
+      back={next ? { href: href.battle(next.forceId!, source!.battle.id, next.id), label: `Claim ${next.name}'s rewards` } : source?.past ? undefined : back} />
+  );
 
   return (
     <>
@@ -178,15 +193,19 @@ export default function BattleWizard({ forceId, battleId, sideId }: { forceId: s
           <h1>Record battle</h1>
         </div>
         <div className="row">
-          <button onClick={() => confirmAction('Discard this battle report?') && go(back?.href ?? href.force(f.id))}>Cancel</button>
+          <button className="quiet" onClick={() => confirmAction('Discard this battle report?') && go(back?.href ?? href.force(f.id))}>Cancel</button>
         </div>
       </div>
 
-      {source && (
+      {source && !blank && (
         <p className="panel notice small">
           Filled in from {source.past ? 'past battle' : 'the battle tracker'} <a href={source.past ? href.pastBattles() : href.tracker()}>{source.battle.mission.name}</a>
-          {source.past && ` (${localDate(source.past)}, as ${source.battle.sides.find((x) => x.id === source.side)?.name})`}. Check it, then add XP and rewards.
-          {' '}<button className="ghost small" onClick={() => setInput(restartInput(initialInput(f, forceTotals(f, state.settings).bp), input, []))}>Start blank instead</button>
+          {source.past && ` (${localDate(source.past)}, as ${source.battle.sides.find((x) => x.id === source.side)?.name})`}. Check it, then add agendas, XP and rewards.
+          {' '}<button className="ghost small" onClick={() => {
+            setInput(restartInput(initialInput(f, forceTotals(f, state.settings).bp), input, []));
+            setBlank(true);
+            goStep(0);
+          }}>Start blank instead</button>
         </p>
       )}
       {source && claimedBy && (
@@ -210,9 +229,9 @@ export default function BattleWizard({ forceId, battleId, sideId }: { forceId: s
       )}
 
       <div className="steps">
-        {STEPS.map((s, i) => (
-          <button key={s} className={i === step ? 'primary' : i < step ? 'done' : ''} onClick={() => setStep(i)}>
-            {i + 1}. {s}
+        {steps.map((i, n) => (
+          <button key={i} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined} onClick={() => goStep(i)}>
+            <span className="step-n">{n + 1}. </span>{STEPS[i]}
             {i === STEPS.length - 1 && preview.warnings.length > 0 && <span className="tag gold" data-tip="Items to check before you apply">{preview.warnings.length}</span>}
           </button>
         ))}
@@ -220,7 +239,7 @@ export default function BattleWizard({ forceId, battleId, sideId }: { forceId: s
 
       <p className="wizard-lead small">{stepLead(step, f.name, input)}</p>
 
-      {step === 0 && <SetupStep input={input} set={set} campaign={linked ? campaign : undefined} />}
+      {step === 0 && <SetupStep key={String(blank)} input={input} set={set} campaign={linked ? campaign : undefined} filled={!!source && !blank} />}
       {step === 1 && <UnitsStep units={units} input={input} setUnit={setUnit} worn={worn} />}
       {step === 2 && <DeathsStep units={units} input={input} setUnit={setUnit} />}
       {step === 3 && <RewardsStep units={units} input={full} set={set} setPick={setPick} warnings={preview.warnings} inNexus={!!f.nexus} />}
@@ -228,9 +247,9 @@ export default function BattleWizard({ forceId, battleId, sideId }: { forceId: s
       {step === 4 && <SummaryStep outcome={preview} />}
 
       <div className="row wizard-nav">
-        {step > 0 && <button onClick={() => setStep(step - 1)}><Icon name="l:arrow-left" /> Back</button>}
+        {at > 0 && <button onClick={() => goStep(steps[at - 1])}><Icon name="l:arrow-left" /> Back</button>}
         <span className="spacer" />
-        {step < STEPS.length - 1 && <button className="primary" onClick={() => setStep(step + 1)}>Next: {STEPS[step + 1]} <Icon name="l:arrow-right" /></button>}
+        {step < STEPS.length - 1 && <button className="primary" onClick={() => goStep(steps[at + 1])}>Next: {STEPS[steps[at + 1]]} <Icon name="l:arrow-right" /></button>}
         {step === STEPS.length - 1 && <button className="primary" onClick={apply}><Icon name="l:check" /> Apply to {f.name}</button>}
       </div>
     </>
@@ -253,15 +272,27 @@ function stepLead(step: number, name: string, input: BattleInput): string {
 
 // ---- Step 1: setup ----
 
-function SetupStep({ input, set, campaign }: { input: BattleInput; set: (p: Partial<BattleInput>) => void; campaign?: Campaign }) {
+function SetupStep({ input, set, campaign, filled }: { input: BattleInput; set: (p: Partial<BattleInput>) => void; campaign?: Campaign; filled: boolean }) {
+  // Filled in from a battle: show what it says, and only open the boxes to correct it.
+  const [fixing, setFixing] = useState(!filled);
   const toggleAgenda = (name: string) =>
     set({ agendas: input.agendas.includes(name) ? input.agendas.filter((a) => a !== name) : [...input.agendas, name] });
   const suffering = sufferingCount(input);
   return (
     <div className="cols-2">
       <div className="panel">
-        <div className="panel-title"><h2>The battle</h2></div>
-        <div className="fields">
+        <div className="panel-title"><h2>The battle</h2>{!fixing && <button onClick={() => setFixing(true)}>Change…</button>}</div>
+        {!fixing && (
+          <dl className="battle-facts">
+            <div><dt>Result</dt><dd>{RESULT_LABEL[input.result]}</dd></div>
+            <div><dt>Opponent</dt><dd>{input.opponent || (input.vsAi ? 'The AI' : 'Not named')}</dd></div>
+            <div><dt>Date</dt><dd>{input.date}</dd></div>
+            {campaign && !input.patrol && <div><dt>Fought over</dt><dd>{input.sectorName ?? campaign.sectors.find((x) => x.id === input.sectorId)?.name ?? 'No sector'}</dd></div>}
+            <div><dt>Battle Points</dt><dd>{input.myBp} against {input.oppBp}</dd></div>
+            {!input.patrol && <div><dt>Reward table</dt><dd>{REWARD_TABLES[mainTable(input)].label}</dd></div>}
+          </dl>
+        )}
+        {fixing && <div className="fields">
           <label className="field">Date<input type="date" value={input.date} onChange={(e) => set({ date: e.target.value })} /></label>
           <label className="field">Opponent<input value={input.opponent} placeholder="Player or force" onChange={(e) => set({ opponent: e.target.value })} /></label>
           <label className="field">
@@ -301,7 +332,7 @@ function SetupStep({ input, set, campaign }: { input: BattleInput; set: (p: Part
             </select>
           </label>}
           <label className="field span-all">Notes<textarea rows={3} value={input.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
-        </div>
+        </div>}
         {input.result === 'draw' && !input.table && <p className="muted small">Draws use the Losers table by default. Change it above if your group differs.</p>}
         {suffering > 0 && <p className="small"><span className="tag gold">Growth Through Suffering</span> {suffering} roll{suffering > 1 ? 's' : ''} for being {input.oppBp - input.myBp} BP down.</p>}
       </div>
@@ -573,7 +604,7 @@ function NexusRewards({ units, input, nexus, setPick }: {
     <div className="panel">
       <div className="panel-title">
         <h2>Nexus Wars</h2>
-        <span className="muted small">Match rewards{input.sectorName ? ` · fought over ${input.sectorName}` : ''} · claim sector income each round on the force page</span>
+        <span className="muted small">Match rewards{input.sectorName ? ` · fought over ${input.sectorName}` : ''} · claim sector income each round on the War page</span>
       </div>
       {nexus.notes.map((n, i) => <p key={i} className="small"><span className="tag gold">Note</span> {n}</p>)}
       {nexus.items.length === 0 && <p className="muted small">Nothing generated this match.</p>}
@@ -651,16 +682,16 @@ function Applied({ force, outcome, back, waiting }: { force: Force; outcome: Bat
           <h1>Battle recorded</h1>
         </div>
         <div className="row">
-          {back && <a className="btn primary" href={back.href}><Icon name="l:arrow-left" /> {back.label}</a>}
-          <a className={`btn${back ? '' : ' primary'}`} href={href.force(force.id)}>{back ? 'Order of Battle' : 'Back to Order of Battle'}</a>
+          {back && <a className="btn primary" href={back.href}>{back.label}</a>}
+          <a className={`btn${back ? '' : ' primary'}`} href={href.force(force.id)}>Back to {force.name}</a>
         </div>
       </div>
       {waiting && (
         <p className="save-nudge">
           <b>Not saved to the campaign yet.</b>{' '}
           {waiting.length
-            ? `${waiting.join(' and ')} still ${waiting.length === 1 ? 'has' : 'have'} to record this battle. Then go back to the battle and press Finish: until then it isn't in the Nexus Wars log.`
-            : 'Last step: go back to the battle and press Finish. That logs it to Nexus Wars and closes it.'}
+            ? `Go back to the battle and press Save. ${waiting.join(' and ')} can claim ${waiting.length === 1 ? 'its' : 'their'} rewards after that.`
+            : 'Last step: go back to the battle and press Save. That logs it to Nexus Wars and closes it.'}
         </p>
       )}
       <div className="panel">

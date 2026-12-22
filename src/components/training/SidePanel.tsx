@@ -47,7 +47,7 @@ export function SidePanel(p: SidePanelProps) {
     <div className={`training-side small${tab === 'wave' ? ' tab-wave' : ''}`}>
       <div className="training-tabs" role="tablist" aria-label="Panels">
         {TABS.map(([k, name]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? 'primary' : ''}${k === 'wave' ? ' training-tab-wave' : ''}`} onClick={() => p.onTab(k)}>
+          <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? 'on' : ''}${k === 'wave' ? ' training-tab-wave' : ''}`} onClick={() => p.onTab(k)}>
             {name}{k === 'units' && build && readyRecipes(run).length > 0 && <span className="training-tab-dot" aria-label="(a unit is ready)" />}
           </button>
         ))}

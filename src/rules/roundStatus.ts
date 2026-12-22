@@ -62,8 +62,8 @@ export function roundTodos(c: Campaign, forces: Force[], me: string): RoundTodo[
   const claimer = own.find((x) => claimableRounds(c, x.nexus!, forces).length);
   if (claimer) {
     const n = claimableRounds(c, claimer.nexus!, forces).length;
-    out.push({ key: 'income', icon: '⛁', href: href.force(claimer.id),
-      text: `Claim ${n === 1 ? "last round's" : `${n} rounds'`} sector income on ${claimer.name}'s page.` });
+    out.push({ key: 'income', icon: '⛁', href: href.campaign('map', 'faction'),
+      text: `Claim ${n === 1 ? "last round's" : `${n} rounds'`} sector income.` });
   }
 
   const j = journalOf(c, me);
@@ -84,8 +84,8 @@ export function roundTodos(c: Campaign, forces: Force[], me: string): RoundTodo[
   }
   const offers = openOffers(c, me).length;
   if (offers)
-    out.push({ key: 'offers', icon: '♚', href: own[0] ? href.force(own[0].id) : href.campaign(),
-      text: `${plural(offers, 'wandering Hero is', 'wandering Heroes are')} offering to join you: see your force page.` });
+    out.push({ key: 'offers', icon: '♚', href: href.campaign('map', 'faction'),
+      text: `${plural(offers, 'wandering Hero is', 'wandering Heroes are')} offering to join you.` });
   if (c.gameNight?.round === round && !comingTonight(c).includes(me))
     out.push({ key: 'night', icon: '🎲', href: href.campaign('night'), text: 'Game night is being planned: say if you are coming.' });
   return out;

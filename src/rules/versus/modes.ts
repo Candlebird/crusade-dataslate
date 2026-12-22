@@ -8,7 +8,7 @@ import { replayWith, toOrder, type ModeRules, type RoundRun, type VMatch, type V
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const RULES: Record<VersusMode, ModeRules<any, any>> = { bastion: BASTION_RULES, muster: MUSTER_RULES };
 
-export const MODE_NAMES: Record<VersusMode, string> = { bastion: 'Bastion', muster: 'Muster' };
+export const MODE_NAMES: Record<VersusMode, string> = { bastion: 'Bastion', muster: 'Castle War' };
 
 export function vReplay(m: VMatch, live = false): { s: unknown; run?: RoundRun } {
   return replayWith(RULES[m.mode], m, live);

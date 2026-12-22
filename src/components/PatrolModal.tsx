@@ -66,7 +66,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
   if (!found) {
     body = (
       <>
-        <p className="muted small">
+        <p>
           Take up to {SOLO_PATROL.points} pts out to find a {SOLO_PATROL.enemyMin}–{SOLO_PATROL.enemyMax} pts force of the {ECHOES.name}.
           Fight it against the AI for half the usual participation and kill XP (no RP or reward rolls), or turn back for +{SOLO_PATROL.declineXp} XP per unit.
           {linked ? ' Either way, the units have gone out for this round.' : ''}
@@ -117,7 +117,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
           </ul>
         )}
         <p className="muted small">
-          Fight: the battle opens on the Battle page. Record it when it's over.
+          Fight: the battle opens on its own page, under Play. Record it when it's over.
           {' '}Turn back: each unit gets +{SOLO_PATROL.declineXp} XP{linked ? ' and sits out the rest of this round' : ''}.
           {' '}Closing this window also turns back.
         </p>

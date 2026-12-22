@@ -29,7 +29,6 @@ export default function SettingsPage() {
     <>
       <div className="page-head">
         <div>
-          <div className="crumbs">Crusade Command</div>
           <h1>Settings</h1>
         </div>
       </div>

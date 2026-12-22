@@ -1,18 +1,30 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useStore } from '../model/store';
 import type { Force } from '../model/types';
 import { newForce } from '../model/factory';
 import { exportBackup } from '../model/io';
 import { forceTotals, pendingLevels } from '../rules/engine';
+import { factionColor } from '../rules/nexus';
 import { go, href } from '../route';
 import { Dropzone } from './ui';
 import { useImporter } from './importer';
 import { useCloud } from '../cloud/CloudSync';
 import { EmblemBadge } from './Emblem';
 import { forceEmblem } from '../model/emblem';
-import SinceLastLooked from './SinceLastLooked';
 import { Icon } from './Icon';
 import { firstSteps, type FirstSteps } from '../model/firstSteps';
+
+/** Makes an empty force of this player's and opens it. */
+export function useCreateForce() {
+  const { update } = useStore();
+  const { email } = useCloud();
+  return () => {
+    const f = newForce();
+    if (email) f.owner = email;
+    update((d) => void d.forces.push(f));
+    go(href.force(f.id));
+  };
+}
 
 export default function ForceList() {
   const { state, update } = useStore();
@@ -27,19 +39,12 @@ export default function ForceList() {
   const mine = state.forces.filter((f) => !isTheirs(f));
   const theirs = state.forces.filter(isTheirs);
   const steps = firstSteps(state.books.length, mine);
-
-  const create = () => {
-    const f = newForce();
-    if (cloud.email) f.owner = cloud.email;
-    update((d) => void d.forces.push(f));
-    go(href.force(f.id));
-  };
+  const create = useCreateForce();
 
   return (
     <>
       <div className="page-head">
         <div>
-          <div className="crumbs">Crusade Command</div>
           <h1>Forces</h1>
         </div>
         <div className="row">
@@ -47,8 +52,6 @@ export default function ForceList() {
           <button className="primary" onClick={create}>+ New force</button>
         </div>
       </div>
-
-      <SinceLastLooked />
 
       {local.length > 0 && (
         <div className="panel notice">
@@ -87,8 +90,14 @@ export default function ForceList() {
 }
 
 /** The first-run checklist: import a book, make a force, add units. It goes away once a force of yours has units. */
-function FirstStepsPanel({ steps, create }: { steps: FirstSteps; create: () => void }) {
-  const toImport = () => document.getElementById('force-import')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+export function FirstStepsPanel({ steps, create }: { steps: FirstSteps; create: () => void }) {
+  // The import box is on the Forces page; from Home, go there first.
+  const toImport = () => {
+    const show = () => document.getElementById('force-import')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (document.getElementById('force-import')) return show();
+    go(href.forces());
+    setTimeout(show, 100);
+  };
   const row = (key: 'book' | 'force' | 'units', n: number, title: string, body: ReactNode, action: ReactNode) => {
     const done = steps[key];
     const now = steps.next === key;
@@ -110,7 +119,7 @@ function FirstStepsPanel({ steps, create }: { steps: FirstSteps; create: () => v
         <>Copy your army's link from Army Forge and paste it on Army Books. One import covers the whole group, so it may already be there.</>,
         <a className={`btn${steps.next === 'book' ? ' primary' : ''}`} href={href.books()}>Army Books</a>)}
       {row('force', 2, 'Create your force',
-        <>Start an empty force, or drop a list exported from Army Forge in <b>Import</b> below to build the force with all its units in one go.</>,
+        <>Start an empty force, or drop a list exported from Army Forge in <b>Import</b> on the Forces page to build the force with all its units in one go.</>,
         <span className="row">
           <button className={steps.next === 'force' ? 'primary' : ''} onClick={create}>+ New force</button>
           <button onClick={toImport}>Import a list</button>
@@ -125,12 +134,13 @@ function FirstStepsPanel({ steps, create }: { steps: FirstSteps; create: () => v
   );
 }
 
-function ForceCard({ f, owner }: { f: Force; owner?: string }) {
+export function ForceCard({ f, owner }: { f: Force; owner?: string }) {
   const { state } = useStore();
   const t = forceTotals(f, state.settings);
   const levelling = f.units.filter((u) => pendingLevels(u) > 0).length;
+  const color = state.campaign && factionColor(state.campaign, f.nexus?.factionId);
   return (
-    <a className="card" href={href.force(f.id)}>
+    <a className="card" href={href.force(f.id)} style={{ '--fc': color } as CSSProperties}>
       {f.image && <img src={f.image} alt="" style={{ width: '100%', height: 110, objectFit: 'cover', marginBottom: 8 }} />}
       <h3 className="with-emblem"><EmblemBadge emblem={forceEmblem(f)} size={28} />{f.name}</h3>
       {owner && <div className="tag">{owner.split('@')[0]}'s force</div>}

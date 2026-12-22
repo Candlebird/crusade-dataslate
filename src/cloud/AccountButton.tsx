@@ -17,7 +17,7 @@ export default function AccountButton() {
   // Shown while the cloud is still connecting too: on a slow phone that can take a while, or never finish.
   if (!email) {
     return (
-      <a href="#" data-tip={status === 'loading' ? 'Connecting… Sign in with Google to share forces with the group' : 'Sign in with Google to share forces with the group'} onClick={(e) => { e.preventDefault(); signIn(); }}>
+      <a href="#" data-tip={status === 'loading' ? 'Connecting… Sign in to share forces with the group' : 'Sign in to share forces with the group'} onClick={(e) => { e.preventDefault(); signIn(); }}>
         Sign in
       </a>
     );
@@ -41,7 +41,7 @@ export default function AccountButton() {
     >
       <span className={`dot ${status}`} />
       {who}
-      {isGm && ' (GM)'}
+      {isGm && <span className="tag gold">GM</span>}
     </a>
     </>
   );

@@ -1024,7 +1024,7 @@ function ProductionBox({ s }: { s: Sector }) {
           {station
             ? <li>A space station makes <b>{PRODUCTION.station.perRound} Materials a round</b>, sent to your nearest bank (the next nearest when full). It has <b>one slot</b> and no bank: its building costs <b>{PRODUCTION.station.extra} Materials more</b>, taken from your nearest banks (a cancel puts them back in the nearest). It makes no units, so buildings that need production can't go here.</li>
             : <>
-              <li>Produce new units here from the force page, paid from the same bank.</li>
+              <li>Produce new units here from your faction's panel, paid from the same bank.</li>
               <li>Hold a stretch of empty space and it's a space station: +{PRODUCTION.station.perRound} Materials a round to your nearest bank, and one building for {PRODUCTION.station.extra} Materials more.</li>
             </>}
         </ul>

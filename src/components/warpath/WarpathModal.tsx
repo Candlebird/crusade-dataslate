@@ -1,3 +1,4 @@
+import { GameIntro } from '../GameIntro';
 import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Campaign, Force } from '../../model/types';
 import { localDate } from '../../model/date';
@@ -152,11 +153,22 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
   const board = weekBoard(state.forces, week).slice(0, 8);
   const canHard = hardOpen(force);
   return (
-    <Modal title={<><Icon name="g:sprint" /> Warpath</>} onClose={onClose} wide>
-      <p className="muted">
-        Your hero walks; the force fights on its own. Every third level-up calls a unit in (up to {WARPATH.cap.toLocaleString()} pts on the field, the hero counted),
-        drill them or take doctrines. A captain comes every 3 minutes and an Echo Lord every 15. Hordes close in without much warning, gold-rimmed elites hit harder, and shrines, caches, aid stations and champions turn up out in the field. The run lasts until the hero falls.
-      </p>
+    <Modal title="Warpath" onClose={onClose} wide footer={<>
+      <button onClick={onClose}>Close</button>
+      <button className={saved ? '' : 'primary'} disabled={!heroId} onClick={() => (saved && !replace ? setReplace(true) : start())}>
+        {saved ? replace ? 'Start new: the saved run is lost' : 'New run' : 'Start run'}
+      </button>
+      {saved && <button className="primary" onClick={resume}>Resume ({clock(saved.run.t)}, level {saved.run.level})</button>}
+    </>}>
+      <GameIntro
+        what="Walk an endless field as your hero while the units you call in fight beside you. The run lasts until the hero falls."
+        how={[
+          <>Every third level-up calls a unit in (up to {WARPATH.cap.toLocaleString()} pts on the field, the hero counted). Drill them or take doctrines.</>,
+          <>A captain comes every 3 minutes and an Echo Lord every 15.</>,
+          <>Hordes close in without much warning, and gold-rimmed elites hit harder.</>,
+          <>Shrines, caches, aid stations and champions turn up out in the field.</>,
+        ]}
+      />
       <div className="warpath-start">
         <section>
           <h3>Hero</h3>
@@ -173,20 +185,14 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
           </div>
           <h3>Mode</h3>
           <div className="row">
-            <button className={mode === 'normal' ? 'primary' : ''} onClick={() => setMode('normal')}>Normal</button>
-            <button className={mode === 'hard' ? 'primary' : ''} disabled={!canHard} onClick={() => setMode('hard')}
+            <button className={mode === 'normal' ? 'on' : ''} onClick={() => setMode('normal')}>Normal</button>
+            <button className={mode === 'hard' ? 'on' : ''} disabled={!canHard} onClick={() => setMode('hard')}
               title={canHard ? 'Enemies take and deal 50% more, and come faster' : 'Slay an Echo Lord on Normal to open Hard'}>
               Hard {!canHard && <Icon name="l:lock" />}
             </button>
           </div>
           {!canHard && <p className="muted small">Hard opens once this force slays an Echo Lord on Normal.</p>}
           <p className="small"><b>This week's enemy:</b> {theme.name}</p>
-          <div className="row">
-            <button className="primary" disabled={!heroId} onClick={() => (saved && !replace ? setReplace(true) : start())}>
-              <Icon name="l:play" /> {saved && replace ? 'Start new: the saved run is lost' : 'Start run'}
-            </button>
-            {saved && <button onClick={resume}><Icon name="l:history" /> Resume ({clock(saved.run.t)}, level {saved.run.level})</button>}
-          </div>
         </section>
         <section>
           <h3>Records</h3>

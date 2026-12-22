@@ -20,9 +20,9 @@ export default function AddUnitModal({ onAdd, onClose, budget }: { onAdd: (units
   return (
     <Modal title="Add unit" onClose={onClose} wide>
       <div className="row" style={{ marginBottom: '0.75rem' }}>
-        <button className={tab === 'catalog' ? 'primary' : ''} onClick={() => setTab('catalog')}>From army book</button>
-        <button className={tab === 'text' ? 'primary' : ''} onClick={() => setTab('text')}>Paste list text</button>
-        <button className={tab === 'blank' ? 'primary' : ''} onClick={() => setTab('blank')}>Blank sheet</button>
+        <button className={tab === 'catalog' ? 'on' : ''} onClick={() => setTab('catalog')}>From army book</button>
+        <button className={tab === 'text' ? 'on' : ''} onClick={() => setTab('text')}>Paste list text</button>
+        <button className={tab === 'blank' ? 'on' : ''} onClick={() => setTab('blank')}>Blank sheet</button>
         {budget !== undefined && <span className={`small ${budget < 0 ? 'tag red' : 'muted'}`} style={{ marginLeft: 'auto' }}>{budget} pts left under the Supply Limit</span>}
       </div>
       {!state.books.length && (

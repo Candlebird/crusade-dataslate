@@ -97,7 +97,7 @@ export function PlayersPanel() {
         <button disabled={busy || !email.trim()} onClick={add}>Add</button>
       </div>
       <p className="muted small" style={{ marginTop: '0.5rem' }}>
-        New players sign in with Google and press <b>Request to join</b>. Requests show up here.
+        New players press <b>Sign in</b> at the top of the page, then <b>Request to join</b>. Requests show up here.
       </p>
     </div>
   );

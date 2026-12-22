@@ -102,7 +102,7 @@ export default function TablePicker({ title, groups, onPick, onClose, allowFree 
       {(shown.length > 1 || shown.length < groups.length) && (
         <div className="row" style={{ marginBottom: '0.6rem' }}>
           {shown.map((g) => (
-            <button key={g.key} className={g.key === group?.key ? 'primary' : ''} onClick={() => pickGroup(g.key)}>
+            <button key={g.key} className={g.key === group?.key ? 'on' : ''} onClick={() => pickGroup(g.key)}>
               {g.label}
             </button>
           ))}

@@ -199,7 +199,6 @@ export default function RulesPage({ sub }: { sub?: RulesSub }) {
     <>
       <div className="page-head">
         <div>
-          <div className="crumbs">Crusade Command · Rules</div>
           <h1>{hits ? 'Search the rules' : PAGES.find((p) => p.sub === sub)?.title}</h1>
         </div>
         <Tabs sub={hits ? null : sub} onPick={() => setQuery('')} />

@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
 
-/** Hash routes: #/ , #/force/:id , #/force/:id/unit/:uid , #/force/:id/battle[/:battleId/:sideId] , #/force/:id/list/:lid , #/force/:id/ledger , #/force/:id/games , #/battle[/sector/:sectorId[/:attacker[/:forceId[+:forceId…][/raid]]]] , #/battle/crisis , #/battle/past , #/battle/sheet/:sideId , #/missions , #/campaign[/gm] , #/campaign/:tab[/:at] , #/books , #/settings , #/rules[/nexus|traits|relics] , #/guide , #/review/games[/:forceId] , #/review/sandbox[/:forceId] , #/playtest[/:forceId] */
+/** Hash routes: #/ (Home) , #/forces , #/play[/:forceId[/:mode]] , #/more , #/force/:id , #/force/:id/unit/:uid , #/force/:id/battle[/:battleId/:sideId] , #/force/:id/list/:lid , #/force/:id/ledger , #/force/:id/games (old link, opens Play) , #/battle[/sector/:sectorId[/:attacker[/:forceId[+:forceId…][/raid]]]] , #/battle/crisis , #/battle/past , #/battle/sheet/:sideId , #/missions , #/campaign[/gm] , #/campaign/:tab[/:at] , #/books , #/settings , #/rules[/nexus|traits|relics] , #/guide , #/review/games[/:forceId] , #/review/sandbox[/:forceId] , #/playtest[/:forceId] */
 export type Route =
+  /** What needs you now, the war at a glance and your forces. */
+  | { page: 'home' }
+  /** Everyone's forces, backups and imports. */
   | { page: 'forces' }
+  /** Every game mode in one place, for one of your forces; with a mode, that game open. */
+  | { page: 'play'; forceId?: string; mode?: PlayMode }
+  /** Books, settings, rules and the guide. */
+  | { page: 'more' }
   | { page: 'force'; forceId: string }
   | { page: 'unit'; forceId: string; unitId: string }
   | { page: 'battle'; forceId: string; battleId?: string; sideId?: string }
   | { page: 'list'; forceId: string; listId: string }
   | { page: 'ledger'; forceId: string }
-  /** The force's custom games: the Training sim, Sortie, Warpath and the versus modes. */
-  | { page: 'games'; forceId: string }
   | { page: 'tracker'; sectorId?: string; attacker?: string; forceId?: string; raid?: boolean; crisis?: boolean; past?: boolean }
   | { page: 'sideSheet'; sideId: string }
   | { page: 'missions' }
@@ -27,16 +32,23 @@ export type Route =
 export type RulesSub = 'traits' | 'relics' | 'nexus';
 const RULES_SUBS: RulesSub[] = ['traits', 'relics', 'nexus'];
 
+/** The game modes a Play link can open straight away. */
+export const PLAY_MODES = ['training', 'sortie', 'warpath', 'patrol', 'expedition', 'skirmish', 'bastion', 'muster'] as const;
+export type PlayMode = (typeof PLAY_MODES)[number];
+
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'force' && parts[1]) {
     if (parts[2] === 'unit' && parts[3]) return { page: 'unit', forceId: parts[1], unitId: parts[3] };
     if (parts[2] === 'list' && parts[3]) return { page: 'list', forceId: parts[1], listId: parts[3] };
     if (parts[2] === 'ledger') return { page: 'ledger', forceId: parts[1] };
-    if (parts[2] === 'games') return { page: 'games', forceId: parts[1] };
+    if (parts[2] === 'games') return { page: 'play', forceId: parts[1] };
     if (parts[2] === 'battle') return { page: 'battle', forceId: parts[1], battleId: parts[3], sideId: parts[4] };
     return { page: 'force', forceId: parts[1] };
   }
+  if (parts[0] === 'forces') return { page: 'forces' };
+  if (parts[0] === 'play') return { page: 'play', forceId: parts[1], mode: PLAY_MODES.find((x) => x === parts[2]) };
+  if (parts[0] === 'more') return { page: 'more' };
   if (parts[0] === 'battle' && parts[1] === 'sheet' && parts[2]) return { page: 'sideSheet', sideId: parts[2] };
   if (parts[0] === 'battle' && parts[1] === 'crisis') return { page: 'tracker', crisis: true };
   if (parts[0] === 'battle' && parts[1] === 'past') return { page: 'tracker', past: true };
@@ -49,11 +61,15 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'guide') return { page: 'guide' };
   if (parts[0] === 'playtest') return { page: 'playtest', forceId: parts[1] };
   if (parts[0] === 'review') return { page: 'review', tab: parts[1] === 'sandbox' ? 'sandbox' : 'games', forceId: parts[2] };
-  return { page: 'forces' };
+  return { page: 'home' };
 }
 
 export const href = {
-  forces: () => '#/',
+  home: () => '#/',
+  forces: () => '#/forces',
+  /** The Play page, for a force and with a game open when given. */
+  play: (forceId?: string, mode?: PlayMode) => `#/play${forceId ? `/${forceId}${mode ? `/${mode}` : ''}` : ''}`,
+  more: () => '#/more',
   force: (id: string) => `#/force/${id}`,
   unit: (forceId: string, unitId: string) => `#/force/${forceId}/unit/${unitId}`,
   /** The record wizard; with a past battle and side, filled in from it to claim that side's rewards. */
@@ -61,8 +77,6 @@ export const href = {
   list: (forceId: string, listId: string) => `#/force/${forceId}/list/${listId}`,
   /** The force's whole Requisition ledger. */
   ledger: (forceId: string) => `#/force/${forceId}/ledger`,
-  /** The force's custom games. */
-  games: (forceId: string) => `#/force/${forceId}/games`,
   /** The battle tracker; with a sector, a new battle is set up to be fought over it (by this attacking faction and
    *  detachment, or a muster of several joined by '+'; as a raid when `raid`). */
   tracker: (sectorId?: string, attacker?: string, forceId?: string | string[], raid?: boolean) => {

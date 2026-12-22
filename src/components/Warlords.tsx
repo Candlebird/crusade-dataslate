@@ -21,7 +21,7 @@ export default function WarlordsPanel({ c, setC, faction, gm }: { c: Campaign; s
     if (stale) setC((d) => void syncWarlords(d, state.forces));
   }, [stale]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = c.factions.filter((f) => !faction || f.id === faction);
-  if (!shown.length) return <div className="panel"><p className="muted">No factions yet. Add them on the Map tab, then name their Warlords here.</p></div>;
+  if (!shown.length) return <div className="panel"><p className="muted">No factions yet. The GM adds them on the GM page, under Setup; then name their Warlords here.</p></div>;
   return (
     <Panel id="campaign.warlords" title="Warlords" lead={
       <div className="tech-head">
@@ -148,7 +148,7 @@ function FactionWarlord({ c, setC, f, gm }: { c: Campaign; setC: SetC; f: Campai
         </div>
       )}
       {(path ? [path] : WARLORDS.paths).map((p) => (
-        <div key={p.id} className="small">
+        <div key={p.id} className="small path-perks">
           {!path && <div><b><Glyph g={p.icon} /> {p.name}</b> <span className="muted">— {p.desc}</span></div>}
           <ul>
             {p.perks.map((k, i) => (

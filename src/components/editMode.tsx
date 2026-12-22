@@ -48,7 +48,7 @@ export function EditModeButton({ f }: { f: Force }) {
   if (!nexus || theirs) return null;
   return (
     <button
-      className={edit ? 'primary' : ''}
+      className={edit ? 'on' : ''}
       aria-pressed={edit}
       onClick={toggle}
       data-tip={edit ? 'Hide the manual controls' : 'Show manual controls to fix an untracked game or wrong reward'}

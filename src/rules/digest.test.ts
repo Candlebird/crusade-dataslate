@@ -46,13 +46,13 @@ describe('digest', () => {
     expect(items.find((i) => i.key === 'raid:1:pA')!.href).toBe('#/campaign/map/pA');
   });
 
-  it("shows the faction bank, linking to one of your faction's forces", () => {
+  it("shows the faction bank, linking to your faction on the War page", () => {
     const c = campaign();
     c.factions[0].bank = 400;
     const f = newForce('Mine');
     f.nexus = { factionId: 'A' } as never;
     const bank = digest(c, [f], 'A').find((i) => i.key.startsWith('bank:'))!;
-    expect(bank).toMatchObject({ key: 'bank:2:400', href: `#/force/${f.id}` });
+    expect(bank).toMatchObject({ key: 'bank:2:400', href: '#/campaign/map/faction' });
     expect(bank.text).toContain('400 Supply');
     expect(digest(c, [f], 'B').some((i) => i.key.startsWith('bank:'))).toBe(false);
   });

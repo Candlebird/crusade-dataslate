@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useWaiting } from './useWaiting';
+import { claims } from '../rules/tracker';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useStore } from '../model/store';
 import { useCloud } from '../cloud/CloudSync';
 import { exportForce, readImageAsDataUrl } from '../model/io';
@@ -16,20 +18,17 @@ import ZoneFight, { useZoneBattles, useZoneSave } from './ZoneFight';
 import { practiceBattle, practiceId } from '../rules/zone/practice';
 import type { TrackedBattle } from '../rules/tracker';
 import { LEDGER_RECENT, LedgerTable } from './Ledger';
-import type { Campaign, Force } from '../model/types';
+import type { Force } from '../model/types';
 import { CATEGORIES, type Category } from '../rules/data';
-import { NEXUS_DETACHMENTS, SECTOR_TYPES, benefitOf, currentRound, unitsUsed, emptyNexus, factionName, homeOf, ownedSectors, unlockedTables } from '../rules/nexus';
-import { factionClaimedRound, factionForces } from '../rules/detachments';
-import { isReinforced, produce, produceCost, produceDiscount, productionSites } from '../rules/production';
-import { hireBlock, hireHero, offerEnds, openOffers } from '../rules/heroes';
+import { NEXUS_DETACHMENTS, unitsUsed, emptyNexus, factionName, homeOf, unlockedTables } from '../rules/nexus';
+import { factionForces } from '../rules/detachments';
 import { nowIso } from '../model/factory';
-import { DetachmentsBox } from './Detachments';
 import { claimableRounds } from '../rules/rounds';
 import { RESULT_LABEL, unitName } from '../rules/battle';
 import { listTotals, newList } from '../rules/lists';
 import { matchesTags, tagsIn, unitTags } from '../model/tags';
 import { TagFilter, UnitTags, WornTag } from './Tags';
-import { Panel, Stepper, TextArea, TextField, XpBar, confirmAction, toast, umbraShards } from './ui';
+import { Panel, Stepper, TextArea, TextField, XpBar, confirmAction, toast } from './ui';
 import { EditModeButton, EditModeNotice, Fixed, isTheirs, useEditMode } from './editMode';
 import { localDate } from '../model/date';
 import { EmblemButton } from './Emblem';
@@ -86,6 +85,7 @@ export default function ForceView({ forceId }: { forceId: string }) {
   const practiceSave = useZoneSave(practiceId(forceId));
   const f = state.forces.find((x) => x.id === forceId);
   const { edit } = useEditMode(f);
+  const { waiting } = useWaiting();
   const theirs = !!f && !!cloud.email && !!f.owner && f.owner !== cloud.email;
   // A force without an emblem (an old save or an imported file) gets its default one, so it shows on the Nexus Map too.
   const needsEmblem = !!f && !theirs && !emblemLayers(f.emblem);
@@ -108,6 +108,15 @@ export default function ForceView({ forceId }: { forceId: string }) {
   const inCampaign = !!c && !!n && c.factions.some((x) => x.id === n.factionId);
   // Units that already fought this round (patrol, Expedition, task): they fight Battle-Worn until the round ends.
   const worn = new Set(unitsUsed(f, c));
+  // A finished battle this force still has rewards from: the button claims those, instead of a blank report to fill in again.
+  const claim = (() => {
+    for (const b of theirs || !f ? [] : [...waiting].reverse()) {
+      const done = claims(b, state.forces);
+      const side = b.sides.find((x) => !x.ai && x.forceId === f.id && !(x.id in done));
+      if (side) return { battle: b.id, side: side.id, name: b.mission.name };
+    }
+    return undefined;
+  })();
   const toClaim = !theirs && c && n && inCampaign ? claimableRounds(c, n, state.forces) : [];
 
   const addLedger = (label: string, rp: number, supply: number) =>
@@ -154,7 +163,8 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
               <a className="btn" href={href.review('sandbox', f.id)} data-tip="GM: play this force in any mode on a copy; nothing is saved"><Icon name="g:test-tubes" /> Sandbox</a>
             </>
           )}
-          <button className="primary" onClick={() => go(href.battle(f.id))}><Icon name="g:crossed-swords" /> Record battle</button>
+          {claim && <a className="btn primary" href={href.battle(f.id, claim.battle, claim.side)} data-tip={`Filled in from ${claim.name}`}><Icon name="g:crossed-swords" /> Claim battle rewards</a>}
+          <button className={claim ? undefined : 'primary'} onClick={() => go(href.battle(f.id))}><Icon name="g:crossed-swords" /> Record battle</button>
           {!theirs && <EditModeButton f={f} />}
         </div>
       </div>
@@ -190,7 +200,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
                   <b>{u.name || u.unitType}</b>{' '}
                   <span className="muted small">level {levelForXp(u.xp)} · {k} upgrade{k > 1 ? 's' : ''} to pick</span>
                 </span>
-                <a className="btn primary" href={href.unit(f.id, u.id)}>Level up</a>
+                <a className="btn" href={href.unit(f.id, u.id)}>Level up</a>
               </div>
             );
           })}
@@ -229,7 +239,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             <TagFilter tags={tagsIn(listed.map((u) => unitTags(u, state.books)))} value={tagFilter} onChange={setTagFilter} />
             {listed.length === 0 ? (
               <div className="empty">
-                No units yet. {edit ? <button onClick={() => setAdding(true)}>+ Add the first one</button> : 'Produce them at your planets (Nexus Wars panel).'}
+                No units yet. {edit ? <button onClick={() => setAdding(true)}>+ Add the first one</button> : <>Produce them at your planets, on the <a href={href.campaign('map', 'faction')}>War page</a>.</>}
               </div>
             ) : units.length === 0 ? (
               <div className="empty">No units carry all of those tags.</div>
@@ -285,7 +295,6 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             title="Battle lists"
             extra={!theirs && (
               <button
-                className="primary"
                 onClick={() => {
                   const l = newList(f, uid());
                   set((d) => void (d.lists = [...(d.lists ?? []), l]));
@@ -316,7 +325,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             title="Requisition ledger"
             extra={!theirs && (
               <div className="row">
-                <button className="primary" onClick={() => setShopping(true)}>Requisition…</button>
+                <button onClick={() => setShopping(true)}>Requisition…</button>
                 {edit && <button onClick={() => addLedger('Battle reward', 1, 0)}>+1 RP</button>}
                 {edit && <button onClick={() => addLedger('Adjustment', 0, 0)}>+ Entry</button>}
               </div>
@@ -498,90 +507,6 @@ function RelicVault({ f, readOnly }: { f: Force; readOnly: boolean }) {
   );
 }
 
-function ProductionBox({ f, c }: { f: Force; c: Campaign }) {
-  const { state, update } = useStore();
-  const sites = productionSites(c, f.nexus!.factionId);
-  const [siteId, setSite] = useState('');
-  const [adding, setAdding] = useState(false);
-  const site = sites.find((x) => x.id === siteId) ?? sites[0];
-  if (!sites.length) return null;
-  const t = forceTotals(f, state.settings);
-  const room = Math.max(0, t.supplyLimit - t.pointsUsed);
-  const bank = site?.bank ?? 0;
-  // A Foundry here makes every point cheaper: the bank stretches further (a Vehicle Bay's discount is checked on produce).
-  const budget = Math.min(room, site ? Math.floor(bank / (1 - produceDiscount(site, { tough: 0 }))) : 0);
-  return (
-    <div className="span-all small">
-      <div className="muted" data-tip="Each planet banks Materials every round. Spend them to raise units there. Barracks and a Logistics Hub raise what it banks; Training Grounds give new units XP.">Production</div>
-      <div className="row">
-        <select value={site.id} onChange={(e) => setSite(e.target.value)} aria-label="Where to produce" style={{ minWidth: 0, flex: 1 }}>
-          {sites.map((x) => <option key={x.id} value={x.id}>{x.name}: {x.bank ?? 0} Materials banked</option>)}
-        </select>
-        <button disabled={budget <= 0} onClick={() => setAdding(true)}
-          data-tip={bank <= 0 ? 'Nothing banked yet. More arrives when the round ends.' : room <= 0 ? 'No room under your Supply Limit' : `Up to ${budget} pts`}>
-          Produce units…
-        </button>
-      </div>
-      <div className="muted">Up to {budget} pts: {bank} Materials banked at {site.name}, {room} Supply free.</div>
-      {adding && (
-        <AddUnitModal
-          budget={budget}
-          onClose={() => setAdding(false)}
-          onAdd={(newUnits) => {
-            let ok = false;
-            update((d) => {
-              const x = d.campaign?.sectors.find((y) => y.id === site.id);
-              const force = d.forces.find((y) => y.id === f.id);
-              if (!x || !force || !produce(x, newUnits, force, d.campaign)) return;
-              force.units.push(...newUnits);
-              d.campaign!.updatedAt = nowIso();
-              ok = true;
-            });
-            setAdding(false);
-            const cost = produceCost(site, newUnits);
-            toast(ok ? `Produced ${newUnits.length} unit(s) at ${site.name} for ${cost} Materials.` : `Costs ${cost} Materials; ${site.name} has only ${bank}.`);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-/** Wandering heroes offering to join the faction for Umbra Shards (Nexus Wars). */
-function HeroOffers({ f, c }: { f: Force; c: Campaign }) {
-  const { update } = useStore();
-  const offers = openOffers(c, f.nexus!.factionId);
-  if (!offers.length) return null;
-  return (
-    <div className="span-all small">
-      <div className="muted">Heroes for hire</div>
-      {offers.map((o) => {
-        const block = hireBlock(c, o, f);
-        const relic = o.unit.relics[0];
-        return (
-          <div key={o.id} className="row" data-tip={o.unit.rules.join(', ')}>
-            <span className="grow">
-              <Icon name="g:round-star" /> <b>{o.unit.unitType}</b> <span className="muted">— level {levelForXp(o.unit.xp)}, {o.unit.points} pts{relic ? <>, carrying <b>{relic.name}</b> ({relic.tier})</> : ''}. {umbraShards(o.fee)}; {offerEnds(o) > currentRound(c) ? 'offer ends after next round' : 'offer ends when this round ends'}.</span>
-            </span>
-            <button disabled={!!block} data-tip={block ?? `Hire for ${o.fee} Umbra Shards. They join ${f.name} for good.`} onClick={() => {
-              if (!confirmAction(`Hire ${o.unit.unitType} into ${f.name} for ${o.fee} Umbra Shards?`)) return;
-              let hired = false;
-              update((d) => {
-                const force = d.forces.find((y) => y.id === f.id);
-                if (d.campaign && force && hireHero(d.campaign, o.id, force, localDate(), uid)) {
-                  d.campaign.updatedAt = nowIso();
-                  hired = true;
-                }
-              });
-              toast(hired ? `${o.unit.unitType} joins ${f.name}.` : "Couldn't hire the hero.");
-            }}>Hire</button>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /**
  * A force's or unit's picture with its change/remove buttons. With no picture it is just an "Add picture" button, so an
  * empty sheet doesn't spend half the column on a placeholder; read-only, it shows the picture if there is one.
@@ -620,12 +545,9 @@ function NexusPanel({ f, onShop }: { f: Force; onShop: () => void }) {
   const faction = n && c?.factions.find((x) => x.id === n.factionId);
   const home = c && n ? homeOf(c, n.factionId) : undefined;
   const researchHome = home?.benefit === 'researchStation';
-  const [claiming, setClaiming] = useState(false);
-  const toClaim = c && n && faction ? claimableRounds(c, n, state.forces) : [];
-  const claimedThrough = n && factionClaimedRound(state.forces, n.factionId);
 
   return (
-    <Panel id="force.nexus" title="Nexus Wars" h={3} className="nexus-box" extra={!theirs && <button className={f.umbraShards > 0 ? 'primary' : undefined} onClick={onShop}>Spend Umbra Shards</button>}>
+    <Panel id="force.nexus" title="Nexus Wars" h={3} className="nexus-box" style={{ '--fc': faction?.color } as CSSProperties} extra={!theirs && <button onClick={onShop}>Spend Umbra Shards</button>}>
       {!c ? (
         <>
           <p className="muted small">No campaign loaded. <a href={href.campaign()}>Import or start one</a> to link a faction.</p>
@@ -654,27 +576,9 @@ function NexusPanel({ f, onShop }: { f: Force; onShop: () => void }) {
           {n && !faction && <p className="span-all small" style={{ color: 'var(--warn)', margin: 0 }}>This faction isn't in the loaded campaign.</p>}
           {n && faction && (
             <>
-              <div className="span-all row wrap">
-                <span className="grow small" style={{ minWidth: '12em' }}>
-                  {toClaim.length
-                    ? <><b>Income ready</b> for {toClaim.length === 1 ? `round ${toClaim[0].round}` : `${toClaim.length} rounds`}.</>
-                    : <span className="muted">Round income claimed{claimedThrough ? ` through round ${claimedThrough}` : ''}{factionForces(state.forces, n.factionId).length > 1 ? ' for the faction' : ''}. More arrives when the GM ends the round.</span>}
-                </span>
-                {!theirs && toClaim.length > 0 && <ClaimAll force={f} c={c} onPick={() => setClaiming(true)} />}
-                {!theirs && <button disabled={!toClaim.length} onClick={() => setClaiming(true)}>Claim round income…</button>}
-              </div>
-              {claiming && <RoundIncome force={f} c={c} onClose={() => setClaiming(false)} />}
-              <DetachmentsBox f={f} c={c} />
-              <div className="span-all small">
-                <div className="muted">Controlled sectors</div>
-                {ownedSectors(c, n.factionId).map((s) => (
-                  <div key={s.id} data-tip={benefitOf(s)?.desc ?? SECTOR_TYPES[s.type].desc}>
-                    <b>{s.name}</b> <span className="muted">— {benefitOf(s)?.name ?? SECTOR_TYPES[s.type].label}{isReinforced(s) ? ' · reinforced' : ''}{s.buildings?.length ? ` · ${s.buildings.length} building${s.buildings.length === 1 ? '' : 's'}` : ''}</span>
-                  </div>
-                ))}
-              </div>
-              <ProductionBox f={f} c={c} />
-              <HeroOffers f={f} c={c} />
+              <p className="span-all small muted" style={{ margin: 0 }}>
+                Income, the faction bank, detachments, production and heroes for hire are on the <a href={href.campaign('map', 'faction')}>War page</a>.
+              </p>
               {researchHome && (
                 <label className="field span-all">
                   Research Station: permanent table
