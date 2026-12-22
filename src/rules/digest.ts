@@ -62,8 +62,8 @@ export function digest(c: Campaign | undefined, myForces: Force[], me?: string):
   if (bank < 0) out.push({ key: `bank:${round}:${bank}`, icon: '🏦', href: toFaction,
     text: `Your faction bank owes ${-bank} Supply: it was spent twice at once. Supply earned past the field cap pays it back.` });
 
-  const report = c.reports?.[c.reports.length - 1];
-  if (report) {
+  // Every kept report, newest first; freshItems leaves out the ones from before your last visit.
+  for (const report of [...(c.reports ?? [])].reverse()) {
     const mine = reportFor(report, me);
     const news = mine.length ? `: ${mine.length} dispatch${mine.length === 1 ? '' : 'es'} for your faction` : ': no news reached your faction';
     out.push({ key: `report:${report.round}`, icon: '📰', text: `Round ${report.round}'s turn report is in${news}.`, href: href.campaign('map', 'report') });
@@ -95,6 +95,14 @@ export function digest(c: Campaign | undefined, myForces: Force[], me?: string):
 }
 
 const SEEN_KEY = 'opr-digest-seen';
+
+const reportRound = (key: string) => Number(/^(?:report|raid):(\d+)/.exec(key)?.[1] ?? NaN);
+
+/** What you haven't seen. A round's report older than the newest you've marked seen isn't news again. */
+export function freshItems(items: DigestItem[], seen: ReadonlySet<string>): DigestItem[] {
+  const last = Math.max(0, ...[...seen].filter((k) => k.startsWith('report:')).map(reportRound));
+  return items.filter((i) => !seen.has(i.key) && !(reportRound(i.key) <= last));
+}
 
 /** The keys you've seen, or null on a first visit (or with storage blocked). */
 export function loadSeen(): Set<string> | null {

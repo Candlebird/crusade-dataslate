@@ -1,4 +1,5 @@
 import type { Campaign, CampaignFaction, Force, Unit } from '../model/types';
+import { unitName } from './battle';
 import { LEVEL_THRESHOLDS } from './data';
 import { hasRule, levelForXp } from './engine';
 import { currentRound } from './nexus';
@@ -64,7 +65,7 @@ export function chooseWarlord(c: Campaign, factionId: string, force: Force, unit
   }
   // The same Hero named again keeps its reset from a Path change.
   const xpBase = f.fallenWarlord?.unitId === unit.id ? f.fallenWarlord.xpBase : undefined;
-  f.warlord = { forceId: force.id, unitId: unit.id, name: unit.name, level: warlordLevel(unit, xpBase), since: currentRound(c) };
+  f.warlord = { forceId: force.id, unitId: unit.id, name: unitName(unit), level: warlordLevel(unit, xpBase), since: currentRound(c) };
   if (xpBase !== undefined) f.warlord.xpBase = xpBase;
   delete f.warlordLost;
   delete f.fallenWarlord;
@@ -116,8 +117,8 @@ export function reviveWarlord(c: Campaign, factionId: string, forces: Force[]): 
   if (w && !force) return undefined;
   delete f.fallenWarlord;
   if (!w || !unit || unit.status === 'removed' || force!.nexus?.factionId !== f.id) return undefined;
-  f.warlord = { ...w, name: unit.name, level: warlordLevel(unit, w.xpBase) };
-  return unit.name;
+  f.warlord = { ...w, name: unitName(unit), level: warlordLevel(unit, w.xpBase) };
+  return unitName(unit);
 }
 
 /**
@@ -139,9 +140,9 @@ export function syncWarlords(c: Campaign, forces: Force[]) {
       continue;
     }
     const level = warlordLevel(unit, w.xpBase);
-    if (level !== w.level || unit.name !== w.name) {
-      if (level !== w.level) levelled.push({ factionId: f.id, name: unit.name, level });
-      f.warlord = { ...w, level, name: unit.name };
+    if (level !== w.level || unitName(unit) !== w.name) {
+      if (level !== w.level) levelled.push({ factionId: f.id, name: unitName(unit), level });
+      f.warlord = { ...w, level, name: unitName(unit) };
     }
   }
   return { lost, levelled };

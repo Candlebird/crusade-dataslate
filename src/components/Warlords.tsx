@@ -4,6 +4,7 @@ import type { Campaign, CampaignFaction } from '../model/types';
 import { levelForXp } from '../rules/engine';
 import { WARLORDS, type WarlordPathId } from '../rules/nexusData';
 import { canRevive, changePath, chooseWarlord, loseWarlord, pathById, reviveWarlord, perksOf, syncWarlords, warlordBlock, warlordCandidates, warlordsStale } from '../rules/warlords';
+import { unitName } from '../rules/battle';
 import { Panel, confirmAction, toast } from './ui';
 import { Glyph } from './Icon';
 
@@ -66,14 +67,14 @@ function FactionWarlord({ c, setC, f, gm }: { c: Campaign; setC: SetC; f: Campai
     if (!chosen) return;
     const p = f.path ? undefined : pathPick || undefined;
     if (!f.path && !p) return toast('Pick a Path for the Warlord.');
-    if (!f.path && !confirmAction(`Make ${chosen.unit.name} ${whose} Warlord on the Path of the ${pathById(p)!.name}? Changing Path later resets the Warlord to level 1.`)) return;
+    if (!f.path && !confirmAction(`Make ${unitName(chosen.unit)} ${whose} Warlord on the Path of the ${pathById(p)!.name}? Changing Path later resets the Warlord to level 1.`)) return;
     let ok = false;
     setC((d) => {
       // The store's copies of the force and unit, so chooseWarlord can check them.
       const force = state.forces.find((x) => x.id === chosen.force.id)!;
       ok = chooseWarlord(d, f.id, force, force.units.find((u) => u.id === chosen.unit.id)!, p);
     });
-    toast(ok ? `${chosen.unit.name} is ${whose} Warlord.` : warlordBlock(c, f.id) ?? 'Not named.');
+    toast(ok ? `${unitName(chosen.unit)} is ${whose} Warlord.` : warlordBlock(c, f.id) ?? 'Not named.');
     setPick('');
   };
 
@@ -126,7 +127,7 @@ function FactionWarlord({ c, setC, f, gm }: { c: Campaign; setC: SetC; f: Campai
                 <option value="">Name a Warlord…</option>
                 {candidates.map((x) => (
                   <option key={key(x.force.id, x.unit.id)} value={key(x.force.id, x.unit.id)}>
-                    {x.unit.name} (level {levelForXp(x.unit.xp)}, {x.force.name})
+                    {unitName(x.unit)} (level {levelForXp(x.unit.xp)}, {x.force.name})
                   </option>
                 ))}
               </select>

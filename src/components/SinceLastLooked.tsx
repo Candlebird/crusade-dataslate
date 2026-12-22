@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useCloud } from '../cloud/CloudSync';
 import { useStore } from '../model/store';
-import { digest, loadSeen, saveSeen } from '../rules/digest';
+import { digest, freshItems, loadSeen, saveSeen } from '../rules/digest';
 import { Panel } from './ui';
 import { Glyph } from './Icon';
 
@@ -26,7 +26,7 @@ export default function SinceLastLooked() {
     setSeen(new Set(keys));
   }, [seen, items]);
 
-  const fresh = seen ? items.filter((i) => !seen.has(i.key)) : [];
+  const fresh = seen ? freshItems(items, seen) : [];
   if (fresh.length === 0) return null;
   const markSeen = () => {
     const keys = items.map((i) => i.key);

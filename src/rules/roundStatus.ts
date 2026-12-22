@@ -80,7 +80,7 @@ export function roundTodos(c: Campaign, forces: Force[], me: string): RoundTodo[
     if (d.challenged.factionId === me && !d.challenged.agreed)
       out.push({ key: `duel:${d.id}`, icon: '⚔', href: href.campaign('duels'), text: 'You have been challenged to a Nexus Duel: agree to the stakes or decline.' });
     else if (duelReady(d) && (d.challenger.factionId === me || d.challenged.factionId === me))
-      out.push({ key: `duel:${d.id}`, icon: '⚔', href: href.campaign('duels'), text: 'Your Nexus Duel is agreed: play it, then tell the GM who won.' });
+      out.push({ key: `duel:${d.id}`, icon: '⚔', href: href.campaign('duels'), text: 'Your Nexus Duel is agreed: play it, then record who won.' });
   }
   const offers = openOffers(c, me).length;
   if (offers)

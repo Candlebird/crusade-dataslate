@@ -2259,3 +2259,6 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
 .play-xp ul { margin: 0; padding-left: 1.2rem; }
 .play-xp { margin-top: 1.25rem; }
 .sk-chips.two { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; flex-shrink: 0; }
+
+/* B: home, round and GM tools */
+.force-new { margin: 0.75rem 0; }

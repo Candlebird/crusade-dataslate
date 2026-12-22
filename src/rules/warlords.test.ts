@@ -264,3 +264,14 @@ describe('Warlord perks', () => {
     expect(lootTier(c, { ...band, strength: 100000 }, 'A')).toBe('Legendary');
   });
 });
+
+describe('a Hero with no name of its own', () => {
+  it('is called by its datasheet name', () => {
+    const c = campaign();
+    const lord = hero(90, '');
+    lord.unitType = 'Force Commander';
+    const f = force('A', [lord]);
+    expect(chooseWarlord(c, 'A', f, lord, WARLORDS.paths[0].id)).toBe(true);
+    expect(c.factions.find((x) => x.id === 'A')!.warlord!.name).toBe('Force Commander');
+  });
+});
