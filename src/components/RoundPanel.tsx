@@ -1,3 +1,5 @@
+import { keepSafetyCopy } from '../model/safetyCopies';
+import { GmChecklist } from './RoundTodo';
 import { nowIso, uid } from '../model/factory';
 import { useStore } from '../model/store';
 import type { Campaign, Force, Sector } from '../model/types';
@@ -38,6 +40,8 @@ export function useEndRound() {
     update((d) => {
       if (!d.campaign || (only !== undefined && currentRound(d.campaign) !== only)) return;
       before?.(d.campaign, d.forces);
+      // Kept for "Undo this round end": the copy is read off the state before the round ends (it is written later).
+      void keepSafetyCopy({ ...d, campaign: { ...d.campaign, updatedAt: nowIso() } });
       const r = endRound(d.campaign, Math.random, undefined, d.forces, d.books);
       d.campaign.updatedAt = nowIso();
       out = { r, c: d.campaign };
@@ -160,6 +164,8 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
     d.campaign.updatedAt = nowIso();
   });
   return (
+    <>
+    {gm && <GmChecklist c={c} />}
     <Panel id="campaign.round" domId="war-round" title={`Round ${round}`}
       extra={gm && (
         <span className="row" style={{ gap: 8 }}>
@@ -171,15 +177,15 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
       )}>
       {gm && overdue && (
         <p className="small" style={{ margin: '0 0 0.5rem' }}>
-          <span className="tag gold"><Icon name="g:hazard-sign" /> Round overdue</span> It began {age} days ago. Rounds never wait on table games:
+          <span className="tag warn"><Icon name="g:hazard-sign" /> Round overdue</span> It began {age} days ago. Rounds never wait on table games:
           battles not played yet carry on as sieges, or lapse.
         </p>
       )}
       <div className="row small" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
         {age !== undefined && <span className="tag" data-tip={auto ? 'Players lock in their orders and fight their battles during the week' : `You end rounds by hand; after ${NEXUS_ROUNDS.overdueDays} days it's overdue`}>Round {round} began {age === 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`}</span>}
-        {endsAt && <span className="tag gold" data-tip="It ends on its own then: income is fixed, the Echoes move, and the next orders open">
+        {endsAt && <span className="tag" data-tip="It ends on its own then: income is fixed, the Echoes move, and the next orders open">
           <Icon name="g:sands-of-time" /> Ends {endsAt.toLocaleDateString(undefined, { weekday: 'long' })} (in {timeLeft(endsAt.getTime() - Date.now())})</span>}
-        <span className="tag red" data-tip={`Up ${NEXUS_ROUNDS.threatPerRound} each round, down ${NEXUS_ROUNDS.threatPerWin} per Battle won against them (${NEXUS_ROUNDS.threatPerVoidspawnWin} at a Voidspawn) and ${NEXUS_ROUNDS.threatPerPatrolWin} per patrol (a skirmish won against them)`}>
+        <span className="tag red" data-tip={`Up ${NEXUS_ROUNDS.threatPerRound} each round, down ${NEXUS_ROUNDS.threatPerWin} per attack won against them (${NEXUS_ROUNDS.threatPerVoidspawnWin} at a Voidspawn) and ${NEXUS_ROUNDS.threatPerPatrolWin} per patrol (a skirmish won against them)`}>
           <Icon name="g:biohazard" /> {ECHOES.name} threat {threat}/{NEXUS_ROUNDS.threatMax}
         </span>
         {marked
@@ -191,7 +197,7 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
       </div>
       {marked && (
         <div className="row small" style={{ flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem' }}
-          data-tip={`Each falls at round end unless its faction's detachment (anyone's, if unclaimed) stands there, or a faction that won a Battle against the ${ECHOES.name} this round breaks the mark`}>
+          data-tip={`Each falls at round end unless its faction's detachment (anyone's, if unclaimed) stands there, or a faction that won an attack against the ${ECHOES.name} this round breaks the mark`}>
           <span className="muted"><Icon name="g:hazard-sign" /> The {ECHOES.name} are massing:</span>
           {!marks.length && <span className="muted">nowhere this round.</span>}
           {marks.map(({ s, by, status }) => (
@@ -201,21 +207,21 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
             </span>
           ))}
           {breakers.map((f) => (
-            <span key={f.id} className="tag gold" data-tip={`Won a Battle against the ${ECHOES.name}: break a mark from its sector panel on the map`}>
+            <span key={f.id} className="tag" data-tip={`Won an attack against the ${ECHOES.name}: break a mark from its sector panel on the map`}>
               {f.name} can break {breaksLeft(c, f.id)}
             </span>
           ))}
         </div>
       )}
       <div className="row small" style={{ flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem' }}>
-        <span className="tag" data-tip={`Bands of the field cap (${fieldCap(c)} a detachment this round): about ${RATING_BANDS.near}× near the homes, ${RATING_BANDS.far}× at the far reach, ${RATING_BANDS.setPiece}× for set pieces; × ${difficultyLevel(c).scale} for ${difficultyLevel(c).name} difficulty. Rescaled when the round ends`}>
-          Field cap {fieldCap(c)} · sectors {range.min}–{range.max} Supply
+        <span className="tag" data-tip={`Bands of the Supply limit (${fieldCap(c)} a detachment this round): about ${RATING_BANDS.near}× near the homes, ${RATING_BANDS.far}× at the far reach, ${RATING_BANDS.setPiece}× for set pieces; × ${difficultyLevel(c).scale} for ${difficultyLevel(c).name} difficulty. Rescaled when the round ends`}>
+          Supply limit {fieldCap(c)} · sectors {range.min}–{range.max} Supply
         </span>
         {gm && <span className="muted">Change these on the <b>Setup</b> tab.</span>}
       </div>
       {grace && (
         <p className="small" style={{ margin: '0.5rem 0 0' }}>
-          <span className="tag gold">Opening rounds</span> Until round {NEXUS_ROUNDS.graceRounds + 1}: no home-sector challenges, and the {ECHOES.name} only spread into unclaimed sectors.
+          <span className="tag">Opening rounds</span> Until round {NEXUS_ROUNDS.graceRounds + 1}: no home-sector challenges, and the {ECHOES.name} only spread into unclaimed sectors.
         </p>
       )}
       {c.factions.length > 0 && (
@@ -237,6 +243,7 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
       {crisis && <CrisisRow c={c} />}
       {c.factions.length > 0 && (gm || viewer) && <AssetsRow c={c} only={gm ? undefined : viewer} />}
     </Panel>
+    </>
   );
 }
 
@@ -298,7 +305,7 @@ export function CampaignSettingsPanel({ c }: { c: Campaign }) {
         <FieldCapSetting c={c} change={change} />
         <div>
           <button onClick={rescale}>{rated ? 'Rescale sectors now' : 'Rate sectors'}</button>
-          <p className="muted">Rates sectors {range.min}–{range.max} Supply in bands of the field cap. Each round end does this too.</p>
+          <p className="muted">Rates sectors {range.min}–{range.max} Supply in bands of the Supply limit. Each round end does this too.</p>
         </div>
         <div>
           <span className="row"><button onClick={guard}>Place guardians</button><button onClick={reguard}>Re-roll guardians</button></span>
@@ -322,7 +329,7 @@ function EventRow({ c, gm }: { c: Campaign; gm: boolean }) {
   return (
     <div className="small" style={{ marginTop: '0.5rem' }}>
       <div className="row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-        <span className="tag gold"><Icon name="g:diamonds" /> Galactic Event: {event ? event.name : 'none'}</span>
+        <span className="tag"><Icon name="g:diamonds" /> Galactic Event: {event ? event.name : 'none'}</span>
         {gm && <><button className="small" onClick={() => change((d) => rollEvent(d))} data-tip={`Roll a D${GALACTIC_EVENTS.length} on the Galactic Events table`}>{event ? 'Re-roll' : 'Roll a Galactic Event'}</button>
         <select value="" aria-label="Pick the Galactic Event" onChange={(e) => e.target.value && change((d) => setEvent(d, e.target.value))}>
           <option value="">Pick one…</option>
@@ -381,7 +388,7 @@ function AssetsRow({ c, only }: { c: Campaign; only?: string }) {
   const shown = c.factions.filter((f) => (!only || f.id === only) && (assetsOf(c, f.id).earned > 0 || assetsOf(c, f.id).spent.length > 0));
   return (
     <div className="small" style={{ marginTop: '0.5rem' }}>
-      <span className="muted" data-tip={`One per skirmish won this round, and one per Weekly Siege won (Training), up to ${NEXUS_ROUNDS.assetsMax} in all. Spend them in the Battle; unspent ones are lost at round end.`}>
+      <span className="muted" data-tip={`One per skirmish won this round, and one per Weekly Siege won (Training), up to ${NEXUS_ROUNDS.assetsMax} in all. Spend them on your attacks; unspent ones are lost at round end.`}>
         Strategic Assets (1 per skirmish or Weekly Siege won, up to {NEXUS_ROUNDS.assetsMax}; lost if unspent at round end){shown.length ? ':' : `: ${only ? 'none' : 'nobody has one'} this round.`}
       </span>
       {shown.map((f) => {
@@ -390,7 +397,7 @@ function AssetsRow({ c, only }: { c: Campaign; only?: string }) {
           <div key={f.id} className="row" style={{ flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.25rem' }}>
             <span className="tag" style={{ borderColor: factionColor(c, f.id) }}>{f.name}: {a.left} of {a.earned} left</span>
             {a.spent.map((u) => (
-              <span key={u.id} className="tag gold" data-tip={STRATEGIC_ASSETS.find((x) => x.key === u.asset)?.desc}>
+              <span key={u.id} className="tag" data-tip={STRATEGIC_ASSETS.find((x) => x.key === u.asset)?.desc}>
                 {assetName(u.asset)}{u.forceId && `: ${forces.find((d) => d.id === u.forceId)?.name ?? 'a detachment'}`}
                 <button className="ghost icon" aria-label={`Take back ${assetName(u.asset)}`} data-tip="Take back a mistaken spend"
                   onClick={() => change((d) => refundAsset(d, u.id))}><Icon name="l:x" /></button>
@@ -430,7 +437,7 @@ function FieldCapSetting({ c, change }: { c: Campaign; change: (fn: (d: Campaign
   return (
     <div>
       <div className="row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
-        <b>Field cap</b>
+        <b>Supply limit</b>
         <label className="row" style={{ gap: '0.25rem' }}>start <Stepper value={cap.base} step={100} min={500} onChange={(v) => set('base', v)} /></label>
         <label className="row" style={{ gap: '0.25rem' }}>+ a round <Stepper value={cap.perRound} step={25} min={0} onChange={(v) => set('perRound', v)} /></label>
         <label className="row" style={{ gap: '0.25rem' }}>max <Stepper value={cap.max} step={250} min={500} onChange={(v) => set('max', v)} /></label>

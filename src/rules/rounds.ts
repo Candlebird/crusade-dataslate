@@ -466,3 +466,60 @@ export function roundAge(c: Campaign, today = localDate()): number | undefined {
   const day = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
   return Math.max(0, Math.round((day(today) - day(localDate(last))) / 86400000));
 }
+
+// ---- Undoing a round end ----
+
+export interface UndoCheck {
+  /** Why it can't be undone; empty when it can. */
+  blocked: string[];
+  /** What goes back with it, beyond the round end itself. */
+  lost: string[];
+}
+
+/** The safety copy to go back to: taken in the round just ended, and the latest state of it. */
+export function roundEndCopy<T extends { campaign: Campaign }>(now: Campaign, copies: T[]): T | undefined {
+  return copies
+    .filter((x) => x.campaign.id === now.id && currentRound(x.campaign) === currentRound(now) - 1)
+    .sort((a, b) => b.campaign.updatedAt.localeCompare(a.campaign.updatedAt))[0];
+}
+
+/**
+ * Whether the last round end can be taken back by putting `copy` in place of `now`. Only the campaign goes back, not
+ * forces or sealed orders, so anything done since that reaches outside the campaign, or that a player did, refuses it.
+ */
+export function undoRoundCheck(now: Campaign, copy: Campaign, forces: Force[], lockedIn = 0): UndoCheck {
+  const blocked: string[] = [];
+  const lost: string[] = [];
+  const ended = currentRound(copy);
+  if (now.id !== copy.id || currentRound(now) !== ended + 1) return { blocked: ['The safety copy is not from the round that just ended.'], lost };
+
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const had = new Set(copy.log.map((e) => e.id));
+  // The round end writes its own entries (Echoes taking sectors), dated to the round it ended.
+  const games = now.log.filter((e) => !had.has(e.id) && !(e.attacker === ECHOES.id && !e.battleId && !e.skirmish && e.round === ended));
+  if (games.length) blocked.push(`${games.length} game${games.length === 1 ? ' has' : 's have'} been recorded since the copy was made.`);
+  if (!same(now.journals, copy.journals)) blocked.push('A Crossroads Journal has moved on since.');
+  if (!same(now.duels, copy.duels)) blocked.push('A Nexus Duel has changed since.');
+  if (Object.keys(now.assetsSpent ?? {}).length) blocked.push('A Strategic Asset has been used since.');
+  if (lockedIn > 0) blocked.push(`${lockedIn} faction${lockedIn === 1 ? ' has' : 's have'} already locked in orders for round ${ended + 1}.`);
+  if (forces.some((f) => (f.nexus?.claimedRound ?? 0) >= ended)) blocked.push(`A force has already collected its income for round ${ended}.`);
+
+  for (const f of now.factions) {
+    const was = copy.factions.find((x) => x.id === f.id);
+    if (!was) { lost.push(`The faction ${f.name}, added since`); continue; }
+    const spent = (['blueprints', 'cores', 'archives', 'bank'] as const).some((k) => (f[k] ?? 0) < (was[k] ?? 0));
+    const changed = spent || (f.techs ?? []).some((t) => !(was.techs ?? []).includes(t))
+      || (f.warlord && (f.warlord.since > ended || f.warlord.unitId !== was.warlord?.unitId))
+      || (f.bankMoves ?? []).some((m) => !(was.bankMoves ?? []).some((x) => x.id === m.id))
+      || (f.grants ?? []).some((g) => !(was.grants ?? []).some((x) => x.id === g.id));
+    if (changed) blocked.push(`${f.name} has spent, researched or named a Warlord since.`);
+  }
+
+  if (now.gameNight?.round === currentRound(now) && now.gameNight.coming.length) lost.push('Game night answers for the new round');
+  if (!same(now.siegeBoard, copy.siegeBoard) || !same(now.sortieBoard, copy.sortieBoard)) lost.push('Siege and Sortie scores since the copy');
+  lost.push('Any map or settings changes made since');
+  return { blocked, lost };
+}
+
+/** The campaign to put back: the copy, with its week counted from today so it doesn't end again at once. */
+export const undoneRound = (copy: Campaign, today = localDate()): Campaign => ({ ...structuredClone(copy), roundStarted: today });
