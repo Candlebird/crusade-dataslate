@@ -3,11 +3,13 @@ import { newForce, newUnit } from '../model/factory';
 import { DEFAULT_SETTINGS, type Campaign, type Force, type Sector } from '../model/types';
 import type { BattleInput } from './battle';
 import type { NightTable } from './gameNight';
+import { echoesBook } from './echoForce';
 import { STANDARD_MISSION } from './missions';
 import { MANIPULATION_PREFIX, emptyNexus } from './nexus';
+import { mulberry32 } from './zone/dice';
 import {
-  FORMATS, addExtras, atCrisis, atSector, atTable, enemyPoints, jammed, loadForce, newBattle, nexusNotes, reformat, sectorDefences,
-  settleAssets, startProblem, suggestUnits, wizardPrefill,
+  FORMATS, addExtras, atCrisis, atSector, atTable, echoArmy, enemyPoints, jammed, loadForce, newBattle, reformat, sectorDefences,
+  sectorGame, settleAssets, sidePoints, startProblem, suggestUnits, wizardPrefill,
 } from './tracker';
 
 // Setting a battle up at the table: what the sector, the game night plan and the round's Strategic Assets bring to it.
@@ -104,6 +106,26 @@ describe('the size of the enemy army', () => {
   });
 });
 
+it('makes an Echo army close to the points asked for, with names you can tell apart', () => {
+  const b = battle('1 v AI');
+  echoArmy(b, b.sides[1], undefined, echoesBook([]), 1000, mulberry32(7));
+  expect(b.sides[1].name).toBe('Void Echoes');
+  expect(sidePoints(b.sides[1])).toBeGreaterThan(700);
+  expect(sidePoints(b.sides[1])).toBeLessThanOrEqual(1000);
+  const names = b.sides[1].units.map((u) => u.name);
+  expect(new Set(names).size).toBe(names.length);
+});
+
+it('a practice game over a sector changes nothing on the map', () => {
+  const c = campaign();
+  const red = force('Red Host', 'red', unit('Guard', 200));
+  const b = battle();
+  atSector(b, c, [red], DEFAULT_SETTINGS, 'fort', 'red');
+  expect(sectorGame(b, c, [red])).toBeDefined();
+  b.practice = true;
+  expect(sectorGame(b, c, [red])).toBeUndefined();
+});
+
 describe('sector defences', () => {
   it('lists the buildings that matter at the table, and a jammer next door', () => {
     const c = campaign();
@@ -112,7 +134,6 @@ describe('sector defences', () => {
     const red = force('Red Host', 'red', unit('Guard', 200));
     const b = battle();
     atSector(b, c, [red], DEFAULT_SETTINGS, 'fort', 'red');
-    expect(nexusNotes(b, c, [red]).join(' ')).toMatch('Artillery Battery');
     expect(b.sides.map((x) => jammed(b, x, c))).toEqual([true, false]);
   });
 });
@@ -159,6 +180,14 @@ describe('a game night table', () => {
     const band = at(table({ kind: 'marauder', sectorId: 'wild', foe: 'Raiders' }));
     expect(band.sectorId).toBeUndefined();
     expect(band.sides[1].name).toBe('Raiders');
+  });
+
+  it('picks my own force when the faction has several', () => {
+    const second = force('Red Reserve', 'red', unit('Guard', 200));
+    const t = table({ kind: 'skirmish', factions: ['red', 'blue'] });
+    const pick = (mine: string[]) => atTable(t, 'b', '', campaign(), [red, second, blue], DEFAULT_SETTINGS, () => 0, mine).sides.map((x) => x.forceId);
+    expect(pick([second.id])).toEqual([second.id, blue.id]);
+    expect(pick([])).toEqual([red.id, blue.id]);
   });
 });
 

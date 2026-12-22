@@ -92,7 +92,7 @@ export default function NexusBox({ item, units, fighters, pick, setPick }: {
       {e?.xp && (
         <>
           <div className="small" style={{ marginTop: '0.35rem' }}>
-            Distribute {e.xp} XP · <span className={given > e.xp ? 'tag red' : given === e.xp ? 'tag green' : 'tag gold'}>{e.xp - given} left</span>
+            Distribute {e.xp} XP · <span className={given > e.xp ? 'tag red' : given === e.xp ? 'tag green' : 'tag next'}>{e.xp - given} left</span>
           </div>
           <div className="alloc">
             {fighters.map((u) => (

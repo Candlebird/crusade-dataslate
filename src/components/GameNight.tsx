@@ -6,6 +6,7 @@ import { currentRound, factionColor, factionName } from '../rules/nexus';
 import { revealOrders, roundStart } from '../rules/orders';
 import { href } from '../route';
 import { useSealedOrders } from './NexusOrders';
+import { pickTable } from './nightTable';
 import { Panel } from './ui';
 
 type SetC = (fn: (c: Campaign) => void) => void;
@@ -74,7 +75,7 @@ function TableRow({ c, t, n }: { c: Campaign; t: NightTable; n: number }) {
         <span className="muted">{t.points} pts · <a href={href.missions()} data-tip={t.mission.summary}>{t.mission.name}</a></span>
         {t.notes.map((x) => <div key={x} className="muted">· {x}</div>)}
       </span>
-      {sector && t.kind !== 'marauder' && <a className="btn" href={href.tracker(sector.id, t.factions[0], t.forceIds ?? t.forceId, t.raid)} data-tip="Open the battle tracker for this table">Start</a>}
+      <a className="btn" href={href.night()} onClick={() => pickTable({ table: t, campaignId: c.id, round: currentRound(c), no: n })} data-tip="Set this table up in the battle tracker, filled in">Start</a>
     </div>
   );
 }

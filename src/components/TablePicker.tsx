@@ -92,7 +92,7 @@ export default function TablePicker({ title, groups, onPick, onClose, allowFree 
             </label>
           )}
           <span className="spacer" />
-          {blocked && <span className="small" style={{ color: 'var(--warn)' }}>{blocked}</span>}
+          {blocked && <span className="small warn-text">{blocked}</span>}
           <button onClick={onClose}>Cancel</button>
           <button className="primary" disabled={!canConfirm} onClick={confirm}>Take it</button>
         </>
@@ -115,7 +115,7 @@ export default function TablePicker({ title, groups, onPick, onClose, allowFree 
       )}
       {group && (
         <>
-          {group.restricted && <p className="small" style={{ color: 'var(--warn)' }}><Icon name="g:hazard-sign" /> {group.restricted}</p>}
+          {group.restricted && <p className="small warn-text"><Icon name="g:hazard-sign" /> {group.restricted}</p>}
           {group.rollable && group.entries.length > 0 && (
             <div className="row" style={{ marginBottom: '0.6rem' }}>
               <button onClick={roll}><Icon name="g:perspective-dice-six-faces-six" /> Roll D{group.entries.length}</button>
@@ -138,7 +138,7 @@ export default function TablePicker({ title, groups, onPick, onClose, allowFree 
                 <div>
                   <b>{e.name}</b>{isOwned(e) && <span className="tag" style={{ marginLeft: '0.4rem' }}>Have it</span>}
                   {e.desc && <div className="muted small">{e.desc}</div>}
-                  {e.disabled && <div className="small" style={{ color: 'var(--warn)' }}>{e.disabled}</div>}
+                  {e.disabled && <div className="small warn-text">{e.disabled}</div>}
                 </div>
               </div>
             ))}

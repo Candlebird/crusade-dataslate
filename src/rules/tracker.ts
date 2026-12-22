@@ -12,6 +12,9 @@ import { hasBuilding, isReinforced } from './production';
 import { BUILDINGS, MANIPULATION_PREFIX, STRATEGIC_ASSETS } from './nexusData';
 import { hexDistance, isPlaced } from './hexmap';
 import { currentRound } from './nexus';
+import { randomEchoes } from './echoForce';
+import { garrison, garrisonRand } from './guardians';
+import type { CatalogBook } from '../model/types';
 import type { NightTable } from './gameNight';
 import type { ZoneMode } from './zone/rewards';
 
@@ -402,7 +405,6 @@ export function nexusNotes(b: TrackedBattle, c: Campaign | undefined, forces: Fo
       notes.push(`${defenders.map((x) => x.name).join(' & ')} ${defenders.length > 1 ? 'defend' : 'defends'} a Reinforced sector: +200 Supply Limit.`);
     const rating = c && ratingFor(sector, teamFaction(b, b.attacker, c, forces), c);
     if (rating !== undefined && aiDefended(sector)) notes.push(`${sector.name}'s AI garrison: ${rating} Supply.`);
-    for (const d of sectorDefences(c, sector.id)) notes.push(`${d.name}${d.from ? ` (at ${d.from})` : ''}, for the defender: ${d.desc}`);
     for (const m of (sector.modifiers ?? []).map(modifierOf)) if (m) notes.push(`Sector modifier, ${m.name}: ${m.desc}`);
     for (const x of membersOf(b, b.attacker))
       if (x.manipulations.some((m) => m.text.startsWith(ORGANIZED_STRIKE))) notes.push(`${x.name} attacks with an Organized Strike: +200 Supply Limit.`);
@@ -410,7 +412,7 @@ export function nexusNotes(b: TrackedBattle, c: Campaign | undefined, forces: Fo
   if (c && b.crisis && c.crisis?.round === b.crisis) {
     const lord = lordById(c.crisis.lord);
     const at = c.sectors.find((s) => s.id === c.crisis!.sectorId);
-    if (lord) notes.push(`Nexus Crisis at ${at?.name ?? 'the Voidspawn'}: ${lord.name} leads the ${ECHOES.name} : their most expensive unit. ${lord.desc}`);
+    if (lord) notes.push(`Nexus Crisis at ${at?.name ?? 'the Voidspawn'}: ${lord.name} leads the ${ECHOES.name}, as their most expensive unit. ${lord.desc}`);
     notes.push(`Destroying ${lord?.name ?? 'the Echo Lord'} is worth +${NEXUS_CRISIS.lordVp} VP. Win: every force earns ${NEXUS_CRISIS.winUs} Umbra Shards, and the force with the most unit XP gets a ${NEXUS_CRISIS.mvpTier} relic.`);
   }
   const event = c && activeEvent(c);
@@ -471,6 +473,21 @@ export function enemyPoints(b: TrackedBattle, side: TrackerSide, c: Campaign | u
   return (loaded || b.points || 0) + reinforced;
 }
 
+/** The biggest army a table plays with until somebody picks a number. */
+export const DEFAULT_POINTS = 1000;
+
+/** Make an AI side's Echo army: the sector's own garrison when it holds one, else a random one of that size. Units with the same name get a letter. */
+export function echoArmy(b: TrackedBattle, side: TrackerSide, c: Campaign | undefined, book: CatalogBook, points: number, rand = Math.random) {
+  const sector = c?.sectors.find((x) => x.id === b.sectorId);
+  const holds = sector && b.attacker && side.team !== b.attacker && aiDefended(sector);
+  const units = holds ? garrison(sector, book, points, garrisonRand(sector, c?.round)) : randomEchoes(book, points, rand);
+  loadUnits(side, /^AI( \d+)?$/.test(side.name) ? ECHOES.name : side.name, units);
+  const names = side.units.map((u) => u.name);
+  side.units.forEach((u, i) => {
+    if (names.filter((n) => n === names[i]).length > 1) u.name = `${names[i]} ${String.fromCharCode(65 + names.slice(0, i).filter((n) => n === names[i]).length)}`;
+  });
+}
+
 /** Another set of sides, keeping the armies already picked: players stay players in order, and so do AI sides. */
 export function reformat(b: TrackedBattle, format: (typeof FORMATS)[number]) {
   const old = { player: b.sides.filter((x) => !x.ai && x.units.length), ai: b.sides.filter((x) => x.ai && x.units.length) };
@@ -497,8 +514,11 @@ export function startProblem(b: TrackedBattle, c: Campaign | undefined, forces: 
   return undefined;
 }
 
-/** The set-up a game night table needs: its sides, points, mission and notes. A Marauder or skirmish table isn't fought over a sector. */
-export function atTable(t: NightTable, id: string, startedAt: string, c: Campaign, forces: Force[], s: Settings, rand = Math.random): TrackedBattle {
+/**
+ * The set-up a game night table needs: its sides, points, mission and notes. A Marauder or skirmish table isn't fought
+ * over a sector. A side whose force the table doesn't name gets one of its faction's, from `mine` (force ids) first.
+ */
+export function atTable(t: NightTable, id: string, startedAt: string, c: Campaign, forces: Force[], s: Settings, rand = Math.random, mine: string[] = []): TrackedBattle {
   const label = t.factions.length > 1 ? '1 v 1' : '1 v AI';
   const b = newBattle(t.mission, id, startedAt, rand, FORMATS.find((f) => f.label === label));
   b.points = t.points;
@@ -506,12 +526,13 @@ export function atTable(t: NightTable, id: string, startedAt: string, c: Campaig
   if (t.sectorId && t.kind !== 'marauder') {
     atSector(b, c, forces, s, t.sectorId, t.factions[0], t.forceIds ?? t.forceId);
     if (t.raid) b.raid = true;
-  } else {
-    t.factions.forEach((factionId, i) => {
-      const theirs = forces.filter((f) => f.nexus?.factionId === factionId);
-      const side = b.sides.filter((x) => !x.ai)[i];
-      if (side && theirs.length === 1) loadForce(side, theirs[0], undefined, s, c);
-    });
+  }
+  for (const side of b.sides) {
+    if (side.ai || side.forceId) continue;
+    const factionId = t.factions[side.team === b.sides[0].team ? 0 : 1];
+    const theirs = forces.filter((f) => f.nexus?.factionId === factionId && f.units.some((u) => u.status === 'active') && !b.sides.some((x) => x.forceId === f.id));
+    const pick = theirs.find((f) => mine.includes(f.id)) ?? theirs[0];
+    if (pick) loadForce(side, pick, undefined, s, c);
   }
   const ai = b.sides.find((x) => x.ai);
   if (ai && t.foe) ai.name = t.foe;
@@ -527,7 +548,7 @@ export type SectorGame = { event: Omit<CampaignEvent, 'id' | 'date'> } | { probl
  * Undefined when the battle isn't fought over a sector. The defender is the team holding the sector, if one does.
  */
 export function sectorGame(b: TrackedBattle, c: Campaign | undefined, forces: Force[]): SectorGame | undefined {
-  if (!c || !b.sectorId) return undefined;
+  if (!c || !b.sectorId || b.practice) return undefined;
   const sector = c.sectors.find((s) => s.id === b.sectorId);
   if (!sector) return { problem: 'The sector fought over is no longer in the campaign.' };
   if (!b.attacker) return { problem: 'Pick the attacking team under Setup to update the Nexus map.' };
@@ -580,7 +601,7 @@ export function mvpForce(b: TrackedBattle): string | undefined {
 
 /** How a Crisis battle went, and its campaign log entry. A draw doesn't stop the Lord: only a win counts. */
 export function crisisGame(b: TrackedBattle, c: Campaign | undefined, forces: Force[]) {
-  if (!c || !b.crisis || c.crisis?.round !== b.crisis) return undefined;
+  if (!c || !b.crisis || b.practice || c.crisis?.round !== b.crisis) return undefined;
   const w = winner(b);
   const won = w !== 'draw' && membersOf(b, w).every((x) => !x.ai);
   const sc = score(b);
