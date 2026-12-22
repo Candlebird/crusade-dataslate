@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { WarWord } from './WarWord';
 import { nowIso, uid } from '../model/factory';
 import { useStore } from '../model/store';
 import { readImageAsDataUrl } from '../model/io';
@@ -664,7 +665,7 @@ function SectorView({ c, s, sight, gm, viewer, setC, onEdit, onRecord }: {
         <p className="small" data-tip={g.unit.notes}>
           <span className={`tag${g.tier === 'Legendary' ? ' gold' : g.tier === 'Rare' ? ' red' : ''}`}><Icon name="g:warlord-helmet" /> {g.tier} guardian</span>{' '}
           <b>{g.name}</b>, a {g.unit.unitType} ({g.unit.points} pts) with doubled Tough{g.unit.relics[0] ? <>, carrying <b>{g.unit.relics[0].name}</b></> : ''}.
-          {' '}It leads the garrison{ratingFor(s, viewer, c) !== undefined ? <>: <b>{ratingFor(s, viewer, c)} Supply</b> in all</> : ''}. Slay it with a Hero and roll {GUARDIANS.stealRoll}+ to take its relic.
+          {' '}It leads the <WarWord say="Garrison">garrison</WarWord>{ratingFor(s, viewer, c) !== undefined ? <>: <b>{ratingFor(s, viewer, c)} Supply</b> in all</> : ''}. Slay it with a Hero and roll {GUARDIANS.stealRoll}+ to take its relic.
           {gm && (
             <>{' '}<button className="small" data-tip="GM: take the guardian (and its relic) off this sector. It won't get a new one at round end" onClick={() => {
               if (!confirmAction(`Remove ${g.name} from ${s.name}? Its relic goes with it, and the sector won't roll for a new guardian.`)) return;
@@ -854,7 +855,7 @@ function DetachmentsHere({ c, s, forces, gm, setC }: { c: Campaign; s: Sector; f
     <div className="small">
       {here.length > 0 && (
         <p style={{ margin: '0.4rem 0' }}>
-          <b>Detachments here:</b>{' '}
+          <b><WarWord say="Detachment">Detachments</WarWord> here:</b>{' '}
           {here.map((f) => (
             <span key={f.id} className="tag" style={{ borderColor: factionColor(c, f.nexus?.factionId) }}>
               {emblemLayers(f.emblem) ? <EmblemBadge emblem={f.emblem} size={14} /> : <Icon name="g:barbute" />} {detachmentName(c, forces, f)}

@@ -2435,3 +2435,6 @@ button.shop-item .grow { display: flex; flex-direction: column; }
   .tag-editor .tag button::after { content: ''; position: absolute; inset: -0.7rem -0.5rem; }
   .tag-editor .tag-add { min-height: 2.25rem; padding-inline: 0.7rem; }
 }
+
+/* Item 44: a war word that explains itself on hover or tap. */
+.war-word { text-decoration: underline dotted; text-underline-offset: 0.18em; cursor: help; }
