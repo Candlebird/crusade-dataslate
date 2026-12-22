@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useClashes } from '../cloud/clashes';
 import { useCloud } from '../cloud/CloudSync';
+import { ClashModal } from '../cloud/SyncLine';
 import { nowIso } from '../model/factory';
 import { restoreCampaign } from '../model/restore';
 import { downloadSafetyCopy, keepSafetyCopy, listSafetyCopies, safetyCopyCampaign, type SafetyCopy } from '../model/safetyCopies';
@@ -17,14 +19,17 @@ export default function FixMistake({ c }: { c: Campaign }) {
   const { state, update } = useStore();
   const cloud = useCloud();
   const { online, current, revealed, declared } = useSealedOrders(c);
-  const [copies, setCopies] = useState<(SafetyCopy & { was: Campaign })[]>();
+  /** `was` is missing when that copy can't be read; it can still be downloaded. */
+  const [copies, setCopies] = useState<(SafetyCopy & { was?: Campaign })[]>();
+  const kept = useClashes(cloud.email ?? null);
+  const [choosing, setChoosing] = useState(false);
   const [why, setWhy] = useState<string[]>([]);
   const round = currentRound(c);
 
   const load = useCallback(async () => {
     try {
       const list = await listSafetyCopies();
-      setCopies(await Promise.all(list.map(async (x) => ({ ...x, was: await safetyCopyCampaign(x.id) }))));
+      setCopies(await Promise.all(list.map(async (x) => ({ ...x, was: await safetyCopyCampaign(x.id).catch(() => undefined) }))));
     } catch (err) {
       console.error('Could not read the safety copies', err);
       setCopies([]);
@@ -38,8 +43,8 @@ export default function FixMistake({ c }: { c: Campaign }) {
   }, [load, round]);
 
   if (cloud.email && !cloud.isGm) return null;
-  const own = copies?.filter((x) => x.was.id === c.id) ?? [];
-  const last = copies && roundEndCopy(c, copies.map((x) => ({ ...x, campaign: x.was, name: x.campaign })));
+  const own = copies?.filter((x) => !x.was || x.was.id === c.id) ?? [];
+  const last = copies && roundEndCopy(c, copies.flatMap(({ was, ...x }) => (was ? [{ ...x, campaign: was, name: x.campaign }] : [])));
 
   /** Keeps a copy of things as they are, so going back can itself be taken back. */
   const keepNow = async () => {
@@ -87,16 +92,24 @@ export default function FixMistake({ c }: { c: Campaign }) {
       <ul className="fix-copies">
         {own.map((x) => (
           <li key={x.id}>
-            <span className="grow">Round {x.round} <span className="muted small">{when(x.at)}</span></span>
+            <span className="grow">Round {x.round} <span className="muted small">{when(x.at)}{!x.was && ', damaged: it can only be downloaded'}</span></span>
             <button className="small tap" onClick={() => downloadSafetyCopy(x).catch(() => toast('That copy could not be read.', 'error'))}>Download</button>
-            <button className="small tap" onClick={async () => {
-              if (!confirmAction(`Put the campaign back to round ${x.round}, as it was ${when(x.at)}? Everything recorded in the campaign since then goes, for everyone. A copy of things as they are now is kept first.`)) return;
+            {x.was && <button className="small tap" onClick={async () => {
+              if (!x.was || !confirmAction(`Put the campaign back to round ${x.round}, as it was ${when(x.at)}? Everything recorded in the campaign since then goes, for everyone. A copy of things as they are now is kept first.`)) return;
               if (await restore(x.was)) toast(`The campaign is back to the copy from ${when(x.at)}.`);
-            }}>Restore</button>
+            }}>Restore</button>}
           </li>
         ))}
       </ul>
       <button onClick={async () => { if (await keepNow()) { await load(); toast('Safety copy kept.'); } }}>Save a safety copy now</button>
+      {kept.length > 0 && (
+        <>
+          <h4>Changes that were not taken</h4>
+          <p className="muted small">Your changes that the campaign did not accept, or that clashed with a newer one. They stay on this device until you choose.</p>
+          <button onClick={() => setChoosing(true)}>Look at {kept.length === 1 ? 'the change' : `the ${kept.length} changes`}</button>
+        </>
+      )}
+      {choosing && kept.length > 0 && cloud.email && <ClashModal me={cloud.email} clashes={kept} onClose={() => setChoosing(false)} />}
     </Panel>
   );
 }

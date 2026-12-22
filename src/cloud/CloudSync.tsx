@@ -2,12 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useStore } from '../model/store';
 import { toast } from '../components/ui';
 import { emailHash, GM_HASH, isGmEmail } from './config';
-import { addClash, docOf } from './clashes';
+import { addClash, docOf, docTitle, keptWhenRefused } from './clashes';
 import { applyDoc, CAMPAIGN_PATH, COLLECTIONS, fromCloudJson, imageRefs, localDocs, MISSIONS_PATH, toCloudJson } from './docs';
 import { mergeJson } from './mergeForce';
 import { mayDeleteDoc } from './mayDelete';
 import { personName } from './names';
-import { basesWriter, readBases } from './savedBases';
+import { basesWriter, readBases, readRefused, writeRefused } from './savedBases';
 import { mergeCampaignJson } from './mergeCampaign';
 import { SyncEngine } from './sync';
 import { fixArrived, gmMayWrite, onGmFix, unsentFixes } from '../model/gmFix';
@@ -288,6 +288,14 @@ export function CloudProvider({ children }: { children: ReactNode }) {
         clash: (path, kept) => {
           if (!stopped) keepClash(path, [], JSON.parse(kept));
         },
+        overwrote: (path, kept, from) => {
+          // Runs and zone battles in progress just go on from the newest one.
+          if (stopped || !keptWhenRefused(path)) return;
+          const doc = JSON.parse(kept) as unknown;
+          const full = fromCloudJson(kept, images);
+          addClash(me, { path, where: [], kept: full, at: new Date().toISOString(), name: docTitle(path, doc), refused: true, ...(from === undefined || path !== CAMPAIGN_PATH ? {} : { base: from }) }, doc);
+        },
+        saveRefused: (refused) => writeRefused(me, refused),
         saveBases: (bases) => {
           if (!stopped) keepBases(bases);
         },
@@ -319,6 +327,7 @@ export function CloudProvider({ children }: { children: ReactNode }) {
       Date.now,
       base?.email === me ? { [CAMPAIGN_PATH]: base.json } : {},
       saved,
+      readRefused(me),
     );
 
     let timer: number | undefined;

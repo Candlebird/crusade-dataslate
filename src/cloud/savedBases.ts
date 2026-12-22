@@ -37,3 +37,41 @@ export function basesWriter(email: string, had: Record<string, SavedBase>, first
     }
   };
 }
+
+const refusedKey = (email: string) => `crusade-dataslate:refused:${email}`;
+
+/** Fingerprints of the changes the cloud refused (cloud/sync.ts saveRefused). */
+export function readRefused(email: string): Record<string, string> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(refusedKey(email)) ?? '{}');
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v as Record<string, string>).filter(([, h]) => typeof h === 'string'));
+  } catch {
+    return {};
+  }
+}
+
+export function writeRefused(email: string, refused: Record<string, string>): void {
+  try {
+    if (Object.keys(refused).length) localStorage.setItem(refusedKey(email), JSON.stringify(refused));
+    else localStorage.removeItem(refusedKey(email));
+  } catch {
+    // Only used to know a refused change again on the next visit.
+  }
+}
+
+/**
+ * These forces lost something when the save was read (model/loadState.ts), so what is missing from them was not removed
+ * by the player and must not be removed for everyone. Without an agreed copy to measure from, the sync uses the
+ * cloud's copy and keeps this one as a choice.
+ */
+export function distrustForces(forces: { id: string; owner?: string }[]): void {
+  for (const { id, owner } of forces) {
+    if (!owner) continue;
+    try {
+      localStorage.setItem(key(owner), JSON.stringify({ ...readBases(owner), [`forces/${id}`]: { h: 'damaged' } }));
+    } catch {
+      // Storage is full or blocked: the cloud's copy is still the one used (it counts as the later one).
+    }
+  }
+}
