@@ -49,7 +49,7 @@ h1 { font-family: var(--serif); font-size: 1.75rem; letter-spacing: 0.02em; }
 h2 { font-size: 1.3rem; }
 h3 { font-size: 1.1rem; }
 
-.app { display: flex; flex-direction: column; min-height: 100vh; }
+.app { display: flex; flex-direction: column; min-height: calc(100vh - var(--candlebird-bar, 0px)); }
 
 .topbar {
   display: flex;
@@ -594,6 +594,7 @@ tr.unpicked td { opacity: 0.6; }
 
 @media print {
   @page { margin: 10mm; }
+  :root { --candlebird-bar: 0px !important; } /* the shared Candlebird bar is not printed */
   body { background: #fff; }
   .topbar, .places, .footer, .no-print, .toast { display: none !important; }
   .content { max-width: none; padding: 0; }
