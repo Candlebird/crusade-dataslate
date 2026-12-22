@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '../model/store';
 import { uid } from '../model/factory';
 import type { Force, Unit } from '../model/types';
@@ -9,7 +10,7 @@ import { unitName } from '../rules/battle';
 import { isRunaway, supplyBuysThisRound, supplyGain, supplyRpCost } from '../rules/runaway';
 import { capped, roomFor } from '../rules/fieldCap';
 import { currentRound } from '../rules/nexus';
-import { Modal, RelicOption, toast } from './ui';
+import { RelicOption, toast } from './ui';
 import { localDate } from '../model/date';
 import { Icon } from './Icon';
 
@@ -44,7 +45,7 @@ export function RequisitionList({ force, onPick }: { force: Force; onPick: (r: R
   return (
     <>
       {REQUISITIONS.map((r) => (
-        <button type="button" key={r.name} className={`shop-item${priceOf(r) > rp && !credits(RELIC_TIER[r.name]) ? ' disabled' : ''}`} onClick={() => onPick(r)}>
+        <button type="button" key={r.name} data-buy={r.name} className={`shop-item${priceOf(r) > rp && !credits(RELIC_TIER[r.name]) ? ' disabled' : ''}`} onClick={() => onPick(r)}>
           <span className="cost">{credits(RELIC_TIER[r.name]) ? `${credits(RELIC_TIER[r.name])} forged` : `${priceOf(r)} RP`}</span>
           <span className="grow">
             <b>{r.name}</b>
@@ -56,8 +57,8 @@ export function RequisitionList({ force, onPick }: { force: Force; onPick: (r: R
   );
 }
 
-/** One requisition: what you get, who gets it, and Buy. */
-export default function RequisitionForm({ force, req: sel, onBack, onClose }: { force: Force; req: Requisition; onBack: () => void; onClose: () => void }) {
+/** One requisition: what you get, who gets it, and Buy. Shown inside the Spend window, whose footer is `foot`. */
+export default function RequisitionForm({ force, req: sel, onBack, foot }: { force: Force; req: Requisition; onBack: () => void; foot: HTMLElement | null }) {
   const { state, updateForce, rp, credits, priceOf, nextSupply, describe } = useRequisition(force);
   const [unitId, setUnitId] = useState('');
   const [choice, setChoice] = useState('');
@@ -140,13 +141,15 @@ export default function RequisitionForm({ force, req: sel, onBack, onClose }: { 
       if (u && mutate) mutate(u);
     });
     setResult(outcome);
+    // A clean form, so what is wrong with buying the same thing again doesn't read as this buy failing.
+    setUnitId('');
     setChoice('');
+    setNote('');
     toast(outcome);
   };
 
   return (
-    <Modal title={sel.name} onClose={onClose}
-      footer={<><span className="muted small grow">{why ?? warning}</span><button onClick={onBack}>Back</button><button className="primary" disabled={!!why} onClick={buy}>{free ? 'Pick your free relic' : `Buy (${cost} RP)`}</button></>}>
+    <>
       <div className="fields">
         <dl className="spend-get span-all">
           <dt>You get</dt><dd>{describe(sel)}</dd>
@@ -157,7 +160,7 @@ export default function RequisitionForm({ force, req: sel, onBack, onClose }: { 
         {sel.name !== 'Increase Supply' && (
             <label className="field span-all">
               Unit{NEEDS_UNIT.has(sel.name) ? '' : ' (optional)'}
-              <select value={unitId} onChange={(e) => { setUnitId(e.target.value); setChoice(''); }}>
+              <select value={unitId} onChange={(e) => { setUnitId(e.target.value); setChoice(''); setResult(null); }}>
                 <option value="">choose…</option>
                 {units.map((u) => { const no = reasonFor(u); return <option key={u.id} value={u.id} disabled={!!no}>{unitName(u)} ({xpShown(u.xp)} XP){no ? `: ${no}` : ''}</option>; })}
               </select>
@@ -184,8 +187,9 @@ export default function RequisitionForm({ force, req: sel, onBack, onClose }: { 
           {!NEEDS_UNIT.has(sel.name) && sel.name !== 'Increase Supply' && (
             <label className="field span-all">Note<input value={note} placeholder="What changed" onChange={(e) => setNote(e.target.value)} /></label>
           )}
-          {result && <div className="span-all panel" style={{ margin: 0 }}><Icon name="l:check" /> {result}</div>}
+          {result && <div className="span-all panel" style={{ margin: 0 }} role="status"><Icon name="l:check" /> {result}</div>}
       </div>
-    </Modal>
+      {foot && createPortal(<><span className="muted small grow">{result ? '' : why ?? warning}</span><button onClick={onBack}>Back</button><button className="primary" disabled={!!why} onClick={buy}>{free ? 'Pick your free relic' : `Buy (${cost} RP)`}</button></>, foot)}
+    </>
   );
 }

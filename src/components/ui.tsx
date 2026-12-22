@@ -7,16 +7,18 @@ import { TOASTS_SHOWN, addToast, makeToast, type ToastMsg, type ToastOptions } f
 import { useDialog } from './useDialog';
 
 /** A window over the page. Focus moves in and comes back on close, Escape closes only the top one, and the footer stays in reach while the body scrolls. */
-export function Modal({ title, onClose, children, footer, wide }: {
+export function Modal({ title, onClose, onEscape, children, footer, wide }: {
   title: ReactNode;
   onClose: () => void;
+  /** What Escape does instead of closing, such as going back a step inside the window. */
+  onEscape?: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  useDialog(box, onClose);
+  useDialog(box, onEscape ?? onClose);
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className="modal" style={wide ? { maxWidth: 980 } : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
