@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { useCloud } from '../../cloud/CloudSync';
-import { GM_EMAIL } from '../../cloud/config';
 import { nowIso, uid } from '../../model/factory';
 import { useStore } from '../../model/store';
 import {
@@ -32,9 +31,8 @@ export function BlueprintEditor() {
 
   const run = useMemo(() => planRun(shown?.spots ?? []), [shown?.spots]);
   const length = useMemo(() => (shown ? Math.round(mazeLength(shown.spots)) : 0), [shown?.spots]);
-  /** A player's name for an email: their name in the group, else the part before the @. */
-  const who = (email: string) =>
-    cloud.members.find((m) => m.email === email)?.name || (email === GM_EMAIL ? 'the GM' : email.split('@')[0]);
+  /** What to call the player who shared it. */
+  const who = cloud.nameOf;
   const base = useMemo(() => Math.round(openLength()), []);
 
   const save = (id: string, change: (b: Blueprint) => void) =>

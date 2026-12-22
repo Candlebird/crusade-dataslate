@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../model/store';
+import { useCloud } from '../cloud/CloudSync';
 import { CORE_RULES_URL, bookApiUrl, bookPageUrl, fetchBook, fetchCoreRules, parseBookUid, proxyOf } from '../armyforge/book';
 import { interpretJson } from '../model/io';
 import { href } from '../route';
@@ -17,6 +18,7 @@ import { KNOWN_ALIASES, auditBook, type AuditStatus } from '../rules/oprRules';
 
 export default function BooksPage() {
   const { state, update, addBook } = useStore();
+  const cloud = useCloud();
   const importFiles = useImporter();
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -151,7 +153,7 @@ export default function BooksPage() {
               // The book opens below the list: bring it into view, or a long list hides that anything happened.
               if (opening) setTimeout(() => document.getElementById('book-browser')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
             }}>{openId === b.uid ? 'Hide' : 'Browse'}</button>
-            {b.uid !== ECHOES_BOOK && <button
+            {b.uid !== ECHOES_BOOK && cloud.mayDelete(`books/${b.uid}`) && <button
               className="ghost icon"
               aria-label={`Remove ${b.name}`}
               onClick={() => {

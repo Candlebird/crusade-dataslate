@@ -1,4 +1,5 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
+import { lazyPage } from './lazyPage';
 import { useStore } from '../model/store';
 import { useCloud } from '../cloud/CloudSync';
 import { nowIso } from '../model/factory';
@@ -10,7 +11,7 @@ import type { TrackedBattle } from '../rules/tracker';
 import { Modal } from './ui';
 import { Icon } from './Icon';
 
-const ZoneBattleModal = lazy(() => import('./ZoneBattleModal'));
+const ZoneBattleModal = lazyPage(() => import('./ZoneBattleModal'));
 
 // Starting and resuming a zone battle: pick how it's played, then the battle itself. It's saved (and synced) after
 // every step, so closing it, or picking it up on another device, loses nothing.

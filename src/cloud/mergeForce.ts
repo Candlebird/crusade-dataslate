@@ -1,0 +1,212 @@
+/**
+ * Combining changes made to one document on two devices (a force played on the phone and the PC), as plain logic.
+ *
+ * Three copies are compared: `base` (the last one both agreed on), `mine` and `theirs` (the server's now). Changes to
+ * different parts are both kept. Where both changed the same part, the server's stays in use and this device's is
+ * returned as a clash, for the owner to choose (cloud/clashes.ts). Nothing is dropped without saying so.
+ */
+import { same } from './mergeCampaign';
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** A part both sides changed. `where` is the way to it ('' = the whole document); `kept` is this device's version. */
+export interface Clash {
+  where: string[];
+  kept: unknown;
+}
+
+export interface Merge {
+  value: unknown;
+  clashes: Clash[];
+}
+
+/** Running totals: both sides' gains (and costs) count. */
+const SUMS = new Set([
+  'xp', 'battles', 'wins', 'umbraShards', 'traitTokens', 'kills', 'runs', 'lords', 'mvps', 'met', 'slain', 'shard', 'bosses',
+  'sieges', 'renown', 'total', 'laurels', 'count', 'n',
+]);
+/** Records and "done up to" marks: the higher one is right. */
+const HIGHEST = new Set([
+  'updatedAt', 'best', 'clean', 'crafted', 'vet', 'open', 'endless', 'trainingBest', 'sortieBest', 'tier', 'ascension', 'featsV',
+  'rulesVersion', 'claimedRound', 'patrolRound', 'reorganisedRound', 'mark', 'score', 'last',
+]);
+/** Records whose every number is a total, or a best. */
+const SUM_MAPS = new Set(['kills', 'bled', 'nemesis', 'shardNemesis']);
+const HIGHEST_MAPS = new Set(['trainingBests']);
+
+/** Lists of things paid once each. The same one paid on both devices would pay twice if both sides' gains counted. */
+const PAID_LISTS: string[][] = [['siegePaid'], ['nexus', 'duelsPaid'], ['nexus', 'journalsPaid'], ['nexus', 'garrisonsPaid']];
+const at = (v: unknown, path: string[]): unknown => path.reduce<unknown>((o, k) => (isObj(o) ? o[k] : undefined), v);
+const strings = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : []);
+
+/** Did both devices collect the same once-only reward since they last agreed? */
+export function paidTwice(base: unknown, mine: unknown, theirs: unknown): boolean {
+  for (const p of PAID_LISTS) {
+    const had = new Set(strings(at(base, p)));
+    const other = new Set(strings(at(theirs, p)));
+    if (strings(at(mine, p)).some((x) => !had.has(x) && other.has(x))) return true;
+  }
+  const claimed = ['nexus', 'claimedRound'];
+  const [b, m, t] = [at(base, claimed), at(mine, claimed), at(theirs, claimed)];
+  if (m !== undefined && m !== b && t !== b) return true;
+  const feats = (v: unknown) => Object.keys((at(v, ['feats']) as Obj | undefined) ?? {});
+  const had = new Set(feats(base));
+  const other = new Set(feats(theirs));
+  if (feats(mine).some((x) => !had.has(x) && other.has(x))) return true;
+  const repeats = (v: unknown) => (at(v, ['featRepeats']) ?? {}) as Record<string, { key?: string; n?: number }>;
+  const [rb, rm, rt] = [repeats(base), repeats(mine), repeats(theirs)];
+  return Object.keys(rm).some((k) => rt[k] && rm[k].key === rt[k].key && !same(rm[k], rb[k]) && !same(rt[k], rb[k]));
+}
+
+/** What a list's items are told apart by: their id. Undefined when they have none. */
+function idsOf(...lists: unknown[][]): ((v: unknown) => string) | undefined {
+  const all = lists.flat();
+  if (!all.length) return undefined;
+  for (const key of ['id', 'uid']) {
+    if (all.every((v) => isObj(v) && typeof v[key] === 'string') && lists.every((l) => new Set(l.map((v) => (v as Obj)[key])).size === l.length)) {
+      return (v) => (v as Obj)[key] as string;
+    }
+  }
+  return undefined;
+}
+
+/** Items of `next` in the order of `theirs`; my new ones go to the front or the back, as I had them. */
+function mergeById(base: unknown[], mine: unknown[], theirs: unknown[], id: (v: unknown) => string, where: string[], out: Clash[]): unknown[] {
+  const b = new Map(base.map((v) => [id(v), v]));
+  const m = new Map(mine.map((v) => [id(v), v]));
+  const t = new Map(theirs.map((v) => [id(v), v]));
+  const pick = (k: string): unknown => {
+    const [vb, vm, vt] = [b.get(k), m.get(k), t.get(k)];
+    if (vm !== undefined && vt !== undefined) return merge(vb, vm, vt, [...where, `#${k}`], out);
+    const left = vm ?? vt;
+    // On one side only: new there, or removed on the other. Removed counts, unless this side changed it since.
+    return vb === undefined || !same(left, vb) ? left : undefined;
+  };
+  const shared = (l: unknown[]) => l.map(id).filter((k) => b.has(k) && m.has(k) && t.has(k));
+  // Only I moved things about: my order stands.
+  const mineFirst = !same(shared(mine), shared(base)) && same(shared(theirs), shared(base));
+  const [lead, rest] = mineFirst ? [mine, theirs] : [theirs, mine];
+  const order = lead.map(id);
+  const known = new Set(order);
+  const front: string[] = [];
+  let seen = false;
+  for (const v of rest) {
+    const k = id(v);
+    if (known.has(k)) seen = true;
+    else if (seen || !order.length) order.push(k);
+    else front.push(k);
+  }
+  return [...front, ...order].map(pick).filter((v) => v !== undefined);
+}
+
+/** Lists without ids: what each side added and removed. Undefined when both rewrote the same item. */
+function mergeItems(base: unknown[], mine: unknown[], theirs: unknown[]): unknown[] | undefined {
+  const minus = (a: unknown[], b: unknown[]) => {
+    const left = [...b];
+    return a.filter((v) => {
+      const i = left.findIndex((x) => same(x, v));
+      if (i >= 0) left.splice(i, 1);
+      return i < 0;
+    });
+  };
+  const gone = minus(base, mine);
+  const added = minus(mine, base);
+  const theirGone = minus(base, theirs);
+  const theirAdded = minus(theirs, base);
+  const bothGone = gone.length - minus(gone, theirGone).length;
+  if (bothGone && added.length && theirAdded.length && !same(added, theirAdded)) return undefined;
+  const out = minus(theirs, minus(gone, theirGone));
+  // The same thing added on both sides (a tag, a trait) is there once.
+  const extra = minus(added, theirAdded);
+  const front = extra.length > 0 && mine.length > 0 && same(mine[0], extra[0]) && base.length > 0;
+  return front ? [...extra, ...out] : [...out, ...extra];
+}
+
+/** What a passing record belongs to ("this round's used units", "this week's best"). */
+const period = (v: Obj): string | number | undefined => (v.round ?? v.week ?? v.key) as string | number | undefined;
+
+const totals = (where: string[]) => SUM_MAPS.has(where[where.length - 2] ?? '') || SUMS.has(where[where.length - 1] ?? '');
+
+function merge(base: unknown, mine: unknown, theirs: unknown, where: string[], out: Clash[]): unknown {
+  if (same(mine, base)) return theirs;
+  if (same(theirs, base)) return mine;
+  // The same new thing on both sides is one thing. Totals inside something both had still count both gains.
+  if (same(mine, theirs) && (base === undefined || (!isObj(mine) && !Array.isArray(mine) && !totals(where)))) return theirs;
+  const key = where[where.length - 1] ?? '';
+  const parent = where[where.length - 2] ?? '';
+  if (isObj(mine) && isObj(theirs)) {
+    const [pm, pt] = [period(mine), period(theirs)];
+    // Different rounds or weeks: the later one replaces the earlier.
+    if (where.length && !key.startsWith('#') && pm !== undefined && pt !== undefined && pm !== pt) return pm > pt ? mine : theirs;
+    const b = isObj(base) && period(base) === pm ? base : isObj(base) && pm === undefined ? base : {};
+    const next: Obj = {};
+    for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+      const v = merge(b[k], mine[k], theirs[k], [...where, k], out);
+      if (v !== undefined) next[k] = v;
+    }
+    return next;
+  }
+  if (Array.isArray(mine) && Array.isArray(theirs)) {
+    const b = Array.isArray(base) ? base : [];
+    const id = idsOf(b, mine, theirs);
+    if (id) return mergeById(b, mine, theirs, id, where, out);
+    const items = mergeItems(b, mine, theirs);
+    if (items) return items;
+  }
+  if (typeof mine === 'number' && typeof theirs === 'number') {
+    const n = typeof base === 'number' ? base : 0;
+    if (totals(where)) return mine + theirs - n;
+    if (HIGHEST_MAPS.has(parent)) return Math.max(mine, theirs);
+  }
+  if (HIGHEST.has(key) && typeof mine === typeof theirs && mine !== undefined) return (mine as string) > (theirs as string) ? mine : theirs;
+  // Removed on one side, changed on the other: the change is the one worth keeping.
+  if (theirs === undefined) return mine;
+  if (mine === undefined) return theirs;
+  out.push({ where, kept: mine });
+  return theirs;
+}
+
+/** Any total that both sides' spending took below nothing. */
+const overspent = (v: unknown) => isObj(v) && typeof v.umbraShards === 'number' && v.umbraShards < 0;
+
+export function mergeDocs(base: unknown, mine: unknown, theirs: unknown): Merge {
+  if (same(mine, theirs)) return { value: theirs, clashes: [] };
+  // Counting both would pay (or spend) twice: the server's version stays, and mine is kept whole to choose from.
+  if (paidTwice(base, mine, theirs)) return { value: theirs, clashes: [{ where: [], kept: mine }] };
+  const clashes: Clash[] = [];
+  const value = merge(base, mine, theirs, [], clashes);
+  if (overspent(value) && !overspent(mine) && !overspent(theirs)) return { value: theirs, clashes: [{ where: [], kept: mine }] };
+  return { value, clashes };
+}
+
+export function mergeJson(base: string, mine: string, theirs: string): { json: string; clashes: Clash[] } {
+  const { value, clashes } = mergeDocs(JSON.parse(base), JSON.parse(mine), JSON.parse(theirs));
+  return { json: JSON.stringify(value), clashes };
+}
+
+/** Put a kept version in its place in `doc`. False when that part is gone. */
+export function putBack(doc: unknown, where: string[], kept: unknown): boolean {
+  let o: unknown = doc;
+  for (const [i, k] of where.entries()) {
+    const last = i === where.length - 1;
+    if (k.startsWith('#') && Array.isArray(o)) {
+      const j = o.findIndex((v) => isObj(v) && (v.id === k.slice(1) || v.uid === k.slice(1)));
+      if (j < 0) return false;
+      if (last) o[j] = kept;
+      o = o[j];
+    } else if (isObj(o)) {
+      if (last) o[k] = kept;
+      o = o[k];
+    } else return false;
+  }
+  return where.length > 0;
+}
+
+/** The part of `doc` at `where`. */
+export function partAt(doc: unknown, where: string[]): unknown {
+  return where.reduce<unknown>((o, k) => {
+    if (k.startsWith('#') && Array.isArray(o)) return o.find((v) => isObj(v) && (v.id === k.slice(1) || v.uid === k.slice(1)));
+    return isObj(o) ? o[k] : undefined;
+  }, doc);
+}

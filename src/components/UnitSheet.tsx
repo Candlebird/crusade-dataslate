@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../model/store';
 import { useCloud } from '../cloud/CloudSync';
+import { capital } from '../cloud/names';
 import { uid } from '../model/factory';
 import type { Unit, UnitStatus, Weapon } from '../model/types';
 import {
@@ -53,7 +54,7 @@ import { ForceImage } from './ForceView';
 import TablePicker, { type PickEntry, type PickGroup, type Picked } from './TablePicker';
 import { traitMark } from './marks';
 import { Issues, Panel, Stepper, TextArea, TextField, XpBar, toast } from './ui';
-import { EditModeButton, EditModeNotice, Fixed, useEditMode } from './editMode';
+import { EditModeButton, EditModeNotice, Fixed, TheirForceNotice, useEditMode, useTheirs } from './editMode';
 import { localDate } from '../model/date';
 import { scarText, statusNote, traitDesc, weaponTraitDesc, xpNextText } from '../model/unitSheet';
 import { Icon } from './Icon';
@@ -83,7 +84,7 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
   const u = f?.units.find((x) => x.id === unitId);
   const { edit } = useEditMode(f);
   const cloud = useCloud();
-  const theirs = !!f && !!cloud.email && !!f.owner && f.owner !== cloud.email;
+  const theirs = useTheirs(f);
   if (!f || !u) return <div className="panel empty">Unit not found. <a href={href.forces()}>Back to forces</a></div>;
 
   const set = (fn: (d: Unit) => void) => updateUnit(f.id, u.id, fn);
@@ -225,7 +226,7 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
               onChange={(e) => set((d) => void (d.portrait = e))}>
               <p className="muted small" style={{ margin: 0 }}>
                 Stands for the unit in Training and on a Sortie. Background and middle come from the force's emblem.
-                {theirs ? ` Only ${f.owner} can change it.` : ' Pick the top layer here.'}
+                {theirs ? ` Only ${cloud.nameOf(f.owner)} can change it.` : ' Pick the top layer here.'}
               </p>
             </EmblemButton>
             {u.name || u.unitType || 'Unnamed unit'}</h1>
@@ -272,9 +273,10 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
         </div>
       )}
 
+      {!theirs && <TheirForceNotice f={f} />}
       {theirs && (
         <div className="panel notice">
-          <b>{f.owner}</b>'s unit. You can view it, but only they can change it{pending > 0 && ` (it has ${pending} upgrade${pending > 1 ? 's' : ''} to pick)`}.
+          <b>{capital(cloud.nameOf(f.owner))}</b>'s unit. You can view it, but only they can change it{pending > 0 && ` (it has ${pending} upgrade${pending > 1 ? 's' : ''} to pick)`}.
         </div>
       )}
 

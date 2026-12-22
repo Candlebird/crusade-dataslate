@@ -29,7 +29,7 @@ import { listTotals, newList } from '../rules/lists';
 import { matchesTags, tagsIn, unitTags } from '../model/tags';
 import { TagFilter, UnitTags, WornTag } from './Tags';
 import { Panel, Stepper, TextArea, TextField, XpBar, confirmAction, toast } from './ui';
-import { EditModeButton, EditModeNotice, Fixed, isTheirs, useEditMode } from './editMode';
+import { EditModeButton, EditModeNotice, Fixed, isTheirs, TheirForceNotice, useEditMode, useTheirs } from './editMode';
 import { localDate } from '../model/date';
 import { EmblemButton } from './Emblem';
 import { defaultEmblem, emblemLayers } from '../model/emblem';
@@ -48,16 +48,16 @@ function TransferForce({ f }: { f: Force }) {
   return (
     <div className="row" style={{ marginBottom: '0.75rem' }}>
       <select value={to} onChange={(e) => setTo(e.target.value)}>
-        {others.map((e) => <option key={e} value={e}>{e}</option>)}
+        {others.map((e) => <option key={e} value={e}>{cloud.nameOf(e)}</option>)}
       </select>
       <button
         disabled={busy || cloud.status !== 'synced'}
         onClick={async () => {
-          if (!window.confirm(`Hand "${f.name}" over to ${to}? They become its owner and you can only view it.`)) return;
+          if (!window.confirm(`Hand "${f.name}" over to ${cloud.nameOf(to)}? They become its owner and you can only view it.`)) return;
           setBusy(true);
           try {
             await cloud.transfer(f.id, to);
-            toast(`${f.name} now belongs to ${to}.`);
+            toast(`${f.name} now belongs to ${cloud.nameOf(to)}.`);
           } catch (err) {
             toast(`Couldn't hand it over: ${err instanceof Error ? err.message : String(err)}`, 'error');
           } finally {
@@ -86,9 +86,11 @@ export default function ForceView({ forceId }: { forceId: string }) {
   const f = state.forces.find((x) => x.id === forceId);
   const { edit } = useEditMode(f);
   const { waiting } = useWaiting();
-  const theirs = !!f && !!cloud.email && !!f.owner && f.owner !== cloud.email;
+  const theirs = useTheirs(f);
+  /** Another player's, even while the GM is fixing it: its rewards, games and ownership stay theirs. */
+  const other = isTheirs(f, cloud.email);
   // A force without an emblem (an old save or an imported file) gets its default one, so it shows on the Nexus Map too.
-  const needsEmblem = !!f && !theirs && !emblemLayers(f.emblem);
+  const needsEmblem = !!f && !other && !emblemLayers(f.emblem);
   useEffect(() => {
     if (needsEmblem) updateForce(forceId, (d) => void (d.emblem = defaultEmblem(forceId)));
   }, [needsEmblem, forceId, updateForce]);
@@ -110,14 +112,14 @@ export default function ForceView({ forceId }: { forceId: string }) {
   const worn = new Set(unitsUsed(f, c));
   // A finished battle this force still has rewards from: the button claims those, instead of a blank report to fill in again.
   const claim = (() => {
-    for (const b of theirs || !f ? [] : [...waiting].reverse()) {
+    for (const b of other || !f ? [] : [...waiting].reverse()) {
       const done = claims(b, state.forces);
       const side = b.sides.find((x) => !x.ai && x.forceId === f.id && !(x.id in done));
       if (side) return { battle: b.id, side: side.id, name: b.mission.name };
     }
     return undefined;
   })();
-  const toClaim = !theirs && c && n && inCampaign ? claimableRounds(c, n, state.forces) : [];
+  const toClaim = !other && c && n && inCampaign ? claimableRounds(c, n, state.forces) : [];
 
   const addLedger = (label: string, rp: number, supply: number) =>
     set((d) => void d.ledger.push({ id: uid(), date: localDate(), label, rp, supply }));
@@ -131,7 +133,7 @@ export default function ForceView({ forceId }: { forceId: string }) {
             <EmblemButton emblem={f.emblem} fallback={defaultEmblem(f.id)} readOnly={theirs} title="Emblem"
               onChange={(e) => set((d) => void (d.emblem = e ?? defaultEmblem(f.id)))}>
               <p className="muted small" style={{ margin: 0 }}>
-                {theirs ? `Only ${f.owner} can change this force's emblem.` : 'Stands for the force on the Nexus Map.'}
+                {theirs ? `Only ${cloud.nameOf(f.owner)} can change this force's emblem.` : 'Stands for the force on the Nexus Map.'}
               </p>
             </EmblemButton>
             {f.name}
@@ -149,7 +151,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
           {armyUrl && <a className="btn" href={armyUrl} target="_blank" rel="noreferrer">Army Forge <Icon name="l:external-link" /></a>}
           {/* A Nexus Wars force raises its units at its planets (Production, in the Nexus Wars panel); adding one here skips the bank. */}
           {edit && <button onClick={() => setAdding(true)}>+ Add unit</button>}
-          {zoneOn && !theirs && (
+          {zoneOn && !other && (
             <button disabled={!f.units.some((u) => u.status === 'active')} onClick={() => setPractice(practiceBattle(f, state.books, s, state.campaign))}
               data-tip="A zone battle against Void Echoes of about the same points. Nothing is lost and nothing is earned">
               <Icon name="g:archery-target" /> {practiceSave ? 'Resume practice' : 'Practice'}</button>
@@ -165,17 +167,13 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
           )}
           {claim && <a className="btn primary" href={href.battle(f.id, claim.battle, claim.side)} data-tip={`Filled in from ${claim.name}`}><Icon name="g:crossed-swords" /> Claim battle rewards</a>}
           <button className={claim ? undefined : 'primary'} onClick={() => go(href.battle(f.id))}><Icon name="g:crossed-swords" /> Record battle</button>
-          {!theirs && <EditModeButton f={f} />}
+          {!other && <EditModeButton f={f} />}
         </div>
       </div>
 
-      {!theirs && <EditModeNotice f={f} />}
+      {!other && <EditModeNotice f={f} />}
 
-      {theirs && (
-        <div className="panel notice">
-          <b>{f.owner}</b>'s force. You can view it and print lists, but only they can edit it.
-        </div>
-      )}
+      <TheirForceNotice f={f} />
 
       {(toClaim.length > 0 || (!theirs && levelling.length > 0)) && (
         <div className="panel notice">
@@ -224,7 +222,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             )}
           </div>
 
-          {!theirs && f.units.length > 0 && <DowntimePanel f={f} />}
+          {!other && f.units.length > 0 && <DowntimePanel f={f} />}
 
           <Panel
             id="force.units"
@@ -409,7 +407,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
           </Panel>
           <RelicVault f={f} readOnly={theirs} />
           <NexusPanel f={f} onShop={() => setUmbra(true)} />
-          {theirs ? <div className="panel"><button onClick={() => exportForce(f)}>Export force file</button></div> : <div className="panel">
+          {other ? <div className="panel"><button onClick={() => exportForce(f)}>Export force file</button></div> : <div className="panel">
             <div className="panel-title"><h3>Manage force</h3></div>
             <div className="row" style={{ marginBottom: '0.5rem' }}>
               <button onClick={() => exportForce(f)} data-tip="A file with this force and its units, to back it up or import it on another device">Export force file</button>
@@ -525,8 +523,13 @@ export function ForceImage({ image, onChange, readOnly }: { image?: string; onCh
             hidden
             onChange={async (e) => {
               const file = e.target.files?.[0];
-              if (file) onChange(await readImageAsDataUrl(file));
               e.target.value = '';
+              if (!file) return;
+              try {
+                onChange(await readImageAsDataUrl(file));
+              } catch (err) {
+                toast(err instanceof Error ? err.message : String(err), 'error');
+              }
             }}
           />
         </label>

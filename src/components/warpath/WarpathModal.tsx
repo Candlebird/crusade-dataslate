@@ -7,6 +7,7 @@ import { useStore } from '../../model/store';
 import { useRunLog } from '../review/useRunLog';
 import { warpathLog } from '../../rules/runLog';
 import { useCloud } from '../../cloud/CloudSync';
+import { onceSaved } from '../../model/saveHealth';
 import { bankOffTableXp, offTableKey } from '../../rules/downtime';
 import { awardFeats, featFaction } from '../../rules/feats';
 import { weekKey } from '../../rules/sortie';
@@ -32,7 +33,7 @@ import { useWarpathCloud } from './useWarpathCloud';
 interface News { xp: string[]; feats: string[]; records: string[] }
 
 export default function WarpathModal({ force, c, onClose }: { force: Force; c?: Campaign; onClose: () => void }) {
-  const { state, update } = useStore();
+  const { state, update, save: saveNow } = useStore();
   const cloud = useCloud();
   const postLog = useRunLog();
   const date = localDate();
@@ -85,11 +86,17 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
     if (banked.current || r.banked) return;
     banked.current = true;
     r.banked = true;
-    clearWarpath(force.id);
-    setLocal(null);
-    cloudRun.drop();
+    // The saved run goes only once what it earned is saved: a full browser must not lose both.
+    const clear = () => {
+      const kept = loadWarpath(force.id)?.run;
+      if (kept && (kept.seed !== r.seed || kept.week !== r.week)) return; // a newer run by now
+      clearWarpath(force.id);
+      setLocal(null);
+      cloudRun.drop();
+    };
     postLog((b) => warpathLog(r, force, b));
     if (r.auto) {
+      clear();
       toast(`${clock(r.t)} survived. Auto was used: nothing banked.`);
       setNews({ xp: [], feats: [], records: ['Auto was used: nothing banked.'] });
       return;
@@ -117,6 +124,8 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
       ];
       f.updatedAt = nowIso();
     });
+    if (saveNow()) clear();
+    else onceSaved(clear);
     setNews(out);
     const lines = [...out.xp, ...out.feats, ...out.records];
     if (lines.length) toast(`Warpath: ${lines.join(' · ')}`);

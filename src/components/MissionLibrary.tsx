@@ -2,6 +2,7 @@ import { useState } from 'react';
 import TableMap from './TableMap';
 import { deploymentMap, suggestTable } from '../rules/tableMap';
 import { useStore } from '../model/store';
+import { useCloud } from '../cloud/CloudSync';
 import { nowIso, uid } from '../model/factory';
 import { href } from '../route';
 import { OBJECTIVE_ROLLS, SOURCES, allMissions, type MissionDef, type MissionSource, type ObjectiveRoll } from '../rules/missions';
@@ -12,6 +13,10 @@ import { Icon } from './Icon';
 
 export default function MissionLibrary() {
   const { state, update } = useStore();
+  const cloud = useCloud();
+  /** Who made it, noted so they can delete it again; missions from before that was noted are the GM's to delete. */
+  const by = cloud.email ? { by: cloud.email } : {};
+  const mayDelete = (m: MissionDef) => !cloud.email || cloud.isGm || m.by === cloud.email;
   const missions = allMissions(state.customMissions);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -23,12 +28,12 @@ export default function MissionLibrary() {
     else list.push(next);
   });
   const duplicate = (m: MissionDef) => {
-    const copy: MissionDef = { ...structuredClone(m), id: uid(), name: `${m.name} (copy)`, source: 'Custom' };
+    const copy: MissionDef = { ...structuredClone(m), id: uid(), name: `${m.name} (copy)`, source: 'Custom', by: undefined, ...by };
     save(copy);
     setOpenId(copy.id);
   };
   const create = () => {
-    const m: MissionDef = { id: uid(), name: 'New mission', source: 'Custom', summary: '', rounds: 4, objectives: 'D3+2', scoring: { objectiveVp: 1, when: 'last' }, counters: [], rules: [] };
+    const m: MissionDef = { id: uid(), name: 'New mission', source: 'Custom', summary: '', rounds: 4, objectives: 'D3+2', scoring: { objectiveVp: 1, when: 'last' }, counters: [], rules: [], ...by };
     save(m);
     setOpenId(m.id);
   };
@@ -55,7 +60,7 @@ export default function MissionLibrary() {
           <h2>{m.name} <span className="tag">{m.source}</span></h2>
           <span className="row">
             <button className="primary" onClick={() => setOpenId(null)}><Icon name="l:check" /> Done</button>
-            <button className="danger" onClick={() => remove(m)}>Delete</button>
+            {mayDelete(m) && <button className="danger" onClick={() => remove(m)}>Delete</button>}
           </span>
         </div>
         <MissionForm m={m} onChange={save} />
@@ -74,7 +79,7 @@ export default function MissionLibrary() {
           <div className="row">
             {mine && <button className="primary" onClick={() => setOpenId(m.id)}><Icon name="l:pencil" /> Edit</button>}
             <button onClick={() => duplicate(m)} data-tip={mine ? undefined : 'Make an editable copy of this mission'}>Duplicate{mine ? '' : ' to edit'}</button>
-            {mine && <button className="danger" onClick={() => remove(m)}>Delete</button>}
+            {mine && mayDelete(m) && <button className="danger" onClick={() => remove(m)}>Delete</button>}
           </div>
           <MissionSummary m={m} />
         </div>

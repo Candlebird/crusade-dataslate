@@ -1,6 +1,6 @@
 import { useStore } from '../model/store';
 import { exportBackup } from '../model/io';
-import { buildSeedState } from '../model/seed';
+import { buildSeedState, loadStarter } from '../model/seed';
 import { DEFAULT_SETTINGS, type Settings } from '../model/types';
 import { Dropzone, Panel, Stepper, TextField, toast } from './ui';
 import { useImporter } from './importer';
@@ -110,8 +110,13 @@ export default function SettingsPage() {
               <button
                 className="danger"
                 disabled={!!cloud.email}
-                onClick={() => {
+                onClick={async () => {
                   if (!window.confirm('Replace ALL data in this browser with the starter army book (no forces)? Export a backup first.')) return;
+                  try {
+                    await loadStarter();
+                  } catch {
+                    return toast('No connection. Try again in a moment.', 'error');
+                  }
                   replaceState(buildSeedState());
                   toast('Reset to the starter data.');
                 }}

@@ -1,8 +1,12 @@
 /**
  * Two-way sync between the local app state and the cloud, as plain logic so it can be tested
  * without Firebase. Each synced thing (a force, the campaign, a book…) is one document at a path
- * like "forces/abc", holding its JSON. Last write wins per document; on first sight of a document
- * that differs on both sides, the newer updatedAt wins.
+ * like "forces/abc", holding its JSON. On most, the last write wins; on first sight of a document that differs on both
+ * sides, the newer updatedAt wins.
+ *
+ * Combining paths (forces, battles, missions): when both sides changed since they last agreed, both sides' changes are
+ * put together (the host's apply, cloud/mergeForce.ts) and the result is sent. What can't be combined is kept as a
+ * clash for the owner to choose. A change the server refuses, or that hasn't got there, stays on this device.
  *
  * Merging paths (the campaign, which everyone edits) work differently: the host's write reads the server's copy first
  * and combines both sides' changes since the last copy they agreed on, so nobody overwrites anyone. That write can't
@@ -16,6 +20,30 @@ export interface LocalDoc {
   canWrite: boolean;
   /** Extra fields stored beside the data (e.g. owner), which the security rules check. */
   fields?: Record<string, string>;
+  /** Combining paths: fingerprint of the copy this one was made from (set by the engine as it sends it). */
+  from?: string;
+}
+
+/** A combining path's last agreed copy, kept between visits (saveBases). */
+export interface SavedBase {
+  /** Its fingerprint. */
+  h: string;
+  /** The copy itself, only while this device holds changes the server hasn't confirmed. */
+  j?: string;
+  /** Fingerprint of a write whose answer hadn't come yet. */
+  sent?: string;
+}
+
+/** A short fingerprint of a document's JSON (two 32-bit FNV-style mixes and its length). */
+export function textHash(s: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x9e3779b9;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x85ebca6b) ^ (b >>> 13);
+  }
+  return `${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}-${s.length.toString(36)}`;
 }
 
 export interface RemoteDoc {
@@ -25,6 +53,8 @@ export interface RemoteDoc {
   owner?: string;
   /** False while the server hasn't acknowledged our own write yet. */
   confirmed: boolean;
+  /** Combining paths: fingerprint of the copy it was made from. */
+  from?: string;
   /** Merging paths: counts the writes, so an old snapshot is told from a new one. */
   rev?: number;
   /** The campaign: does it hold the GM's part in a field of its own yet? */
@@ -41,10 +71,12 @@ export interface MergedWrite {
 }
 
 export interface SyncHost {
-  push(doc: LocalDoc): Promise<void>;
+  /** `over`: the server's copy it replaces, if any. */
+  push(doc: LocalDoc, over?: RemoteDoc): Promise<void>;
   remove(path: string): Promise<void>;
   /**
-   * Replace the local copy (null = delete it). May be slow, e.g. fetching pictures. On a merging path, `from` is the
+   * Replace the local copy (null = delete it). May be slow, e.g. fetching pictures. On a merging or combining path,
+   * `from` is the copy to measure this device's changes from. On a merging one it is the
    * local copy `json` takes the place of: changes made since are kept, and what the local copy became is returned
    * (null: it has been deleted meanwhile).
    */
@@ -55,6 +87,12 @@ export interface SyncHost {
   failed(path: string, err: unknown): void;
   /** Paths the server has confirmed, kept between visits to spot remote deletions. */
   saveKnown(paths: string[]): void;
+  /** Is this a path where edits on two devices are put together by `apply`? */
+  combines?(path: string): boolean;
+  /** `kept` lost to another version of the same thing (null: to its deletion): keep it for its owner to choose. */
+  clash?(path: string, kept: string): void;
+  /** The copies combining paths were last agreed on, to keep between visits. */
+  saveBases?(bases: Record<string, SavedBase>): void;
   /** Is this a path both sides' changes are combined on? Then the members below are needed too. */
   merges?(path: string): boolean;
   /** Combine `doc` with the server's copy. `base`: the copy it was changed from (null: there was none). */
@@ -89,7 +127,15 @@ export class SyncEngine {
   /** Remote changes being applied locally: local edits to these wait until they land. */
   private applying = new Map<string, { json: string | null; until: number }>();
   /** Writes the server refused, so they aren't retried in a loop. */
-  private failed = new Map<string, string>();
+  private failed = new Map<string, { json: string; passing: boolean }>();
+  /** Writes without an answer yet, with the copy they were made from and when they went out. */
+  private sending = new Map<string, { base: string | undefined; json: string; at: number }>();
+  /** Combining paths: our last write and the copy it was made from, to notice it being overwritten unseen. */
+  private sent = new Map<string, { base: string; json: string }>();
+  private bases = new Map<string, SavedBase>();
+  private fingerprints = new Map<string, { json: string; h: string }>();
+  /** Changes another tab of this browser made, by the JSON it left: that tab sends them, so they wait for release(). */
+  private held = new Map<string, string | null>();
   /** Documents the local state has shown since we last pulled them: only these can be deleted locally. */
   private landed = new Set<string>();
   /** Merging paths: writes in flight, writes waiting for the server, and what the last one left there. */
@@ -103,7 +149,10 @@ export class SyncEngine {
     private now: () => number = Date.now,
     /** Merging paths: the copies saved by saveBase on the last visit. */
     bases: Record<string, string> = {},
+    /** Combining paths: what saveBases kept on the last visit. */
+    savedBases: Record<string, SavedBase> = {},
   ) {
+    this.bases = new Map(Object.entries(savedBases));
     for (const [path, json] of Object.entries(bases)) this.synced.set(path, json);
   }
 
@@ -119,10 +168,113 @@ export class SyncEngine {
     for (const c of new Set(paths.map(collectionOf))) if (this.ready.has(c)) this.reconcile(c);
   }
 
+  /** Changes the server refused: kept on this device, not sent again until retryFailed(). */
+  get refused(): string[] {
+    return this.failing(false);
+  }
+
+  /** Changes on their way for longer than `ms`, or put off by a passing error. */
+  unsent(ms = 0): string[] {
+    const late = [...this.sending].filter(([, s]) => this.now() - s.at >= ms).map(([p]) => p);
+    return [...new Set([...late, ...this.waiting, ...this.failing(true)])];
+  }
+
+  private failing(passing: boolean): string[] {
+    return [...this.failed].filter(([p, f]) => f.passing === passing && this.local.get(p)?.json === f.json).map(([p]) => p);
+  }
+
+  /** Send the refused changes again (or only those put off by a passing error). */
+  retryFailed(onlyPassing = false): void {
+    const paths = [...this.failed].filter(([, f]) => !onlyPassing || f.passing).map(([p]) => p);
+    for (const p of paths) this.failed.delete(p);
+    for (const c of new Set(paths.map(collectionOf))) if (this.ready.has(c)) this.reconcile(c);
+    this.keepBases();
+  }
+
+  /** Is this document the same here and on the server, as far as is known (or gone here)? */
+  inSync(path: string): boolean {
+    const json = this.local.get(path)?.json;
+    if (json === undefined) return true;
+    return this.synced.get(path) === json && !this.sending.has(path) && !this.failed.has(path) && !this.held.has(path);
+  }
+
   setLocal(docs: LocalDoc[]): void {
     this.local = new Map(docs.map((d) => [d.path, d]));
     for (const d of docs) this.landed.add(d.path);
     for (const c of this.ready) this.reconcile(c);
+    this.keepBases();
+  }
+
+  /** The local state came from another tab, which is sending its changes itself: they aren't sent from here too, until
+   *  release() (that tab may have been closed). */
+  adopt(docs: LocalDoc[]): void {
+    const next = new Map(docs.map((d) => [d.path, d.json]));
+    for (const path of new Set([...this.local.keys(), ...next.keys()])) {
+      const json = next.get(path) ?? null;
+      if (json !== (this.local.get(path)?.json ?? null) || this.applying.has(path)) this.held.set(path, json);
+    }
+    this.setLocal(docs);
+  }
+
+  get holding(): boolean {
+    return this.held.size > 0;
+  }
+
+  /** Go on with what adopt() held back, measured from what the other tab kept: `bases` (saveBases) and `merged` (saveBase). */
+  release(bases: Record<string, SavedBase>, merged: Record<string, string>): void {
+    for (const [path, json] of this.held) {
+      const b = bases[path];
+      if (this.merges(path)) {
+        if (merged[path] !== undefined) this.synced.set(path, merged[path]);
+      } else if (b && this.combines(path)) {
+        const base = b.j ?? (json !== null && textHash(json) === b.h ? json : undefined);
+        if (base === undefined) continue;
+        this.bases.set(path, b);
+        this.synced.set(path, base);
+      }
+    }
+    this.held.clear();
+    for (const c of this.ready) this.reconcile(c);
+    this.keepBases();
+  }
+
+  private hash(path: string, json: string): string {
+    const old = this.fingerprints.get(path);
+    if (old?.json === json) return old.h;
+    const h = textHash(json);
+    this.fingerprints.set(path, { json, h });
+    return h;
+  }
+
+  /** Note what each combining document was last agreed on. One being replaced right now keeps its earlier note, so a
+   *  tab closed half way never takes the old copy for a new edit. */
+  private keepBases(): void {
+    if (!this.host.saveBases) return;
+    for (const [path, L] of this.local) {
+      if (!this.combines(path) || !L.canWrite || this.applying.has(path) || this.held.has(path)) continue;
+      const out = this.sending.get(path);
+      const base = out ? out.base : this.synced.get(path);
+      if (base === undefined) continue;
+      const kept = this.bases.get(path);
+      const dirty = L.json !== base;
+      const sent = out && textHash(out.json);
+      if (kept && (kept.j !== undefined) === dirty && kept.sent === sent && kept.h === this.hash(path, base)) continue;
+      this.bases.set(path, { h: this.hash(path, base), ...(dirty ? { j: base } : {}), ...(sent ? { sent } : {}) });
+    }
+    for (const path of this.bases.keys()) if (this.ready.has(collectionOf(path)) && !this.local.has(path)) this.bases.delete(path);
+    this.host.saveBases(Object.fromEntries(this.bases));
+  }
+
+  /** First sight of a document that differs on both sides: what the last visit noted tells which side changed. */
+  private recall(path: string, lj: string, rj: string): string | undefined {
+    const b = this.bases.get(path);
+    if (!b || this.synced.has(path)) return this.synced.get(path);
+    const mine = textHash(lj);
+    const theirs = textHash(rj);
+    // The server's copy is the one we knew, or our own last write: only this side changed since.
+    const base = theirs === b.h || theirs === b.sent ? rj : mine === b.h ? lj : b.j;
+    if (base !== undefined) this.synced.set(path, base);
+    return base;
   }
 
   /** A snapshot of one collection. Cached snapshots before the first server one are ignored. */
@@ -135,6 +287,7 @@ export class SyncEngine {
     for (const d of docs) if (d.confirmed) this.known.add(d.path);
     if (this.known.size !== before) this.host.saveKnown([...this.known]);
     this.reconcile(collection);
+    this.keepBases();
   }
 
   private reconcile(collection: string): void {
@@ -145,8 +298,11 @@ export class SyncEngine {
   }
 
   private step(path: string, L: LocalDoc | undefined, R: RemoteDoc | undefined): void {
-    const S = this.synced.get(path);
+    let S = this.synced.get(path);
     let rj = R?.json ?? null;
+    // Our own write, shown before the server took it, and refused since: the server's real copy follows.
+    if (R && !R.confirmed && !this.sending.has(path) && !this.merges(path) && this.owned(path)) return;
+    if (S === undefined && L && R && L.json !== R.json && this.combines(path)) S = this.recall(path, L.json, R.json);
     const merging = this.merges(path);
     if (merging) {
       if (this.writing.has(path) || this.waiting.has(path)) return;
@@ -164,19 +320,27 @@ export class SyncEngine {
       else return;
     }
     if (lj === rj) {
+      this.held.delete(path);
       if (rj === null) this.synced.delete(path);
       else {
         this.synced.set(path, rj);
+        if (R?.confirmed) this.failed.delete(path);
         if (merging && S !== rj) this.host.saveBase?.(path, rj);
       }
       return;
     }
-    const blocked = L !== undefined && this.failed.get(path) === lj;
+    if (this.held.has(path)) return;
+    const blocked = L !== undefined && this.failed.get(path)?.json === lj;
 
     if (L && rj !== null) {
       const localChanged = lj !== S;
       const remoteChanged = rj !== S;
-      if (!remoteChanged) return L.canWrite && !blocked ? this.push(L, R, rj) : this.pull(path, rj, !L.canWrite, lj);
+      if (!remoteChanged) {
+        if (!L.canWrite) return this.pull(path, rj, true);
+        // Refused, or put off: it stays here until it is tried again.
+        return blocked ? undefined : this.push(L, R, rj);
+      }
+      if (this.combines(path)) return this.combine(path, L, R!, rj, S);
       if (!localChanged) return this.pull(path, rj, false, lj);
       if (merging && S !== undefined && L.canWrite && !blocked) return this.push(L, R, rj);
       if (L.canWrite && !blocked && L.updatedAt > (R?.updatedAt ?? '')) return this.push(L, R, rj);
@@ -186,6 +350,7 @@ export class SyncEngine {
       if (this.known.has(path)) {
         // It was on the server before and isn't now: deleted elsewhere.
         this.forget(path);
+        if (L.canWrite && S !== undefined && lj !== S && this.combines(path)) this.host.clash?.(path, L.json);
         return this.pull(path, null);
       }
       if (L.canWrite && !blocked) this.push(L, R, rj);
@@ -204,6 +369,38 @@ export class SyncEngine {
     this.pull(path, rj);
   }
 
+  /** Has this device written it this visit, or does it combine? Then an unconfirmed copy is this device's own. */
+  private owned(path: string): boolean {
+    return this.combines(path) || this.failed.has(path);
+  }
+
+  /** The server's copy of a combining document changed. */
+  private combine(path: string, L: LocalDoc, R: RemoteDoc, rj: string, S: string | undefined): void {
+    const theirs = L.fields?.owner !== undefined && R.owner !== undefined && R.owner !== L.fields.owner;
+    if (S !== undefined && L.json === S) {
+      const last = this.sent.get(path);
+      this.sent.delete(path);
+      // Written over the copy we changed, by a device that hadn't seen our change yet: put our change back in.
+      const unseen = last && last.json === S && R.from !== undefined && R.from === textHash(last.base) && last.base !== last.json;
+      return this.pull(path, rj, false, unseen && L.canWrite && !theirs ? last.base : S);
+    }
+    if (!L.canWrite) return this.pull(path, rj);
+    if (theirs) {
+      // It changed hands with a change of ours unsent.
+      this.host.clash?.(path, L.json);
+      return this.pull(path, rj);
+    }
+    if (S !== undefined) return this.pull(path, rj, false, S);
+    // Nothing to compare with: the later one is used, and the other kept if this side is known to have changed.
+    const mine = L.updatedAt > R.updatedAt;
+    if (this.bases.has(path)) this.host.clash?.(path, mine ? rj : L.json);
+    return mine ? this.push(L, R, rj) : this.pull(path, rj);
+  }
+
+  private combines(path: string): boolean {
+    return this.host.combines?.(path) ?? false;
+  }
+
   private merges(path: string): boolean {
     return this.host.merges?.(path) ?? false;
   }
@@ -220,15 +417,38 @@ export class SyncEngine {
 
   private push(L: LocalDoc, R: RemoteDoc | undefined, rj: string | null): void {
     if (this.merges(L.path)) return this.pushMerged(L, this.synced.get(L.path) ?? rj);
-    this.pushing.set(L.path, R?.json ?? null);
-    this.synced.set(L.path, L.json);
-    this.host.push(L).catch((err) => {
-      this.pushing.delete(L.path);
-      this.synced.delete(L.path);
-      this.failed.set(L.path, L.json);
-      this.host.failed(L.path, err);
-      this.reconcile(collectionOf(L.path));
-    });
+    const { path } = L;
+    const base = this.synced.get(path);
+    // A write on top of one still on its way: until the first is confirmed, both are measured from the same copy.
+    const first = this.sending.get(path);
+    const mine = { base: first ? first.base : base, json: L.json, at: first ? first.at : this.now() };
+    this.sending.set(path, mine);
+    if (this.combines(path) && base !== undefined) this.sent.set(path, { base, json: L.json });
+    this.pushing.set(path, R?.json ?? null);
+    this.synced.set(path, L.json);
+    this.failed.delete(path);
+    const doc = this.combines(path) && base !== undefined ? { ...L, from: textHash(base) } : L;
+    this.host.push(doc, R).then(
+      () => {
+        if (this.sending.get(path) !== mine) return;
+        this.sending.delete(path);
+        this.keepBases();
+      },
+      (err) => {
+        const latest = this.sending.get(path) === mine;
+        // A later write is on its way: it carries this change too, and its answer counts.
+        if (!latest) return;
+        this.sending.delete(path);
+        this.sent.delete(path);
+        this.pushing.delete(path);
+        if (mine.base === undefined) this.synced.delete(path);
+        else this.synced.set(path, mine.base);
+        this.failed.set(path, { json: L.json, passing: passing(err) });
+        this.host.failed(path, err);
+        this.reconcile(collectionOf(path));
+        this.keepBases();
+      },
+    );
   }
 
   private pushMerged(L: LocalDoc, base: string | null): void {
@@ -251,7 +471,7 @@ export class SyncEngine {
           this.host.paused?.(path, err);
           return;
         }
-        this.failed.set(path, L.json);
+        this.failed.set(path, { json: L.json, passing: false });
         this.host.failed(path, err);
         this.reconcile(collectionOf(path));
       },
@@ -271,7 +491,7 @@ export class SyncEngine {
   }
 
   private pull(path: string, json: string | null, readOnly = false, from: string | null = null): void {
-    const merging = this.merges(path);
+    const merging = this.merges(path) || this.combines(path);
     const before = this.synced.get(path);
     this.landed.delete(path);
     if (json === null) this.synced.delete(path);

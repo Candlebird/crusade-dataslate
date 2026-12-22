@@ -128,7 +128,7 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
   const games = useMemo(() => all.games.filter((g) => g.mode === mode), [all.games, mode]);
   const { ready, error, online } = all;
   const me = cloud.email;
-  const myName = cloud.name || (me ? me.split('@')[0] : 'You');
+  const myName = cloud.name || (me ? 'A player' : 'You');
   const faction = c && force.nexus && c.factions.find((x) => x.id === force.nexus!.factionId);
   const [view, setView] = useState<View>({ k: 'lobby' });
   const [picked, setPicked] = useState<string[]>(() => autoPick(force));
@@ -143,7 +143,7 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
 
   const pickedUnits = fieldable(force).filter((u) => picked.includes(u.id));
   const problem = rosterProblem(pickedUnits);
-  const nameOf = (e: string) => cloud.members.find((m) => m.email === e)?.name || e.split('@')[0];
+  const nameOf = cloud.nameOf;
   const opponents = cloud.players.filter((e) => e !== me);
 
   const act = async (fn: () => Promise<void>, done?: string) => {

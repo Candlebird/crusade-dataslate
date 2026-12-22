@@ -1,10 +1,12 @@
 import { useCallback } from 'react';
 import { useStore } from '../model/store';
 import { asCopy, readJsonFile } from '../model/io';
-import { DEFAULT_SETTINGS, type CatalogBook } from '../model/types';
+import type { CatalogBook, Force } from '../model/types';
+import { restoreCampaign, restoreOwn, type Restored } from '../model/restore';
+import { nowIso } from '../model/factory';
+import { useCloud } from '../cloud/CloudSync';
 import { fetchBook, normalizeBook, proxyOf } from '../armyforge/book';
 import { listBookUids, listToForce } from '../armyforge/list';
-import rawDothea from '../data/spears-of-dothea.raw.json';
 import { confirmAction, toast } from './ui';
 import { localDate } from '../model/date';
 
@@ -14,7 +16,7 @@ const BUNDLED_UID = 'ykNPXx5YgsdGWqJi';
 async function missingBooks(raw: any, have: CatalogBook[], proxy: string): Promise<CatalogBook[]> {
   const out: CatalogBook[] = [];
   for (const id of listBookUids(raw).filter((id) => !have.some((b) => b.uid === id))) {
-    if (id === BUNDLED_UID) out.push(normalizeBook(rawDothea));
+    if (id === BUNDLED_UID) out.push(normalizeBook((await import('../data/spears-of-dothea.raw.json')).default));
     else if (proxy) {
       const book = await fetchBook(id, proxy).catch(() => undefined);
       if (book) out.push(book);
@@ -25,6 +27,7 @@ async function missingBooks(raw: any, have: CatalogBook[], proxy: string): Promi
 
 /** Handle dropped JSON files: forces, campaigns, full backups, raw Army Forge books, or Army Forge lists. */
 export function useImporter() {
+  const { email: me, isGm } = useCloud();
   const { state, update, addBook, replaceState } = useStore();
 
   return useCallback(
@@ -55,43 +58,65 @@ export function useImporter() {
             toast(`Core rules imported (${got.rules.length} rules). List glossaries now include them.`);
           } else if (got.kind === 'force') {
             const existing = forces.find((f) => f.id === got.force.id);
-            if (existing) {
+            const theirs = !!existing?.owner && !!me && existing.owner !== me;
+            if (theirs) {
+              // Another player's force can't be replaced from a file; a copy of your own is fine.
+              const copy = asCopy(got.force);
+              update((d) => void d.forces.push(copy));
+              forces = [...forces, copy];
+            } else if (existing) {
               const replace = window.confirm(
                 `"${existing.name}" already exists. OK = replace it with the file's version, Cancel = keep both.`,
               );
               const copy = asCopy(got.force);
+              const back: Force = { ...got.force, owner: existing.owner, updatedAt: nowIso() };
               update((d) => {
-                if (replace) d.forces = d.forces.map((f) => (f.id === got.force.id ? got.force : f));
+                if (replace) d.forces = d.forces.map((f) => (f.id === back.id ? back : f));
                 else d.forces.push(copy);
               });
-              forces = replace ? forces.map((f) => (f.id === got.force.id ? got.force : f)) : [...forces, copy];
+              forces = replace ? forces.map((f) => (f.id === back.id ? back : f)) : [...forces, copy];
             } else {
-              update((d) => void d.forces.push(got.force));
-              forces = [...forces, got.force];
+              // Someone else's force from a file stays on this device until you claim it.
+              const mine: Force = me && got.force.owner !== me ? { ...got.force, owner: undefined } : got.force;
+              update((d) => void d.forces.push(mine));
+              forces = [...forces, mine];
             }
             toast(`Force "${got.force.name}" imported.`);
           } else if (got.kind === 'campaign') {
             const cur = state.campaign;
-            if (cur && !window.confirm(
+            if (me) {
+              if (!isGm) throw new Error('Only the GM can replace the shared campaign. Nothing was changed.');
+              if (!window.confirm(`Replace the shared campaign for EVERYONE with "${got.campaign.name}" from this file (updated ${localDate(got.campaign.updatedAt)})? Every order, sector and round since then is lost.`)) continue;
+            } else if (cur && !window.confirm(
               cur.id === got.campaign.id
                 ? `Replace your copy of "${cur.name}" with this file (updated ${localDate(got.campaign.updatedAt)})?`
                 : `Replace the campaign "${cur.name}" with "${got.campaign.name}"? Forces linked to its factions must be re-linked.`,
             )) continue;
-            update((d) => void (d.campaign = got.campaign));
+            update((d) => restoreCampaign(d, got.campaign, me ? nowIso() : got.campaign.updatedAt));
             toast(`Campaign "${got.campaign.name}" loaded (${got.campaign.sectors.length} sectors).`);
           } else {
+            const left = got.lost ? ` Damaged and left out: ${got.lost.join(', ')}.` : '';
+            if (me) {
+              if (!window.confirm('Bring back your own forces from this backup? They go back to how they were in the file. Other players\' forces and the shared campaign stay as they are.')) continue;
+              let back: Restored = { forces: [], others: 0 };
+              update((d) => void (back = restoreOwn(d, got.state, me, nowIso())));
+              toast((back.forces.length ? `Brought back ${back.forces.join(', ')}.` : 'This backup holds none of your own forces.') + left);
+              const c = got.state.campaign;
+              if (isGm && c && window.confirm(`Also replace the shared campaign for EVERYONE with the one in this backup (updated ${localDate(c.updatedAt)})? Every order, sector and round since then is lost. Cancel keeps the campaign as it is.`)) {
+                update((d) => restoreCampaign(d, c, nowIso()));
+                toast(`The campaign is back to how it was in this backup, for everyone.`);
+              }
+              continue;
+            }
             if (!window.confirm('Restore this backup? It replaces ALL forces, books and settings in this browser.')) continue;
-            replaceState({
-              ...got.state,
-              settings: { ...DEFAULT_SETTINGS, ...got.state.settings, bp: { ...DEFAULT_SETTINGS.bp, ...got.state.settings?.bp } },
-            });
-            toast('Backup restored.');
+            replaceState(got.state);
+            toast(`Backup restored.${left}`);
           }
         } catch (e) {
           toast(e instanceof Error ? e.message : String(e), 'error');
         }
       }
     },
-    [state.forces, state.campaign, state.books, state.settings.armyForgeProxy, update, addBook, replaceState],
+    [state.forces, state.campaign, state.books, state.settings.armyForgeProxy, update, addBook, replaceState, me, isGm],
   );
 }

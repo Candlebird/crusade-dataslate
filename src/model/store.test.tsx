@@ -51,8 +51,6 @@ const h = vi.hoisted(() => {
   };
 });
 
-const toast = vi.hoisted(() => vi.fn());
-
 vi.mock('react', async (orig) => ({
   ...(await orig<typeof import('react')>()),
   useState: h.useState,
@@ -61,9 +59,9 @@ vi.mock('react', async (orig) => ({
   useEffect: h.useEffect,
   useContext: () => null,
 }));
-vi.mock('../components/ui', () => ({ toast }));
 
 const { StoreProvider, useStore } = await import('./store');
+const { saveHealth, setSaveHealth, damagedDone } = await import('./saveHealth');
 
 const KEY = 'opr-crusade-tracker:v1';
 let storage: Map<string, string>;
@@ -71,15 +69,19 @@ let full = false;
 
 beforeEach(() => {
   h.reset();
-  toast.mockReset();
+  setSaveHealth({ saving: 'ok', damaged: null });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
   storage = new Map();
   full = false;
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => storage.get(k) ?? null,
     setItem: (k: string, v: string) => {
-      if (full) throw new Error('QuotaExceededError');
+      if (full) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
       storage.set(k, v);
     },
+    removeItem: (k: string) => void storage.delete(k),
+    key: (i: number) => [...storage.keys()][i] ?? null,
+    get length() { return storage.size; },
   });
 });
 
@@ -140,10 +142,75 @@ describe('loading saved data', () => {
   });
 
   it('keeps a save it cannot read under its own key before the seed replaces it', () => {
-    const broken = JSON.stringify({ version: 1, books: [] });
-    storage.set(KEY, broken);
+    storage.set(KEY, '{broken');
     expect(render().state.books.length).toBe(2);
-    expect(storage.get('opr-crusade-tracker:unreadable')).toBe(broken);
+    expect(storage.get('opr-crusade-tracker:unreadable')).toBe('{broken');
+    expect(saveHealth().damaged).toMatchObject({ raw: '{broken', kept: true });
+    // The next one is kept beside it, not over it.
+    h.reset();
+    storage.set(KEY, '{broken too');
+    render();
+    expect([...storage.entries()].filter(([k]) => k.startsWith('opr-crusade-tracker:unreadable')).map(([, v]) => v)).toEqual(['{broken', '{broken too']);
+  });
+
+  it('drops only the damaged part, and keeps the unread save', () => {
+    const raw = JSON.stringify({ ...baseState(), forces: [newForce('Sound'), { id: 'x', name: 'Bad' }] });
+    storage.set(KEY, raw);
+    expect(render().state.forces.map((f) => f.name)).toEqual(['Sound']);
+    expect(saveHealth().damaged).toEqual({ lost: ['the force Bad'], raw, kept: true });
+  });
+
+  it('does not overwrite an unread save it could not keep a copy of', () => {
+    storage.set(KEY, '{broken');
+    full = true;
+    render();
+    full = false;
+    const store = render();
+    store.update((d) => void (d.settings.supplyPerRp = 5));
+    render();
+    expect(storage.get(KEY)).toBe('{broken');
+    damagedDone();
+    expect(store.save()).toBe(true);
+    expect(saved().settings.supplyPerRp).toBe(5);
+  });
+});
+
+describe('two tabs', () => {
+  it('goes on from what the other tab saved', () => {
+    storage.set(KEY, JSON.stringify(baseState()));
+    const store = render();
+    render();
+    const other = saved();
+    other.forces.push(newForce('From the other tab'));
+    storage.set(KEY, JSON.stringify(other));
+    store.update((d) => void d.forces.push(newForce('From this tab')));
+    render();
+    expect(saved().forces.map((f) => f.name)).toEqual(['From the other tab', 'From this tab']);
+    expect(store.adopted()).toBe(1);
+  });
+
+  it('keeps a table battle running in the other tab', () => {
+    storage.set(KEY, JSON.stringify(baseState()));
+    const store = render();
+    render();
+    const battle = { id: 'b', round: 3, attacker: 'A', control: [], sides: [{ team: 'A', name: 'A' }, { team: 'B', name: 'B' }] };
+    storage.set(KEY, JSON.stringify({ ...saved(), battle }));
+    store.update((d) => void (d.settings.supplyPerRp = 7));
+    render();
+    expect((saved().battle as any).round).toBe(3);
+    expect(saved().settings.supplyPerRp).toBe(7);
+  });
+
+  it('holds on to what it could not save itself', () => {
+    storage.set(KEY, JSON.stringify(baseState()));
+    const store = render();
+    render();
+    full = true;
+    store.update((d) => void d.forces.push(newForce('Unsaved')));
+    render();
+    storage.set(KEY, JSON.stringify(baseState()));
+    store.update((d) => void (d.settings.supplyPerRp = 7));
+    expect(store.current().forces.map((f) => f.name)).toEqual(['Unsaved']);
   });
 });
 
@@ -182,11 +249,15 @@ describe('update', () => {
     storage.set(KEY, JSON.stringify(baseState()));
     const store = render();
     full = true;
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     store.update((d) => void (d.settings.supplyPerRp = 1));
     expect(() => render()).not.toThrow();
-    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/storage is full/), 'error');
+    expect(saveHealth().saving).toBe('full');
     expect(render().state.settings.supplyPerRp).toBe(1);
+    // It says so until a save works again.
+    full = false;
+    expect(store.save()).toBe(true);
+    expect(saveHealth().saving).toBe('ok');
+    expect(saved().settings.supplyPerRp).toBe(1);
   });
 
   it('builds on a replaced state', () => {

@@ -89,7 +89,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
   const games = useMemo(() => all.games.filter((g) => !g.mode), [all.games]);
   const { ready, error, online } = all;
   const me = cloud.email;
-  const myName = cloud.name || (me ? me.split('@')[0] : 'You');
+  const myName = cloud.name || (me ? 'A player' : 'You');
   const faction = c && force.nexus && c.factions.find((x) => x.id === force.nexus!.factionId);
   const [view, setView] = useState<View>({ k: 'lobby' });
   const [picked, setPicked] = useState<string[]>(() => autoPick(force));
@@ -103,7 +103,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
 
   const pickedUnits = fieldable(force).filter((u) => picked.includes(u.id));
   const problem = listProblem(pickedUnits);
-  const nameOf = (e: string) => cloud.members.find((m) => m.email === e)?.name || e.split('@')[0];
+  const nameOf = cloud.nameOf;
   const opponents = cloud.players.filter((e) => e !== me);
   const myArmy = (units: Unit[], side: Side) => armyOf(force, units, me ?? 'local', myName, faction?.color ?? COLORS[side]);
 

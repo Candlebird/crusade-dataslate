@@ -75,7 +75,7 @@ export default function ForceList() {
       {theirs.length > 0 && (
         <>
           <h2 className="force-group">Other players' forces <span className="muted small">view only</span></h2>
-          <div className="grid grid-cards">{theirs.map((f) => <ForceCard key={f.id} f={f} owner={f.owner} />)}</div>
+          <div className="grid grid-cards">{theirs.map((f) => <ForceCard key={f.id} f={f} owner={cloud.nameOf(f.owner)} />)}</div>
         </>
       )}
 
@@ -143,7 +143,7 @@ export function ForceCard({ f, owner }: { f: Force; owner?: string }) {
     <a className="card" href={href.force(f.id)} style={{ '--fc': color } as CSSProperties}>
       {f.image && <img src={f.image} alt="" style={{ width: '100%', height: 110, objectFit: 'cover', marginBottom: 8 }} />}
       <h3 className="with-emblem"><EmblemBadge emblem={forceEmblem(f)} size={28} />{f.name}</h3>
-      {owner && <div className="tag">{owner.split('@')[0]}'s force</div>}
+      {owner && <div className="tag">{owner}'s force</div>}
       {levelling > 0 && !owner && (
         <div className="tag gold"><Icon name="g:upgrade" /> {levelling} unit{levelling > 1 ? 's' : ''} to level up</div>
       )}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SyncEngine, type LocalDoc, type RemoteDoc, type SyncHost } from './sync';
+import { mergeJson } from './mergeForce';
+import { SyncEngine, textHash, type LocalDoc, type RemoteDoc, type SavedBase, type SyncHost } from './sync';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -100,14 +101,24 @@ describe('SyncEngine', () => {
     expect(log).toEqual(['apply forces/a null', 'push forces/new 1']);
   });
 
-  it('reverts to the server copy when a write is refused, without retrying', async () => {
-    const { engine, log, failNext } = setup();
+  it('keeps a refused change here, and sends it again only when asked', async () => {
+    const { engine, log, failNext, succeed } = setup();
     engine.setLocal([L('a', '1')]);
     engine.setRemote('forces', [R('a', '1')], false);
     failNext();
     engine.setLocal([L('a', '2', '2026-09-09')]);
     await flush();
-    expect(log).toEqual(['push forces/a 2', 'failed forces/a', 'apply forces/a 1']);
+    engine.setLocal([L('a', '2', '2026-09-09')]);
+    engine.setRemote('forces', [R('a', '1')], false);
+    expect(log).toEqual(['push forces/a 2', 'failed forces/a']);
+    expect(engine.refused).toEqual(['forces/a']);
+    succeed();
+    engine.retryFailed(true);
+    expect(engine.refused).toEqual(['forces/a']);
+    engine.retryFailed();
+    await flush();
+    expect(log.slice(2)).toEqual(['push forces/a 2']);
+    expect(engine.refused).toEqual([]);
   });
 
   it('uses cached snapshots once the server has answered', () => {
@@ -252,5 +263,255 @@ describe('SyncEngine', () => {
     engine.setLocal([L('a', '2')]);
     engine.setLocal([]);
     expect(log[log.length - 1]).toBe('remove forces/a');
+  });
+});
+
+/** A device whose forces combine (mergeForce.ts), with its own local state and a server it shares. */
+type Force = { id: string; owner: string; name: string; description: string; umbraShards: number; updatedAt: string };
+const F = (over: Partial<Force> = {}): Force => ({ id: 'a', owner: 'me', name: 'A', description: '', umbraShards: 5, updatedAt: '1', ...over });
+
+function device(start: Force | null, known: string[] = [], saved: Record<string, SavedBase> = {}) {
+  const d = {
+    force: start,
+    bases: saved,
+    clashes: [] as { path: string; kept: string }[],
+    parts: [] as unknown[],
+    sent: [] as LocalDoc[],
+    error: null as { code: string } | null,
+    hold: false,
+    release: [] as (() => void)[],
+  };
+  let t = 0;
+  const host: SyncHost = {
+    combines: (p) => p.startsWith('forces/'),
+    push: async (doc) => {
+      if (d.hold) await new Promise<void>((r) => d.release.push(r));
+      if (d.error) throw d.error;
+      d.sent.push(doc);
+    },
+    remove: async () => {},
+    apply: async (_, json, from) => {
+      if (json === null) return void (d.force = null);
+      const mine = d.force && JSON.stringify(d.force);
+      if (from === undefined || !mine || mine === from) d.force = JSON.parse(json) as Force;
+      else {
+        const m = mergeJson(from, mine, json);
+        d.force = JSON.parse(m.json) as Force;
+        d.parts.push(...m.clashes);
+      }
+      return JSON.stringify(d.force);
+    },
+    canDelete: () => true,
+    readOnly: () => {},
+    failed: () => {},
+    saveKnown: () => {},
+    clash: (path, kept) => void d.clashes.push({ path, kept }),
+    saveBases: (b) => void (d.bases = structuredClone(b)),
+  };
+  const engine = new SyncEngine(host, new Set(known), () => t, {}, saved);
+  const local = () => engine.setLocal(d.force ? [{ path: 'forces/a', json: JSON.stringify(d.force), updatedAt: d.force.updatedAt, canWrite: d.force.owner === 'me', fields: { owner: d.force.owner } }] : []);
+  const remote = (f: Force | null, extra: Partial<RemoteDoc> = {}) =>
+    engine.setRemote('forces', f ? [{ path: 'forces/a', json: JSON.stringify(f), updatedAt: f.updatedAt, owner: f.owner, confirmed: true, ...extra }] : [], false);
+  return { d, engine, local, remote, wait: (ms: number) => void (t += ms) };
+}
+
+describe('SyncEngine, combining forces', () => {
+  it('puts both sides changes together and sends the result', async () => {
+    const { d, local, remote } = device(F());
+    local();
+    remote(F());
+    d.force = F({ name: 'Mine', umbraShards: 7, updatedAt: '2' });
+    remote(F({ description: 'Theirs', umbraShards: 4, updatedAt: '3' }));
+    // The engine still had the old local copy: the edit made meanwhile survives the pull.
+    await flush();
+    expect(d.force).toEqual(F({ name: 'Mine', description: 'Theirs', umbraShards: 6, updatedAt: '3' }));
+    local();
+    expect(JSON.parse(d.sent[0].json)).toEqual(d.force);
+    expect(d.clashes).toEqual([]);
+  });
+
+  it('knows on the next visit that only the server changed, whatever the clocks say', async () => {
+    const a = device(F({ updatedAt: '5' }));
+    a.local();
+    a.remote(F({ updatedAt: '5' }));
+    const b = device(F({ updatedAt: '5' }), ['forces/a'], a.d.bases);
+    b.local();
+    b.remote(F({ name: 'Theirs', updatedAt: '2' }));
+    await flush();
+    expect(b.d.force?.name).toBe('Theirs');
+    expect(b.d.sent).toEqual([]);
+  });
+
+  it('combines a change made offline on the last visit', async () => {
+    const a = device(F());
+    a.local();
+    a.remote(F());
+    a.d.hold = true;
+    a.d.force = F({ name: 'Mine', updatedAt: '2' });
+    a.local();
+    // Closed before the server answered.
+    const b = device(a.d.force, ['forces/a'], a.d.bases);
+    b.local();
+    b.remote(F({ description: 'Theirs', updatedAt: '3' }));
+    await flush();
+    expect(b.d.force).toMatchObject({ name: 'Mine', description: 'Theirs' });
+  });
+
+  it('sends a change made offline on the last visit when nobody else changed it', async () => {
+    const a = device(F());
+    a.local();
+    a.remote(F());
+    a.d.hold = true;
+    a.d.force = F({ name: 'Mine', updatedAt: '2' });
+    a.local();
+    const b = device(a.d.force, ['forces/a'], a.d.bases);
+    b.local();
+    b.remote(F());
+    expect(b.d.sent.length).toBe(1);
+  });
+
+  it('counts a write once when its answer got lost and more was changed since', async () => {
+    const a = device(F());
+    a.local();
+    a.remote(F());
+    a.d.hold = true;
+    a.d.force = F({ umbraShards: 7 });
+    a.local();
+    const b = device(F({ umbraShards: 8 }), ['forces/a'], a.d.bases);
+    b.local();
+    b.remote(F({ umbraShards: 7 }));
+    await flush();
+    expect(b.d.force?.umbraShards).toBe(8);
+    expect(JSON.parse(b.d.sent[0].json).umbraShards).toBe(8);
+  });
+
+  it('puts its change back when a device that had not seen it wrote over it', async () => {
+    const a = device(F());
+    a.local();
+    a.remote(F());
+    a.d.force = F({ name: 'Mine', umbraShards: 7 });
+    a.local();
+    await flush();
+    a.remote(a.d.force);
+    a.remote(F({ description: 'Theirs', umbraShards: 6 }), { from: textHash(JSON.stringify(F())) });
+    await flush();
+    expect(a.d.force).toMatchObject({ name: 'Mine', description: 'Theirs', umbraShards: 8 });
+    // Written on top of ours, it is simply newer.
+    const b = device(F());
+    b.local();
+    b.remote(F());
+    b.d.force = F({ umbraShards: 7 });
+    b.local();
+    await flush();
+    b.remote(F({ umbraShards: 7 }));
+    b.remote(F({ umbraShards: 8 }), { from: textHash(JSON.stringify(F({ umbraShards: 7 }))) });
+    await flush();
+    expect(b.d.force?.umbraShards).toBe(8);
+  });
+
+  it('keeps a refused change through the server showing its old copy again', async () => {
+    const { d, engine, local, remote } = device(F());
+    local();
+    remote(F());
+    d.error = { code: 'permission-denied' };
+    d.force = F({ name: 'Mine' });
+    local();
+    remote(F({ name: 'Mine' }), { confirmed: false });
+    await flush();
+    remote(F());
+    await flush();
+    expect(d.force?.name).toBe('Mine');
+    expect(engine.refused).toEqual(['forces/a']);
+    // Another device's change is combined with it, and that is tried again.
+    d.error = null;
+    remote(F({ description: 'Theirs' }));
+    await flush();
+    local();
+    await flush();
+    expect(d.sent.length).toBe(1);
+    expect(JSON.parse(d.sent[0].json)).toMatchObject({ name: 'Mine', description: 'Theirs' });
+    expect(engine.refused).toEqual([]);
+  });
+
+  it('waits, and tries again, when the server is only busy', async () => {
+    const { d, engine, local, remote, wait } = device(F());
+    local();
+    remote(F());
+    d.error = { code: 'resource-exhausted' };
+    d.force = F({ name: 'Mine' });
+    local();
+    await flush();
+    expect(engine.refused).toEqual([]);
+    expect(engine.unsent()).toEqual(['forces/a']);
+    d.error = null;
+    d.hold = true;
+    engine.retryFailed(true);
+    expect(engine.unsent(10_000)).toEqual([]);
+    wait(10_000);
+    expect(engine.unsent(10_000)).toEqual(['forces/a']);
+    d.release.forEach((r) => r());
+    await flush();
+    expect(engine.unsent()).toEqual([]);
+  });
+
+  it('keeps a change whole when the force was deleted or handed over meanwhile', async () => {
+    for (const next of [null, F({ owner: 'other', updatedAt: '9' })]) {
+      const { d, local, remote } = device(F());
+      local();
+      remote(F());
+      d.hold = true;
+      d.error = { code: 'permission-denied' };
+      d.force = F({ name: 'Mine' });
+      local();
+      d.release.forEach((r) => r());
+      await flush();
+      remote(next);
+      await flush();
+      expect(d.force).toEqual(next);
+      expect(d.clashes.map((c) => JSON.parse(c.kept).name)).toEqual(['Mine']);
+    }
+  });
+
+  it('takes a deletion elsewhere quietly when nothing was changed here', async () => {
+    const { d, local, remote } = device(F());
+    local();
+    remote(F());
+    remote(null);
+    await flush();
+    expect(d.force).toBe(null);
+    expect(d.clashes).toEqual([]);
+  });
+
+  it("leaves another tab's change to that tab, and sends it itself only when that tab is gone", async () => {
+    const adoptIn = (b: ReturnType<typeof device>) =>
+      b.engine.adopt([{ path: 'forces/a', json: JSON.stringify(b.d.force), updatedAt: '2', canWrite: true, fields: { owner: 'me' } }]);
+    const a = device(F());
+    const b = device(F());
+    for (const t of [a, b]) { t.local(); t.remote(F()); }
+    a.d.force = b.d.force = F({ umbraShards: 7 });
+    a.local();
+    adoptIn(b);
+    // Changed again in this tab before the other's write is seen.
+    b.d.force = F({ umbraShards: 8 });
+    b.local();
+    b.remote(F());
+    await flush();
+    expect(b.d.sent).toEqual([]);
+    a.remote(F({ umbraShards: 7 }));
+    b.remote(F({ umbraShards: 7 }));
+    b.engine.release(a.d.bases, {});
+    await flush();
+    expect(JSON.parse(b.d.sent[0].json).umbraShards).toBe(8);
+    expect(b.d.sent[0].from).toBe(textHash(JSON.stringify(F({ umbraShards: 7 }))));
+
+    const c = device(F());
+    c.local();
+    c.remote(F());
+    c.d.force = F({ umbraShards: 7 });
+    adoptIn(c);
+    await flush();
+    expect(c.d.sent).toEqual([]);
+    c.engine.release({}, {});
+    expect(c.d.sent.length).toBe(1);
   });
 });
