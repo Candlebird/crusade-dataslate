@@ -9,6 +9,8 @@ export const SOLO_PATROL = {
   enemyStep: 50,
   /** XP each unit gets for spotting the enemy, when the patrol turns the fight down. */
   declineXp: 1,
+  /** Turning back pays for one patrol a campaign round. Outside a campaign: this many patrols a day. */
+  paidPerDay: 1,
   /** The share of a battle's XP a patrol pays (participation, kills, death roll): all of it. No table rewards,
    *  Marked for Greatness or agendas, so it stays below a full battle, and above a typical Expedition. */
   xp: 1,

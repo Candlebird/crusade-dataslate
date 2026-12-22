@@ -6,7 +6,7 @@ import { EXPEDITION, OFF_TABLE_XP, SOLO_PATROL, SORTIE, TRAINING } from '../rule
 import { finalWon } from '../rules/training';
 import { loadRun } from '../rules/training/save';
 import { loadWarpath } from '../rules/warpath/save';
-import { offTableKey, offTableLeft } from '../rules/downtime';
+import { expeditionSite, offTableKey, offTableLeft } from '../rules/downtime';
 import { localDate } from '../model/date';
 import { SKIRMISH as SKIRMISH_RULES } from '../rules/skirmish/data';
 import { BASTION } from '../rules/versus/bastion';
@@ -88,6 +88,8 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
   const start = (m: PlayMode, blocked?: string, label = 'Play', primary = false) => (
     <button className={primary ? 'primary' : undefined} disabled={!!blocked} onClick={() => setOpen(m)} aria-label={`${label} ${GAME_NAMES[m]}`}>{label}</button>
   );
+  // A saved Expedition (kept on the force): closing it only pauses it.
+  const away = !!(f?.nexus?.run && expeditionSite(f.nexus.run.site));
   // Runs left half way, saved on this device.
   const run = f && loadRun(f.id);
   const saved = {
@@ -98,7 +100,8 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
   const own = (m: 'training' | 'sortie' | 'warpath', blocked?: string) => start(m, blocked, saved[m] ? 'Resume' : 'Play', !!saved[m] && !blocked);
   const practice = (m?: 'bastion' | 'muster') => (f && practiceWaiting(m, f.id) ? 'Practice game saved' : undefined);
   const week = f ? offTableKey(c, localDate()) : '';
-  const units = f?.units.filter((u) => u.status !== 'removed') ?? [];
+  // Comatose units can't play, so their XP isn't on offer.
+  const units = f?.units.filter((u) => u.status === 'active') ?? [];
   const earning = units.filter((u) => offTableLeft(u, week) > 0);
   const training = f && [
     f.trainingBest && `Best ${f.trainingBest} waves`,
@@ -127,7 +130,7 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
           earns="XP, Requisition (RP) and sectors: the most of any way to play" status={state.battle && `In progress: ${state.battle.mission.name}`} due={waiting.length}
           action={<a className={`btn${state.battle || waiting.length ? ' primary' : ''}`} href={waiting.length && !state.battle ? href.pastBattles() : href.tracker()}>{state.battle ? 'Continue' : waiting.length ? 'Claim rewards' : 'Set up'}</a>} />
         <Card icon="g:radar-dish" name={GAME_NAMES.patrol} what={`Send up to ${SOLO_PATROL.points} pts against a random enemy, played on your own table. Turn back if it looks too strong.`}
-          earns={nexus ? 'XP, and a Strategic Asset on a win' : 'XP'} blocked={none ?? blocks.patrol} action={start('patrol', none ?? blocks.patrol, 'Send out')} />
+          earns={`XP and ${SOLO_PATROL.rp} RP for a fight${nexus ? ', and a Strategic Asset on a win' : ''}`} blocked={none ?? blocks.patrol} action={start('patrol', none ?? blocks.patrol, 'Send out')} />
         <Card icon="g:scroll-unfurled" name="Missions" what="Browse every mission and its map before game night."
           action={<a className="btn" href={href.missions()}>Browse</a>} />
       </div>
@@ -163,7 +166,8 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
           blocked={none} action={own('warpath', none)} />
         {nexus && (
           <Card small icon="g:telescope" name={GAME_NAMES.expedition} what={`Send up to 3 units away for the round. Your faction has ${EXPEDITION.perFaction} a round.`}
-            earns="XP and supplies for the war" blocked={none ?? blocks.expedition} action={start('expedition', none ?? blocks.expedition, 'Send out')} />
+            earns="XP and supplies for the war" status={away ? 'Saved run' : undefined} blocked={none ?? blocks.expedition}
+            action={start('expedition', none ?? blocks.expedition, away ? 'Resume' : 'Send out', away && !(none ?? blocks.expedition))} />
         )}
       </div>
 

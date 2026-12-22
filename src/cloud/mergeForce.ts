@@ -40,8 +40,21 @@ const PAID_LISTS: string[][] = [['siegePaid'], ['nexus', 'duelsPaid'], ['nexus',
 const at = (v: unknown, path: string[]): unknown => path.reduce<unknown>((o, k) => (isObj(o) ? o[k] : undefined), v);
 const strings = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : []);
 
+/**
+ * The tracked games a battle log holds, as battle and side. A report typed in by hand has no battle to tell it by:
+ * two of those may well be two different games, so both count.
+ */
+const games = (v: unknown) =>
+  (Array.isArray(at(v, ['battleLog'])) ? (at(v, ['battleLog']) as unknown[]) : []).flatMap((r) =>
+    isObj(r) && typeof r.battleId === 'string' ? [`${r.battleId} ${r.sideId ?? ''}`] : [],
+  );
+
 /** Did both devices collect the same once-only reward since they last agreed? */
 export function paidTwice(base: unknown, mine: unknown, theirs: unknown): boolean {
+  // The same finished battle recorded on both.
+  const before = new Set(games(base));
+  const there = new Set(games(theirs));
+  if (games(mine).some((x) => !before.has(x) && there.has(x))) return true;
   for (const p of PAID_LISTS) {
     const had = new Set(strings(at(base, p)));
     const other = new Set(strings(at(theirs, p)));

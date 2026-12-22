@@ -131,9 +131,13 @@ function Report({ forceId, battleId, sideId }: Props) {
   // Saved in this browser as it's filled in, so leaving the page doesn't lose it.
   const key = draftKey(forceId, source?.battle.id);
   const [draft] = useState(() => loadDraft(key));
+  // What the tracker filled in as the report opened: saved with the draft, to tell later what the battle has changed.
+  const [prefill, setPrefill] = useState(() => (source ? startInput() : undefined));
   const [input, setInput] = useState<BattleInput>(() => {
-    if (!draft) return startInput();
-    return mergeDraft(draft.blank ? restartInput(initialInput(f, forceTotals(f, state.settings).bp), draft.input, []) : startInput(), draft.input);
+    if (!draft) return prefill ?? startInput();
+    if (draft.blank) return mergeDraft(restartInput(initialInput(f, forceTotals(f, state.settings).bp), draft.input, []), draft.input);
+    // Drafted mid-game: the battle's final result, losses and kills come in over the old ones.
+    return mergeDraft(prefill ?? startInput(), draft.input, prefill && { before: draft.prefill });
   });
   const [blank, setBlank] = useState(!!draft?.blank);
   const [chosenStep, setStep] = useState(draft?.step ?? 0);
@@ -143,8 +147,8 @@ function Report({ forceId, battleId, sideId }: Props) {
   const [restarts, setRestarts] = useState(0);
   const [applied, setApplied] = useState<{ outcome: BattleOutcome; recordId: string } | null>(null);
   useEffect(() => {
-    if (dirty && !applied) saveDraft(key, { input, step: chosenStep, blank });
-  }, [key, dirty, applied, input, chosenStep, blank]);
+    if (dirty && !applied) saveDraft(key, { input, step: chosenStep, blank, prefill });
+  }, [key, dirty, applied, input, chosenStep, blank, prefill]);
   // Steps with nothing to do are left out: no death rolls when nothing died, no reward rolls on a Solo patrol.
   const steps = STEPS.map((_, i) => i).filter((i) =>
     (i !== 2 || Object.values(input.units).some((r) => r.in && r.destroyed)) && (i !== 3 || !input.patrol));
@@ -198,7 +202,9 @@ function Report({ forceId, battleId, sideId }: Props) {
   const goStep = (i: number) => { setStep(i); setDirty(true); window.scrollTo(0, 0); };
   const startAgain = () => {
     clearDraft(key);
-    setInput(startInput());
+    const next = startInput();
+    setPrefill(source ? next : undefined);
+    setInput(next);
     setBlank(false);
     setStep(0);
     setDirty(false);
@@ -583,7 +589,7 @@ function partsText(o: BattleOutcome['units'][number]): string {
 
 // ---- Step 3: deaths ----
 
-function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInput; setUnit: (id: string, p: Partial<UnitBattle>) => void }) {
+export function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInput; setUnit: (id: string, p: Partial<UnitBattle>) => void }) {
   const dead = units.filter((u) => input.units[u.id].in && input.units[u.id].destroyed);
   if (!dead.length) return <div className="panel empty">No units destroyed. Mark any on the Units step.</div>;
   return (
@@ -600,6 +606,8 @@ function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInp
           const outcome = deathOutcome(dice);
           setUnit(u.id, { death: { dice, outcome }, scar: outcome === 'scar' ? r.scar : '' });
         };
+        const has = (name: string) => u.scars.some((x) => x.name === name);
+        const allHeld = SCAR_TABLE.every((s) => has(s.name));
         const rollScar = () => setUnit(u.id, { scar: `scar:${rollScarEntry(u.scars).name}` });
         const scarEntry = r.scar.startsWith('scar:') ? SCAR_TABLE.find((s) => `scar:${s.name}` === r.scar) : undefined;
         return (
@@ -624,11 +632,11 @@ function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInp
             </div>
             {r.death?.outcome === 'scar' && (
               <div className="row" style={{ marginTop: '0.5rem' }}>
-                <button onClick={rollScar}><Icon name="g:perspective-dice-six-faces-six" /> Roll D10 scar</button>
+                <button onClick={rollScar} disabled={allHeld}><Icon name="g:perspective-dice-six-faces-six" /> Roll D10 scar</button>
                 <select value={r.scar} onChange={(e) => setUnit(u.id, { scar: e.target.value })}>
                   <option value="">— choose —</option>
                   <optgroup label="Battle scars">
-                    {SCAR_TABLE.map((s, i) => <option key={s.name} value={`scar:${s.name}`}>{i + 1}. {s.name}</option>)}
+                    {SCAR_TABLE.map((s, i) => <option key={s.name} value={`scar:${s.name}`} disabled={has(s.name)}>{i + 1}. {s.name}{has(s.name) ? ' (already has it)' : ''}</option>)}
                   </optgroup>
                   {u.upgrades.length > 0 && (
                     <optgroup label="Lose a trait instead (XP drops to previous level)">
@@ -636,6 +644,7 @@ function DeathsStep({ units, input, setUnit }: { units: Unit[]; input: BattleInp
                     </optgroup>
                   )}
                 </select>
+                {allHeld && <span className="muted small">{unitName(u)} already has every battle scar.</span>}
                 {scarEntry && <span className="muted small grow">{scarEntry.desc}</span>}
                 {u.scars.length >= 3 && r.scar.startsWith('scar:') && r.scar !== 'scar:Comatose' && <span className="tag red">4th scar — unit will be removed</span>}
               </div>

@@ -441,6 +441,8 @@ export interface Force {
   battleLog?: BattleRecord[];
   /** A solo patrol that has set out and not yet fought or turned back (rules/patrol.ts). */
   patrolSighting?: import('../rules/patrol').PatrolSighting;
+  /** Patrols sent out on a day (key: the date) by a force outside a campaign: only SOLO_PATROL.paidPerDay of them pay for turning back. */
+  patrolDay?: { key: string; n: number };
   lists?: ArmyList[];
   /** Most waves cleared in one training run (rules/training.ts). */
   trainingBest?: number;

@@ -105,6 +105,30 @@ describe('mergeDocs', () => {
     expect(paidTwice(base, b, b)).toBe(true);
   });
 
+  it('pays one battle once, and two different battles twice', () => {
+    const report = (id: string, battleId?: string) => {
+      const d = copy() as typeof base & { battleLog?: { id: string; battleId?: string; sideId?: string }[] };
+      d.battleLog = [{ id, ...(battleId ? { battleId, sideId: 's' } : {}) }];
+      d.umbraShards += 4;
+      return d;
+    };
+    // The same tracked battle reported on the phone and on the PC: one stays in use, the other is kept to choose.
+    const [phone, pc] = [report('r1', 'g1'), report('r2', 'g1')];
+    const once = mergeDocs(base, phone, pc);
+    expect(once.value).toBe(pc);
+    expect(once.clashes).toEqual([{ where: [], kept: phone }]);
+    // Two battles, or two reports typed in by hand, both count.
+    for (const [a, b] of [[report('r1', 'g1'), report('r2', 'g2')], [report('r1'), report('r2')]]) {
+      const merged = mergeDocs(base, a, b);
+      const value = merged.value as ReturnType<typeof report>;
+      expect(merged.clashes).toEqual([]);
+      expect(value.umbraShards).toBe(base.umbraShards + 8);
+      expect(value.battleLog!.map((x) => x.id).sort()).toEqual(['r1', 'r2']);
+    }
+    // A battle both already knew about is not paid again.
+    expect(paidTwice(phone, { ...phone, name: 'x' }, { ...phone, umbraShards: 1 })).toBe(false);
+  });
+
   it('never spends below nothing', () => {
     const { value, clashes } = mergeDocs(base, { ...copy(), umbraShards: 2 }, { ...copy(), umbraShards: 1 });
     expect((value as typeof base).umbraShards).toBe(1);

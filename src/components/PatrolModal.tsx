@@ -7,13 +7,13 @@ import { go, href } from '../route';
 import { unitName } from '../rules/battle';
 import { battlePoints } from '../rules/engine';
 import { currentRound, unitsUsed } from '../rules/nexus';
-import { beforePatrol, startPatrol, type PatrolSighting } from '../rules/patrol';
+import { beforePatrol, patrolPays, startPatrol, turnBackPatrol, type PatrolSighting } from '../rules/patrol';
 import { rollAdvancedMission, type MissionDef } from '../rules/missions';
 import { patrolBattle } from '../rules/tracker';
 import { echoesBook, randomEchoes } from '../rules/echoForce';
 import { ECHOES } from '../rules/nexusData';
 import { SOLO_PATROL } from '../rules/downtimeData';
-import { declinePatrol, rollPatrolEnemy } from '../rules/downtime';
+import { rollPatrolEnemy } from '../rules/downtime';
 import { GameFrame, StartBar } from './GameFrame';
 import { ResultPage } from './ResultPage';
 import { Empty, confirmAction, toast } from './ui';
@@ -32,6 +32,9 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
   // Its own units aren't Battle-Worn for this fight.
   const used = linked ? unitsUsed(beforePatrol(force, c), c) : [];
   const done = linked && force.nexus!.patrolRound === currentRound(c!);
+  // Whether turning back from the patrol that is out (or the next one sent) pays its XP.
+  const pays = found ? !found.unpaid : patrolPays(force, linked ? c : undefined, localDate());
+  const when = linked ? 'this round' : 'today';
   const active = force.units.filter((u) => u.status === 'active');
   const [chosen, setPicked] = useState<string[]>([]);
   const picked = found ? found.unitIds : chosen;
@@ -41,7 +44,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
   const book = echoesBook(state.books);
 
   const setOut = () => {
-    if (done && !confirmAction(`${force.name} already recorded a patrol this round. Send another anyway?`)) return;
+    if (done && !confirmAction(`${force.name} already recorded a patrol this round. Send another anyway? Turning back from it pays no XP.`)) return;
     const enemy = rollPatrolEnemy();
     const met = { points: enemy, mission: mission ?? rollAdvancedMission(), echoes: book ? randomEchoes(book, enemy) : undefined, unitIds: picked, date: localDate() };
     updateForce(force.id, (d) => startPatrol(d, linked ? c : undefined, met));
@@ -58,15 +61,12 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
 
   const names = active.filter((u) => picked.includes(u.id)).map(unitName);
 
-  /** Turning back saves the XP straight away, once; returns the line written in the ledger. */
+  /** Turning back saves what it pays straight away, once; returns the line to show. */
   const turnBack = () => {
     const met = current().forces.find((x) => x.id === force.id)?.patrolSighting;
     if (!met) return;
     let summary = '';
-    updateForce(force.id, (d) => {
-      summary = declinePatrol(d, met.unitIds, met.points, localDate(), uid);
-      delete d.patrolSighting;
-    });
+    updateForce(force.id, (d) => void (summary = turnBackPatrol(d, localDate(), uid)));
     setBack({ names, from: met });
     return summary;
   };
@@ -91,6 +91,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
         {linked ? " The patrol counts as this round's as soon as it leaves." : ''}
       </p>
       {done && <p className="warn-text">{force.name} already sent a patrol this round.</p>}
+      {!pays && <p className="warn-text">Turning back pays no more XP {when}.</p>}
       {used.length > 0 && <p className="muted small">Units that already fought this round can go again, Battle-Worn: -1 Quality and -1 Defense.</p>}
       {active.length === 0 && <Empty>No active units.</Empty>}
       <div className="mission-pick">
@@ -117,7 +118,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
 
   const bar = found ? (
     <>
-      <button type="button" onClick={() => void turnBack()}>Turn back (+{SOLO_PATROL.declineXp} XP each)</button>
+      <button type="button" onClick={() => void turnBack()}>Turn back ({pays ? `+${SOLO_PATROL.declineXp} XP each` : 'no XP'})</button>
       <button type="button" className="primary start-main" onClick={fight}>Fight</button>
     </>
   ) : (
@@ -128,14 +129,15 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
     <ResultPage
       title="Turned back"
       outcome={`Your patrol left a ${back.from.points} pts force of the ${ECHOES.name} alone.${linked ? ' These units have gone out for this round.' : ''}`}
-      rewards={back.names.map((who) => ({ who, what: `+${SOLO_PATROL.declineXp} XP` }))}
+      rewards={back.from.unpaid ? [] : back.names.map((who) => ({ who, what: `+${SOLO_PATROL.declineXp} XP` }))}
+      noRewards={`No XP: the patrol was already used ${when}.`}
       details={[{ title: 'What you met', body: <><p>Mission: {back.from.mission.name}</p>{theirs(back.from)}</> }]}
       actions={<button type="button" className="primary start-main" onClick={onClose}>Done</button>}
     />
   );
 
   return (
-    <GameFrame title="Solo patrol" onBack={leave} backTip={found ? 'Turns back, and saves the XP' : 'Leave'} start={start} bar={bar} result={result}>
+    <GameFrame title="Solo patrol" onBack={leave} backTip={!found ? 'Leave' : pays ? 'Turns back, and saves the XP' : 'Turns back'} start={start} bar={bar} result={result}>
       {found && (
         <>
           <p>
@@ -146,7 +148,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
           {theirs(found)}
           <p className="muted small">
             Fight: the battle opens on its own page, under Play. Record it when it's over.
-            {' '}Turn back: each unit gets +{SOLO_PATROL.declineXp} XP{linked ? ' and sits out the rest of this round' : ''}.
+            {' '}Turn back: {pays ? `each unit gets +${SOLO_PATROL.declineXp} XP` : `no XP, as the patrol was already used ${when}`}{linked ? (pays ? ' and sits out the rest of this round' : '; they sit out the rest of this round') : ''}.
             {' '}Leaving with Back also turns back.
           </p>
         </>

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../model/store';
 import { nowIso, uid } from '../model/factory';
 import type { AppState, Force } from '../model/types';
@@ -13,6 +13,7 @@ import {
 import { unitName } from '../rules/battle';
 import { DEFAULT_POINTS } from '../rules/data';
 import { echoesBook } from '../rules/echoForce';
+import { clearSide, keepChoices, type SetupChoices } from '../rules/setupChoices';
 import { ECHOES, NEXUS_CRISIS, NEXUS_REINFORCE_BONUS, NEXUS_ROUNDS, RAID } from '../rules/nexusData';
 import { supplyLimit } from '../rules/detachments';
 import { aiDefended, ratingFor } from '../rules/difficulty';
@@ -107,6 +108,8 @@ export default function BattleSetup({ from, notice, after }: { from: From; notic
     }
     return fresh(missions[0], from.sectorId, attackerFor(from.sectorId));
   });
+  // What was chosen by hand: it survives picking another sector or attacker, which builds the battle afresh.
+  const chose = useRef<SetupChoices>({ forces: new Set() });
   const set = (fn: (d: TrackedBattle) => void) => setB((old) => {
     const d = structuredClone(old);
     fn(d);
@@ -114,29 +117,44 @@ export default function BattleSetup({ from, notice, after }: { from: From; notic
   });
 
   const sector = c?.sectors.find((s) => s.id === b.sectorId);
-  const pickSector = (id: string) => {
-    const a = attackerFor(id);
+  const rebuild = (sectorId: string | undefined, a: string | undefined) => {
     setAttacker(a);
-    setB(fresh(b.mission, id || undefined, a));
+    const next = fresh(b.mission, sectorId, a, chose.current.points);
+    keepChoices(next, b, chose.current, a, c, state.forces);
+    setB(next);
+  };
+  const pickSector = (id: string) => {
+    const owner = c?.sectors.find((s) => s.id === id)?.owner;
+    // The faction chosen to attack, or that of the force picked to, unless it holds the sector.
+    const own = b.sides.filter((x) => x.team === 'A' && x.forceId && chose.current.forces.has(x.forceId))
+      .map((x) => state.forces.find((f) => f.id === x.forceId)?.nexus?.factionId);
+    const a = [chose.current.attacker, ...own].find((x) => x && x !== owner && c?.factions.some((f) => f.id === x));
+    rebuild(id || undefined, a ?? attackerFor(id));
   };
   const pickAttacker = (id: string) => {
-    setAttacker(id);
-    setB(fresh(b.mission, b.sectorId, id));
+    chose.current.attacker = id;
+    rebuild(b.sectorId, id);
   };
   const setMission = (m: MissionDef) => set((d) => {
     const n = newBattle(m, d.id, d.startedAt);
     Object.assign(d, { mission: n.mission, objectives: n.objectives, control: n.control });
   });
-  const setFormat = (f: Format) => set((d) => reformat(d, f));
+  const setFormat = (f: Format) => {
+    chose.current.format = f;
+    set((d) => reformat(d, f));
+  };
   const randomize = () => {
+    const rolled = randomFormat(players, withAi);
+    chose.current.format = rolled;
     set((d) => {
-      reformat(d, randomFormat(players, withAi));
+      reformat(d, rolled);
       if (randomArmies) {
         // Over a sector the attacker and owner keep their forces; the rest of the sides are filled.
         const open = d.sides.filter((x) => !x.ai && (!(d.sectorId || d.crisis) || !x.forceId));
         const taken = d.sides.filter((x) => !open.includes(x)).map((x) => x.forceId);
         const roll = randomForces(state.forces.filter((f) => !taken.includes(f.id)), open.length);
         open.forEach((side, i) => roll[i] && bring(side, roll[i], d.points ?? 0, state));
+        for (const f of roll) chose.current.forces.add(f.id);
       }
     });
     if (randomMission) setMission(rollAdvancedMission());
@@ -271,14 +289,18 @@ export default function BattleSetup({ from, notice, after }: { from: From; notic
           )}
           <div className="row setup-points">
             <span>Points a side</span>
-            <Stepper value={b.points ?? 0} step={50} min={0} onChange={(n) => set((d) => void (d.points = n))} />
+            <Stepper value={b.points ?? 0} step={50} min={0} onChange={(n) => { chose.current.points = n; set((d) => void (d.points = n)); }} />
           </div>
         </Panel>
 
         <div className="setup-sides">
           {b.sides.map((side) => (
             <SetupSide key={side.id} b={b} side={side} state={state} ready={ready} mine={mine} enemy={side.ai ? enemyPoints(b, side, c, state.forces) : 0} hasBook={!!book} check={!!table}
-              setSide={(fn) => set((d) => fn(d.sides.find((x) => x.id === side.id)!))} />
+              setSide={(fn) => set((d) => {
+                const x = d.sides.find((y) => y.id === side.id)!;
+                fn(x);
+                if (x.forceId) chose.current.forces.add(x.forceId);
+              })} />
           ))}
         </div>
 
@@ -334,7 +356,7 @@ function SetupSide({ b, side, state, ready, mine, enemy, hasBook, check, setSide
   const pick = (id: string) => setSide((d) => {
     const next = state.forces.find((x) => x.id === id);
     if (next) bring(d, next, b.points ?? 0, state);
-    else Object.assign(d, { name: d.ai ? 'AI' : 'Player', forceId: undefined, listId: undefined, units: [], roster: undefined, bp: 0, manipulations: [], away: undefined, assets: undefined });
+    else clearSide(d);
   });
   const tick = (id: string) => setSide((d) => {
     const ids = active.filter((u) => (u.id === id ? !on.has(id) : on.has(u.id))).map((u) => u.id);
