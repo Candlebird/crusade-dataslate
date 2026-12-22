@@ -148,6 +148,10 @@ export interface ZBattle {
   practice?: boolean;
   /** Added to every casting roll (a Nexus Resonance). */
   castBonus?: number;
+  /** Sides with a Bombardment (Combat Manipulation) to land at the end of round 1; one entry each. */
+  bombard?: SideIx[];
+  /** The Combat Manipulations this battle plays: spent when it's applied. */
+  manips?: { side: string; text: string }[];
 }
 
 export const unitById = (b: ZBattle, id: string) => b.units.find((u) => u.id === id);

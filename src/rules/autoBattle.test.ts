@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { newUnit } from '../model/factory';
+import { newForce, newUnit } from '../model/factory';
+import type { BattleInput } from './battle';
 import type { Campaign, Unit } from '../model/types';
 import { AUTO_BATTLE, applyAutoBattle, autoBattle, autoBattleBlock, autoOdds, autoSetup, avgAttacks, fighter, fightersOf, warStories } from './autoBattle';
 import { FACE_OFF_MISSIONS } from './missions';
-import { leaders, loadUnits, newBattle, resultFor } from './tracker';
+import { leaders, loadUnits, newBattle, resultFor, wizardPrefill } from './tracker';
 
 // Auto-battle: overall Attack and Defense from a unit's profile, then 4 rounds of trading blows.
 
@@ -119,6 +120,45 @@ describe('auto-battle morale and sector effects', () => {
     expect(moves.some((m) => m.shaken?.length)).toBe(true);
     expect(moves.some((m) => m.kind === 'rally')).toBe(true);
     expect(rate(squad({ rules: ['Fearless'] })).morale).toBe(1);
+  });
+
+  it('plays the Combat Manipulations it can, spends those and keeps the rest', () => {
+    const b = battle([squad(), squad()], [squad(), squad()]);
+    b.sides[0].manipulations = ['From the Shadows', 'Dark Shroud', 'Bombardment', 'Umbral Fog of War'].map((n) => ({ text: `Combat Manipulation: ${n}`, used: false }));
+    const s = autoSetup(b, []);
+    const own = s.fighters.filter((f) => f.team === 'A');
+    expect(own.some((f) => f.fast)).toBe(true);
+    expect(own.some((f) => f.shield === 3)).toBe(true);
+    expect(s.effects.join(' ')).toMatch(/Umbral Fog of War .*kept for a later battle/);
+    const r = autoBattle(s.fighters, seeded(3), undefined, s);
+    const hits = r.moves.filter((m) => m.kind === 'bombard');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].round).toBe(1);
+    applyAutoBattle(b, r, [], s.manips);
+    expect(b.sides[0].manipulations.map((m) => m.used)).toEqual([true, true, true, false]);
+    const input = { units: {}, agendas: [], notes: '' } as unknown as BattleInput;
+    const kept = () => wizardPrefill(b, b.sides[0].id, input, newForce('Alpha')).keepManipulations;
+    expect(kept()).toEqual(['Combat Manipulation: Umbral Fog of War']);
+    // At the table they are all spent, used or not.
+    delete b.auto;
+    expect(kept()).toBeUndefined();
+  });
+
+  it('gives the Echo Lord its power in a Crisis', () => {
+    const start = (lord: string) => {
+      const b = battle([squad()], [squad(), squad({ name: 'Boss', points: 400 })]);
+      b.crisis = 4;
+      b.sides[1].ai = true;
+      return autoSetup(b, [], { id: 'c', name: '', updatedAt: '', round: 4, factions: [], sectors: [], log: [], crisis: { round: 4, lord } } as unknown as Campaign);
+    };
+    const boss = (s: ReturnType<typeof start>) => s.fighters.find((f) => f.notes.some((n) => n.startsWith('Echo Lord: ')))!;
+    const plain = start('broodmother');
+    expect(boss(plain).name).toBe('Boss');
+    expect(plain.effects.join(' ')).toMatch(/not played here/);
+    expect(boss(start('umbralTitan')).maxHp).toBe(boss(plain).maxHp + 6);
+    expect(boss(start('whisperer')).fast).toBe(true);
+    expect(boss(start('stormHerald')).abilities.some((a) => a.effects.some((e) => e.kind === 'barrage'))).toBe(true);
+    expect(start('hollowKing').fighters.filter((f) => f.team === 'A').every((f) => f.morale === -1)).toBe(true);
   });
 
   it('applies the sector modifiers to the defenders and attackers', () => {
@@ -282,5 +322,57 @@ describe('auto-battle stances and war stories', () => {
     const r = autoBattle(fightersOf(b, []), seeded(1));
     applyAutoBattle(b, r, ['A tale.']);
     expect(b.auto?.stories).toEqual(['A tale.']);
+  });
+});
+
+describe('quick battle: rules it used to skip', () => {
+  const only = (w: object[], over: Partial<Unit> = {}) => squad({ weapons: w as Unit['weapons'], ...over });
+  const trait = (name: string) => ({ id: name, name });
+  const first = (u: Unit, change?: (t: ReturnType<typeof battle>) => void) => {
+    const t = battle([u], [squad()]);
+    change?.(t);
+    return fightersOf(t, [])[0];
+  };
+
+  it('counts Momentum on a weapon: Impact(1) for each model carrying it', () => {
+    expect(first(only([blade])).impact).toBe(0);
+    expect(first(only([{ ...blade, traits: [trait('Momentum')] }])).impact).toBe(5);
+    // Two of the five carry it, and it adds to Impact the unit already has.
+    expect(first(only([{ ...blade, count: 2, traits: [trait('Momentum')] }], { rules: ['Impact(3)'] })).impact).toBe(5);
+  });
+
+  it('fires a Limited weapon once in the whole fight', () => {
+    const shots = (rules: string[]) => {
+      const t = battle([only([{ ...rifle, attacks: 2, rules }])], [squad({ size: 20, tough: 6, weapons: [{ ...blade, count: 1, attacks: 1 }] })]);
+      const s = autoSetup(t, []);
+      const me = s.fighters[0].key;
+      return Array.from({ length: 20 }, (_, i) => autoBattle(s.fighters, seeded(i + 1)).moves.filter((m) => m.attacker === me && m.kind === 'shoot').length);
+    };
+    expect(Math.max(...shots([]))).toBeGreaterThan(1);
+    expect(Math.max(...shots(['Limited']))).toBe(1);
+  });
+
+  it('never lets an Immobile unit charge', () => {
+    const charges = (rules: string[]) => {
+      const s = autoSetup(battle([squad({ rules, weapons: [blade] })], [squad({ size: 10 })]), []);
+      const me = s.fighters[0].key;
+      return Array.from({ length: 20 }, (_, i) => autoBattle(s.fighters, seeded(i + 1)).moves.filter((m) => m.attacker === me && m.kind === 'charge').length).reduce((a, b) => a + b, 0);
+    };
+    expect(charges([])).toBeGreaterThan(0);
+    expect(charges(['Immobile'])).toBe(0);
+  });
+
+  it('has a Battle-Worn unit fight at -1 Quality and -1 Defense', () => {
+    const fresh = first(squad());
+    const worn = first(squad(), (t) => { t.sides[0].units[0].worn = true; });
+    expect([worn.quality, worn.defense]).toEqual([fresh.quality + 1, fresh.defense + 1]);
+    expect(worn.attack).toBeLessThan(fresh.attack);
+    expect(worn.def).toBeLessThan(fresh.def);
+  });
+
+  it('lists the rules it leaves out', () => {
+    const f = first(squad({ rules: ['Tough(3)', 'Entrenched', 'Fearless'], weapons: [{ ...rifle, rules: ['AP(1)', 'Shred'] }] }));
+    expect(f.skipped).toEqual(['Entrenched', 'Shred']);
+    expect(f.notes).toContain('Not counted here: Entrenched, Shred');
   });
 });

@@ -1,10 +1,12 @@
 import type { Campaign, Force, Unit, Weapon } from '../model/types';
-import { abilitiesOf, describe, effects, modelled, type Ability, type Status } from './abilities';
+import { STAT_RULES, abilitiesOf, describe, effects, modelled, type Ability, type Status } from './abilities';
 import { modifierOf } from './difficulty';
 import { deathDiceCount, hasRule, levelForXp, ruleRating } from './engine';
 import { activeEvent } from './nexus';
 import { teamsOf, type TeamKey, type TrackedBattle } from './tracker';
 import { leadsWith } from './warlords';
+import { BOMBARDMENT, DARK_SHROUD } from './nexusData';
+import { LORD_PLAY, lordLine, lordOf, playManipulations, spendManipulations, type PlayedManipulation } from './browserBattle';
 
 // Auto-battle: when there's no time to play a battle out, each unit gets an overall Attack and Defense from its
 // profile (quality, defense, weapons, traits, relics, level), and the units trade blows for 4 rounds. A unit brought
@@ -63,6 +65,8 @@ export interface Gun {
   reliable: boolean;
   /** Ignores Regeneration and similar. */
   bane: boolean;
+  /** Can be used once in the whole fight (Limited). Set for quick battles only. */
+  limited?: boolean;
 }
 
 export interface Fighter {
@@ -103,6 +107,12 @@ export interface Fighter {
   r1Def: number;
   /** To-hit bonus when shooting in rounds 1 and 2 (Prepared Firing Lines; a penalty from Umbral Fog, Ion Storm). */
   earlyShoot: number;
+  /** Can't move, so it never charges or advances (Immobile). */
+  immobile?: boolean;
+  /** Its Limited weapons that have been used, by place in `guns`. */
+  spent?: number[];
+  /** Rules it has that a quick battle leaves out, to show. */
+  skipped?: string[];
   /** Charging in rounds 1 and 2 crosses Dangerous terrain (Minefields). */
   mines: boolean;
   /** Failed a Morale test: spends its next activation rallying, and can't strike back meanwhile. */
@@ -135,7 +145,7 @@ export interface Fighter {
   withdrawn?: boolean;
 }
 
-export type MoveKind = 'shoot' | 'charge' | 'advance' | 'rally' | 'return' | 'stunned' | 'heal';
+export type MoveKind = 'shoot' | 'charge' | 'advance' | 'rally' | 'return' | 'stunned' | 'heal' | 'bombard';
 
 export interface Move {
   round: number;
@@ -356,7 +366,7 @@ function damage(f: Fighter, t: Target, kind: MoveKind, targetModels: number, hit
   const melee = kind === 'charge';
   // A unit that has lost models has fewer guns.
   const share = alive(f) / f.size;
-  let n = f.guns.filter((g) => g.melee === melee).reduce((sum, g) => sum + gunDamage(g, f.quality, hit, t, targetModels), 0);
+  let n = f.guns.filter((g, i) => g.melee === melee && !(g.limited && f.spent?.includes(i))).reduce((sum, g) => sum + gunDamage(g, f.quality, hit, t, targetModels), 0);
   if (melee && f.impact) n += f.impact * (5 / 6) * failChance(t.defense, 0, t.defMod) * (1 - t.ignore);
   return n * share * f.atkBonus;
 }
@@ -371,6 +381,7 @@ function expected(f: Fighter, t: Fighter, kind: MoveKind, round: number, hitMod 
 /** What a unit does this round: shoot, charge, or (with nothing to shoot and too slow to charge) advance. */
 function moveKind(f: Fighter, round: number, t: Fighter): MoveKind {
   const shoot = expected(f, t, 'shoot', round);
+  if (f.immobile) return shoot > 0 ? 'shoot' : 'advance';
   const charge = expected(f, t, 'charge', round);
   if (round === 1 && !f.fast) return shoot > 0 ? 'shoot' : 'advance';
   return charge > shoot ? 'charge' : shoot > 0 ? 'shoot' : 'advance';
@@ -415,13 +426,66 @@ function halfStrength(f: Fighter, rng: () => number): boolean {
   return moraleTest(f, rng);
 }
 
+/** Its Limited weapons of this kind have now been used: they stay silent for the rest of the fight. */
+function spend(f: Fighter, melee: boolean) {
+  f.guns.forEach((g, i) => { if (g.limited && g.melee === melee && !f.spent?.includes(i)) f.spent = [...(f.spent ?? []), i]; });
+}
+
+/** What a quick battle counts besides `STAT_RULES` and a unit's abilities. */
+const QUICK_COUNTED = ['fearless', 'aura of swiftness', 'limited', 'immobile', 'bane', 'quake'];
+/** In `STAT_RULES`, yet a quick battle has no distances to use it with. */
+const QUICK_SKIPPED = ['+6" range'];
+
+/**
+ * The rules only a quick battle reads, on top of `fighter()` (which the solo modes share, balanced as they are): weapons
+ * with Momentum or Limited, units that can't move, tired units, and a list of the rules it leaves out.
+ */
+function quickRules(f: Fighter, u: Unit | undefined, worn: boolean): Fighter {
+  const weapons = [
+    ...(u?.weapons ?? []),
+    ...(u?.relics ?? []).filter((r) => r.profile).map((r) => relicWeapon(r.name, r.profile!)),
+  ].map((w) => ({ w, rules: [...w.rules, ...w.traits.map((t) => t.name)] }));
+  weapons.forEach(({ w, rules }, i) => {
+    if (hasRule(rules, 'Limited') && f.guns[i]) {
+      f.guns[i].limited = true;
+      f.notes.push(`${w.name}: used once in the fight (Limited)`);
+    }
+    if (hasRule(rules, 'Momentum')) {
+      const n = Math.min(f.size, Math.max(1, w.count));
+      f.impact += n;
+      f.notes.push(`${w.name}: Impact(1) for ${n === 1 ? 'one model' : `${n} models`} when charging (Momentum)`);
+    }
+  });
+  if (hasRule([...(u?.rules ?? []), ...(u?.upgrades ?? []).map((x) => x.name)], 'Immobile')) {
+    f.immobile = true;
+    f.notes.push("Immobile: it can't charge");
+  }
+  if (worn) {
+    f.quality = Math.min(6, f.quality + 1);
+    f.defense = Math.min(6, f.defense + 1);
+    f.notes.push('Battle-Worn: -1 Quality and -1 Defense');
+  }
+  const bare = (n: string) => n.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const counted = (n: string) => {
+    const k = bare(n).toLowerCase();
+    if (QUICK_SKIPPED.includes(k)) return false;
+    return STAT_RULES.includes(k) || QUICK_COUNTED.includes(k) || f.abilities.some((a) => bare(a.source).toLowerCase() === k);
+  };
+  const skipped = [...(u?.rules ?? []), ...weapons.flatMap((x) => x.rules)].filter((n) => n.trim() && !counted(n)).map(bare);
+  if (skipped.length) {
+    f.skipped = [...new Set(skipped)];
+    f.notes.push(`Not counted here: ${f.skipped.join(', ')}`);
+  }
+  return rate(f);
+}
+
 /** Every unit still in the fight on each side, as fighters. */
 export function fightersOf(b: TrackedBattle, forces: Force[]): Fighter[] {
   return b.sides.flatMap((side) => {
     const force = forces.find((f) => f.id === side.forceId);
     return side.units.filter((t) => !t.destroyed && t.wounds > 0).map((t) => {
       const u = (side.roster ?? []).find((x) => x.id === t.unitId) ?? force?.units.find((x) => x.id === t.unitId);
-      return fighter(u, t, side.id, side.team);
+      return quickRules(fighter(u, t, side.id, side.team), u, !!t.worn);
     });
   });
 }
@@ -434,6 +498,8 @@ export interface AutoOptions {
   tide?: TeamKey;
   /** How hard each team pushes (Committed if not set). */
   stances?: Partial<Record<TeamKey, Stance>>;
+  /** Teams with a Bombardment (Combat Manipulation) to land at the end of round 1; one entry each. */
+  bombard?: TeamKey[];
 }
 
 /** What the battle's sector modifiers and Galactic Event do in an auto-battle. */
@@ -441,6 +507,8 @@ export interface AutoSetup extends AutoOptions {
   fighters: Fighter[];
   /** What's in play, to show. */
   effects: string[];
+  /** The Combat Manipulations it plays: spent when the result is applied. */
+  manips?: PlayedManipulation[];
 }
 
 const best = (fs: Fighter[], by: (f: Fighter) => number, n: number) => [...fs].sort((a, b) => by(b) - by(a)).slice(0, n);
@@ -493,7 +561,7 @@ export function autoSetup(b: TrackedBattle, forces: Force[], c?: Campaign): Auto
         case 'bastion': give(def, `${note}often +1 to Defense (on objectives)`, (f) => (f.defMod += 0.5)); say('the defenders often get +1 to Defense, holding the objectives.'); break;
         case 'initiative': setup.first = defender; say('the defender activates first in round 1.'); break;
         case 'tide': setup.tide = defender; say("the defender's first non-hero unit destroyed comes back once, at full strength, the next round."); break;
-        default: say('no effect in an auto-battle.');
+        default: say('no effect in a quick battle.');
       }
     }
   }
@@ -502,7 +570,7 @@ export function autoSetup(b: TrackedBattle, forces: Force[], c?: Campaign): Auto
     give(fighters, `${event.name}: often -1 to hit shooting in rounds 1 and 2 (long range)`, (f) => (f.earlyShoot -= 0.5));
     setup.effects.push(`${event.name}: everyone often gets -1 to hit shooting in rounds 1 and 2, while the armies are far apart.`);
   } else if (event?.xp) setup.effects.push(`${event.name}: every unit that survives earns +${event.xp} XP (the battle report adds it).`);
-  else if (event?.battle) setup.effects.push(`${event.name}: ${event.battle} Not part of the auto-battle: apply it yourself.`);
+  else if (event?.battle) setup.effects.push(`${event.name}: ${event.battle} Not part of the quick battle: apply it yourself.`);
   // A Conqueror Warlord's Onslaught: it hits harder and its side holds firmer, while it's in the fight.
   if (c) for (const side of b.sides) {
     const force = forces.find((f) => f.id === side.forceId);
@@ -515,6 +583,45 @@ export function autoSetup(b: TrackedBattle, forces: Force[], c?: Campaign): Auto
     give(leader, 'Warlord (Onslaught): +1 to hit', (f) => { f.hitMelee += 1; f.hitShoot += 1; });
     give(ours, 'Warlord (Onslaught): +1 to Morale tests', (f) => (f.morale += 1));
     setup.effects.push(`${lord.name} (Warlord, Onslaught): +1 to hit, and ${force.name} gets +1 to Morale tests.`);
+  }
+  // Combat Manipulations: each side's own, on the units they suit best.
+  const bombard: TeamKey[] = [];
+  const manips = playManipulations(b, setup.effects, (name, sideId) => {
+    const ours = fighters.filter((f) => f.sideId === sideId && f.hp > 0);
+    if (!ours.length) return undefined;
+    switch (name) {
+      case 'From the Shadows': {
+        const fs = best(ours.filter((f) => !f.fast), (f) => f.melee, 1);
+        if (!fs.length) return undefined;
+        give(fs, `${name}: Ambush, so can charge in round 1`, (f) => (f.fast = true));
+        return `${names(fs)} gains Ambush, so can charge in round 1.`;
+      }
+      case 'Bombardment':
+        bombard.push(ours[0].team);
+        return `at the end of round 1, the enemy's most valuable unit takes ${BOMBARDMENT.hits} hits with AP(${BOMBARDMENT.ap}).`;
+      case 'Dark Shroud': {
+        const fs = best(ours.filter((f) => !f.shield), (f) => f.points, 1);
+        if (!fs.length) return undefined;
+        give(fs, `${name}: ignores the first ${DARK_SHROUD} wounds`, (f) => (f.shield += DARK_SHROUD));
+        return `${names(fs)} ignores the first ${DARK_SHROUD} wounds it takes.`;
+      }
+      default: return undefined;
+    }
+  });
+  if (bombard.length) setup.bombard = bombard;
+  if (manips.length) setup.manips = manips;
+  // A Nexus Crisis: the Echoes' most expensive unit is the Echo Lord.
+  const echo = lordOf(b, c);
+  if (echo) {
+    const ai = new Set(b.sides.filter((s) => s.ai).map((s) => s.id));
+    const [f] = best(fighters.filter((x) => ai.has(x.sideId) && x.hp > 0), (x) => x.points, 1);
+    const play = LORD_PLAY[echo.id];
+    if (f && play) {
+      play.quick?.(f, fighters.filter((x) => x.team === f.team && x !== f), fighters.filter((x) => x.team !== f.team));
+      fighters.forEach((x) => touched.add(x));
+      f.notes.push(`Echo Lord: ${echo.name}`);
+      setup.effects.push(lordLine(echo, f.name, play.quickNot));
+    }
   }
   touched.forEach(rate);
   return setup;
@@ -724,6 +831,7 @@ export function autoBattle(start: Fighter[], rng: () => number = Math.random, ro
       if (t.hp > 0) {
         const n = hurt(t, roll(expected(f, t, kind, round, dazed ? -1 : 0) * fury(f, melee, round, notes) * soft * marked * push(f, t), rng), notes);
         procs(f, t, melee, n, rng, notes);
+        spend(f, melee);
         falls(t, f, rng, notes);
       }
       const dmg = Math.max(0, before - t.hp);
@@ -737,6 +845,7 @@ export function autoBattle(start: Fighter[], rng: () => number = Math.random, ro
         const was = f.hp;
         let n = roll(expected(t, f, 'charge', round, t.status.includes('daze') ? -1 : 0) * AUTO_BATTLE.strikeBack * fury(t, true, round, notes) * push(t, f), rng);
         for (const e of effects(t.abilities, 'thorns')) if (rng() < e.chance) { n += e.n; notes.push(`${e.source}: ${e.n} back`); }
+        spend(t, true);
         hurt(f, n, notes);
         procs(t, f, true, was - f.hp, rng, notes);
         falls(f, t, rng, notes);
@@ -758,6 +867,17 @@ export function autoBattle(start: Fighter[], rng: () => number = Math.random, ro
         for (const y of [x, ...fighters.filter((h) => h.host === x.key && up(h))]) { y.withdrawn = true; withdrew.push(y.key); }
       }
       moves.push({ round, attacker: f.key, target: t.key, kind, dmg, back, targetHp: t.hp, attackerHp: f.hp, ...(hazard ? { hazard } : {}), ...(cowed ? { cowed } : {}), ...(shaken.length ? { shaken } : {}), ...(withdrew.length ? { withdrew } : {}), ...say() });
+    }
+    // Bombardment lands once the first round is over.
+    if (round === 1) for (const team of opts.bombard ?? []) {
+      const t = best(fighters.filter((x) => x.team !== team && up(x)), (x) => x.points, 1)[0];
+      const by = fighters.find((x) => x.team === team);
+      if (!t || !by) continue;
+      const notes: string[] = [];
+      const lost = hurt(t, roll((BOMBARDMENT.hits * failChance(t.defense, Math.max(0, BOMBARDMENT.ap - (t.fortified ? 1 : 0)), t.defMod) * (1 - t.ignore)) / t.defBonus, rng), notes);
+      fallen(t);
+      const shaken = !stance(t).fearless && halfStrength(t, rng) ? [t.key] : [];
+      moves.push({ round, attacker: by.key, target: t.key, kind: 'bombard', dmg: lost, back: 0, targetHp: t.hp, attackerHp: by.hp, ...(shaken.length ? { shaken } : {}), ...(notes.length ? { notes } : {}) });
     }
     first = (first + 1) % teams.length;
   }
@@ -802,7 +922,7 @@ export function warStories(start: Fighter[], r: AutoResult, team: (t: TeamKey) =
   for (const m of r.moves) {
     const a = byKey.get(m.attacker)!;
     const t = m.target ? byKey.get(m.target) : undefined;
-    if (t && m.kind !== 'heal' && m.targetHp <= 0 && (m.dmg > 0 || m.kind === 'advance')) killed(a, t, m.round);
+    if (t && m.kind !== 'heal' && m.kind !== 'bombard' && m.targetHp <= 0 && (m.dmg > 0 || m.kind === 'advance')) killed(a, t, m.round);
     if (t && m.kind === 'charge' && m.back > 0 && m.attackerHp <= 0) killed(t, a, m.round);
     for (const n of m.notes ?? []) {
       if (n.endsWith(`${a.name} makes a last stand`) && a.hp > 0) out.push({ score: 9, text: `${name(a)} made a last stand in round ${m.round}, and lived to tell of it.` });
@@ -894,7 +1014,7 @@ export function autoOdds(fighters: Fighter[], opts: AutoOptions, rolls: Set<stri
 }
 
 /** Write the outcome onto the tracked battle: wounds, losses and kill XP, and who won. It's then recorded like any other battle. */
-export function applyAutoBattle(b: TrackedBattle, r: AutoResult, stories: string[] = []) {
+export function applyAutoBattle(b: TrackedBattle, r: AutoResult, stories: string[] = [], manips?: PlayedManipulation[]) {
   // Already applied (a second click before the dialog closed): its kill XP would count twice.
   if (b.ended) return;
   for (const f of r.fighters) {
@@ -904,6 +1024,7 @@ export function applyAutoBattle(b: TrackedBattle, r: AutoResult, stories: string
     u.destroyed = f.hp <= 0;
     u.xp = (u.xp ?? 0) + f.xp;
   }
+  spendManipulations(b, manips);
   b.auto = { winner: r.winner, dealt: r.dealt, ...(stories.length ? { stories } : {}) };
   b.round = Math.max(b.round, Math.min(b.mission.rounds, AUTO_BATTLE.rounds));
   b.ended = true;

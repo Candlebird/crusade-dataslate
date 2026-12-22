@@ -2,6 +2,7 @@ import type { ArmyList, BattleResult, Campaign, CampaignEvent, Force, Settings, 
 import { battlePoints } from './engine';
 import { listUnits } from './lists';
 import { emptyUnitBattle, unitName, type BattleInput } from './battle';
+import { keptManipulations } from './browserBattle';
 import { NEXUS_CRISIS, activeEvent, unitsUsed, benefitOf, ECHOES, factionName, lordById, ORGANIZED_STRIKE, ownedSectors } from './nexus';
 import type { MissionDef, MissionRule, ObjectiveRoll } from './missions';
 import { aiStyleFor, type AiStyle } from './aiTrees';
@@ -500,7 +501,7 @@ export function wizardPrefill(b: TrackedBattle, sideId: string, input: BattleInp
       b.zoneMode
         ? `Zone battle, ${b.zoneMode === 'command' ? 'Command' : 'Quick'} (${b.mission.name}): destroyed ${b.auto?.dealt[side.team] ?? 0} pts, lost ${teamsOf(b).filter((t) => t !== side.team).reduce((n, t) => n + (b.auto?.dealt[t] ?? 0), 0)} pts.`
         : b.auto
-        ? `Auto-battle (${b.mission.name}): destroyed ${b.auto.dealt[side.team] ?? 0} pts, lost ${teamsOf(b).filter((t) => t !== side.team).reduce((n, t) => n + (b.auto!.dealt[t] ?? 0), 0)} pts.`
+        ? `Quick battle (${b.mission.name}): destroyed ${b.auto.dealt[side.team] ?? 0} pts, lost ${teamsOf(b).filter((t) => t !== side.team).reduce((n, t) => n + (b.auto!.dealt[t] ?? 0), 0)} pts.`
         : `${b.mission.name}, ${scores} VP after round ${b.round}.`,
       allies.length ? `Allied with ${allies.map((x) => x.name).join(' & ')}.` : '',
       ...(b.auto?.stories ?? []),
@@ -510,6 +511,10 @@ export function wizardPrefill(b: TrackedBattle, sideId: string, input: BattleInp
     from: { battleId: b.id, sideId },
     ...(b.patrol ? { patrol: true } : {}),
     ...(b.zoneMode ? { zone: b.zoneMode } : {}),
+    ...(() => {
+      const keep = b.auto ? keptManipulations(b, sideId) : [];
+      return keep.length ? { keepManipulations: keep } : {};
+    })(),
     ...(() => {
       if (!b.raid || side.team !== b.attacker) return {};
       const f = forces.find((x) => x.id === side.forceId);

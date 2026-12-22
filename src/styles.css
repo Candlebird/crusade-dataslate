@@ -2259,3 +2259,42 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
 .play-xp ul { margin: 0; padding-left: 1.2rem; }
 .play-xp { margin-top: 1.25rem; }
 .sk-chips.two { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; flex-shrink: 0; }
+/* f: zone battle look. Terrain is a faded picture on a tint for its rules, an objective a ring in its holder's colour. */
+.zb-board, .zb-legend { --zt-cover: rgba(111, 154, 74, 0.26); --zt-difficult: rgba(208, 138, 46, 0.26); --zt-dangerous: rgba(200, 60, 48, 0.3); }
+.zb-sq.cover, .zb-swatch.cover { background: var(--zt-cover); }
+.zb-sq.difficult, .zb-swatch.difficult { background: var(--zt-difficult); }
+.zb-sq.dangerous, .zb-swatch.dangerous { background: var(--zt-dangerous); }
+.zb-sq.mix { background-image: linear-gradient(135deg, var(--za) 50%, var(--zc) 50%); }
+.zb-sq.cover-difficult { --za: var(--zt-cover); --zc: var(--zt-difficult); }
+.zb-sq.cover-dangerous { --za: var(--zt-cover); --zc: var(--zt-dangerous); }
+.zb-sq.difficult-dangerous { --za: var(--zt-difficult); --zc: var(--zt-dangerous); }
+.zb-sq.cover-difficult-dangerous { background-image: linear-gradient(135deg, var(--zt-cover) 33%, var(--zt-difficult) 33% 67%, var(--zt-dangerous) 67%); }
+.zb-pic { position: absolute; inset: 14%; display: flex; pointer-events: none; opacity: 0.38; }
+.zb-pic svg { width: 100%; height: 100%; }
+.zb-ring { position: absolute; inset: 5%; border-radius: 50%; border: 3px solid var(--text); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; }
+.zb-ring.mine { border-color: var(--gold); }
+.zb-ring.foe { border-color: #e5604f; }
+.zb-ring.x { border-color: var(--cyan); border-style: dashed; }
+.zb-legend, .zb-legend-row { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.zb-legend { margin: 8px 0 0; flex-direction: column; }
+.zb-legend-row > span { display: inline-flex; align-items: center; gap: 6px; }
+.zb-swatch.zb-swatch { position: relative; flex: none; width: 18px; height: 18px; padding: 0; border: 0; aspect-ratio: auto; }
+.zb-swatch .zb-ring { inset: 1px; border-width: 2px; }
+.zb-mission { margin: 0; }
+.zb-info { display: flex; flex-direction: column; gap: 8px; }
+/* On a phone the orders come straight under the board, and the key after them. */
+@media (max-width: 700px) {
+  .zb { display: flex; flex-direction: column; gap: 6px; }
+  .zb-main { display: contents; }
+  .zb-side { order: 1; }
+  /* Its pop-ups come up from the foot of the screen: the board is too low to hold them. */
+  .zb-pop-back { position: fixed; z-index: 30; align-items: flex-end; padding: 8px; }
+  .zb-pop { max-width: none; max-height: 70vh; }
+  .zb-info { order: 2; padding-top: 8px; border-top: 1px solid var(--line); }
+}
+.zb-score { padding: 1px 8px; border: 1px solid currentColor; }
+.zb-score.mine { color: var(--gold); }
+.zb-score.foe { color: #e08a80; }
+.zb-pop:focus { outline: none; }
+.zb-modes button.on { border-color: var(--text); background: var(--fill); }
+.zb-modes + details { margin-top: 14px; }

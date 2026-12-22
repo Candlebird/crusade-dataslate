@@ -8,7 +8,7 @@ import { savedBattle, type ZoneCtx, type ZoneSave } from '../rules/zone/save';
 import { startZoneBattle } from '../rules/zone/setup';
 import type { ZBattle } from '../rules/zone/state';
 import type { TrackedBattle } from '../rules/tracker';
-import { Modal } from './ui';
+import { GameFrame, StartBar } from './GameFrame';
 import { Icon } from './Icon';
 
 const ZoneBattleModal = lazyPage(() => import('./ZoneBattleModal'));
@@ -54,9 +54,9 @@ export default function ZoneFight({ id, title, tracked, ctx, modes = ['command',
   if (saved) last.current = saved;
   const save = saved ?? (ended.current ? undefined : last.current);
   const [err, setErr] = useState('');
-  const [rulesOpen, setRulesOpen] = useState(false);
+  const [mode, setMode] = useState<ZoneMode>(modes[0]);
 
-  const start = (mode: ZoneMode) => {
+  const start = () => {
     try {
       const { battle, effects } = startZoneBattle(tracked, state.forces, state.books, mode, state.campaign);
       if (practice) battle.practice = true;
@@ -82,37 +82,40 @@ export default function ZoneFight({ id, title, tracked, ctx, modes = ['command',
 
   if (save) {
     return (
-      <Suspense fallback={<Modal title={title} onClose={onClose}><p className="muted">Loading the battle…</p></Modal>}>
+      <Suspense fallback={<GameFrame title={title} onBack={onClose}><p className="muted">Loading the battle…</p></GameFrame>}>
         <ZoneBattleModal key={save.id} battle={save.battle} mode={save.mode} effects={save.effects} title={save.title}
-          canQuick={modes.includes('quick')} after={practice ? undefined : stakes ?? (ctx.kind === 'tracker' ? TRACKER_AFTER : undefined)} onSave={store} onDone={done} onClose={onClose} />
+          canQuick={modes.includes('quick')} earns={!practice && !stakes} after={practice ? undefined : stakes ?? (ctx.kind === 'tracker' ? TRACKER_AFTER : undefined)} onSave={store} onDone={done} onClose={onClose} />
       </Suspense>
     );
   }
-  return (
-    <Modal title={<><Icon name="g:crossed-swords" /> {title}</>} onClose={onClose}>
-      <p className="small" style={{ marginTop: 0 }}>
+  const intro = (
+    <>
+      <p style={{ marginTop: 0 }}>
         {practice ? 'Practice: nothing is lost and nothing is earned.' : stakes ?? 'Losses carry over as after a table game.'}
         {' '}It's saved after every step, so you can close it and carry on later, on any device.
-        {' '}<button className="ghost small" aria-expanded={rulesOpen} onClick={() => setRulesOpen(!rulesOpen)}>
-          How the board works <Icon name={rulesOpen ? 'l:chevron-up' : 'l:chevron-down'} />
-        </button>
       </p>
-      {rulesOpen && (
-        <p className="small muted">
-          A battle on a board of 12" zones, each split into four 6" squares. Units move a square to Advance and two to Rush or Charge,
-          and shoot in squares (24" is 4). Both sides take turns to deploy and to activate a unit, as at the table.
-        </p>
-      )}
-      {err && <p className="tag red">{err}</p>}
+      <h3>Who gives the orders?</h3>
       <div className="zb-modes">
         {modes.map((m) => (
-          <button key={m} className={m === 'command' ? 'primary' : ''} onClick={() => start(m)}>
-            <b>{MODE_TEXT[m].label}</b>
-            <span className="small">{MODE_TEXT[m].text}</span>
-            {!practice && !stakes && <span className="small muted">{rewardText(m)}</span>}
+          <button key={m} type="button" className={m === mode ? 'on' : ''} aria-pressed={m === mode} onClick={() => setMode(m)}>
+            <b>{m === mode && <Icon name="l:check" />} {MODE_TEXT[m].label}</b>
+            <span>{MODE_TEXT[m].text}</span>
+            {!practice && !stakes && <span className="muted">{rewardText(m)}</span>}
           </button>
         ))}
       </div>
-    </Modal>
+      <details>
+        <summary>How the board works</summary>
+        <p>
+          A battle on a board of 12" zones, each split into four 6" squares. Units move a square to Advance and two to Rush or Charge,
+          and shoot in squares (24" is 4). Both sides take turns to deploy and to activate a unit, as at the table.
+        </p>
+      </details>
+      {err && <p className="warn-text" role="alert">{err}</p>}
+    </>
+  );
+  return (
+    <GameFrame title={<><Icon name="g:crossed-swords" /> {title}</>} onBack={onClose} backTip="Nothing has started yet" start={intro}
+      bar={<StartBar label="Start battle" onStart={start} note={MODE_TEXT[mode].label} />} />
   );
 }

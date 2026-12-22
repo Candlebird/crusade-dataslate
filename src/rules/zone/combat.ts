@@ -358,7 +358,9 @@ function takeWounds(c: Ctx, t: ZUnit, wounds: { n: number; src: string; noRegen:
   }
   const round = b.round;
   if (has(rules, 'ablative') && kept.length && !t.used[`ablative:${round}`]) { t.used[`ablative:${round}`] = 1; kept = kept.slice(1); }
-  const soak = rules.find((h) => h.k === 'soak') as { n: number | string } | undefined;
+  const shroud = rules.find((h) => h.k === 'soak' && h.once) as { n: number | string } | undefined;
+  if (shroud && kept.length && !t.used['soak:game']) { t.used['soak:game'] = 1; kept = kept.slice(roll(shroud.n, c.rng)); }
+  const soak = rules.find((h) => h.k === 'soak' && !h.once) as { n: number | string } | undefined;
   if (soak && kept.length && !t.used[`soak:${round}`]) { t.used[`soak:${round}`] = 1; kept = kept.slice(roll(soak.n, c.rng)); }
   if (has(rules, 'negate') && !t.used.negate && kept.length * Math.max(1, kept[0]?.n ?? 1) >= 3 && o.kind !== 'ability') { t.used.negate = 1; kept = []; }
   if (has(rules, 'halve') && !t.used.halve && kept.length >= 3) t.used.halve = round;

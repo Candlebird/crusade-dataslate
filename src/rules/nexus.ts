@@ -481,7 +481,16 @@ export function nexusEntry(item: NexusItem, pick: NexusPick | undefined): NexusT
   return null;
 }
 
-/** What to do at the start of resolving a match: last match's Combat Manipulations are spent. */
-export function expireNexus(n: ForceNexus) {
-  n.pending = n.pending.filter((p) => !p.startsWith(MANIPULATION_PREFIX));
+/**
+ * What to do at the start of resolving a match: last match's Combat Manipulations are spent, except the ones in `keep`
+ * (a browser battle that had no use for them).
+ */
+export function expireNexus(n: ForceNexus, keep: string[] = []) {
+  const left = [...keep];
+  n.pending = n.pending.filter((p) => {
+    if (!p.startsWith(MANIPULATION_PREFIX)) return true;
+    const i = left.indexOf(p);
+    if (i >= 0) left.splice(i, 1);
+    return i >= 0;
+  });
 }

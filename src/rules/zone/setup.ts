@@ -8,7 +8,9 @@ import { leadsWith } from '../warlords';
 import { teamsOf, type Holder, type TeamKey, type TrackedBattle } from '../tracker';
 import { createBattle, pointsLost, type ZSetup, type ZSetupUnit } from './engine';
 import { setupUnit } from './sim';
-import { maxWoundsOf, woundsOf } from './profile';
+import { maxWoundsOf, unitHooks, woundsOf, type ZProfile } from './profile';
+import { BOMBARDMENT, DARK_SHROUD } from '../nexusData';
+import { LORD_PLAY, lordLine, lordOf, playManipulations, spendManipulations } from '../browserBattle';
 import { xy, idx } from './board';
 import type { Effect, SideIx, ZBattle, ZHolder } from './state';
 
@@ -148,14 +150,65 @@ export function startZoneBattle(b: TrackedBattle, forces: Force[], books: Catalo
     gift(units.filter((u) => u.owner === side.id), 'Warlord (Onslaught)', [{ k: 'morale', n: 1 }]);
     effects.push(`${lord.name} (Warlord, Onslaught): +1 to hit, and ${force.name} gets +1 to Morale tests.`);
   }
+  // Combat Manipulations: each side's own, on the units they suit best.
+  const bombard: SideIx[] = [];
+  const heroLast = (u: ZSetupUnit) => (u.p.kits.some((k) => k.hero) ? 0 : 1e6);
+  const manips = playManipulations(b, effects, (name, sideId) => {
+    const ours = units.filter((u) => u.owner === sideId);
+    if (!ours.length) return undefined;
+    switch (name) {
+      case 'From the Shadows': {
+        const [u] = best(ours.filter((x) => !unitHooks(x.p).some((h) => h.k === 'ambush')), (x) => heroLast(x) + meleeOf(x), 1);
+        if (!u) return undefined;
+        own([u], [{ k: 'ambush' }]);
+        return `${u.name} gains Ambush.`;
+      }
+      case 'Bombardment':
+        bombard.push(ours[0].side);
+        return `at the end of round 1, the enemy's most valuable unit takes ${BOMBARDMENT.hits} hits with AP(${BOMBARDMENT.ap}).`;
+      case 'Dark Shroud': {
+        const free = ours.filter((x) => !later.some((l) => l.from === name && l.ids.includes(x.id)));
+        const [u] = best(free, (x) => heroLast(x) + x.points, 1);
+        if (!u) return undefined;
+        gift([u], name, [{ k: 'soak', n: DARK_SHROUD, once: true }]);
+        return `the first time ${u.name} takes wounds, it ignores up to ${DARK_SHROUD} of them.`;
+      }
+      default: return undefined;
+    }
+  });
+  // A Nexus Crisis: the Echoes' most expensive unit is the Echo Lord. It fights alone, so its power stays its own.
+  const lord = lordOf(b, c);
+  if (lord) {
+    const ai = new Set(b.sides.filter((s) => s.ai).map((s) => s.id));
+    const [u] = best(units.filter((x) => ai.has(x.owner)), (x) => x.points, 1);
+    const play = LORD_PLAY[lord.id];
+    if (u && play) {
+      const d = u.p.kits[0].defense;
+      if (play.tough) u.p = toughen(u.p, play.tough);
+      own([u], [{ k: 'loner' }, ...(play.zone?.(d) ?? [])]);
+      gift([u], `Echo Lord: ${lord.name}`, []);
+      if (play.zoneRound1) gift([u], lord.name, play.zoneRound1(d), 'round');
+      effects.push(lordLine(lord, u.name, play.zoneNot));
+    }
+  }
 
   const battle = createBattle(setup);
+  if (bombard.length) battle.bombard = bombard;
+  if (manips.length) battle.manips = manips;
   for (const l of later) for (const id of l.ids) battle.units.find((u) => u.id === id)?.effects.push({ ...l.e, from: l.from });
   for (const f of board) f(battle);
   if (first !== undefined) battle.first = first;
   if (event?.cast) battle.castBonus = event.cast;
   for (const e of effects) battle.log.push({ round: 0, kind: 'info', text: e });
   return { battle, effects };
+}
+
+/** More Tough on a unit's leading model (the last to take wounds). */
+function toughen(p: ZProfile, n: number): ZProfile {
+  const m = [...p.models].sort((x, y) => y.rank - x.rank)[0];
+  if (!m) return p;
+  const kits = [...p.kits, { ...p.kits[m.kit], tough: p.kits[m.kit].tough + n }];
+  return { ...p, kits, models: p.models.map((x) => (x === m ? { ...x, kit: kits.length - 1 } : x)) };
 }
 
 /** Minefield: the squares just in front of the defender's zone are Dangerous. */
@@ -193,6 +246,7 @@ export function applyZoneBattle(b: TrackedBattle, z: ZBattle, xpScale = 1, stori
     const xp = z.units.reduce((s, u) => s + (u.xp[key] ?? 0), 0);
     t.xp = (t.xp ?? 0) + Math.round(xp * xpScale * 10) / 10;
   }
+  spendManipulations(b, z.manips);
   const teams = z.teams;
   b.objectives = z.board.objectives.length;
   b.control = z.history.map((row) => row.map((h) => holder(teams, h)));
