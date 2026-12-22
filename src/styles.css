@@ -2448,5 +2448,10 @@ button.shop-item .grow { display: flex; flex-direction: column; }
 /* Emblem colours and reset: a full tap area on phones. */
 @media (max-width: 700px) {
   .emblem-swatch { width: 44px; height: 44px; }
-  .emblem-reset { min-height: 44px; }
+  button.ghost.emblem-reset { min-height: 44px; }
+}
+
+/* The duel top bar keeps to one line on a phone, Rules button included. */
+@media (max-width: 400px) {
+  .sk-top { column-gap: 6px; }
 }
