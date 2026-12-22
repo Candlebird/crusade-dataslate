@@ -207,6 +207,9 @@ export const STRATEGIC_ASSETS: { key: string; name: string; desc: string }[] = [
   { key: 'tie', name: 'Right of way', desc: 'Win the tie when another faction attacks the same sector: you fight for it and their attack lapses. If both spend one, play a multiplayer battle. Apply this at the table: the app does not settle it.' },
 ];
 
+/** Re-rolls Fortune favours gives (its text above says so too). */
+export const FORTUNE_REROLLS = 2;
+
 export const ORGANIZED_STRIKE = 'Organized Strike';
 
 /**

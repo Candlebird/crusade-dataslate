@@ -4,7 +4,7 @@ import { positionOf } from './movement';
 import { STANDARD_MISSION } from './missions';
 import { MARAUDERS } from './nexusData';
 import { raidBand, raiderPool } from './raiders';
-import { FORMATS, loadForce, loadUnits, newBattle, type TrackedBattle } from './tracker';
+import { FORMATS, addExtras, loadForce, loadUnits, newBattle, type TrackedBattle } from './tracker';
 
 // A band that was barred turns on whoever barred it: the fight, set up for the auto-battle. The faction's detachment
 // that stood in the band's way (or any of its detachments) against squads from the other armies, to the band's Supply
@@ -33,5 +33,6 @@ export function bandBattle(c: Campaign, m: Marauder, factionId: string, forces: 
   if (f) loadForce(me, f, undefined, settings, c);
   const band = b.sides.find((x) => x.ai)!;
   loadUnits(band, m.name, raidBand(raiderPool(books, forces, f), bandFightSize(c, m.strength, m.barred?.sectorId ?? m.sectorId), MARAUDERS.squads, rand).map((x) => x.unit));
+  addExtras(b, c, forces);
   return b;
 }

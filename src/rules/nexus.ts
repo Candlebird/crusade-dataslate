@@ -483,9 +483,9 @@ export function nexusEntry(item: NexusItem, pick: NexusPick | undefined): NexusT
 
 /**
  * What to do at the start of resolving a match: last match's Combat Manipulations are spent, except the ones in `keep`
- * (a browser battle that had no use for them).
+ * (a browser battle that had no use for them). `gained`: unused ones the side got for that battle alone, now the force's.
  */
-export function expireNexus(n: ForceNexus, keep: string[] = []) {
+export function expireNexus(n: ForceNexus, keep: string[] = [], gained: string[] = []) {
   const left = [...keep];
   n.pending = n.pending.filter((p) => {
     if (!p.startsWith(MANIPULATION_PREFIX)) return true;
@@ -493,4 +493,5 @@ export function expireNexus(n: ForceNexus, keep: string[] = []) {
     if (i >= 0) left.splice(i, 1);
     return i >= 0;
   });
+  n.pending.push(...gained);
 }

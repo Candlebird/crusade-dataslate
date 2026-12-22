@@ -140,6 +140,14 @@ describe('nexus resolution', () => {
     expect(f.nexus!.pending).toEqual(['Combat Manipulation: any (free)', 'Organized Strike']);
   });
 
+  it('keeps unused manipulations the side only got for that browser battle', () => {
+    const { f, input, id } = setup();
+    f.nexus!.pending = ['Combat Manipulation: Bombardment', 'Organized Strike'];
+    input.gainManipulations = ['Combat Manipulation: any (Militarized Space Port)'];
+    resolveBattle(f, input, id);
+    expect(f.nexus!.pending).toEqual(['Organized Strike', 'Combat Manipulation: any (Militarized Space Port)']);
+  });
+
   it('caps the match bonus per round', () => {
     const { f, input, id } = setup();
     input.nexus = nexusGeneration(campaign(), 'A', '', 'win', false);

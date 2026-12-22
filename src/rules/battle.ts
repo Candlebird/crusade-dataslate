@@ -81,6 +81,8 @@ export interface BattleInput {
   zone?: ZoneMode;
   /** Nexus Wars: Combat Manipulations a zone or quick battle had no use for: they stay for a later battle. */
   keepManipulations?: string[];
+  /** The same, for ones the side got for that battle alone (a Space Port, Covert support, added by hand): the force has them now. */
+  gainManipulations?: string[];
   /** Nexus Wars: XP each unit that fought gets on a win, for attacking a garrison over its Supply (rules/fieldCap.ts). */
   underdog?: number;
   /** Nexus Wars: the side raided the sector: a win pays `raidUs` Umbra Shards (RAID.us when not given). */
@@ -379,7 +381,7 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
   const relicGains: { unitId: string; name: string }[] = [];
   if (force.nexus) {
     const n = force.nexus;
-    expireNexus(n, input.keepManipulations);
+    expireNexus(n, input.keepManipulations, input.gainManipulations);
     for (const r of nexusRewards) {
       if (r.tokens) {
         n.traitTokens += r.tokens;
