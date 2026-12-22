@@ -27,7 +27,7 @@ export function same(a: unknown, b: unknown): boolean {
 /** Lists whose items are told apart by these fields. */
 const LIST_KEYS: Record<string, string[]> = {
   factions: ['id'], sectors: ['id'], log: ['id'], offers: ['id'], marauders: ['id'], duels: ['id'], journals: ['id'],
-  assetsSpent: ['id'], 'factions.*.grants': ['id'], 'factions.*.marks': ['id'], 'factions.*.recon': ['round'],
+  assetsSpent: ['id'], runsBanked: ['id'], 'factions.*.grants': ['id'], 'factions.*.marks': ['id'], 'factions.*.recon': ['round'],
   rounds: ['round'], reports: ['round'], sortieBoard: ['week', 'forceId'], siegeBoard: ['week', 'forceId', 'mode'],
   siegePars: ['week', 'forceId', 'key'], siegeWins: ['week', 'forceId', 'mode'], sieges: ['forceId', 'sectorId'],
   'echoMarks.marks': ['sectorId'], 'sectors.*.garrisons': ['round', 'factionId'], 'sectors.*.garrisons.*.units': ['forceId', 'unitId'],
@@ -45,7 +45,7 @@ const TOTALS = new Set([
 const WHOLE = new Set([
   'factions.*.warlord', 'factions.*.fallenWarlord', 'factions.*.thread', 'sectors.*.guardian', 'sectors.*.construction',
   'sectors.*.project', 'positions.*', 'movedFrom.positions.*', 'event', 'fieldCap', 'map', 'log.*.undo', 'log.*.loot',
-  'offers.*', 'lateOrders.*', 'marauders.*', 'duels.*', 'journals.*', 'rounds.*', 'reports.*', 'sortieBoard.*', 'siegeBoard.*', 'siegePars.*', 'siegeWins.*',
+  'offers.*', 'runsBanked.*', 'lateOrders.*', 'marauders.*', 'duels.*', 'journals.*', 'rounds.*', 'reports.*', 'sortieBoard.*', 'siegeBoard.*', 'siegePars.*', 'siegeWins.*',
 ]);
 /** These belong to one round: a newer round's replaces an older one's. */
 const ROUND_BOUND = new Set(['movedFrom', 'meetings', 'echoMarks', 'gameNight', 'event', 'crisis']);
@@ -163,6 +163,22 @@ function mergeBank(b: CampaignFaction | undefined, m: CampaignFaction, t: Campai
   if (out.bank === 0 && t.bank === undefined && m.bank === undefined) delete out.bank;
 }
 
+/**
+ * An Expedition recorded on two devices banked its Materials on both, and the sector banks add up both sides' changes:
+ * what mine put in is taken out again. Mutates `out`.
+ */
+function mergeRunBanks(b: Campaign, m: Campaign, t: Campaign, out: Campaign): void {
+  const inBase = new Set((b.runsBanked ?? []).map((x) => x.id));
+  const onServer = new Set((t.runsBanked ?? []).map((x) => x.id));
+  for (const run of m.runsBanked ?? []) {
+    if (inBase.has(run.id) || !onServer.has(run.id)) continue;
+    for (const x of run.banks) {
+      const s = out.sectors.find((y) => y.id === x.sectorId);
+      if (s?.bank !== undefined) s.bank = Math.max(0, s.bank - x.n);
+    }
+  }
+}
+
 export interface MergeResult {
   json: string;
   /** What the player should know: a cancelled handout, say. */
@@ -208,6 +224,7 @@ export function mergeCampaignJson(base: string | null, mine: string, theirs: str
     out = structuredClone(out);
     if (newer) out.updatedAt = m.updatedAt;
     else out.updatedAt = t.updatedAt;
+    mergeRunBanks(b, m, t, out);
   }
   mergeBanks(b, m, t, out, notes);
   return { json: same(out, t) ? theirs : JSON.stringify(out), notes };

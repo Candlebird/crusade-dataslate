@@ -12,7 +12,8 @@ import { aiDefended, setPiece } from './difficulty';
 // the map straight away (resolveMoves) and their attacks are theirs to fight. The GM can still reveal everyone's at once
 // and correct an order. Each force linked to a faction is a detachment and declares its own order, within its reach on
 // the map (movement.ts). The round ends on its own at the weekly rollover (rounds.ts roundDue); picks saved but not
-// locked in by then are used as it ends (lateOrders.ts), though an attack nobody fought in time lapses.
+// locked in by then are used as it ends (lateOrders.ts), though an attack nobody fought in time lapses
+// unless it has to be played at the table: that one opens its siege.
 
 export const HOLD = 'hold';
 

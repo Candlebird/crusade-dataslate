@@ -4,7 +4,7 @@ import type { Unit, Weapon } from '../model/types';
 import { normalizeBook } from '../armyforge/book';
 import { newUnit } from '../model/factory';
 import { autoStep, createRun, type SortieRun } from './sortie';
-import { clearSortie, loadSortie, packSortie, readSortie, saveSortie, sortieKey } from './sortieSave';
+import { clearSortie, loadSortie, packSortie, readSortie, saveSortie, sortieId, sortieKey, sortieTaken, storedSortieId, type SavedRun } from './sortieSave';
 
 const book = normalizeBook(JSON.parse(readFileSync('armies/void-echoes.gf.json', 'utf8')));
 const gun = (name: string, range: number, attacks: number, count: number): Weapon => ({ id: name, name, range, attacks, count, rules: [], traits: [] });
@@ -51,6 +51,41 @@ describe('the saved Sortie', () => {
     expect(loadSortie('f2')).toBeNull();
     clearSortie('f1');
     expect(loadSortie('f1')).toBeNull();
+  });
+
+  it('names a run, telling apart two that share a seed, and an unnamed one stays itself', () => {
+    const a: SavedRun = { ...createRun(party(), 3, 'free', 'short'), saveId: 'a' };
+    const b: SavedRun = { ...createRun(party(), 3, 'free', 'short'), saveId: 'b' };
+    saveSortie('f1', a);
+    expect(storedSortieId('f1')).toBe('a');
+    expect(sortieId(b)).not.toBe(sortieId(a));
+    // Saved by the version before: no name, and reordering the line or playing on doesn't change the one it gets.
+    const old = createRun(party(), 3, 'free', 'short');
+    saveSortie('f1', old);
+    const back = loadSortie('f1')!;
+    back.party.reverse();
+    autoStep(back, book);
+    expect(sortieId(back)).toBe(sortieId(old));
+    expect(storedSortieId('f1')).toBe(sortieId(old));
+  });
+
+  it('drops a run another tab ended or replaced, and no other', () => {
+    expect(storedSortieId('f1')).toBeNull();
+    // A new run before its first save.
+    expect(sortieTaken('a', null, false)).toBeNull();
+    expect(sortieTaken('a', 'a', true)).toBeNull();
+    expect(sortieTaken('a', null, true)).toBe('ended');
+    expect(sortieTaken('a', 'b', true)).toBe('replaced');
+    // Storage that can't be read, or never took the run.
+    expect(sortieTaken('a', undefined, true)).toBeNull();
+    expect(sortieTaken('a', 'b', false)).toBeNull();
+  });
+
+  it('says it cannot tell without storage', () => {
+    vi.stubGlobal('localStorage', undefined);
+    expect(storedSortieId('f1')).toBeUndefined();
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); } });
+    expect(storedSortieId('f1')).toBeUndefined();
   });
 
   it('does not offer a finished, broken or other-version save', () => {

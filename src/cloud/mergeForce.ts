@@ -5,6 +5,8 @@
  * different parts are both kept. Where both changed the same part, the server's stays in use and this device's is
  * returned as a clash, for the owner to choose (cloud/clashes.ts). Nothing is dropped without saying so.
  */
+import type { Expedition } from '../rules/downtime';
+import { runKey, RUNS_KEPT } from '../rules/runKey';
 import { same } from './mergeCampaign';
 
 type Obj = Record<string, unknown>;
@@ -36,7 +38,7 @@ const SUM_MAPS = new Set(['kills', 'bled', 'nemesis', 'shardNemesis']);
 const HIGHEST_MAPS = new Set(['trainingBests']);
 
 /** Lists of things paid once each. The same one paid on both devices would pay twice if both sides' gains counted. */
-const PAID_LISTS: string[][] = [['siegePaid'], ['nexus', 'duelsPaid'], ['nexus', 'journalsPaid'], ['nexus', 'garrisonsPaid']];
+const PAID_LISTS: string[][] = [['siegePaid'], ['nexus', 'duelsPaid'], ['nexus', 'journalsPaid'], ['nexus', 'garrisonsPaid'], ['nexus', 'runsPaid']];
 const at = (v: unknown, path: string[]): unknown => path.reduce<unknown>((o, k) => (isObj(o) ? o[k] : undefined), v);
 const strings = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : []);
 
@@ -141,6 +143,8 @@ const period = (v: Obj): string | number | undefined => (v.round ?? v.week ?? v.
 
 const totals = (where: string[]) => SUM_MAPS.has(where[where.length - 2] ?? '') || SUMS.has(where[where.length - 1] ?? '');
 
+const keyOf = (run: unknown) => (isObj(run) ? runKey(run as unknown as Expedition) : undefined);
+
 function merge(base: unknown, mine: unknown, theirs: unknown, where: string[], out: Clash[]): unknown {
   if (same(mine, base)) return theirs;
   if (same(theirs, base)) return mine;
@@ -148,6 +152,14 @@ function merge(base: unknown, mine: unknown, theirs: unknown, where: string[], o
   if (same(mine, theirs) && (base === undefined || (!isObj(mine) && !Array.isArray(mine) && !totals(where)))) return theirs;
   const key = where[where.length - 1] ?? '';
   const parent = where[where.length - 2] ?? '';
+  // Paid runs are only ever added (the oldest drop off): both devices' stay.
+  if (key === 'runsPaid') return [...new Set([...strings(theirs), ...strings(mine)])].slice(-RUNS_KEPT);
+  // Two different runs are never blended: the one set out since they last agreed stands.
+  if (parent === 'nexus' && key === 'run' && isObj(mine) && isObj(theirs) && keyOf(mine) !== keyOf(theirs)) {
+    if (keyOf(theirs) === keyOf(base)) return mine;
+    if (keyOf(mine) !== keyOf(base)) out.push({ where, kept: mine });
+    return theirs;
+  }
   if (isObj(mine) && isObj(theirs)) {
     const [pm, pt] = [period(mine), period(theirs)];
     // Different rounds or weeks: the later one replaces the earlier.
@@ -183,12 +195,21 @@ function merge(base: unknown, mine: unknown, theirs: unknown, where: string[], o
 /** Any total that both sides' spending took below nothing. */
 const overspent = (v: unknown) => isObj(v) && typeof v.umbraShards === 'number' && v.umbraShards < 0;
 
+/** An Expedition brought home on one device and stepped on the other is over: keeping the step would pay it again. */
+function dropPaidRun({ value, clashes }: Merge): Merge {
+  const nexus = at(value, ['nexus']);
+  if (!isObj(nexus) || !isObj(nexus.run) || !strings(nexus.runsPaid).includes(keyOf(nexus.run)!)) return { value, clashes };
+  // A copy: `value` can be one of the documents handed in.
+  const { run: _, ...rest } = nexus;
+  return { value: { ...(value as Obj), nexus: rest }, clashes: clashes.filter((x) => !(x.where[0] === 'nexus' && x.where[1] === 'run')) };
+}
+
 export function mergeDocs(base: unknown, mine: unknown, theirs: unknown): Merge {
   if (same(mine, theirs)) return { value: theirs, clashes: [] };
   // Counting both would pay (or spend) twice: the server's version stays, and mine is kept whole to choose from.
   if (paidTwice(base, mine, theirs)) return { value: theirs, clashes: [{ where: [], kept: mine }] };
-  const clashes: Clash[] = [];
-  const value = merge(base, mine, theirs, [], clashes);
+  const found: Clash[] = [];
+  const { value, clashes } = dropPaidRun({ value: merge(base, mine, theirs, [], found), clashes: found });
   if (overspent(value) && !overspent(mine) && !overspent(theirs)) return { value: theirs, clashes: [{ where: [], kept: mine }] };
   return { value, clashes };
 }

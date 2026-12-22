@@ -88,7 +88,7 @@ export default function OrdersPanel({ c, onMap }: { c: Campaign; onMap?: boolean
         <>
           <p className="muted small">
             Your orders are hidden until you lock them in. Locking in is final: your moves are made and your attacks are ready to fight.
-            {ends && <> The round ends on its own on {ends.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}. Moves you picked but did not lock in are made then; an attack only counts if you lock it in and fight it before that.</>}
+            {ends && <> The round ends on its own on {ends.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}. Moves you picked but did not lock in are made then; an attack that has to be played at the table opens its siege, and any other attack only counts if you lock it in and fight it first.</>}
           </p>
           {mine.length === 0 && <p className="muted small">Link a force to a faction to give it orders.</p>}
           {mine.map((f) => {

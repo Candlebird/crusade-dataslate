@@ -3,9 +3,11 @@
  * and the campaign still stand as it left them: nothing later may depend on it.
  */
 import type { Campaign, Force, Settings } from '../model/types';
+import type { FinishedBattle, TrackedBattle } from './tracker';
 import { same } from '../cloud/mergeCampaign';
 import { forceTotals } from './engine';
 import { recordBankMove } from './fieldCap';
+import { assetsOf } from './rounds';
 
 type Obj = Record<string, unknown>;
 interface Change { b: unknown; a: unknown }
@@ -107,6 +109,13 @@ export function undoBlocked(f: Force, c: Campaign | undefined, s: Settings, reco
   const swept = u.swept.reduce((n, x) => n + x.n, 0);
   if (swept && (c?.factions.find((x) => x.id === f.nexus?.factionId)?.bank ?? 0) < swept)
     return 'The Supply this battle sent to the faction bank has been spent.';
+  // A skirmish win also earned a Strategic Asset: it can't go back once the faction has spent more than it would keep.
+  const win = c && u.skirmishId ? c.log.find((e) => e.id === u.skirmishId) : undefined;
+  if (win?.winner) {
+    const after = assetsOf({ ...c!, log: c!.log.filter((e) => e !== win) }, win.winner);
+    // Past the round's cap another win still counts, so nothing is lost by taking this one back.
+    if (after.spent.length > after.earned && after.earned < assetsOf(c!, win.winner).earned) return 'The Strategic Asset this win earned has been spent.';
+  }
   return '';
 }
 
@@ -136,6 +145,12 @@ export function undoForce(f: Force, recordId: string) {
   const ids = new Set(u.ledger);
   f.ledger = f.ledger.filter((l) => !ids.has(l.id));
   f.battleLog = f.battleLog!.filter((x) => x.id !== recordId);
+}
+
+/** A side whose report was taken back can be claimed again: on a battle still running, and on its copy in the history. */
+export function unrecordSide(d: { battle?: TrackedBattle; battleHistory?: FinishedBattle[] }, side: NonNullable<CampaignUndo['side']>) {
+  for (const b of [d.battle, ...(d.battleHistory ?? [])])
+    if (b?.id === side.battleId) b.recorded = b.recorded.filter((x) => x !== side.sideId);
 }
 
 /** Take back what the report did to the campaign. */

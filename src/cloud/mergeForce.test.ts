@@ -148,3 +148,57 @@ describe('mergeDocs', () => {
     expect(mergeJson(j, j, j)).toEqual({ json: j, clashes: [] });
   });
 });
+
+describe('mergeDocs and an Expedition', () => {
+  const run = (id: string, stage = 0) => ({ id, site: 'hulk', stage });
+  type Doc = typeof base & { nexus: { run?: ReturnType<typeof run>; runsPaid?: string[] } };
+  const out = (): Doc => ({ ...copy(), nexus: { ...copy().nexus, run: run('r1') } });
+  const paid = (): Doc => {
+    const d = out();
+    delete d.nexus.run;
+    d.nexus.runsPaid = ['r1'];
+    d.units[0].xp = 6;
+    d.ledger.unshift({ id: 'paid', rp: 0 });
+    return d;
+  };
+  const stepped = (): Doc => {
+    const d = out();
+    d.nexus.run = run('r1', 1);
+    return d;
+  };
+
+  it("doesn't bring a paid run back from a device that hadn't heard, whichever side it is on", () => {
+    for (const [mine, theirs] of [[paid(), stepped()], [stepped(), paid()]]) {
+      const before = structuredClone({ mine, theirs });
+      const { value, clashes } = mergeDocs(out(), mine, theirs);
+      expect(clashes).toEqual([]);
+      expect((value as Doc).nexus).not.toHaveProperty('run');
+      expect((value as Doc).nexus.runsPaid).toEqual(['r1']);
+      expect((value as Doc).units[0].xp).toBe(6);
+      expect({ mine, theirs }).toEqual(before);
+    }
+  });
+
+  it('pays a run recorded on both devices once', () => {
+    const [mine, theirs] = [paid(), paid()];
+    mine.ledger[0].id = 'other';
+    const { value, clashes } = mergeDocs(out(), mine, theirs);
+    expect(value).toBe(theirs);
+    expect(clashes).toEqual([{ where: [], kept: mine }]);
+  });
+
+  it('keeps the next run when a stale device steps the paid one, and both sides of the paid list', () => {
+    const next = paid();
+    next.nexus.run = run('r2');
+    for (const [mine, theirs] of [[next, stepped()], [stepped(), next]]) {
+      const { value, clashes } = mergeDocs(out(), mine, theirs);
+      expect(clashes).toEqual([]);
+      expect((value as Doc).nexus.run).toEqual(run('r2'));
+    }
+    const full = Array.from({ length: 20 }, (_, i) => `old${i}`);
+    const at = (ids: string[]): Doc => ({ ...copy(), nexus: { ...copy().nexus, runsPaid: ids } });
+    const { value, clashes } = mergeDocs(at(full), at([...full.slice(1), 'x']), at([...full.slice(1), 'y']));
+    expect(clashes).toEqual([]);
+    expect((value as Doc).nexus.runsPaid).toEqual([...full.slice(2), 'y', 'x']);
+  });
+});

@@ -9,12 +9,13 @@ import {
   bringHome, broughtHome, carried, checkOdds, checkText, chooseOption, currentEncounter, expeditionSite, headHome, pressOn, rewardText, scaledReward, squadBonus, unhurt,
   type Expedition,
 } from '../rules/downtime';
+import { runKey, runPaid } from '../rules/runKey';
 import { CarryNote } from './CarryNote';
 import { GameFrame } from './GameFrame';
 import { GameRules } from './GameRules';
 import { ResultPage, type Reward } from './ResultPage';
 import SendOutModal, { type Job } from './SendOutModal';
-import { toast } from './ui';
+import { Modal, toast } from './ui';
 
 /**
  * Sending units out. With no Expedition under way it is the one job window (SendOutModal); with one, it is that run: a
@@ -25,6 +26,26 @@ export default function ExpeditionModal({ force, c, job = 'expedition', onClose 
   const [home, setHome] = useState<{ run: Expedition; summary: string; banked: string } | null>(null);
   const saved = force.nexus?.run;
   const e = home?.run ?? (saved && expeditionSite(saved.site) ? saved : undefined);
+  // The run this window last showed, to say what happened if it is brought home on another device meanwhile.
+  const [shown, setShown] = useState<string>();
+  if (saved && shown !== runKey(saved)) setShown(runKey(saved));
+  const gone = !home && (saved ? runPaid(force, saved) : !!shown && !!force.nexus?.runsPaid?.includes(shown));
+  if (gone) {
+    const done = () => {
+      // A leftover copy of the run is removed here; nothing is paid.
+      if (saved) update((st) => {
+        const f = st.forces.find((x) => x.id === force.id);
+        // Only the paid copy: a run set out since must not be recorded by closing this window.
+        if (f?.nexus?.run && runPaid(f, f.nexus.run) && st.campaign && bringHome(f, st.campaign, localDate(), uid)) f.updatedAt = nowIso();
+      });
+      onClose();
+    };
+    return (
+      <Modal title="Expedition" onClose={done} footer={<button className="primary" onClick={done}>Done</button>}>
+        <p>This Expedition has already come home and been recorded, maybe on another device. Nothing is paid a second time.</p>
+      </Modal>
+    );
+  }
   if (!e) return <SendOutModal force={force} c={c} job={job} onClose={onClose} />;
 
   const s = expeditionSite(e.site)!;
@@ -40,14 +61,15 @@ export default function ExpeditionModal({ force, c, job = 'expedition', onClose 
 
   // Recording takes the saved run off the force in the same change, so it pays once.
   const record = () => {
-    let out: typeof home = null;
+    let out: ReturnType<typeof bringHome> = null;
     update((st) => {
       const f = st.forces.find((x) => x.id === force.id);
       if (!f || !st.campaign) return;
       out = bringHome(f, st.campaign, localDate(), uid);
       if (out) f.updatedAt = nowIso();
     });
-    if (!out) return;
+    // 'paid': the window says so by itself, as the run is gone and known as paid.
+    if (!out || out === 'paid') return;
     setHome(out);
     toast('Expedition recorded.');
   };

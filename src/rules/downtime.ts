@@ -1,4 +1,5 @@
 // Downtime between games: Expeditions (a short dice story into the Nexus) and the bookkeeping for solo patrols.
+import { uid } from '../model/factory';
 import type { Campaign, Force, SortieBoardEntry, Unit } from '../model/types';
 import { SCAR_TABLE } from './data';
 import { EXPEDITION, OFF_TABLE_XP, SOLO_PATROL, SORTIE, SORTIE_BOONS, SORTIE_QUIRKS, type ExpeditionCheck, type ExpeditionReward, type ExpeditionSite, type ExpeditionVariant } from './downtimeData';
@@ -7,6 +8,7 @@ import { applyScar, rollScarEntry, levelForXp } from './engine';
 import { awardFeats, type FeatId } from './feats';
 import { hexDistance } from './hexmap';
 import { currentRound, markUnitsUsed } from './nexus';
+import { runKey, runPaid, RUNS_KEPT } from './runKey';
 import { depositNearest, depositText, rewardOrigin } from './production';
 import { earnTitles, heldTitles, sortieTitles, titleInfo } from './training/titles';
 import { addQuirk, beastInfo, bossOf, bountyOf, fallenUnits, keepsHaul, memberName, memberUp, memberXp, quirkInfo, regionName, regionOf, relicsOf, runXp, threadDone, tierOf, unlockedBoons, markHeat, weekKey, weeklyScore, type SortieRun } from './sortie';
@@ -24,6 +26,8 @@ export interface ExpeditionInjury {
 }
 
 export interface Expedition {
+  /** Tells this run from every other one, so it is paid once (runKey). Runs saved before this had none. */
+  id?: string;
   site: string;
   squad: string[];
   /** Encounter ids, in the order the squad meets them. */
@@ -205,7 +209,7 @@ export function startExpedition(siteId: string, squad: string[], rand: Rand = Ma
   const deck = all.slice(0, EXPEDITION.encounters);
   const variants = deck.map((id) => Math.floor(rand() * site.encounters.find((x) => x.id === id)!.variants.length));
   return {
-    site: siteId, squad: squad.slice(0, EXPEDITION.squadMax), deck, variants, stage: 0, phase: 'encounter', ...(names ? { names } : {}),
+    id: uid(), site: siteId, squad: squad.slice(0, EXPEDITION.squadMax), deck, variants, stage: 0, phase: 'encounter', ...(names ? { names } : {}),
     haul: { xp: 0, supply: 0, rp: 0, us: 0, materials: 0 }, danger: 0, injuries: [], log: [], finished: false,
   };
 }
@@ -319,7 +323,10 @@ export function applyExpedition(force: Force, e: Expedition, date: string, newId
   const site = expeditionSite(e.site)!;
   // The Scan is used up: the next Expedition scans again.
   if (force.nexus?.expeditionScan === e.site) delete force.nexus.expeditionScan;
-  if (force.nexus) delete force.nexus.run;
+  if (force.nexus) {
+    delete force.nexus.run;
+    force.nexus.runsPaid = [...(force.nexus.runsPaid ?? []), runKey(e)].slice(-RUNS_KEPT);
+  }
   if (c && force.nexus) {
     const round = currentRound(c);
     force.nexus.expeditions = { round, n: (force.nexus.expeditions?.round === round ? force.nexus.expeditions.n : 0) + 1 };
@@ -610,17 +617,29 @@ export function setOut(force: Force, c: Campaign, run: Expedition) {
   markUnitsUsed(force, c, run.squad);
 }
 
+/** How many runs' Materials a campaign remembers banking, across all its forces. */
+const BANKED_KEPT = 50;
+
 /**
  * Head home (if the run isn't over) and record the saved run: the haul, the injuries and the Materials, all in one change.
- * Null when there is no run, so it can never be paid twice. Mutates the force and the campaign.
+ * Null when there is no run. 'paid' when the run was recorded before (a copy from another device): it is removed and
+ * nothing is paid or banked. So a run can never be paid twice. Mutates the force and the campaign.
  */
-export function bringHome(force: Force, c: Campaign, date: string, newId: () => string): { run: Expedition; summary: string; banked: string } | null {
+export function bringHome(force: Force, c: Campaign, date: string, newId: () => string): { run: Expedition; summary: string; banked: string } | 'paid' | null {
   if (!force.nexus?.run) return null;
+  if (runPaid(force, force.nexus.run)) {
+    delete force.nexus.run;
+    return 'paid';
+  }
   const run = structuredClone(force.nexus.run);
   if (run.phase !== 'done') headHome(run);
-  const materials = broughtHome(run).materials;
+  const key = runKey(run);
+  // The campaign can hear of a run's Materials before the force hears it was paid: they aren't banked again.
+  const materials = c.runsBanked?.some((x) => x.id === key) ? 0 : broughtHome(run).materials;
   // The haul's Materials go to the faction's bank nearest this force.
-  const banked = materials ? depositText(materials, depositNearest(c, force.nexus.factionId, materials, rewardOrigin(c, force))) : '';
+  const sent = materials ? depositNearest(c, force.nexus.factionId, materials, rewardOrigin(c, force)) : [];
+  const banked = materials ? depositText(materials, sent) : '';
+  if (sent.length) c.runsBanked = [...(c.runsBanked ?? []), { id: key, banks: sent.map(({ sectorId, n }) => ({ sectorId, n })) }].slice(-BANKED_KEPT);
   if (materials) c.updatedAt = new Date().toISOString();
   const summary = applyExpedition(force, run, date, newId, banked || undefined, c);
   markUnitsUsed(force, c, run.squad);

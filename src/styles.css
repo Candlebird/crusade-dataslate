@@ -515,15 +515,6 @@ table.compact .stepper input { width: 2.6rem; }
 .order-mine { fill: none; stroke: #fff; stroke-width: 1.5; }
 .order-mine.idle { stroke: var(--gold); stroke-width: 2.5; animation: hexpulse 0.9s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .order-mine.idle { animation: none; } }
-@media (max-width: 700px) {
-  .squad-tray { grid-template-columns: 1fr; }
-  .squad-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
-  .squad-card { min-width: 0; padding: 0.4rem 0.5rem; }
-  .squad-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .squad-at { display: none; }
-  .squad-lock { min-height: 48px; }
-  .squad-count { display: inline; margin-left: 0.35rem; }
-}
 
 /* ---- battle lists ---- */
 tr.unpicked td { opacity: 0.6; }
@@ -667,7 +658,6 @@ fieldset.fields:disabled { opacity: 0.6; }
 .ai-path { margin: 0.5rem 0 0; padding-left: 1.2rem; }
 .ai-question { margin: 0.6rem 0 0.4rem; font-weight: 600; }
 .ai-order { margin: 0.6rem 0 0.5rem; font-size: 1.15rem; font-weight: 700; color: var(--text); }
-.result-panel { border-color: var(--line-2); }
 .past-battle { align-items: flex-start; padding: 0.5rem 0; }
 .past-sides { display: grid; gap: 0.25rem; margin: 0.35rem 0; }
 .past-sides select { width: auto; }
@@ -1402,9 +1392,6 @@ table.ledger td:first-child { white-space: nowrap; }
 .zb-sq { position: relative; aspect-ratio: 1; border-right: 1px solid rgba(255, 255, 255, 0.05); border-bottom: 1px solid rgba(255, 255, 255, 0.05); display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2px; padding: 2px; min-width: 0; }
 .zb-sq.zr { border-right: 2px solid var(--line-2); }
 .zb-sq.zb { border-bottom: 2px solid var(--line-2); }
-.zb-sq.cover { background: rgba(111, 154, 74, 0.16); }
-.zb-sq.difficult { background: rgba(208, 138, 46, 0.14); }
-.zb-sq.dangerous { background: rgba(179, 53, 43, 0.2); }
 .zb-sq.blocking { background: repeating-linear-gradient(45deg, #2a2e34 0 4px, #1e2126 4px 8px); }
 .zb-sq.depmine { box-shadow: inset 0 0 0 999px rgba(201, 162, 74, 0.07); }
 .zb-sq.depfoe { box-shadow: inset 0 0 0 999px rgba(179, 53, 43, 0.07); }
@@ -1424,11 +1411,6 @@ table.ledger td:first-child { white-space: nowrap; }
 .zb-pop-hint button { min-height: 0; padding-top: 0.2rem; padding-bottom: 0.2rem; }
 .zb-pop-hint.idle { border-color: var(--line); color: var(--muted); }
 .zb-sq.last { outline: 1px dashed var(--muted); outline-offset: -3px; }
-.zb-terrain { position: absolute; left: 2px; top: 0; font-size: 0.6rem; color: var(--muted); pointer-events: none; }
-.zb-obj { position: absolute; right: 2px; top: 0; font-size: 0.75rem; color: var(--text); pointer-events: none; }
-.zb-obj.mine { color: var(--gold); }
-.zb-obj.foe { color: #e08a80; }
-.zb-obj.x { color: var(--cyan); }
 .zb-tok { position: relative; width: 44%; min-width: 0; aspect-ratio: 1; display: flex; }
 .zb-unit { all: unset; box-sizing: border-box; position: relative; cursor: pointer; width: 100%; min-width: 0; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: clamp(0.5rem, 1.1vw, 0.75rem); font-weight: 700; overflow: hidden; border: 2px solid; }
 .zb-unit.mine { background: #3a3020; border-color: var(--gold); color: var(--gold); }
@@ -1504,8 +1486,6 @@ table.ledger td:first-child { white-space: nowrap; }
 /* === UX pass: downtime modes === */
 .sortie-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 6px; }
 .sortie-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.zb-key { margin: 4px 0 0; }
-.sortie-recorded ul { margin: 4px 0 0; padding-left: 1.2rem; }
 
 /* === UX pass: forces and units === */
 .downtime-mode { align-items: flex-start; padding: 0.45rem 0; }
@@ -1584,8 +1564,6 @@ table.ledger td:first-child { white-space: nowrap; }
 /* The running battle: a hint while sides have no units, and each side's settings folded away once it has them. */
 .battle-hint { margin: 0 0 1rem; padding: 0.55rem 0.75rem; border: 1px solid var(--link); border-left-width: 3px; background: var(--panel-2); }
 .side-panel > h3 { margin-top: 1rem; }
-.result-panel > h3 { margin: 1rem 0 0.25rem; }
-.result-panel > h3:first-of-type { margin-top: 0.25rem; }
 /* Mission library: one line per mission, tapped open to read, edit or duplicate it. */
 .mission-row { border: 1px solid var(--line); background: var(--panel); margin-bottom: 0.4rem; }
 .mission-row[open] { border-color: var(--line-2); }
@@ -1631,7 +1609,6 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 
 /* The tracker's result: the battle isn't in the campaign until Finish is pressed. */
 .save-nudge { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--warn); border-left-width: 4px; border-radius: var(--radius); background: rgba(208, 138, 46, 0.1); }
-.result-panel .finish-save { font-size: 1.1em; padding-inline: 1.1rem; }
 
 /* Zone battle: the player's units waiting in Ambush at the start of a round, above the board since they're off it. */
 .zb-ambush { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; padding: 6px 10px; border: 1px solid var(--gold); border-radius: var(--radius); background: rgba(201, 162, 74, 0.08); }
@@ -1776,7 +1753,6 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .wt-detail { border: 1px solid var(--branch); border-left-width: 4px; border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .wt-detail-head b { color: var(--branch); }
 .warpath-board li.me { font-weight: 700; }
-.warpath-summary-top { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 1.05rem; margin-bottom: 14px; }
 .warpath-meter { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .warpath-meter-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(60px, 1fr) 7.5em; gap: 8px; align-items: center; font-size: 0.9rem; }
 .warpath-meter-name { min-width: 0; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2018,8 +1994,6 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .battle-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.8rem 1rem; margin: 0.25rem 0 0.5rem; }
 .battle-facts dt { color: var(--muted); font-size: 0.85rem; }
 .battle-facts dd { margin: 0; font-weight: 600; }
-.result-save { margin-top: 1rem; }
-.result-save .grow { min-width: 16rem; }
 
 /* === Every game's opening: what it is, with the rules behind a tap === */
 .game-intro { margin-bottom: 1rem; }
@@ -2364,7 +2338,8 @@ button.link:hover:not(:disabled) { background: none; text-decoration: underline;
   .squad-say { grid-column: 1; font-size: 0.9rem; line-height: 1.3; }
   .squad-lock { grid-column: 2; grid-row: 1; min-height: 44px; padding: 0.3rem 0.8rem; }
   .squad-cards { grid-column: 1 / -1; display: flex; overflow-x: auto; }
-  .squad-card, .squad-card:last-child:nth-child(odd) { flex: 0 0 auto; width: 9.5rem; min-height: 48px; }
+  .squad-card { flex: 0 0 auto; width: 9.5rem; min-width: 0; min-height: 48px; padding: 0.4rem 0.5rem; }
+  .squad-at { display: none; }
 }
 
 /* B: home, round and GM tools */

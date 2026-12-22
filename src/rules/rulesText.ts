@@ -119,7 +119,7 @@ export const NEXUS_TEXT = {
     'Reinforcements stay with the sector, not the faction: when a sector changes hands, any Reinforce Sector on it is lost.',
     `Defender can't make it: the ${ECHOES.name} stand in. Play against the AI, with an army at the attacker's points (+${NEXUS_REINFORCE_BONUS} if the sector is Reinforced). If the Echoes win, the owner holds the sector; if the attacker wins, they take it.`,
     "Attacker can't make it: the attack lapses, and the faction keeps its orders slot: it may make the same attack next round.",
-    `Sieges: an attack that has to be played at the table (the Voidspawn, a home challenge, a battle between players) opens a siege once the attacker has locked in. The detachment is pinned outside the sector, attacking it again every round, for up to ${SIEGE.rounds} rounds: the round it opens and the next ${SIEGE.rounds - 1}. A pinned detachment can't take other orders. The siege ends once the battle is played, and lapses if it isn't by then. Its owner or the GM can lift it early from the attack row.`,
+    `Sieges: an attack that has to be played at the table (the Voidspawn, a home challenge, a battle between players) opens a siege once the attacker has locked in, or as the round ends if the attack was picked but not locked in. The detachment is pinned outside the sector, attacking it again every round, for up to ${SIEGE.rounds} rounds: the round it opens and the next ${SIEGE.rounds - 1}. A pinned detachment can't take other orders. The siege ends once the battle is played, and lapses if it isn't by then. Its owner or the GM can lift it early from the attack row.`,
     'Battles over a sector must be reported to the GM (or recorded in the app) so the map stays current.',
   ],
   detachments: [

@@ -35,7 +35,7 @@ import './sortie/sortie.css';
 import { GameFrame, StartBar } from './GameFrame';
 import { ResultPage } from './ResultPage';
 import { GameRules } from './GameRules';
-import { clearSortie, loadSortie, saveSortie } from '../rules/sortieSave';
+import { clearSortie, loadSortie, saveSortie, sortieId, sortieTaken, storedSortieId, type SavedRun } from '../rules/sortieSave';
 import { onceSaved } from '../model/saveHealth';
 
 const NODE_ICON: Record<SortieNodeKind, IconName> = {
@@ -57,6 +57,17 @@ const OVER: Record<NonNullable<SortieRun['over']>, string> = {
   fell: 'The whole party was wiped out.',
   broke: 'The last of the party broke and fled.',
   quit: 'The party turned back.',
+};
+/** Runs already paid out in this tab: one can stay saved for a while if the payment itself couldn't be. */
+const paidRuns = new Set<string>();
+/** The saved run that can still be played on. */
+const waitingRun = (forceId: string) => {
+  const r = loadSortie(forceId);
+  return r && !paidRuns.has(sortieId(r)) ? r : null;
+};
+const TAKEN = {
+  ended: 'This run was already ended in another tab, so nothing more is paid here.',
+  replaced: 'Another run has taken this one’s place, probably from another tab. Nothing is paid for this one.',
 };
 const AUTO_STEP = 380;
 /** The pause after each squad's turn in a fight, in ms. */
@@ -240,13 +251,15 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
   const story = (state.forces.find((f) => f.id === force.id) ?? force).sortie;
   const runRef = useRef<SortieRun | null>(null);
   const banked = useRef(false);
+  /** This tab has read or written its run in storage, so finding it gone means something. */
+  const inStore = useRef(false);
   const [, setTick] = useState(0);
   const [auto, setAuto] = useState(false);
   const [skill, setSkill] = useState<string | null>(null);
   const [summary, setSummary] = useState('');
   const [buildOpen, setBuildOpen] = useState(false);
   /** A run left part way: one per force, kept on this device. */
-  const [saved, setSaved] = useState(() => loadSortie(force.id));
+  const [saved, setSaved] = useState(() => waitingRun(force.id));
   const page = useRef<HTMLDivElement>(null);
   const run = runRef.current;
   const units = picked.map((id) => force.units.find((u) => u.id === id));
@@ -263,11 +276,28 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
   });
   const toggle = (id: string) => setPicked((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : xs.length < 3 ? [...xs, id] : xs));
 
+  /** Drop the run if another tab has ended or replaced it: it must not be paid or saved again. */
+  const taken = useCallback((r: SortieRun) => {
+    const why = sortieTaken(sortieId(r), storedSortieId(force.id), inStore.current);
+    if (!why) return false;
+    runRef.current = null;
+    setSaved(waitingRun(force.id));
+    setAuto(false);
+    setSkill(null);
+    setSummary('');
+    setBuildOpen(false);
+    setTick((n) => n + 1);
+    toast(TAKEN[why], 'error');
+    return true;
+  }, [force.id]);
+
   // Bank the run once it's over: XP, the haul, and what happens to a unit that fell.
   const bank = useCallback(() => {
     const r = runRef.current;
-    if (!r?.over || banked.current) return;
+    if (!r?.over || banked.current || taken(r)) return;
     banked.current = true;
+    const id = sortieId(r);
+    paidRuns.add(id);
     let text = '';
     let logged: Force | undefined;
     update((s) => {
@@ -298,17 +328,17 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
     setSummary(text);
     setAuto(false);
     // The saved run goes only once what it earned is saved: a full browser must not lose both.
-    const forget = () => { if (loadSortie(force.id)?.seed === r.seed) clearSortie(force.id); };
+    const forget = () => { if (storedSortieId(force.id) === id) clearSortie(force.id); };
     if (saveNow()) forget();
     else onceSaved(forget);
-  }, [force.id, c, update, postLog, saveNow]);
+  }, [force.id, c, update, postLog, saveNow, taken]);
 
   const after = useCallback(() => {
     setTick((n) => n + 1);
     const r = runRef.current;
     if (r?.over) bank();
-    else if (r) saveSortie(force.id, r);
-  }, [bank, force.id]);
+    else if (r && !taken(r) && saveSortie(force.id, r)) inStore.current = true;
+  }, [bank, force.id, taken]);
 
   /** Run a step of the game, showing why it can't be done if it can't. */
   const doit = (fn: () => void) => {
@@ -368,6 +398,12 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
   const begin = () => {
     if (!book) return;
     if (problem) return toast(problem, 'error');
+    // Another tab may have set out since this one opened: its run is not written over.
+    const waiting = waitingRun(force.id);
+    if (waiting) {
+      setSaved(waiting);
+      return toast('A run is already waiting, started in another tab.', 'error');
+    }
     if (mode === 'shard') updateForce(force.id, (f) => startSortie(f, c, picked));
     // The weekly challenge: the same seed, length and difficulty for every force, with no grudges or deep regions.
     runRef.current = weekly
@@ -383,6 +419,8 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
         raiders: raiderPool(state.books, state.forces, force),
         rerolls: rerollsFor(story),
       });
+    (runRef.current as SavedRun).saveId = uid();
+    inStore.current = false;
     setRecapOpen(null);
     banked.current = false;
     setSummary('');
@@ -391,12 +429,16 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
 
   /** Play on a run that was left. Nothing is paid again: a Shard run's cost was paid when it set out. */
   const resume = (r: SortieRun) => {
-    runRef.current = r;
+    inStore.current = true;
+    if (taken(r)) return false;
+    // As saved now, in case another tab has played it on.
+    runRef.current = loadSortie(force.id) ?? r;
     banked.current = false;
     setSaved(null);
     setSummary('');
     setAuto(false);
     setTick((n) => n + 1);
+    return true;
   };
 
   /** End the run for good and bank what it keeps. Leaving with Back keeps it instead. */
@@ -446,8 +488,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
             <StartBar label="Resume" onStart={() => resume(saved)}>
               <button type="button" onClick={() => {
                 if (!confirmAction(`Turn back now? ${keeps(saved)}`)) return;
-                resume(saved);
-                turnBack();
+                if (resume(saved)) turnBack();
               }}>Turn back and bank it</button>
             </StartBar>
           }

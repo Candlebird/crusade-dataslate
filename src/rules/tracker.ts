@@ -294,6 +294,35 @@ export function prevRound(b: TrackedBattle) {
   if (b.round > 1) b.round -= 1;
 }
 
+/** Take a "next round" back (`before`: the battle as it was), keeping what has been marked since: only the round, its row of
+ *  markers and the activations it cleared go back. Nothing happens once the battle is further on still. */
+export function undoNextRound(b: TrackedBattle, before: TrackedBattle) {
+  const to = before.round + 1;
+  if (b.round > to) return;
+  for (const side of b.sides) {
+    const was = before.sides.find((x) => x.id === side.id);
+    for (const u of side.units) u.activated ||= !!was?.units.find((x) => x.id === u.id)?.activated;
+  }
+  // The row it added goes; a marker tapped in it since was tapped in what is now the running round again.
+  if (before.control.length < to && b.control.length === to) {
+    const added = b.control.pop()!;
+    const started = before.control[before.round - 1] ?? [];
+    const row = b.control[before.round - 1];
+    if (row) added.forEach((h, i) => { if (h !== (started[i] ?? '')) row[i] = h; });
+  }
+  if (b.round === to) b.round = before.round;
+}
+
+/** Take a lower marker count (`to`) back: the dropped markers return with who held them, the rest stay as they are now. */
+export function undoFewerMarkers(b: TrackedBattle, before: TrackedBattle, to: number) {
+  b.objectives = Math.max(b.objectives, before.objectives);
+  b.control = b.control.map((row, r) => {
+    // A round played since has no row from before: the dropped markers carry on from the last one that does.
+    const old = before.control[Math.min(r, before.control.length - 1)] ?? [];
+    return Array.from({ length: b.objectives }, (_, i) => (row[i] === undefined || (i >= to && !row[i]) ? old[i] ?? '' : row[i]));
+  });
+}
+
 /** Tapping a marker steps through nobody, each team, then contested. */
 export function cycleHolder(b: TrackedBattle, h: Holder): Holder {
   const cycle: Holder[] = ['', ...teamsOf(b), 'x'];

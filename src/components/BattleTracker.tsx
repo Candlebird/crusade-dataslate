@@ -11,7 +11,7 @@ import { SECTOR_TYPES, activeCrisis, crisisUntil, factionName, lordById, recordS
 import { DEPLOYMENT_STYLES, SEIZE_RULE, rollDeployment, type MissionDef } from '../rules/missions';
 import {
   TEAMS, addExtras, addSide, claims, crisisGame, cycleHolder, finishBattle, held, leaders, membersOf, nexusNotes, nextRound, prevRound, resultFor, resultTitle,
-  rollObjectives, roundRules, score, sectorDefences, sectorGame, setHolder, setObjectives, settleAssets, sidePoints, startProblem, teamFaction, teamName, teamsOf,
+  rollObjectives, roundRules, score, sectorDefences, sectorGame, setHolder, setObjectives, settleAssets, sidePoints, startProblem, teamFaction, teamName, teamsOf, undoFewerMarkers, undoNextRound,
   type FinishedBattle, type Holder, type SectorGame, type TeamKey, type TrackedBattle, type TrackerSide,
 } from '../rules/tracker';
 import { ECHOES, GUARDIAN_LOOT, NEXUS_CRISIS, NEXUS_ROUNDS } from '../rules/nexusData';
@@ -116,6 +116,9 @@ const lootAmount = (l: NonNullable<CampaignEvent['loot']>) =>
 
 type Tab = 'mine' | 'enemy' | 'score';
 
+/** Change the running battle and offer it back: `back` takes out what `fn` did, given the battle as it was before. */
+type Undoable = (text: string, fn: (d: TrackedBattle) => void, back: (d: TrackedBattle, before: TrackedBattle) => void) => void;
+
 /** The battle being played: the score on top, one tab at a time under it, and the round fixed along the bottom. */
 function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: string; attacker?: string; crisis?: boolean; night?: boolean; past?: boolean }; onSaved: (b: TrackedBattle, to: string) => void }) {
   const { state, update } = useStore();
@@ -134,11 +137,13 @@ function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: st
   const c = state.campaign;
   const set: SetBattle = (fn) => update((s) => void (s.battle?.id === b.id && fn(s.battle)));
   /** Do something to the battle that a slip of the thumb could cost a lot by, and offer it back. */
-  const undoable = (text: string, fn: (d: TrackedBattle) => void) => {
+  const undoable: Undoable = (text, fn, back) => {
     const before = structuredClone(b);
     set(fn);
-    toastUndo(text, () => update((s) => void (s.battle?.id === b.id && (s.battle = before))));
+    // Only what this did goes back: whatever has been marked since stays.
+    toastUndo(text, () => set((d) => back(d, before)));
   };
+  const advance = () => undoable(`Round ${b.round + 1}. Every unit can activate again.`, nextRound, undoNextRound);
   const sc = score(b);
   const top = leaders(b);
   const last = b.round >= b.mission.rounds;
@@ -272,7 +277,7 @@ function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: st
         <span className="grow track-bar-note"><b>Round {b.round} of {b.mission.rounds}</b> <span className="muted track-wide">{teams.map((t) => `${teamName(b, t)} ${sc[t]!.total}`).join(' · ')}</span></span>
         {last
           ? <button className="primary" onClick={end}>End battle</button>
-          : <button className="primary" onClick={() => undoable(`Round ${b.round + 1}. Every unit can activate again.`, nextRound)}>Next round <Icon name="l:chevron-right" /></button>}
+          : <button className="primary" onClick={advance}>Next round <Icon name="l:chevron-right" /></button>}
       </div>
 
       {more === 'more' && (
@@ -280,7 +285,7 @@ function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: st
           <div className="track-menu">
             <button onClick={setup}><b>Sides and setup</b><span className="small muted">Forces, lists, players, markers, sector and notes</span></button>
             {b.round > 1 && <button onClick={() => { set(prevRound); setMore(undefined); }}><b>Back to round {b.round - 1}</b><span className="small muted">To correct the markers of an earlier round</span></button>}
-            {last && <button onClick={() => { undoable(`Round ${b.round + 1}. Every unit can activate again.`, nextRound); setMore(undefined); }}><b>Play an extra round</b><span className="small muted">Past the mission's {b.mission.rounds}</span></button>}
+            {last && <button onClick={() => { advance(); setMore(undefined); }}><b>Play an extra round</b><span className="small muted">Past the mission's {b.mission.rounds}</span></button>}
             {zoneOn
               ? <button disabled={!zoneSave && !!zoneWhy} onClick={() => { setMore(undefined); setZone(true); }}><b>{zoneSave ? 'Resume the zone battle' : 'Zone battle'}</b>
                 <span className="small muted">{!zoneSave && zoneWhy ? `${zoneWhy}.` : 'Fight it out here on a board of zones instead of at the table. Combat Manipulations that work here are played for you, and the rest are kept.'}</span></button>
@@ -394,12 +399,12 @@ function ScorePane({ b, set, role }: { b: TrackedBattle; set: SetBattle; role: (
 }
 
 /** Everything set before a battle that may still need a correction during it. */
-function SetupModal({ b, set, undoable, onClose }: { b: TrackedBattle; set: SetBattle; undoable: (text: string, fn: (d: TrackedBattle) => void) => void; onClose: () => void }) {
+function SetupModal({ b, set, undoable, onClose }: { b: TrackedBattle; set: SetBattle; undoable: Undoable; onClose: () => void }) {
   const { state } = useStore();
   const c = state.campaign;
   const teams = teamsOf(b);
   const free = TEAMS.find((t) => !teams.includes(t)) ?? 'A';
-  const markers = (n: number) => (n < b.objectives ? undoable(`${n} marker${n === 1 ? '' : 's'}. Who held the others is gone.`, (d) => setObjectives(d, n)) : set((d) => setObjectives(d, n)));
+  const markers = (n: number) => (n < b.objectives ? undoable(`${n} marker${n === 1 ? '' : 's'}. Who held the others is gone.`, (d) => setObjectives(d, n), (d, before) => undoFewerMarkers(d, before, n)) : set((d) => setObjectives(d, n)));
   const roll = b.mission.objectives;
   const countable = b.practice && !startProblem({ ...b, practice: undefined }, c, state.forces);
   return (

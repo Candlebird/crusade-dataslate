@@ -374,4 +374,48 @@ describe('a saved expedition', () => {
     expect(bringHome(f, c, '2026-01-01', () => 'l2')).toBeNull();
     expect(f.units[0].xp).toBe(2);
   });
+
+  it('gives each run its own id as it sets out', () => {
+    const [a, b] = [startExpedition('hulk', ['a'], () => 0.5), startExpedition('hulk', ['a'], () => 0.5)];
+    expect(a.id).toBeTruthy();
+    expect(b.id).not.toBe(a.id);
+  });
+
+  it('pays nothing for a leftover copy of a run already recorded', () => {
+    const { f, c } = setUp();
+    c.sectors = [{ id: 's', name: 'S', owner: 'f1', type: 'home', bank: 0 }] as unknown as Campaign['sectors'];
+    setOut(f, c, startExpedition('hulk', ['a'], () => 0.5));
+    Object.assign(f.nexus!.run!.haul, { xp: 2, materials: 10 });
+    const leftover = structuredClone(f.nexus!.run!);
+    bringHome(f, c, '2026-01-01', () => 'l1');
+    const after = structuredClone({ units: f.units, ledger: f.ledger, sectors: c.sectors });
+    f.nexus!.run = leftover;
+    expect(bringHome(f, c, '2026-01-02', () => 'l2')).toBe('paid');
+    expect(f.nexus!.run).toBeUndefined();
+    expect({ units: f.units, ledger: f.ledger, sectors: c.sectors }).toEqual(after);
+  });
+
+  it("doesn't bank a run's Materials the campaign already has", () => {
+    const { f, c } = setUp();
+    c.sectors = [{ id: 's', name: 'S', owner: 'f1', type: 'home', bank: 0 }] as unknown as Campaign['sectors'];
+    setOut(f, c, startExpedition('hulk', ['a'], () => 0.5));
+    Object.assign(f.nexus!.run!.haul, { xp: 2, materials: 10 });
+    const unpaid = structuredClone(f);
+    bringHome(f, c, '2026-01-01', () => 'l1');
+    const banked = c.sectors[0].bank;
+    expect(banked).toBeGreaterThan(0);
+    bringHome(unpaid, c, '2026-01-01', () => 'l2');
+    expect(c.sectors[0].bank).toBe(banked);
+    expect(unpaid.units[0].xp).toBe(2);
+  });
+
+  it('pays two different runs both', () => {
+    const { f, c } = setUp();
+    for (const [n, unit] of [[1, 'a'], [2, 'b']] as const) {
+      setOut(f, c, startExpedition('hulk', [unit], () => 0.5));
+      f.nexus!.run!.haul.xp = 2;
+      expect(bringHome(f, c, '2026-01-01', () => `l${n}`)).toMatchObject({ run: { squad: [unit] } });
+    }
+    expect([f.units[0].xp, f.units[1].xp]).toEqual([2, 2]);
+  });
 });

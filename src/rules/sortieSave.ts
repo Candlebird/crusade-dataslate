@@ -50,6 +50,35 @@ export function loadSortie(forceId: string): SortieRun | null {
   }
 }
 
+/** A run with the name it keeps from start to end: the seed won't do, as every weekly run of a week shares it. */
+export type SavedRun = SortieRun & { saveId?: string };
+
+/** Runs saved before they had a name are told apart by what never changes in them. */
+export const sortieId = (run: SavedRun) =>
+  run.saveId ?? `old:${run.seed}:${run.mode}:${run.weekly ?? ''}:${run.party.map((m) => m.unit.id).sort().join(',')}`;
+
+/** Which run is saved now: its id, null for none, undefined when the browser won't say. */
+export function storedSortieId(forceId: string): string | null | undefined {
+  try {
+    const s = store();
+    if (!s) return undefined;
+    const run = readSortie(s.getItem(sortieKey(forceId)));
+    return run ? sortieId(run) : null;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether a tab must let go of its run, because another tab ended or replaced it: then nothing is paid or saved.
+ * `inStore` says this tab has read or written the run in storage; a run that never got there (none saved yet,
+ * storage full or blocked) can't have been taken anywhere else, so it is never refused.
+ */
+export function sortieTaken(id: string, stored: string | null | undefined, inStore: boolean): 'ended' | 'replaced' | null {
+  if (!inStore || stored === undefined || stored === id) return null;
+  return stored === null ? 'ended' : 'replaced';
+}
+
 export function clearSortie(forceId: string): void {
   try {
     store()?.removeItem(sortieKey(forceId));

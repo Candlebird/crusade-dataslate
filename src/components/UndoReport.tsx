@@ -1,6 +1,6 @@
 import { useStore } from '../model/store';
 import type { Force } from '../model/types';
-import { undoBlocked, undoCampaign, undoForce } from '../rules/undoBattle';
+import { undoBlocked, undoCampaign, undoForce, unrecordSide } from '../rules/undoBattle';
 import { confirmAction, toast } from './ui';
 
 /** "Undo this" on the latest battle report, or why it can no longer be undone. */
@@ -27,7 +27,7 @@ export default function UndoReport({ force, recordId }: { force: Force; recordId
         undoCampaign(d.campaign, rec, mine.nexus?.factionId);
         d.campaign.updatedAt = new Date().toISOString();
       }
-      if (rec.side && d.battle?.id === rec.side.battleId) d.battle.recorded = d.battle.recorded.filter((x) => x !== rec.side!.sideId);
+      if (rec.side) unrecordSide(d, rec.side);
     });
     toast('Battle report undone.');
   };

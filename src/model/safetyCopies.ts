@@ -4,7 +4,6 @@
  */
 import { downloadText, exportBackupText } from './io';
 import { readSaved } from './loadState';
-import { restoreCampaign } from './restore';
 import type { AppState, Campaign } from './types';
 
 export const SAFETY_COPIES = 5;
@@ -100,13 +99,4 @@ export async function safetyCopyCampaign(id: string, on: CopyShelf = browserShel
 /** Save the copy as a backup file. */
 export async function downloadSafetyCopy(c: SafetyCopy, on: CopyShelf = browserShelf): Promise<void> {
   downloadText(`crusade-before-round-${c.round + 1}-${c.at.slice(0, 10)}.json`, await safetyCopyText(c.id, on));
-}
-
-/**
- * GM only: put the shared campaign back as it was in the copy, for everyone. Forces are not touched, so what a player
- * has earned since stays; ask first, and keep a copy of how it is now (keepSafetyCopy) so this can be undone too.
- */
-export async function restoreSafetyCopy(update: (fn: (d: AppState) => void) => void, id: string, on: CopyShelf = browserShelf): Promise<void> {
-  const c = await safetyCopyCampaign(id, on);
-  update((d) => restoreCampaign(d, c, new Date().toISOString()));
 }

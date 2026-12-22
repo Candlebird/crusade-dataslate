@@ -32,6 +32,17 @@ describe('mergeCampaignJson', () => {
     expect(c.log.map((l: Loose) => l.id).sort()).toEqual(['a', 'b']);
   });
 
+  it('banks the Materials of an Expedition recorded on two devices once', () => {
+    const base = camp();
+    base.sectors[0].bank = 5;
+    const record = (id: string, n: number) => (c: Loose) => {
+      c.sectors[0].bank += n;
+      c.runsBanked = [...(c.runsBanked ?? []), { id, banks: [{ sectorId: 's1', n }] }];
+    };
+    expect(merge(base, record('r1', 10), record('r1', 10)).c.sectors[0].bank).toBe(15);
+    expect(merge(base, record('r1', 10), record('r2', 20)).c.sectors[0].bank).toBe(35);
+  });
+
   it('takes the newer side when both changed the same thing', () => {
     const own = (who: string, at: string) => (c: Loose) => { c.sectors[0].owner = who; c.updatedAt = at; };
     expect(merge(camp(), own('red', '2026-01-03'), own('blue', '2026-01-02')).c.sectors[0].owner).toBe('red');

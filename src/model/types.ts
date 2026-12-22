@@ -166,6 +166,8 @@ export interface ForceNexus {
   expeditionScan?: string;
   /** An Expedition under way, saved after every step so a reload can resume it; gone once it is recorded. */
   run?: Expedition;
+  /** Expeditions already brought home (rules/runKey.ts), so a run stepped on another device can't pay again. */
+  runsPaid?: string[];
   /** Expeditions this force recorded in a round: the faction shares EXPEDITION.perFaction a round (rules/downtime.ts expeditionsLeft). */
   expeditions?: { round: number; n: number };
   /** Settled Nexus Duels whose Umbra Shards and relics this force has paid or collected. */
@@ -850,6 +852,8 @@ export interface Campaign {
   rounds?: RoundSnapshot[];
   /** Strategic Assets spent this round (cleared when the round ends, with any left unspent). */
   assetsSpent?: AssetUse[];
+  /** Materials banked by Expedition runs (by runKey), so a run recorded on two devices banks once (cloud/mergeCampaign.ts). */
+  runsBanked?: { id: string; banks: { sectorId: string; n: number }[] }[];
   /** Where the Void Echoes are massing: the sectors they take when `round` ends (rules/voidspawn.ts). */
   echoMarks?: { round: number; marks: EchoMark[] };
   /** The Galactic Event for a round (GALACTIC_EVENTS, nexusData.ts); it only counts while `round` is the current round. */
