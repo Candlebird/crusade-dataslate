@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DuelResult } from './DuelResult';
+import { GAME_NAMES } from '../gameNames';
 import { DEPLOY, SKIRMISH, other, type Side } from '../../rules/skirmish/data';
 import { moverIn, outcome, pendingSetup, replay, restProblem, strength, type Match } from '../../rules/skirmish/game';
 import { botSetup, botTurn } from '../../rules/skirmish/bot';
@@ -684,7 +685,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
         )}
       </div>
       {over && !moving && !seeField && (
-        <DuelResult game="Skirmish" over={over} mine={mine} names={names} how={result!} onClose={onClose} onSeeField={() => setSeeField(true)} />
+        <DuelResult game={GAME_NAMES.skirmish} over={over} mine={mine} names={names} how={result!} onClose={onClose} onSeeField={() => setSeeField(true)} />
       )}
     </div>
   );
