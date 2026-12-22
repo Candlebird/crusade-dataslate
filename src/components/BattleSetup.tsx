@@ -229,7 +229,7 @@ export default function BattleSetup({ from, notice, after }: { from: From; notic
               </p>
               {(ratingFor(sector, attacker, c) !== undefined || cloud.isGm) && <SectorDanger s={sector} factionId={attacker} c={c} />}
               {b.raid ? (
-                <p className="small">The {ECHOES.name}' garrison meets you at your own Supply limit. Win and it's cut by up to {Math.round(RAID.cut * 100)}% (less for a raid smaller than the field cap), with up to {RAID.us} Umbra Shards each and a look at what's around it. It grows back {Math.round(RAID.regrow * 100)}% at the end of every round nobody attacks it. The sector isn't taken.</p>
+                <p className="small">The {ECHOES.name}' garrison meets you at your own Supply limit. Win and it's cut by up to {Math.round(RAID.cut * 100)}% (less for a raid under the war's full Supply limit), with up to {RAID.us} Umbra Shards each and a look at what's around it. It grows back {Math.round(RAID.regrow * 100)}% at the end of every round nobody attacks it. The sector isn't taken.</p>
               ) : from.raid && sector.id === from.sectorId ? (
                 <p className="small warn-text">This is no longer a raid: {factionName(c, sector.owner)} holds the sector now, so a win takes it.</p>
               ) : rating !== undefined && <p className="muted small">The {ECHOES.name} hold it with a {rating}-point garrison. Modifiers favour the defender.</p>}
