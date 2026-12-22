@@ -44,13 +44,13 @@ export function digest(c: Campaign | undefined, myForces: Force[], me?: string):
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   out.push(
     { key: 'fieldcap:intro', icon: '⚖', href: home ? href.force(home.id) : toFaction,
-      text: `New: the field cap. One detachment holds at most ${fieldCap(c)} Supply this round, growing ${FIELD_CAP.perRound} a round up to ${FIELD_CAP.max}. Your force page shows "Supply x / cap y". A detachment already over it keeps what it has but grows no more until the cap catches up.` },
+      text: `New: the Supply limit. One detachment holds at most ${fieldCap(c)} Supply this round, growing ${FIELD_CAP.perRound} a round up to ${FIELD_CAP.max}. Your force page shows "Supply x / cap y". A detachment already over it keeps what it has but grows no more until the limit catches up.` },
     { key: 'fieldcap:bank', icon: '🏦', href: toFaction,
       text: `New: the faction bank. Supply earned past the cap goes there, not lost. Anyone in the faction can give it to a detachment with room, or found a new detachment with ${FIELD_CAP.foundMin}+ (your faction's panel on the War page).` },
     { key: 'fieldcap:send', icon: '⇄', href: toFaction,
       text: `New: send a unit between your detachments: free in the same sector, else ${FIELD_CAP.transferUs} Umbra Shards. It arrives Battle-Worn.` },
     { key: 'fieldcap:ratings', icon: '◎', href: rules,
-      text: `Changed: sector garrisons now follow the field cap, not your faction's total Supply, so growing no longer makes every fight harder. Near home ${RATING_BANDS.near}× the cap, far out ${RATING_BANDS.far}×, set pieces ${RATING_BANDS.setPiece}×. Attack a garrison bigger than you and win: +1 XP a unit per ${pct(UNDERDOG_XP.gap)} it was bigger (up to +${UNDERDOG_XP.max}).` },
+      text: `Changed: sector garrisons now follow the Supply limit, not your faction's total Supply, so growing no longer makes every fight harder. Near home ${RATING_BANDS.near}× the limit, far out ${RATING_BANDS.far}×, set pieces ${RATING_BANDS.setPiece}×. Attack a garrison bigger than you and win: +1 XP a unit per ${pct(UNDERDOG_XP.gap)} it was bigger (up to +${UNDERDOG_XP.max}).` },
     { key: 'fieldcap:raid', icon: '⚔', href: rules,
       text: `New: raids. Facing a garrison over ${RAID.prompt}× your Supply, you can raid instead: it meets you at your own size. Win for Umbra Shards, a look around, and a cut of up to ${pct(RAID.cut)} to the garrison that stacks round to round (it grows back ${pct(RAID.regrow)} a round left alone).` },
     { key: 'fieldcap:muster', icon: '⚑', href: rules,
@@ -60,10 +60,10 @@ export function digest(c: Campaign | undefined, myForces: Force[], me?: string):
   if (bank > 0) out.push({ key: `bank:${round}:${bank}`, icon: '🏦', href: toFaction,
     text: `Your faction bank holds ${bank} Supply: give it to a detachment with room, or found a new one.` });
   if (bank < 0) out.push({ key: `bank:${round}:${bank}`, icon: '🏦', href: toFaction,
-    text: `Your faction bank owes ${-bank} Supply: it was spent twice at once. Supply earned past the field cap pays it back.` });
+    text: `Your faction bank owes ${-bank} Supply: it was spent twice at once. Supply earned past the Supply limit pays it back.` });
 
-  const report = c.reports?.[c.reports.length - 1];
-  if (report) {
+  // Every kept report, newest first; freshItems leaves out the ones from before your last visit.
+  for (const report of [...(c.reports ?? [])].reverse()) {
     const mine = reportFor(report, me);
     const news = mine.length ? `: ${mine.length} dispatch${mine.length === 1 ? '' : 'es'} for your faction` : ': no news reached your faction';
     out.push({ key: `report:${report.round}`, icon: '📰', text: `Round ${report.round}'s turn report is in${news}.`, href: href.campaign('map', 'report') });
@@ -95,6 +95,14 @@ export function digest(c: Campaign | undefined, myForces: Force[], me?: string):
 }
 
 const SEEN_KEY = 'opr-digest-seen';
+
+const reportRound = (key: string) => Number(/^(?:report|raid):(\d+)/.exec(key)?.[1] ?? NaN);
+
+/** What you haven't seen. A round's report older than the newest you've marked seen isn't news again. */
+export function freshItems(items: DigestItem[], seen: ReadonlySet<string>): DigestItem[] {
+  const last = Math.max(0, ...[...seen].filter((k) => k.startsWith('report:')).map(reportRound));
+  return items.filter((i) => !seen.has(i.key) && !(reportRound(i.key) <= last));
+}
 
 /** The keys you've seen, or null on a first visit (or with storage blocked). */
 export function loadSeen(): Set<string> | null {

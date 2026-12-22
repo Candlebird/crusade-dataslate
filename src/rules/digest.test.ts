@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newForce } from '../model/factory';
 import type { Campaign } from '../model/types';
-import { digest } from './digest';
+import { digest, freshItems } from './digest';
 
 // Since You Last Looked: your faction's news and your forces' feats, each with a key to remember it by.
 
@@ -55,5 +55,20 @@ describe('digest', () => {
     expect(bank).toMatchObject({ key: 'bank:2:400', href: '#/campaign/map/faction' });
     expect(bank.text).toContain('400 Supply');
     expect(digest(c, [f], 'B').some((i) => i.key.startsWith('bank:'))).toBe(false);
+  });
+});
+
+describe('rounds since your last visit', () => {
+  const report = (round: number) => ({ round, date: '2026-01-01', lines: [] });
+  const c = { ...campaign(), reports: [report(1), report(2), report(3)] } as unknown as Campaign;
+  const items = digest(c, [], 'A').filter((i) => i.key.startsWith('report:'));
+
+  it('lists every kept round, newest first', () => {
+    expect(items.map((i) => i.key)).toEqual(['report:3', 'report:2', 'report:1']);
+  });
+
+  it('shows each round after the newest you marked seen, and none before it', () => {
+    expect(freshItems(items, new Set(['report:1'])).map((i) => i.key)).toEqual(['report:3', 'report:2']);
+    expect(freshItems(items, new Set(['report:2'])).map((i) => i.key)).toEqual(['report:3']);
   });
 });

@@ -105,7 +105,6 @@ export default function App() {
         </PageBoundary>
       </main>
       <Toaster />
-      <footer className="footer">Your data lives in this browser and syncs with the group while you're signed in.</footer>
     </div>
   );
 }

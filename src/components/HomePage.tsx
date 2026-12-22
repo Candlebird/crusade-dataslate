@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import { useCloud } from '../cloud/CloudSync';
 import { useStore } from '../model/store';
 import type { Campaign, Force } from '../model/types';
@@ -11,13 +11,17 @@ import { gmTodos, type RoundTodo } from '../rules/roundStatus';
 import { href, type PlayMode } from '../route';
 import { FirstStepsPanel, ForceCard, useCreateForce } from './ForceList';
 import SinceLastLooked from './SinceLastLooked';
+import { myDetachments } from '../rules/orders';
 import { TodoList, useRoundItems } from './RoundTodo';
 import { GAME_NAMES } from './gameNames';
 import { useSkirmishes, waitingOn } from './skirmish/useSkirmishes';
 import { useWaiting } from './useWaiting';
 import { Icon } from './Icon';
+import { lockedIn, useSealedOrders } from './NexusOrders';
+import { Panel } from './ui';
+import { comingTonight } from '../rules/gameNight';
 
-// The first page: what needs you now, how the war stands, and your forces.
+// The first page: this week's jobs, how the war stands, last round, your forces, and what can wait.
 
 export default function HomePage() {
   const { state } = useStore();
@@ -32,9 +36,10 @@ export default function HomePage() {
   return (
     <div className="home">
       <h1>Home</h1>
+      <JoinSteps c={c} mine={mine} />
       {steps.next && <FirstStepsPanel steps={steps} create={create} />}
       <div className={c?.factions.length ? 'home-top' : undefined}>
-        {c && me ? <WarNext c={c} me={me} mine={mine} /> : <Next items={[]} mine={mine} c={c} />}
+        {c && me ? <WarNext c={c} me={me} mine={mine} /> : <ThisWeek items={[]} mine={mine} c={c} />}
         {c && c.factions.length > 0 && <WarGlance c={c} me={me} />}
       </div>
       <SinceLastLooked />
@@ -47,16 +52,92 @@ export default function HomePage() {
           <div className="grid grid-cards">{mine.map((f) => <ForceCard key={f.id} f={f} />)}</div>
         </>
       )}
+      <Whenever c={c} me={me} mine={mine} />
     </div>
   );
 }
 
-function WarNext({ c, me, mine }: { c: Campaign; me: string; mine: Force[] }) {
-  return <Next items={useRoundItems(c, me)} mine={mine} c={c} />;
+/** Signed out, or in but with no army in the war yet: the steps to get there. */
+function JoinSteps({ c, mine }: { c: Campaign | undefined; mine: Force[] }) {
+  const cloud = useCloud();
+  // Signed out, the forces on screen may be other people's: only your own count.
+  const own = mine.filter((f) => (cloud.email ? f.owner === cloud.email : !f.owner));
+  const inWar = own.some((f) => f.nexus && c?.factions.some((x) => x.id === f.nexus!.factionId));
+  const member = cloud.status === 'synced' || cloud.status === 'syncing';
+  if (!(cloud.status === 'signed-out' || cloud.status === 'not-member' || (member && !cloud.isGm && c?.factions.length && !inWar))) return null;
+  const army = own.find((f) => f.units.length);
+  const steps: { done: boolean; text: ReactNode; action?: ReactNode }[] = [
+    { done: !!cloud.email, text: 'Sign in with Google.', action: <button className="small tap" onClick={cloud.signIn}>Sign in</button> },
+    { done: member, text: cloud.requested ? 'Your request is with the GM.' : 'Ask the GM to let you in.',
+      action: cloud.status === 'not-member' && !cloud.requested ? <button className="small tap" onClick={() => void cloud.requestJoin()}>Request to join</button> : undefined },
+    { done: !!army, text: 'Get your army: make a force, or drop in your Army Forge list.', action: <a className="btn small tap" href={href.forces()}>Forces</a> },
+    { done: inWar, text: 'Pick a faction on your force\'s page.', action: army && member ? <a className="btn small tap" href={href.force(army.id)}>Open {army.name}</a> : undefined },
+    { done: false, text: 'Place your first detachment on the war map and lock in its orders.' },
+  ];
+  const next = steps.findIndex((s) => !s.done);
+  return (
+    <Panel id="home.join" title="Join the campaign" fold={false}>
+      <ol className="join-steps">
+        {steps.map((s, i) => (
+          <li key={i} className={s.done ? 'done' : undefined}>
+            <span className="grow">{s.done && <Icon name="l:check" />} {s.text}</span>
+            {i === next && s.action}
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
 }
 
-/** Everything waiting on this player, in the order it matters, each line a link to where it's done. */
-function Next({ items, mine, c }: { items: RoundTodo[]; mine: Force[]; c: Campaign | undefined }) {
+function WarNext({ c, me, mine }: { c: Campaign; me: string; mine: Force[] }) {
+  const { state } = useStore();
+  const cloud = useCloud();
+  const items = useRoundItems(c, me);
+  const { current, revealed, declared } = useSealedOrders(c);
+  const done: string[] = [];
+  if (current && !revealed) {
+    const dets = myDetachments(c, state.forces, cloud.email).filter((f) => f.nexus!.factionId === me);
+    if (dets.length && dets.every(lockedIn(c, state.forces, declared, current.round).isDeclared)) done.push('Your orders are locked in.');
+  }
+  if (c.gameNight?.round === currentRound(c) && comingTonight(c).includes(me)) done.push('You have said you are coming to game night.');
+  return <ThisWeek items={items} done={done} mine={mine} c={c} />;
+}
+
+/** Things that keep until you feel like them: they don't hold up the week. */
+const canWait = (key: string) => /^(level:|local$|warlord$|journal)/.test(key);
+
+function Whenever({ c, me, mine }: { c: Campaign | undefined; me: string | undefined; mine: Force[] }) {
+  return c && me ? <WarWhenever c={c} me={me} mine={mine} /> : <WheneverPanel items={[]} mine={mine} />;
+}
+
+function WarWhenever({ c, me, mine }: { c: Campaign; me: string; mine: Force[] }) {
+  return <WheneverPanel items={useRoundItems(c, me).filter((i) => canWait(i.key) && !i.urgent)} mine={mine} />;
+}
+
+function WheneverPanel({ items, mine }: { items: RoundTodo[]; mine: Force[] }) {
+  const cloud = useCloud();
+  const all = [...items];
+  for (const f of mine) {
+    // Signed out, someone else's force is only there to look at.
+    if (cloud.status === 'signed-out' && f.owner) continue;
+    const up = f.units.filter((u) => pendingLevels(u) > 0);
+    if (up.length) all.push({ key: `level:${f.id}`, icon: '⬆', href: up.length === 1 ? href.unit(f.id, up[0].id) : href.force(f.id),
+      text: up.length === 1 ? `Level up ${up[0].name || up[0].unitType}.` : `Level up ${up.length} units in ${f.name}.` });
+  }
+  const local = cloud.email ? mine.filter((f) => !f.owner) : [];
+  if (local.length) all.push({ key: 'local', icon: '⚠', href: href.forces(), text: local.length === 1 ? `${local[0].name} is only on this device: upload it.` : `${local.length} forces are only on this device: upload them.` });
+  const play = mine.some((f) => f.units.length);
+  if (!all.length && !play) return null;
+  return (
+    <Panel id="home.whenever" title="Whenever you like" fold={false}>
+      {all.length > 0 && <TodoList items={all} />}
+      {play && <a className="btn" href={href.play()}>Find a game to play</a>}
+    </Panel>
+  );
+}
+
+/** This week: what needs doing before the round ends, each line a link to where it's done, and a tick for what is done. */
+function ThisWeek({ items, done, mine, c }: { items: RoundTodo[]; done?: string[]; mine: Force[]; c: Campaign | undefined }) {
   const { state } = useStore();
   const cloud = useCloud();
   const { waiting } = useWaiting();
@@ -79,25 +160,20 @@ function Next({ items, mine, c }: { items: RoundTodo[]; mine: Force[]; c: Campai
       const f = mine.find((x) => x.nexus && claimableRounds(c, x.nexus, state.forces).length);
       if (f) last.push({ key: 'income', icon: '⛁', href: href.campaign('map', 'faction'), text: 'Claim your round income.' });
     }
-    for (const f of mine) {
-      const up = f.units.filter((u) => pendingLevels(u) > 0);
-      if (up.length) last.push({ key: `level:${f.id}`, icon: '⬆', href: up.length === 1 ? href.unit(f.id, up[0].id) : href.force(f.id),
-        text: up.length === 1 ? `Level up ${up[0].name || up[0].unitType}.` : `Level up ${up.length} units in ${f.name}.` });
-    }
-    const local = cloud.email ? mine.filter((f) => !f.owner) : [];
-    if (local.length) last.push({ key: 'local', icon: '⚠', href: href.forces(), text: local.length === 1 ? `${local[0].name} is only on this device: upload it.` : `${local.length} forces are only on this device: upload them.` });
     if (c && cloud.isGm && gmTodos(c).length) last.push({ key: 'gm', icon: '⚒', href: href.campaignGm(), text: `GM: ${gmTodos(c).length} step${gmTodos(c).length === 1 ? '' : 's'} open this round.` });
-    const urgent = items.filter((i) => i.urgent);
-    return [...urgent, ...first, ...items.filter((i) => !i.urgent), ...last];
+    const week = items.filter((x) => x.urgent || !canWait(x.key));
+    return [...week.filter((x) => x.urgent), ...first, ...week.filter((x) => !x.urgent), ...last];
   }, [items, mine, c, state.battle, state.forces, waiting, games, cloud.email, cloud.isGm]);
   return (
     <section className="panel next">
-      <div className="panel-title"><h2>To do</h2>{all.length > 0 && <span className="muted small">{all.length}</span>}</div>
-      {all.length ? <TodoList items={all} /> : (
-        <>
-          <p className="muted">Nothing is waiting on you.</p>
-          {mine.some((f) => f.units.length) && <a className="btn" href={href.play()}>Find a game to play</a>}
-        </>
+      <div className="panel-title"><h2>This week</h2>{all.length > 0 && <span className="muted small">{all.length} to do</span>}</div>
+      {all.length > 0 ? <TodoList items={all} /> : done
+        ? <p className="week-done"><Icon name="l:check" /> Done for this week.</p>
+        : <p className="muted">Nothing is waiting on you.</p>}
+      {done && done.length > 0 && (
+        <ul className="week-ticks muted small">
+          {done.map((t) => <li key={t}><Icon name="l:check" /> {t}</li>)}
+        </ul>
       )}
     </section>
   );

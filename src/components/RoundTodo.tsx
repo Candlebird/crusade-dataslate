@@ -1,13 +1,15 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useCloud } from '../cloud/CloudSync';
 import { useStore } from '../model/store';
 import type { Campaign } from '../model/types';
 import { currentRound } from '../rules/nexus';
+import { autoRounds, roundEndsAt } from '../rules/rounds';
 import { roundStart, foughtFor, myDetachments, revealOrders } from '../rules/orders';
 import { factionStatus, gmTodos, roundTodos, type RoundTodo } from '../rules/roundStatus';
 import { href } from '../route';
 import { lockedIn, useSealedOrders } from './NexusOrders';
-import { Panel } from './ui';
+import { Panel, toast } from './ui';
+import FixMistake from './FixMistake';
 import { Glyph, Icon } from './Icon';
 
 /** The to-do list itself: each line a link to where it's done, the ones lost at round end marked. */
@@ -71,13 +73,30 @@ export function ThisRound({ c, me }: { c: Campaign; me: string }) {
 
 const JOURNAL: Record<string, string> = { none: '—', deal: 'Can take one', play: 'To play', offer: 'Pick an ending', done: 'Done' };
 
-/** The GM's round at a glance: the steps still open, and where each faction stands. */
-export function RoundChecklist({ c }: { c: Campaign }) {
+/** The GM's round at a glance: what each step still needs, with its button, then where each faction stands. */
+export function GmChecklist({ c }: { c: Campaign }) {
   const { state } = useStore();
+  const cloud = useCloud();
   const { online, current, revealed, declared } = useSealedOrders(c);
   const rows = useMemo(() => factionStatus(c, state.forces), [c, state.forces]);
   const steps = useMemo(() => gmTodos(c), [c]);
+  const round = currentRound(c);
   const locks = current && !revealed ? lockedIn(c, state.forces, declared, current.round) : undefined;
+  const late = locks?.waiting ?? [];
+  const lateNames = late.map((f) => `${f.name}${f.player ? ` (${f.player})` : ''}`).join(', ');
+  const ends = autoRounds(c) ? roundEndsAt(c) : undefined;
+  const coming = c.gameNight?.round === round ? rows.filter((r) => r.coming).length : undefined;
+  const toPanel = (id: string) => () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const remind = async () => {
+    const text = `Reminder: lock in your orders for round ${round}. Still waiting on: ${lateNames}.`
+      + (ends ? ` The round ends ${ends.toLocaleDateString('en-GB', { weekday: 'long' })} at midnight.` : '');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Reminder copied. Paste it to the group.');
+    } catch {
+      window.prompt('Copy this reminder:', text);
+    }
+  };
   const ordersFor = (id: string) => {
     if (!online) return <span className="muted" data-tip="Sign in to see orders">—</span>;
     if (!current) return <span className="muted">Not open</span>;
@@ -87,11 +106,32 @@ export function RoundChecklist({ c }: { c: Campaign }) {
     const done = own.filter(locks!.isDeclared).length;
     return <span className={`tag${done === own.length ? ' green' : ''}`}>{done === own.length ? <Icon name="l:check" /> : '…'} {done}/{own.length}</span>;
   };
+  const line = (key: string, done: boolean, text: ReactNode, action?: ReactNode) => (
+    <li key={key} className={done ? 'done' : undefined}>
+      <span className="gm-tick" aria-hidden>{done ? <Icon name="l:check" /> : null}</span>
+      <span className="grow">{text}</span>
+      {action}
+    </li>
+  );
 
   return (
     <Panel id="campaign.checklist" title="Round checklist"
       extra={<span className="muted small">{steps.length ? `${steps.length} step${steps.length === 1 ? '' : 's'} open` : 'Round steps done'}</span>}>
-      {steps.length > 0 && <TodoList items={steps} />}
+      <ul className="gm-lines">
+        {line('orders', !!locks && !late.length,
+          !online ? 'Orders: sign in to see who has locked in.'
+            : !locks ? (revealed ? 'Orders are revealed.' : 'Orders are not open yet.')
+              : late.length ? `Not locked in yet: ${lateNames}.` : 'Everyone has locked in their orders.',
+          late.length > 0 && <button className="small tap" onClick={remind}>Copy reminder</button>)}
+        {cloud.requests.length > 0 && line('join', false, `${cloud.requests.length} asking to join.`,
+          <a className="btn small tap" href={href.settings()}>Accept or deny</a>)}
+        {line('night', coming !== undefined, coming === undefined ? 'Game night: not planned for this round.' : `Game night: ${coming} coming.`,
+          <a className="btn small tap" href={href.campaign('night')}>Game night</a>)}
+        {round > 1 && line('report', true, `What happened: the round ${round - 1} report.`,
+          <button className="small tap" onClick={toPanel('turn-report')}>Show it</button>)}
+        {line('fix', true, 'Something went wrong?', <button className="small tap" onClick={toPanel('fix-mistake')}>Fix a mistake</button>)}
+      </ul>
+      {steps.length > 0 && (<><h4>Needs you</h4><TodoList items={steps} /></>)}
       {rows.length === 0 ? <p className="muted small">No factions yet: add them on the Setup tab.</p> : (
         <div className="table-wrap">
           <table className="compact stack round-check">
@@ -117,4 +157,9 @@ export function RoundChecklist({ c }: { c: Campaign }) {
       )}
     </Panel>
   );
+}
+
+/** What the GM page shows under the Round panel; the checklist itself sits above it, inside RoundPanel. */
+export function RoundChecklist({ c }: { c: Campaign }) {
+  return <FixMistake c={c} />;
 }

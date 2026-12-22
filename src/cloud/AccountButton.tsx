@@ -41,7 +41,7 @@ export default function AccountButton() {
     >
       <span className={`dot ${status}`} />
       {who}
-      {isGm && <span className="tag gold">GM</span>}
+      {isGm && <span className="tag">GM</span>}
     </a>
     </>
   );

@@ -87,7 +87,7 @@ export function EditModeButton({ f }: { f: Force }) {
       onClick={toggle}
       data-tip={edit ? 'Hide the manual controls' : 'Show manual controls to fix an untracked game or wrong reward'}
     >
-      <Icon name="l:pencil" /> {edit ? 'Editing — done' : 'Edit mode'}
+      <Icon name="l:pencil" /> {edit ? 'Done editing' : 'Edit mode'}
     </button>
   );
 }
@@ -98,7 +98,7 @@ export function EditModeNotice({ f }: { f: Force }) {
   const { email } = useCloud();
   if (!nexus || !edit || isTheirs(f, email)) return null;
   return (
-    <div className="panel notice small">
+    <div className="panel notice warn-notice small">
       <b>Edit mode is on.</b> <span className="muted">Changes skip the Nexus Wars rules: nothing is paid for or checked. Fix mistakes, then switch it off.</span>
     </div>
   );

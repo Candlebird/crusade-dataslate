@@ -2,7 +2,6 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useStore } from '../model/store';
 import type { Force } from '../model/types';
 import { newForce } from '../model/factory';
-import { exportBackup } from '../model/io';
 import { forceTotals, pendingLevels } from '../rules/engine';
 import { factionColor } from '../rules/nexus';
 import { go, href } from '../route';
@@ -47,10 +46,14 @@ export default function ForceList() {
         <div>
           <h1>Forces</h1>
         </div>
-        <div className="row">
-          <button onClick={() => exportBackup(state)}>Export backup</button>
-          <button className="primary" onClick={create}>+ New force</button>
-        </div>
+      </div>
+
+      {steps.next && <FirstStepsPanel steps={steps} create={create} />}
+
+      {theirs.length > 0 && mine.length > 0 && <h2 className="force-group">Your forces</h2>}
+      {mine.length > 0 && <div className="grid grid-cards">{mine.map((f) => <ForceCard key={f.id} f={f} />)}</div>}
+      <div className="row force-new">
+        <button className={!steps.next && local.length < 2 ? 'primary' : ''} onClick={create}>+ New force</button>
       </div>
 
       {local.length > 0 && (
@@ -68,10 +71,6 @@ export default function ForceList() {
         </div>
       )}
 
-      {steps.next && <FirstStepsPanel steps={steps} create={create} />}
-
-      {theirs.length > 0 && mine.length > 0 && <h2 className="force-group">Your forces</h2>}
-      {mine.length > 0 && <div className="grid grid-cards">{mine.map((f) => <ForceCard key={f.id} f={f} />)}</div>}
       {theirs.length > 0 && (
         <>
           <h2 className="force-group">Other players' forces <span className="muted small">view only</span></h2>
@@ -145,7 +144,7 @@ export function ForceCard({ f, owner }: { f: Force; owner?: string }) {
       <h3 className="with-emblem"><EmblemBadge emblem={forceEmblem(f)} size={28} />{f.name}</h3>
       {owner && <div className="tag">{owner}'s force</div>}
       {levelling > 0 && !owner && (
-        <div className="tag gold"><Icon name="g:upgrade" /> {levelling} unit{levelling > 1 ? 's' : ''} to level up</div>
+        <div className="tag next"><Icon name="g:upgrade" /> {levelling} unit{levelling > 1 ? 's' : ''} to level up</div>
       )}
       <div className="sub">
         {f.faction || 'Unknown faction'}

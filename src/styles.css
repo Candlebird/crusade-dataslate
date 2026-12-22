@@ -2381,3 +2381,19 @@ button.link:hover:not(:disabled) { background: none; text-decoration: underline;
   .squad-cards { grid-column: 1 / -1; display: flex; overflow-x: auto; }
   .squad-card, .squad-card:last-child:nth-child(odd) { flex: 0 0 auto; width: 9.5rem; min-height: 48px; }
 }
+
+/* B: home, round and GM tools */
+.force-new { margin: 0.75rem 0; }
+.gm-lines, .fix-copies { list-style: none; margin: 0 0 0.75rem; padding: 0; }
+.gm-lines li, .fix-copies li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--edge); }
+.gm-lines .grow, .fix-copies .grow { flex: 1 1 12rem; min-width: 0; }
+.gm-tick { width: 1.25rem; flex: none; color: var(--green, inherit); }
+.week-done { color: var(--green, inherit); font-weight: 600; }
+.week-ticks { list-style: none; padding: 0; margin: 0.5rem 0 0; }
+.join-steps { margin: 0; padding-left: 1.25rem; }
+.join-steps li { padding: 0.35rem 0; }
+.join-steps li > * { vertical-align: middle; }
+.join-steps .btn, .join-steps button { margin-left: 0.5rem; }
+.join-steps .done { opacity: 0.6; }
+.panel.warn-notice { border-color: var(--warn); }
+.home .grid-cards + .panel { margin-top: 1rem; }
