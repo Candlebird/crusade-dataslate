@@ -61,7 +61,7 @@ describe('Overrun', () => {
     expect(garrison.reduce((n, u) => n + (u.points ?? 0), 0)).toBeLessThanOrEqual(700);
     b.auto = { winner: 'A', dealt: { A: 500, B: 100 } };
     b.ended = true;
-    expect(sectorGame(b, c, [a])).toEqual({ event: expect.objectContaining({ sectorId: 'p', attacker: 'A', winner: 'A', forceId: a.id, notes: expect.stringMatching(/^Auto-battle/) }) });
+    expect(sectorGame(b, c, [a])).toEqual({ event: expect.objectContaining({ sectorId: 'p', attacker: 'A', winner: 'A', forceId: a.id, notes: expect.stringMatching(/^Quick battle/) }) });
   });
 
   it('sets a raid against a garrison the size of the raiders, and a muster with a side for each detachment', () => {

@@ -564,7 +564,7 @@ export function sectorGame(b: TrackedBattle, c: Campaign | undefined, forces: Fo
   if (standIn && won === ECHOES.id) won = standIn;
   const sc = score(b);
   const notes = (b.auto
-    ? `Auto-battle: ${teamsOf(b).map((t) => `${teamName(b, t)} dealt ${b.auto!.dealt[t] ?? 0}`).join(', ')} pts.`
+    ? `Quick battle: ${teamsOf(b).map((t) => `${teamName(b, t)} dealt ${b.auto!.dealt[t] ?? 0}`).join(', ')} pts.`
     : `${b.mission.name}: ${teamsOf(b).map((t) => `${teamName(b, t)} ${sc[t]!.total}`).join(', ')} VP.`)
     + (standIn ? ` The ${ECHOES.name} stood in for ${factionName(c, standIn)}.` : '');
   const mine = [...new Set(membersOf(b, b.attacker).map((x) => forces.find((f) => f.id === x.forceId)).filter((f) => f?.nexus?.factionId === attacker).map((f) => f!.id))];
@@ -659,7 +659,7 @@ export function wizardPrefill(b: TrackedBattle, sideId: string, input: BattleInp
       b.zoneMode
         ? `Zone battle, ${b.zoneMode === 'command' ? 'Command' : 'Quick'} (${b.mission.name}): destroyed ${b.auto?.dealt[side.team] ?? 0} pts, lost ${teamsOf(b).filter((t) => t !== side.team).reduce((n, t) => n + (b.auto?.dealt[t] ?? 0), 0)} pts.`
         : b.auto
-        ? `Auto-battle (${b.mission.name}): destroyed ${b.auto.dealt[side.team] ?? 0} pts, lost ${teamsOf(b).filter((t) => t !== side.team).reduce((n, t) => n + (b.auto!.dealt[t] ?? 0), 0)} pts.`
+        ? `Quick battle (${b.mission.name}): destroyed ${b.auto.dealt[side.team] ?? 0} pts, lost ${teamsOf(b).filter((t) => t !== side.team).reduce((n, t) => n + (b.auto!.dealt[t] ?? 0), 0)} pts.`
         : `${b.mission.name}, ${scores} VP after round ${b.round}.`,
       allies.length ? `Allied with ${allies.map((x) => x.name).join(' & ')}.` : '',
       ...(b.auto?.stories ?? []),
