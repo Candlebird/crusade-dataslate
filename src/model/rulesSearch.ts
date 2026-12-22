@@ -54,14 +54,21 @@ const NEXUS_SECTIONS: Record<keyof typeof NEXUS_TEXT, [string, string]> = {
   difficulty: ['n-danger', 'Difficulty & sector modifiers'],
   rounds: ['n-rounds', 'Rounds & income'],
   skirmishes: ['n-skirmish', 'Skirmishes & Strategic Assets'],
-  attacking: ['n-attack', 'The Battle'],
+  attacking: ['n-attack', 'Attacking a sector'],
   detachments: ['n-detach', 'Detachments'],
-  fieldCap: ['n-cap', 'Field cap, the bank, raids and musters'],
+  fieldCap: ['n-cap', 'Supply limit, the bank, raids and musters'],
   home: ['n-home', 'Home-sector challenges'],
   echoes: ['n-echoes', 'Echoes'],
   events: ['n-events', 'Galactic Events'],
   crisis: ['n-crisis', 'The Nexus Crisis'],
-  downtime: ['n-downtime', 'Downtime'],
+  downtime: ['n-downtime', 'Outings & unit tasks'],
+  expedition: ['n-expedition', 'Expeditions'],
+  patrol: ['n-patrol', 'Solo patrol'],
+  training: ['n-training', 'Training'],
+  siege: ['n-siege', 'Weekly Siege'],
+  feats: ['n-feats', 'Feats'],
+  warpath: ['n-warpath', 'Warpath'],
+  sortie: ['n-sortie', 'Sortie'],
   fog: ['n-fog', 'Fog of war'],
   reports: ['n-fog', 'Turn reports & the Chronicle'],
   production: ['n-production', 'Production & buildings'],
@@ -125,7 +132,7 @@ export function rulesIndex(): RuleHit[] {
   out.push(...named('nexus', 'n-skirmish', 'Strategic Assets', STRATEGIC_ASSETS));
   out.push(...named('nexus', 'n-events', 'Galactic Events', GALACTIC_EVENTS.map((e) => ({ name: e.name, desc: e.battle ? `${e.desc} In every battle: ${e.battle}` : e.desc }))));
   out.push(...named('nexus', 'n-crisis', 'Echo Lords', ECHO_LORDS));
-  out.push(...named('nexus', 'n-downtime', 'Expedition sites', EXPEDITION_SITES));
+  out.push(...named('nexus', 'n-expedition', 'Expedition sites', EXPEDITION_SITES));
   out.push(...named('nexus', 'n-tech', 'Buildings', BUILDINGS));
   for (const p of WARLORDS.paths) out.push(...named('nexus', 'n-warlords', `Warlords: ${p.name}`, p.perks));
   for (const [section, list] of [['Anomaly table', ANOMALY_TABLE], ['Void table', VOID_TABLE]] as const)

@@ -12,6 +12,7 @@ import {
 } from '../rules/nexusData';
 import { CRUSADE_TEXT, NEXUS_TEXT } from '../rules/rulesText';
 import { EXPEDITION_SITES } from '../rules/downtimeData';
+import { WORDS } from '../rules/words';
 import { rewardText } from '../rules/downtime';
 import { relicSource } from '../rules/sortie';
 import { featInfo } from '../rules/feats';
@@ -24,7 +25,12 @@ const TIERS: RelicTier[] = ['Common', 'Rare', 'Legendary'];
 
 function jump(e: MouseEvent<HTMLAnchorElement>) {
   e.preventDefault();
-  document.querySelector(e.currentTarget.getAttribute('href')!)?.scrollIntoView({ behavior: 'smooth' });
+  const section = document.querySelector<HTMLElement>(e.currentTarget.getAttribute('href')!);
+  if (!section) return;
+  const scroll = () => section.scrollIntoView({ behavior: 'smooth' });
+  if (!section.classList.contains('collapsed')) return scroll();
+  section.querySelector<HTMLButtonElement>('button.fold')?.click();
+  window.setTimeout(scroll, 60); // once it has opened, so there is room to scroll to it
 }
 
 /** The section an entry sits in ('' = outside any), for its element id (entryId), so a search hit can scroll to it. */
@@ -35,9 +41,10 @@ const useEntryId = () => {
   return (key: string) => entryId(anchor, key);
 };
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** A section of rules. A folded one starts closed and draws nothing until it is opened (the long Nexus page). */
+function Section({ id, title, folded, children }: { id: string; title: string; folded?: boolean; children: ReactNode }) {
   return (
-    <Panel id={`rules.${id}`} domId={id} title={title}>
+    <Panel id={`rules.${id}`} domId={id} title={title} collapsed={folded}>
       <SectionAnchor.Provider value={id}>{children}</SectionAnchor.Provider>
     </Panel>
   );
@@ -462,9 +469,9 @@ function NexusRules() {
           the <a href={href.campaign()}>Nexus Wars</a> page.
         </p>
         <Toc items={[
-          ['n-map', 'Sectors'], ['n-danger', 'Difficulty & modifiers'], ['n-benefits', 'Benefits'], ['n-rounds', 'Rounds & income'], ['n-skirmish', 'Skirmishes & Assets'], ['n-attack', 'The Battle'], ['n-detach', 'Detachments'], ['n-cap', 'Field cap & musters'],
-          ['n-home', 'Home challenges'], ['n-echoes', ECHOES.name], ['n-events', 'Galactic Events'], ['n-crisis', 'Nexus Crisis'], ['n-downtime', 'Downtime'], ['n-fog', 'Fog of war & Chronicle'], ['n-night', 'Game night'], ['n-warroom', 'War Room'], ['n-production', 'Production'], ['n-tech', 'Tech tree'], ['n-heroes', 'Heroes & guardians'], ['n-marauders', 'Marauders'], ['n-warlords', 'Warlords'], ['n-duels', 'Nexus Duels'], ['n-catchup', 'Catching up'], ['n-tables', 'Anomaly & Void tables'],
-          ['n-shop', 'Umbra Shard shop'],
+          ['n-words', 'Words'], ['n-map', 'Sectors'], ['n-danger', 'Difficulty & modifiers'], ['n-benefits', 'Benefits'], ['n-rounds', 'Rounds & income'], ['n-skirmish', 'Skirmishes & Assets'], ['n-attack', 'Attacks'], ['n-detach', 'Detachments'], ['n-cap', 'Supply limit & musters'],
+          ['n-home', 'Home challenges'], ['n-echoes', ECHOES.name], ['n-events', 'Galactic Events'], ['n-crisis', 'Nexus Crisis'], ['n-downtime', 'Downtime'], ['n-fog', 'Fog of war & Chronicle'], ['n-night', 'Game night'], ['n-warroom', 'War Room'], ['n-production', 'Production'], ['n-tech', 'Tech tree'], ['n-heroes', 'Heroes & guardians'], ['n-marauders', 'Marauders'], ['n-warlords', 'Warlords'], ['n-catchup', 'Catching up'], ['n-tables', 'Anomaly & Void tables'],
+          ['n-shop', 'Umbra Shard shop'], ['n-games', 'Games in the browser'],
         ]} />
         <p className="small">
           The Nexus traits are on the <a href={href.rules('traits')}>Traits & weapons</a> page and the Nexus relics on
@@ -472,51 +479,59 @@ function NexusRules() {
         </p>
       </div>
 
-      <Section id="n-map" title="The map">
+      <Section folded id="n-words" title="Words we use">
+        <table className="compact small">
+          <tbody>
+            {WORDS.map((w) => <tr key={w.say}><td><b>{w.see ? <a href={`#${w.see}`} onClick={jump}>{w.say}</a> : w.say}</b></td><td>{w.means}</td></tr>)}
+          </tbody>
+        </table>
+      </Section>
+
+      <Section folded id="n-map" title="The map">
         <Prose lines={NEXUS_TEXT.map} />
         <table className="compact small">
           <tbody>{Object.values(SECTOR_TYPES).map((t) => <tr key={t.label}><td><b>{t.label}</b></td><td>{t.desc}</td></tr>)}</tbody>
         </table>
       </Section>
 
-      <Section id="n-danger" title="Difficulty & sector modifiers">
+      <Section folded id="n-danger" title="Difficulty & sector modifiers">
         <Prose lines={NEXUS_TEXT.difficulty} />
         <Entries title="Sector modifiers" entries={SECTOR_MODIFIERS} />
       </Section>
 
-      <Section id="n-benefits" title="Benefits">
+      <Section folded id="n-benefits" title="Benefits">
         {(['home', 'planet'] as const).map((type) => (
           <Entries key={type} title={type === 'home' ? 'Home benefits (pick one)' : 'Planet benefits (one per planet)'}
             entries={BENEFITS.filter((b) => b.type === type)} />
         ))}
       </Section>
 
-      <Section id="n-rounds" title="Rounds & income">
+      <Section folded id="n-rounds" title="Rounds & income">
         <Prose lines={NEXUS_TEXT.rounds} />
       </Section>
 
-      <Section id="n-skirmish" title="Skirmishes & Strategic Assets">
+      <Section folded id="n-skirmish" title="Skirmishes & Strategic Assets">
         <Prose lines={NEXUS_TEXT.skirmishes} />
         <Entries title="Strategic Assets" entries={STRATEGIC_ASSETS} />
       </Section>
 
-      <Section id="n-attack" title="The Battle: attacking a sector">
+      <Section folded id="n-attack" title="Attacking a sector">
         <Prose lines={NEXUS_TEXT.attacking} />
       </Section>
 
-      <Section id="n-detach" title="Detachments">
+      <Section folded id="n-detach" title="Detachments">
         <Prose lines={NEXUS_TEXT.detachments} />
       </Section>
 
-      <Section id="n-cap" title="Field cap, the bank, raids and musters">
+      <Section folded id="n-cap" title="Supply limit, the bank, raids and musters">
         <Prose lines={NEXUS_TEXT.fieldCap} />
       </Section>
 
-      <Section id="n-home" title="Home-sector challenges">
+      <Section folded id="n-home" title="Home-sector challenges">
         <Prose lines={NEXUS_TEXT.home} />
       </Section>
 
-      <Section id="n-echoes" title={`The ${ECHOES.name}`}>
+      <Section folded id="n-echoes" title={`The ${ECHOES.name}`}>
         <Prose lines={NEXUS_TEXT.echoes} />
         <table className="compact small" style={{ width: 'auto' }}>
           <thead><tr><th>Threat</th>{R.spreadsByThreat.map((_, t) => <th key={t}>{t}</th>)}</tr></thead>
@@ -524,40 +539,38 @@ function NexusRules() {
         </table>
       </Section>
 
-      <Section id="n-events" title="Galactic Events">
+      <Section folded id="n-events" title="Galactic Events">
         <Prose lines={NEXUS_TEXT.events} />
         <Entries title={`Galactic Events (D${GALACTIC_EVENTS.length})`} roll entries={GALACTIC_EVENTS.map((e) => ({ name: e.name, desc: e.battle ? `${e.desc} In every battle: ${e.battle}` : e.desc }))} />
       </Section>
 
-      <Section id="n-crisis" title="The Nexus Crisis">
+      <Section folded id="n-crisis" title="The Nexus Crisis">
         <Prose lines={NEXUS_TEXT.crisis} />
         <Entries title={`Echo Lords (D${ECHO_LORDS.length})`} roll entries={ECHO_LORDS} />
       </Section>
 
-      <Section id="n-downtime" title="Downtime: Expeditions & Solo patrols">
+      <Section folded id="n-downtime" title="Downtime: outings & unit tasks">
         <Prose lines={NEXUS_TEXT.downtime} />
-        <Entries title="Expedition sites" entries={EXPEDITION_SITES.map((x) => ({ name: x.name, desc: `${x.desc} Make it all the way: ${rewardText(x.finish.reward)}.` }))} />
       </Section>
 
-      <Section id="n-fog" title="Fog of war & turn reports & the Chronicle">
+      <Section folded id="n-fog" title="Fog of war & turn reports & the Chronicle">
         <Prose lines={NEXUS_TEXT.fog} />
         <Prose lines={NEXUS_TEXT.reports} />
       </Section>
 
-      <Section id="n-night" title="Game night">
+      <Section folded id="n-night" title="Game night">
         <Prose lines={NEXUS_TEXT.gameNight} />
       </Section>
 
-
-      <Section id="n-warroom" title="War Room">
+      <Section folded id="n-warroom" title="War Room">
         <Prose lines={NEXUS_TEXT.warRoom} />
       </Section>
 
-      <Section id="n-production" title="Production & buildings">
+      <Section folded id="n-production" title="Production & buildings">
         <Prose lines={NEXUS_TEXT.production} />
       </Section>
 
-      <Section id="n-tech" title="Tech tree & buildings">
+      <Section folded id="n-tech" title="Tech tree & buildings">
         <Prose lines={NEXUS_TEXT.tech} />
         {TECH_BRANCHES.map((br) => (
           <Entries key={br.id} title={`${br.icon} ${br.name} — ${br.desc}`} entries={BUILDINGS.filter((b) => b.branch === br.id).map((b) => ({
@@ -573,37 +586,33 @@ function NexusRules() {
         ))}
       </Section>
 
-      <Section id="n-heroes" title="Wandering heroes & guardians">
+      <Section folded id="n-heroes" title="Wandering heroes & guardians">
         <Prose lines={NEXUS_TEXT.heroes} />
         <Prose lines={NEXUS_TEXT.guardians} />
         <Entries title="Guardian loot (D10 + tier bonus)" roll entries={GUARDIAN_LOOT.table.map((l) => ({ name: l.name, desc: l.desc }))} />
       </Section>
 
-      <Section id="n-marauders" title="Marauders">
+      <Section folded id="n-marauders" title="Marauders">
         <Prose lines={NEXUS_TEXT.marauders} />
       </Section>
 
-      <Section id="n-warlords" title="Warlords">
+      <Section folded id="n-warlords" title="Warlords">
         <Prose lines={NEXUS_TEXT.warlords} />
         {WARLORDS.paths.map((p) => (
           <Entries key={p.id} title={`${p.icon} ${p.name}: ${p.desc}`} entries={p.perks.map((k, i) => ({ name: `Level ${WARLORDS.levels[i]}: ${k.name}`, idKey: k.name, desc: k.desc }))} />
         ))}
       </Section>
 
-      <Section id="n-duels" title="Nexus Duels">
-        <Prose lines={NEXUS_TEXT.duels} />
-      </Section>
-
-      <Section id="n-catchup" title="Catching up">
+      <Section folded id="n-catchup" title="Catching up">
         <Prose lines={NEXUS_TEXT.catchUp} />
       </Section>
 
-      <Section id="n-tables" title="Anomaly & Void tables">
+      <Section folded id="n-tables" title="Anomaly & Void tables">
         <Rolls title="Anomaly table (D10, each round)" group="Anomaly table" entries={ANOMALY_TABLE} />
         <Rolls title="Void / Space hulk table (D10, once, for beating the AI there)" group="Void table" entries={VOID_TABLE} />
       </Section>
 
-      <Section id="n-shop" title="Umbra Shard shop">
+      <Section folded id="n-shop" title="Umbra Shard shop">
         <Prose lines={NEXUS_TEXT.shop} />
         <table className="compact small">
           <tbody>
@@ -615,6 +624,41 @@ function NexusRules() {
         <Entries title="Combat manipulations" entries={COMBAT_MANIPULATIONS} />
       </Section>
 
+      <h2 id="n-games">Games in the browser</h2>
+      <p className="muted small">None of these are needed to play at the table. Each one's rules also open from inside the game.</p>
+
+      <Section folded id="n-expedition" title="Expeditions">
+        <Prose lines={NEXUS_TEXT.expedition} />
+        <Entries title="Expedition sites" entries={EXPEDITION_SITES.map((x) => ({ name: x.name, desc: `${x.desc} Make it all the way: ${rewardText(x.finish.reward)}.` }))} />
+      </Section>
+
+      <Section folded id="n-patrol" title="Solo patrol">
+        <Prose lines={NEXUS_TEXT.patrol} />
+      </Section>
+
+      <Section folded id="n-training" title="Training">
+        <Prose lines={NEXUS_TEXT.training} />
+      </Section>
+
+      <Section folded id="n-siege" title="Weekly Siege, Hard and Insane">
+        <Prose lines={NEXUS_TEXT.siege} />
+      </Section>
+
+      <Section folded id="n-feats" title="Feats">
+        <Prose lines={NEXUS_TEXT.feats} />
+      </Section>
+
+      <Section folded id="n-warpath" title="Warpath">
+        <Prose lines={NEXUS_TEXT.warpath} />
+      </Section>
+
+      <Section folded id="n-sortie" title="Sortie">
+        <Prose lines={NEXUS_TEXT.sortie} />
+      </Section>
+
+      <Section folded id="n-duels" title="Nexus Duels">
+        <Prose lines={NEXUS_TEXT.duels} />
+      </Section>
     </>
   );
 }

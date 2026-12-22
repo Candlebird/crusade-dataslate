@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CRUSADE_TEXT, NEXUS_TEXT } from './rulesText';
+import { BANNED_WORDS } from './words';
 
 // Reads the finished text, after the numbers from the data files have gone in.
 const paragraphs = [...Object.entries(CRUSADE_TEXT), ...Object.entries(NEXUS_TEXT)]
@@ -18,5 +19,12 @@ describe('the finished rules text', () => {
   it('has no gaps left by a missing number', () => {
     const wrong = paragraphs.filter(([, p]) => /\b(undefined|NaN|Infinity)\b|\[object/.test(p)).map(([key, p]) => `${key}: ${p.slice(0, 60)}`);
     expect(wrong).toEqual([]);
+  });
+});
+
+describe('one word for each thing', () => {
+  it('uses none of the old names', () => {
+    const old = new RegExp(`\\b(${BANNED_WORDS.join('|')})s?\\b`, 'i');
+    expect(paragraphs.filter(([, p]) => old.test(p)).map(([key, p]) => `${key}: ${p.match(old)![0]}`)).toEqual([]);
   });
 });

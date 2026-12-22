@@ -7,7 +7,9 @@ import RulesPage, { RelicRules } from './RulesPage';
 // Every search hit scrolls to its exact entry: the page it opens must draw an element with the hit's id.
 describe('rules pages and the search index', () => {
   // No saved data: the pages draw from a fresh store.
-  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+  // Every section open: the Nexus page's start folded, and a search hit opens its section before looking for the entry.
+  const open = JSON.stringify(Object.fromEntries(rulesIndex().map((h) => [`rules.${h.anchor}`, false])));
+  vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'opr-collapsed-panels' ? open : null), setItem: () => undefined, removeItem: () => undefined });
   const html = (node: JSX.Element) => renderToString(<StoreProvider>{node}</StoreProvider>);
 
   it('give every indexed entry the element id its search hit points at', () => {

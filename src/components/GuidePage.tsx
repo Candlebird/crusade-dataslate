@@ -183,9 +183,9 @@ export default function GuidePage() {
           In a war, no one detachment's Supply limit goes above {FIELD_CAP.base} + {FIELD_CAP.perRound} a round, up to {FIELD_CAP.max}.
           The force page shows your Supply and that limit under its name. Sector garrisons are sized to the limit too, not to your faction's total.
         </p>
-        <Step n={1} title="Supply past the cap goes to the bank" where="War page, your faction's box">
+        <Step n={1} title="Supply past the Supply limit goes to the bank" where="War page, your faction's box">
           <p>
-            Increase Supply, feats and reorganising still pay in full; what's over the cap lands in your faction's bank. Any of your
+            Increase Supply, feats and reorganising still pay in full; what's over the limit lands in your faction's bank. Any of your
             faction's players can <b>Give</b> it to a detachment with room, or <b>Found</b> a new detachment with it
             (at least {FIELD_CAP.foundMin} Supply).
           </p>
@@ -196,7 +196,7 @@ export default function GuidePage() {
             otherwise. It fights Battle-Worn that round. A detachment fielding {FIELD_CAP.lean} pts or less is <b>Lean</b> and moves one hex further.
           </p>
         </Step>
-        <Step n={3} title="Muster, raid, or punch up" where="Sealed orders">
+        <Step n={3} title="Muster, raid, or punch up" where="Your orders">
           <p>
             Two of your detachments attacking one sector <b>muster</b>: one big army, and all move in on a win (tick <b>Fight apart</b> to
             opt out). Facing a garrison too big for you? Pick <b>Raid</b> to fight one your size for shards, scouting and a cut to its
