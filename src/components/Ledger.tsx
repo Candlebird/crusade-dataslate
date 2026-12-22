@@ -93,7 +93,7 @@ export default function LedgerPage({ forceId }: { forceId: string }) {
       <TheirForceNotice f={f} />
       <Panel id="ledger.all" title={`${f.ledger.length} entr${f.ledger.length === 1 ? 'y' : 'ies'}`} extra={<span className="muted small">{t.rp} RP</span>}>
         {f.ledger.length === 0 ? (
-          <p className="muted small">No entries. Starting Supply Limit is {f.startingSupply}.</p>
+          <p className="muted small">No entries. Starting Supply limit is {f.startingSupply}.</p>
         ) : (
           <LedgerTable f={f} edit={edit} set={(fn) => updateForce(f.id, fn)} />
         )}

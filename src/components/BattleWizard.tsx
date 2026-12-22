@@ -576,7 +576,7 @@ function UnitsStep({ units, input, setUnit, worn, preview }: {
       </div>
       <p className="muted small">Total is what applying adds as things stand. Death rolls, rewards and shared-out XP can still change it.</p>
       {units.some((u) => worn.includes(u.id)) && (
-        <p className="muted small">Battle-Worn units already fought this round (a Solo patrol, an Expedition or a task): they fight at -1 Quality and -1 Defense at the table until the GM ends the round (not in a zone battle).</p>
+        <p className="muted small">Battle-Worn units already fought this round (a Solo patrol, an Expedition or a task): they fight at -1 Quality and -1 Defense at the table until the round ends (not in a zone battle).</p>
       )}
     </div>
   );

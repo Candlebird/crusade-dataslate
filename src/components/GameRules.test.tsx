@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { GameRules } from './GameRules';
-import { NEXUS_TEXT } from '../rules/rulesText';
+import { GAMES, GameRules } from './GameRules';
 
 describe('GameRules', () => {
   it('shows only a button until it is opened', () => {
@@ -11,8 +10,6 @@ describe('GameRules', () => {
   });
 
   it('has rules for every game', () => {
-    for (const k of ['expedition', 'patrol', 'training', 'siege', 'feats', 'warpath', 'sortie', 'duels'] as const) {
-      expect(NEXUS_TEXT[k].length).toBeGreaterThan(0);
-    }
+    for (const [, lines] of Object.values(GAMES)) expect(lines.length).toBeGreaterThan(0);
   });
 });

@@ -40,7 +40,7 @@ describe('downtimeBlocks', () => {
     expect(downtimeBlocks(f, c).expedition).toBeUndefined();
     markUnitsUsed(f, c, ['b']);
     const b = downtimeBlocks(f, c);
-    expect(b.expedition).toMatch(/GM ends the round/);
+    expect(b.expedition).toMatch(/when the round ends/);
     expect(b.task).toBe(b.expedition);
     expect(b.patrol).toBeUndefined();
     c.round = 3;

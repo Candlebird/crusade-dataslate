@@ -27,6 +27,7 @@ import PatrolModal from './PatrolModal';
 import AutoBattleModal from './AutoBattleModal';
 import ZoneFight, { useZoneBattles, useZoneSave } from './ZoneFight';
 import { GameFrame } from './GameFrame';
+import { GameRules } from './GameRules';
 import { ResultPage } from './ResultPage';
 import { Modal, Panel, Stepper, TextArea, confirmAction, toast, toastUndo, umbraShards } from './ui';
 import { Icon } from './Icon';
@@ -242,6 +243,7 @@ function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: st
         <div className="track-now">
           <h1>{b.mission.name}</h1>
           <span className="small muted">Round {b.round} of {b.mission.rounds}{fought ? ` · ${fought.name}` : ''}</span>
+          <GameRules game="tracker" />
           {(b.practice || b.patrol || b.raid) && <span className="tag">{b.practice ? 'Practice game' : b.patrol ? 'Solo patrol' : 'Raid'}</span>}
         </div>
         <div className="tabs" role="group" aria-label="Show">

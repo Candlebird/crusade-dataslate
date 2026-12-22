@@ -81,7 +81,7 @@ const NEXUS_SECTIONS: Record<keyof typeof NEXUS_TEXT, [string, string]> = {
   gameNight: ['n-night', 'Game night'],
   warRoom: ['n-warroom', 'War Room'],
   catchUp: ['n-catchup', 'Catching up'],
-  shop: ['n-shop', 'Umbra Shard shop'],
+  shop: ['n-shop', 'Spending Umbra Shards'],
 };
 
 type Named = { name: string; desc?: string };
@@ -137,7 +137,7 @@ export function rulesIndex(): RuleHit[] {
   for (const p of WARLORDS.paths) out.push(...named('nexus', 'n-warlords', `Warlords: ${p.name}`, p.perks));
   for (const [section, list] of [['Anomaly table', ANOMALY_TABLE], ['Void table', VOID_TABLE]] as const)
     for (const e of list) out.push({ page: 'nexus', anchor: 'n-tables', section, text: e.text, entry: entryId('n-tables', `${section}: ${e.text}`) });
-  out.push(...named('nexus', 'n-shop', 'Umbra Shard shop', UMBRA_SHOP));
+  out.push(...named('nexus', 'n-shop', 'Spending Umbra Shards', UMBRA_SHOP));
   out.push(...named('nexus', 'n-shop', 'Combat manipulations', COMBAT_MANIPULATIONS));
   cache = out.map((h) => ({ ...h, entry: h.entry ?? entryId(h.anchor, h.title ?? h.text) }));
   return cache;

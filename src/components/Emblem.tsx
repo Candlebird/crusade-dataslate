@@ -7,7 +7,7 @@ import { Icon } from './Icon';
 
 const SYMBOL_IDS = SHAPE_IDS.filter((s) => !BASE_SHAPE_IDS.includes(s));
 
-/** The emblem's layers as SVG, in a 100 × 100 box; for drawing inside another SVG (the Nexus Map). */
+/** The emblem's layers as SVG, in a 100 × 100 box; for drawing inside another SVG (the war map). */
 export function EmblemShapes({ layers }: { layers: EmblemLayer[] }) {
   return (
     <>
@@ -62,9 +62,9 @@ export function EmblemEditor({ emblem, onChange, readOnly, fallback, fixedLayers
 }) {
   const layers = emblemLayers(emblem) ?? fallback;
   if (!layers) {
-    return readOnly ? <p className="muted small">No emblem. The Nexus Map shows a plain marker.</p> : (
+    return readOnly ? <p className="muted small">No emblem. The war map shows a plain marker.</p> : (
       <div>
-        <p className="muted small">No emblem yet. The Nexus Map shows a plain marker until you make one.</p>
+        <p className="muted small">No emblem yet. The war map shows a plain marker until you make one.</p>
         <button className="primary" onClick={() => onChange(randomEmblem(Math.random, SHAPE_IDS))}>Create emblem</button>
       </div>
     );
@@ -80,7 +80,7 @@ export function EmblemEditor({ emblem, onChange, readOnly, fallback, fixedLayers
     <div className="emblem-editor">
       <div className="emblem-preview">
         <EmblemBadge emblem={layers} size={112} />
-        <div className="emblem-map-size" data-tip={fallback ? 'About how big it is in the games' : 'About how big it is on the Nexus Map'}><EmblemBadge emblem={layers} size={22} /></div>
+        <div className="emblem-map-size" data-tip={fallback ? 'About how big it is in the games' : 'About how big it is on the war map'}><EmblemBadge emblem={layers} size={22} /></div>
       </div>
       {!readOnly && (
         <>
@@ -109,8 +109,8 @@ export function EmblemEditor({ emblem, onChange, readOnly, fallback, fixedLayers
           <div className="row">
             <button onClick={() => onChange(roll())}><Icon name="g:perspective-dice-six-faces-six" /> Random</button>
             {fallback
-              ? <button className="ghost" disabled={!emblemLayers(emblem) || JSON.stringify(emblem) === JSON.stringify(fallback)} onClick={() => onChange(undefined)}>Back to default</button>
-              : <button className="ghost" onClick={() => onChange(undefined)}>Remove emblem</button>}
+              ? <button className="ghost emblem-reset" disabled={!emblemLayers(emblem) || JSON.stringify(emblem) === JSON.stringify(fallback)} onClick={() => onChange(undefined)}>Back to default</button>
+              : <button className="ghost emblem-reset" onClick={() => onChange(undefined)}>Remove emblem</button>}
           </div>
         </>
       )}

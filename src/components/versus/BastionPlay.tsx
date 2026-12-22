@@ -11,6 +11,8 @@ import { toast } from '../ui';
 import { RoleBadge } from '../warpath/RoleBadge';
 import { drawAgent, drawGround, drawShots, fieldRect, fitView, type View } from './drawFight';
 import { VersusShell, type Frame } from './VersusShell';
+import { RulesButton } from '../GameRules';
+import { ModeIntro } from './ModeIntro';
 
 // Bastion on screen: both lanes side by side (yours on the left), creeps coming down from the top. Between waves:
 // pick one of your list's units and tap a cell of your grid to put it there; tap a defender to upgrade or sell it;
@@ -141,6 +143,7 @@ export function BastionPlay(props: Props) {
       rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} onClose={props.onClose}
       top={(s) => (
         <>
+          <RulesButton name="Bastion" className="ghost sk-icon tap"><ModeIntro mode="bastion" open /></RulesButton>
           <span className="sk-turn">Wave {Math.min(BASTION.waves, s.wave + 1)}/{BASTION.waves}</span>
           <span className="sk-turn">Ground: {props.names[left]} {Math.max(0, s.sides[left].ground)} · {props.names[other(left)]} {Math.max(0, s.sides[other(left)].ground)}</span>
           <span className="vs-tug" style={{ background: army(other(left)).color }}><i style={{ width: `${Math.min(100, Math.max(0, (s.sides[left].ground / (2 * BASTION.ground)) * 100))}%`, background: army(left).color }} /></span>

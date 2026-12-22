@@ -1,4 +1,5 @@
 // Giving sealed orders on the map: the tray of your detachments above it, the orders drawn on it, and the picked one's order beside it.
+import { WarWord } from './WarWord';
 import type { Campaign, Force, Sector } from '../model/types';
 import { aiDefended, ratingFor } from '../rules/difficulty';
 import { isPlaced, hexCorners, toPixel, type Hex } from '../rules/hexmap';
@@ -42,10 +43,10 @@ export function SquadTray({ c, orders, squad, onSquad }: { c: Campaign; orders: 
       <div className="squad-say" role="status">
         <b className="squad-count">{done} of {mine.length}</b>{' '}
         {squad
-          ? pinned ? <>ordered. <b>{orders.label(squad)}</b> is pinned by its siege and needs no order.</>
+          ? pinned ? <>ordered. <b>{orders.label(squad)}</b> is pinned by its <WarWord say="Siege">siege</WarWord> and needs no order.</>
             : <>ordered. Where does <b>{orders.label(squad)}</b> go? <span className="say-move">blue moves</span>, <span className="say-attack">red attacks</span>.</>
-          : idle.length ? <>ordered. Pick a detachment, then where it goes.</>
-            : <>ordered. Lock in when you&apos;re happy.</>}
+          : idle.length ? <>ordered. Pick a <WarWord say="Detachment">detachment</WarWord>, then where it goes.</>
+            : <>ordered. <WarWord say="Lock in orders">Lock in</WarWord> when you&apos;re happy.</>}
       </div>
       <div className="squad-cards">
         {mine.map((f) => {

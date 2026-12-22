@@ -15,6 +15,7 @@ import { ECHOES } from '../rules/nexusData';
 import { SOLO_PATROL } from '../rules/downtimeData';
 import { rollPatrolEnemy } from '../rules/downtime';
 import { GameFrame, StartBar } from './GameFrame';
+import { GameRules } from './GameRules';
 import { ResultPage } from './ResultPage';
 import { Empty, confirmAction, toast } from './ui';
 import { localDate } from '../model/date';
@@ -137,7 +138,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
   );
 
   return (
-    <GameFrame title="Solo patrol" onBack={leave} backTip={!found ? 'Leave' : pays ? 'Turns back, and saves the XP' : 'Turns back'} start={start} bar={bar} result={result}>
+    <GameFrame title="Solo patrol" tools={<GameRules game="patrol" />} onBack={leave} backTip={!found ? 'Leave' : pays ? 'Turns back, and saves the XP' : 'Turns back'} start={start} bar={bar} result={result}>
       {found && (
         <>
           <p>

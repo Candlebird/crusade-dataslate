@@ -2143,10 +2143,10 @@ body:has(.game-bar) .toasts { bottom: calc(4.75rem + var(--bar)); }
   .stepper button:last-child::after { left: 0; transform: translateY(-50%); }
 }
 
-/* i: balance review, table first; on a phone each force is a name line and a line of numbers (78, 126) */
+/* i: balance review, table first; on a phone or small tablet each force is a name line and a line of numbers (78, 126) */
 .review-forces th { white-space: nowrap; }
 .review-how { margin: 0.6rem 0; }
-@media (max-width: 700px) {
+@media (max-width: 800px) {
   .review-forces, .review-forces tbody { display: block; }
   .review-forces thead { display: none; }
   .review-forces tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.75rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
@@ -2453,4 +2453,23 @@ button.shop-item .grow { display: flex; flex-direction: column; }
 .warpath-start .warpath-roster { margin-top: 0; border-top: 0; padding-top: 0; }
 @media (max-width: 700px) {
   .game-frame .warpath-pause { top: 28px; }
+}
+/* Item 44: a war word that explains itself on hover or tap. */
+.war-word { text-decoration: underline dotted; text-underline-offset: 0.18em; cursor: help; }
+
+/* Item 126: on a tablet the third detachment card wraps instead of being cut off (phones keep their one row). */
+@media (min-width: 701px) {
+  .squad-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 260px)); }
+  .squad-card { min-width: 0; }
+}
+
+/* Emblem colours and reset: a full tap area on phones. */
+@media (max-width: 700px) {
+  .emblem-swatch { width: 44px; height: 44px; }
+  button.ghost.emblem-reset { min-height: 44px; }
+}
+
+/* The duel top bar keeps to one line on a phone, Rules button included. */
+@media (max-width: 400px) {
+  .sk-top { column-gap: 6px; }
 }

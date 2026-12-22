@@ -44,9 +44,9 @@ export function digest(c: Campaign | undefined, myForces: Force[], me?: string):
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   out.push(
     { key: 'fieldcap:intro', icon: '⚖', href: home ? href.force(home.id) : toFaction,
-      text: `New: the Supply limit. One detachment holds at most ${fieldCap(c)} Supply this round, growing ${FIELD_CAP.perRound} a round up to ${FIELD_CAP.max}. Your force page shows "Supply x / cap y". A detachment already over it keeps what it has but grows no more until the limit catches up.` },
+      text: `New: the Supply limit. One detachment holds at most ${fieldCap(c)} Supply this round, growing ${FIELD_CAP.perRound} a round up to ${FIELD_CAP.max}. Your force page shows your Supply limit. A detachment already over it keeps what it has but grows no more until the limit catches up.` },
     { key: 'fieldcap:bank', icon: '🏦', href: toFaction,
-      text: `New: the faction bank. Supply earned past the cap goes there, not lost. Anyone in the faction can give it to a detachment with room, or found a new detachment with ${FIELD_CAP.foundMin}+ (your faction's panel on the War page).` },
+      text: `New: the faction bank. Supply earned past the limit goes there, not lost. Anyone in the faction can give it to a detachment with room, or found a new detachment with ${FIELD_CAP.foundMin}+ (your faction's panel on the War page).` },
     { key: 'fieldcap:send', icon: '⇄', href: toFaction,
       text: `New: send a unit between your detachments: free in the same sector, else ${FIELD_CAP.transferUs} Umbra Shards. It arrives Battle-Worn.` },
     { key: 'fieldcap:ratings', icon: '◎', href: rules,

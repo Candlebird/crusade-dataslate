@@ -119,8 +119,9 @@ export default function GuidePage() {
         </Step>
         <Step n={4} title="Spend requisition" where="Requisition ledger">
           <p>
-            <b>Requisition…</b> buys upgrades with RP; its <b>Increase Supply</b> trades 1 RP for more points (less for each further buy in the same round). Every entry is logged, and
-            you can edit or delete it.
+            <b>Spend…</b> opens one window for both purses: RP buys upgrades (<b>Increase Supply</b> trades 1 RP for more points,
+            less for each further buy in the same round) and, in Nexus Wars, Umbra Shards buy from their own column. Every entry is
+            logged, and you can edit or delete it.
           </p>
         </Step>
         <Step n={5} title="Build a battle list" where="Battle lists">
@@ -128,9 +129,10 @@ export default function GuidePage() {
         </Step>
         <Step n={6} title="Play between games" where={<a href={href.play()}>Play</a>}>
           <p>
-            The <b>Play</b> page has every game: <b>Solo patrol</b>, plus an <b>Expedition</b> in a Nexus War. A greyed-out
+            The <b>Play</b> page has every game: <b>Solo patrol</b>, plus an <b>Expedition</b> in Nexus Wars. A greyed-out
             button says why it can't start yet. There too are Training, Sortie and Warpath on your own,
             and Castle War, Bastion and Barrage against another player, a turn whenever suits you.
+            In Nexus Wars, <b>Send out…</b> (on your force page, under Between games) sends units on an Expedition or a task.
           </p>
         </Step>
         <Step n={7} title="Check what's waiting on you" where={<a href={href.home()}>Home</a>}>

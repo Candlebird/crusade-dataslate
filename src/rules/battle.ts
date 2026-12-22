@@ -595,7 +595,7 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
   summary.push(...nexusLines);
   if (materials) summary.push(materialsLine(materials));
   if (lostMaterials) summary.push('Materials only go to a Nexus Wars faction: none banked.');
-  summary.push(`Force: +${rp} RP${supply ? `, +${supply} Supply Limit` : ''}${us ? `, +${us} Umbra Shard${us > 1 ? 's' : ''}` : ''}`);
+  summary.push(`Force: +${rp} RP${supply ? `, +${supply} Supply limit` : ''}${us ? `, +${us} Umbra Shard${us > 1 ? 's' : ''}` : ''}`);
 
   force.battleLog ??= [];
   force.battleLog.push({

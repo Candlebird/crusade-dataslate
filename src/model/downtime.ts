@@ -27,11 +27,11 @@ export function downtimeBlocks(f: Force, c: Campaign | undefined, forces: Force[
   if (c) {
     const used = unitsUsed(f, c);
     if (!f.units.some((u) => u.status === 'active' && !used.includes(u.id))) {
-      out.expedition = none ?? 'Every unit has fought or been busy this round. They are free again when the GM ends the round.';
+      out.expedition = none ?? 'Every unit has fought or been busy this round. They are free again when the round ends.';
     }
     if (!freeUnits(f, c).length) out.task = out.expedition;
     if (!out.expedition && !expeditionsLeft(f, forces, c)) {
-      out.expedition = `Your faction has run its ${EXPEDITION.perFaction} Expeditions this round, across all its forces. More when the GM ends the round.`;
+      out.expedition = `Your faction has run its ${EXPEDITION.perFaction} Expeditions this round, across all its forces. More when the round ends.`;
     }
   } else out.task = NO_FACTION;
   // A saved Expedition can always be resumed, whatever else has happened since it set out.
