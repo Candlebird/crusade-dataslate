@@ -1,0 +1,20 @@
+/* Saving and sharing: the line under the top bar, the save banner, the crash screen, the two-versions window. */
+.sync-line, .save-banner {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.4rem 0.9rem;
+  padding: 0.45rem 16px; background: var(--panel); border-bottom: 1px solid var(--warn); font-size: 0.95rem;
+}
+.sync-line button { min-height: 2.25rem; }
+.save-banner { justify-content: flex-start; padding: 0.7rem 16px; }
+.save-banner p { margin: 0; flex: 1 1 18rem; max-width: 60rem; }
+.crash-screen { max-width: 36rem; margin: 3rem auto; padding: 0 16px; }
+.load-again { justify-content: center; }
+.clash { padding: 0.8rem 0; border-top: 1px solid var(--line); }
+.clash h3 { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+.clash dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 0.8rem; margin: 0 0 0.7rem; }
+.clash dt { color: var(--muted); }
+.clash dd { margin: 0; overflow-wrap: anywhere; }
+.their-force { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.9rem; }
+.their-force .grow { flex: 1 1 14rem; }
+@media (pointer: coarse) {
+  .sync-line button, .save-banner button, .clash button, .load-again button, .their-force button { min-height: 44px; }
+}

@@ -1,11 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../model/store';
-import { useCloud } from '../cloud/CloudSync';
 import { forceTotals } from '../rules/engine';
 import { href } from '../route';
 import type { Force } from '../model/types';
 import { NumberField, Panel, TextField, UsAbbr } from './ui';
-import { EditModeButton, EditModeNotice, useEditMode } from './editMode';
+import { EditModeButton, EditModeNotice, TheirForceNotice, useEditMode, useTheirs } from './editMode';
 import { Icon } from './Icon';
 
 /** How many entries the force page shows before "See all". */
@@ -78,8 +77,7 @@ export default function LedgerPage({ forceId }: { forceId: string }) {
   const { state, updateForce } = useStore();
   const f = state.forces.find((x) => x.id === forceId);
   const { edit } = useEditMode(f);
-  const cloud = useCloud();
-  const theirs = !!f && !!cloud.email && !!f.owner && f.owner !== cloud.email;
+  const theirs = useTheirs(f);
   if (!f) return <div className="panel empty">Force not found. <a href={href.forces()}>Back to forces</a></div>;
   const t = forceTotals(f, state.settings);
   return (
@@ -92,6 +90,7 @@ export default function LedgerPage({ forceId }: { forceId: string }) {
         <div className="row">{!theirs && <EditModeButton f={f} />}</div>
       </div>
       {!theirs && <EditModeNotice f={f} />}
+      <TheirForceNotice f={f} />
       <Panel id="ledger.all" title={`${f.ledger.length} entr${f.ledger.length === 1 ? 'y' : 'ies'}`} extra={<span className="muted small">{t.rp} RP</span>}>
         {f.ledger.length === 0 ? (
           <p className="muted small">No entries. Starting Supply Limit is {f.startingSupply}.</p>

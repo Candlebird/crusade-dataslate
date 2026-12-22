@@ -3,16 +3,17 @@ import { isListSave } from '../armyforge/list';
 import { normalizeBook } from '../armyforge/book';
 import type { CatalogBook } from './types';
 import { uid } from './factory';
-import { migrateForce } from '../rules/migrate';
-import { migrateBattle } from '../rules/tracker';
+import { readState, soundForce } from './loadState';
 import { localDate } from './date';
 
 const FORCE_KIND = 'opr-crusade-force';
 const BACKUP_KIND = 'opr-crusade-backup';
 const CAMPAIGN_KIND = 'opr-crusade-campaign';
 
-export function downloadJson(filename: string, data: unknown) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+export const downloadJson = (filename: string, data: unknown) => downloadText(filename, JSON.stringify(data, null, 2));
+
+export function downloadText(filename: string, text: string) {
+  const blob = new Blob([text], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;
@@ -26,8 +27,22 @@ export function exportForce(f: Force) {
   downloadJson(`${slug(f.name)}.force.json`, { kind: FORCE_KIND, version: 1, exportedAt: new Date().toISOString(), force: f });
 }
 
+export const backupName = () => `crusade-backup-${localDate()}.json`;
+/** A backup file's text, on one line. */
+export const exportBackupText = (s: AppState): string => JSON.stringify({ kind: BACKUP_KIND, ...s });
+
+/** The save's own text as a backup file. What can't be read is handed over exactly as it is. */
+export function rawBackup(raw: string): string {
+  try {
+    const { campaignBase: _, ...s } = JSON.parse(raw) as AppState & { campaignBase?: unknown };
+    return exportBackupText(s);
+  } catch {
+    return raw;
+  }
+}
+
 export function exportBackup(s: AppState) {
-  downloadJson(`crusade-backup-${localDate()}.json`, { kind: BACKUP_KIND, ...s });
+  downloadJson(backupName(), { kind: BACKUP_KIND, ...s });
 }
 
 export function exportCampaign(c: Campaign) {
@@ -36,7 +51,8 @@ export function exportCampaign(c: Campaign) {
 
 export type Imported =
   | { kind: 'force'; force: Force }
-  | { kind: 'backup'; state: AppState }
+  /** `lost`: what in the file was damaged and is left out. */
+  | { kind: 'backup'; state: AppState; lost?: string[] }
   | { kind: 'book'; book: CatalogBook }
   | { kind: 'campaign'; campaign: Campaign }
   | { kind: 'coreRules'; rules: RuleText[] }
@@ -44,11 +60,16 @@ export type Imported =
 
 /** Detect what a dropped JSON file is: a force, a full backup, or a raw Army Forge army book. */
 export function interpretJson(data: any): Imported {
-  if (data?.kind === FORCE_KIND && data.force) return { kind: 'force', force: migrateForce(data.force) };
+  if (data?.kind === FORCE_KIND) {
+    const force = soundForce(data.force);
+    if (!force) throw new Error('This force file is damaged or incomplete. Export it again.');
+    return { kind: 'force', force };
+  }
   if (data?.kind === CAMPAIGN_KIND && Array.isArray(data.campaign?.sectors)) return { kind: 'campaign', campaign: data.campaign };
   if (data?.kind === BACKUP_KIND && Array.isArray(data.forces)) {
-    const { kind: _k, ...state } = data;
-    return { kind: 'backup', state: { ...state, forces: state.forces.map(migrateForce), battle: migrateBattle(state.battle) } as AppState };
+    const { kind: _k, ...saved } = data;
+    const { state, lost } = readState(saved);
+    return { kind: 'backup', state: state!, ...(lost.length ? { lost } : {}) };
   }
   if (Array.isArray(data?.units) && Array.isArray(data?.upgradePackages)) return { kind: 'book', book: normalizeBook(data) };
   if (Array.isArray(data?.rules) && Array.isArray(data?.traits) && !data.units) return { kind: 'coreRules', rules: normalizeCoreRules(data) };
@@ -99,6 +120,9 @@ export function asCopy(f: Force): Force {
   };
 }
 
+/** The page's own colour, so the clear parts of a picture blend in. */
+const pageColour = () => getComputedStyle(document.documentElement).getPropertyValue('--panel').trim() || '#ffffff';
+
 export function readImageAsDataUrl(file: File, maxSize = 512): Promise<string> {
   // Downscale so pictures don't blow the localStorage quota.
   return new Promise((resolve, reject) => {
@@ -108,11 +132,15 @@ export function readImageAsDataUrl(file: File, maxSize = 512): Promise<string> {
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * scale);
       c.height = Math.round(img.height * scale);
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      const ctx = c.getContext('2d')!;
+      // A JPEG can't be see-through: without this, the clear parts of a picture turn black.
+      ctx.fillStyle = pageColour();
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
       resolve(c.toDataURL('image/jpeg', 0.85));
       URL.revokeObjectURL(img.src);
     };
-    img.onerror = () => reject(new Error('Could not read image.'));
+    img.onerror = () => reject(new Error('That picture could not be read. Try a JPG or PNG.'));
     img.src = URL.createObjectURL(file);
   });
 }

@@ -1,21 +1,26 @@
 // Security rules for the crusade-dataslate Firestore database.
 // Published automatically on push to main by .github/workflows/firestore-rules.yml (setup: scripts/setup-rules-deploy.sh).
-// Keep the GM's email in step with src/cloud/config.ts. Players are the GM plus everyone in members/.
+// `npm run test:rules` checks them against the emulator (rules-tests/), and the workflow won't publish unless it passes.
+// The GM is known by the SHA-256 of their lower-case address: keep it in step with src/cloud/config.ts. Players are the
+// GM plus everyone in members/.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
     function email() { return request.auth.token.email; }
-    function isPlayer(e) { return e == 'brestel.jason@gmail.com' || exists(/databases/$(database)/documents/members/$(e)); }
+    function isGmAddress(e) { return hashing.sha256(e.lower()).toHexString().lower() == '2ed9e2205b92823fb8142f3c56fc08366373d44767952cae0ce65d63d2050190'; }
+    function isPlayer(e) { return isGmAddress(e) || exists(/databases/$(database)/documents/members/$(e)); }
     function player() { return signedIn() && isPlayer(email()); }
-    function gm() { return signedIn() && email() == 'brestel.jason@gmail.com'; }
+    function gm() { return signedIn() && isGmAddress(email()); }
     function own(id) { return signedIn() && id == email(); }
 
-    // Each force is edited only by the player who owns it, who can also hand it to another player.
+    // Each force is edited by the player who owns it, who can also hand it to another player. The GM can fix anyone's
+    // force (the app writes each fix in the force's own log), but not take it, hand it on or delete it.
     match /forces/{id} {
       allow read: if player();
       allow create: if player() && request.resource.data.owner == email();
-      allow update: if player() && resource.data.owner == email() && (request.resource.data.owner == email() || isPlayer(request.resource.data.owner));
+      allow update: if player() && resource.data.owner == email() && (request.resource.data.owner == email() || isPlayer(request.resource.data.owner))
+        || gm() && request.resource.data.owner == resource.data.owner;
       allow delete: if player() && resource.data.owner == email();
     }
 
@@ -42,10 +47,34 @@ service cloud.firestore {
         && newRev() is int && (!('rev' in resource.data) || newRev() == resource.data.rev + 1);
     }
 
-    match /books/{id} { allow read, write: if player(); }
-    match /images/{id} { allow read, write: if player(); }
+    // Things the group shares: everyone may add and change them (a battle's rewards are claimed by writing in it), but
+    // only whoever added one, or the GM, may delete it. `owner` beside the data says who added it. One from before that
+    // was recorded has none, and only the GM may delete it. An app from before it can still write: it leaves `owner` out.
+    function newOwner() { return request.resource.data.get('owner', null); }
+    function oldOwner() { return resource.data.get('owner', null); }
+    function adds() { return player() && (newOwner() == null || newOwner() == email()); }
+    function changes() { return player() && (newOwner() == null || newOwner() == oldOwner()); }
+    function added() { return player() && oldOwner() == email(); }
+
+    match /books/{id} {
+      allow read: if player();
+      allow create: if adds();
+      allow update: if changes();
+      allow delete: if added() || gm();
+    }
     // Finished battles everyone can look back on and claim their rewards from.
-    match /battles/{id} { allow read, write: if player(); }
+    match /battles/{id} {
+      allow read: if player();
+      allow create: if adds();
+      allow update: if changes();
+      allow delete: if added() || gm();
+    }
+    // Pictures are named after what is in them, so one never changes: it can only be sent again as it is.
+    match /images/{id} {
+      allow read, create: if player();
+      allow update: if player() && request.resource.data == resource.data;
+      allow delete: if gm();
+    }
 
     // Finished Training, Siege, Sortie and Warpath games (src/rules/runLog.ts), for the GM's review. Each player writes
     // their own, once; only the GM reads everyone's (a player only their own) and only the GM clears them out.
@@ -161,10 +190,24 @@ service cloud.firestore {
       allow delete: if skIn() && resource.data.status in ['invited', 'declined'];
     }
 
-    // House rules are the GM's; core rule texts anyone can import.
+    // House rules are the GM's; core rule texts and missions anyone can add to, and only the GM can delete.
+    // Zone battles, Training and Warpath runs in progress and maze blueprints are their player's own: only they (or the
+    // GM) change or delete one. One saved before `owner` stood beside the data has its player's address inside it.
+    function savedRun(id) { return id.matches('(zone|blueprint|trainingrun|warpathrun)-.*'); }
+    function namesOwner(d, e) { return d.data.matches('(?s).*"owner":"' + e.replace('[+]', '[+]').replace('[.]', '[.]') + '".*'); }
+    function ownsSave(d) { return d.get('owner', null) == email() || (d.get('owner', null) == null && namesOwner(d, email())); }
+    // Training and Warpath runs are kept per force, so they go along when a force is handed over.
+    function ownsRunForce(id) {
+      return id.matches('(trainingrun|warpathrun)-.+')
+        && forceOwner({'forceId': id.replace('^(trainingrun|warpathrun)-', '')});
+    }
     match /shared/{id} {
       allow read: if player();
-      allow write: if id == 'settings' ? gm() : player();
+      allow create: if gm() || (id != 'settings' && adds());
+      allow update: if gm() || (id != 'settings' && player() && (savedRun(id)
+        ? (newOwner() == null || newOwner() == email()) && (ownsSave(resource.data) || ownsRunForce(id))
+        : changes()));
+      allow delete: if gm() || (player() && savedRun(id) && (ownsSave(resource.data) || ownsRunForce(id)));
     }
   }
 }

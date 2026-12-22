@@ -4,6 +4,7 @@ import { nowIso, uid } from '../model/factory';
 import type { Force } from '../model/types';
 import { go, href } from '../route';
 import { useCloud } from '../cloud/CloudSync';
+import { ZONE_SAVE_PREFIX } from '../rules/zone/save';
 import { useWaiting } from './useWaiting';
 import { AGENDAS, MAX_AGENDAS } from '../rules/data';
 import { COMBAT_MANIPULATIONS, MANIPULATION_PREFIX, SECTOR_TYPES, activeCrisis, crisisUntil, factionName, homeChallengeBlock, lordById, recordSectorGame, sectorEffect } from '../rules/nexus';
@@ -444,7 +445,7 @@ function StartBattle({ sectorId, preset, presetForce, raid, crisis: wantCrisis }
             <div key={z.id} className="list-item small">
               <span className="grow"><Icon name="g:crossed-swords" /> <b>{z.title}</b> <span className="muted">· round {Math.max(1, z.battle.round)} · saved {localDate(z.updatedAt)}</span></span>
               <button className="small primary" onClick={() => update((s) => void (s.battle = structuredClone(z.tracked)))}>Back to it</button>
-              <button className="small danger" onClick={() => confirmAction(`Throw away ${z.title}?`) && update((s) => void (s.zoneSaves = (s.zoneSaves ?? []).filter((x) => x.id !== z.id)))}>Discard</button>
+              {(!z.owner || cloud.mayDelete(`${ZONE_SAVE_PREFIX}${z.id}`)) && <button className="small danger" onClick={() => confirmAction(`Throw away ${z.title}?`) && update((s) => void (s.zoneSaves = (s.zoneSaves ?? []).filter((x) => x.id !== z.id)))}>Discard</button>}
             </div>
           ))}
         </Panel>
@@ -631,6 +632,7 @@ function WaitingNotice() {
 
 function PastBattles() {
   const { state, update } = useStore();
+  const cloud = useCloud();
   const [onlyMine, setOnlyMine] = useState(false);
   const { all, mine, waiting } = useWaiting();
   const past = onlyMine ? waiting : all;
@@ -681,7 +683,7 @@ function PastBattles() {
               </div>
               {x.notes && <div className="muted small">{x.notes}</div>}
             </div>
-            <button className="ghost icon" aria-label="Delete this battle" onClick={() => remove(x)}><Icon name="l:x" /></button>
+            {cloud.mayDelete(`battles/${x.id}`) && <button className="ghost icon" aria-label="Delete this battle" onClick={() => remove(x)}><Icon name="l:x" /></button>}
           </div>
         );
       })}

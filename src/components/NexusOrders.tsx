@@ -393,7 +393,7 @@ function AdjustOrders({ c, orders, round, fb }: { c: Campaign; orders: PlayerOrd
         return (
           <OrderPicker
             key={f.id}
-            head={<span>{label} <span className="muted small">{email && email !== f.owner ? `declared by ${email}, ` : ''}from {from?.name ?? '—'}</span></span>}
+            head={<span>{label} <span className="muted small">{email && email !== f.owner ? `declared by ${cloud.nameOf(email)}, ` : ''}from {from?.name ?? '—'}</span></span>}
             picked={picked}
             onPick={save}
             {...targetOptions(c, f, at)}

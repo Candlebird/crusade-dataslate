@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
+import { lazyPage } from '../lazyPage';
 import { SandboxStoreProvider, useStore } from '../../model/store';
 import type { AppState, Force } from '../../model/types';
 import { sandboxId, sandboxState } from '../../rules/sandbox';
@@ -14,10 +15,10 @@ import { Loading, Panel } from '../ui';
 // review (useRunLog), kept apart from the players' own games. Training and Warpath keep a save of the copy's run on
 // this device (under the copy's id, never the real force's), so a sandbox run can be resumed.
 
-const TrainingModal = lazy(() => import('../training/TrainingModal'));
-const SortieModal = lazy(() => import('../SortieModal'));
-const WarpathModal = lazy(() => import('../warpath/WarpathModal'));
-const ZoneFight = lazy(() => import('../ZoneFight'));
+const TrainingModal = lazyPage(() => import('../training/TrainingModal'));
+const SortieModal = lazyPage(() => import('../SortieModal'));
+const WarpathModal = lazyPage(() => import('../warpath/WarpathModal'));
+const ZoneFight = lazyPage(() => import('../ZoneFight'));
 
 type Mode = 'training' | 'sortie' | 'warpath' | 'practice';
 

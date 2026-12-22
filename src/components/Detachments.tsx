@@ -58,7 +58,7 @@ export function DetachmentsBox({ f, c }: { f: Force; c: Campaign }) {
       {all.map((x) => (
         <div key={x.id}>
           {x.id === f.id ? <b>{x.name}</b> : <a href={href.force(x.id)}>{x.name}</a>}
-          <span className="muted"> — {supplyLimit(x)} / {capFor(c, x)} Supply · {x.umbraShards} <UsAbbr />{x.owner && x.owner !== cloud.email ? ` · ${x.owner}` : ''}</span>
+          <span className="muted"> — {supplyLimit(x)} / {capFor(c, x)} Supply · {x.umbraShards} <UsAbbr />{x.owner && x.owner !== cloud.email ? ` · ${cloud.nameOf(x.owner)}` : ''}</span>
         </div>
       ))}
       <div className="row" style={{ marginTop: '0.35rem' }}>

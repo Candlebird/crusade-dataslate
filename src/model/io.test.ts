@@ -106,7 +106,7 @@ describe('interpretJson', () => {
 
   it('refuses anything else, including a marker without its payload', () => {
     expect(() => interpretJson(null)).toThrow(/Unrecognized/);
-    expect(() => interpretJson({ kind: 'opr-crusade-force' })).toThrow(/Unrecognized/);
+    expect(() => interpretJson({ kind: 'opr-crusade-force' })).toThrow(/damaged/);
     expect(() => interpretJson({ kind: 'opr-crusade-campaign', campaign: {} })).toThrow(/Unrecognized/);
     expect(() => interpretJson({ kind: 'opr-crusade-backup', forces: {} })).toThrow(/Unrecognized/);
   });

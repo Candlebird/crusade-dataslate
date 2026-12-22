@@ -5,3 +5,4 @@ dist
 .wrangler
 .claude/settings.local.json
 .serena/
+*-debug.log

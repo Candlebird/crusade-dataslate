@@ -1,18 +1,20 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { href, useRoute, type Route } from './route';
 import HomePage from './components/HomePage';
 import ForceList from './components/ForceList';
-import ForceView from './components/ForceView';
-import UnitSheet from './components/UnitSheet';
 import DiceRoller from './components/DiceRoller';
 import { Loading, Toaster } from './components/ui';
 import AccountButton from './cloud/AccountButton';
 import { JoinPanel } from './cloud/Players';
+import SyncLine from './cloud/SyncLine';
+import SaveBanner from './components/SaveBanner';
 import { Icon, type IconName } from './components/Icon';
 import { PageBoundary, lazyPage } from './components/lazyPage';
 import { useCloud } from './cloud/CloudSync';
 
-// The pages beyond the forces load on first visit, so the first screen doesn't wait for the map, the tracker and the rules.
+// The pages beyond Home and the list of forces load on first visit, so the first screen doesn't wait for them.
+const ForceView = lazyPage(() => import('./components/ForceView'));
+const UnitSheet = lazyPage(() => import('./components/UnitSheet'));
 const BattleWizard = lazyPage(() => import('./components/BattleWizard'));
 const BooksPage = lazyPage(() => import('./components/BooksPage'));
 const CampaignPage = lazyPage(() => import('./components/CampaignPage'));
@@ -43,6 +45,11 @@ const PLACES: { name: string; icon: IconName; href: string; pages: Route['page']
 export default function App() {
   const route = useRoute();
   const cloud = useCloud();
+  // The force pages are fetched once the first screen is up: they open at once, and without a connection too.
+  useEffect(() => {
+    const t = setTimeout(() => [ForceView, UnitSheet].forEach((p) => p.preload()), 1500);
+    return () => clearTimeout(t);
+  }, []);
   const signedIn = !!cloud.email && (cloud.status === 'synced' || cloud.status === 'syncing');
   return (
     <div className="app">
@@ -68,6 +75,8 @@ export default function App() {
           <AccountButton />
         </div>
       </header>
+      <SaveBanner />
+      <SyncLine />
       <main className="content">
         <JoinPanel />
         {signedIn && <PageBoundary><Suspense fallback={null}><NexusAuto /></Suspense></PageBoundary>}

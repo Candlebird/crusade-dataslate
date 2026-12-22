@@ -28,6 +28,8 @@ export interface MissionRule {
 
 export interface MissionDef {
   id: string;
+  /** The account that made it. Never shown. */
+  by?: string;
   name: string;
   source: MissionSource;
   summary: string;

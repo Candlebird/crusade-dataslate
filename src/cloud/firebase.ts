@@ -40,6 +40,7 @@ export function listen(
             owner: v.owner as string | undefined,
             confirmed: !d.metadata.hasPendingWrites,
             ...(typeof v.rev === 'number' ? { rev: v.rev } : {}),
+            ...(typeof v.from === 'string' ? { from: v.from } : {}),
             guarded: v.gm !== undefined,
           };
         }),
@@ -55,7 +56,7 @@ const uploaded = new Set<string>();
 /** Write a document together with any of its pictures that aren't up yet. */
 export async function push(d: LocalDoc, images: Map<string, string>): Promise<void> {
   const batch = writeBatch(db);
-  batch.set(doc(db, d.path), { data: d.json, updatedAt: d.updatedAt, ...d.fields });
+  batch.set(doc(db, d.path), { data: d.json, updatedAt: d.updatedAt, ...(d.from ? { from: d.from } : {}), ...d.fields });
   const sent = imageRefs(d.json).filter((h) => !uploaded.has(h) && images.has(h));
   for (const h of sent) batch.set(doc(db, 'images', h), { data: images.get(h) });
   await batch.commit();

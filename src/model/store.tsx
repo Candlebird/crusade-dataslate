@@ -1,65 +1,68 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { DEFAULT_SETTINGS, type AppState, type CatalogBook, type Force, type Unit } from './types';
-import { buildSeedState, withBuiltinBooks } from './seed';
-import { migrateForce } from '../rules/migrate';
-import { migrateBattle } from '../rules/tracker';
+import { type AppState, type CatalogBook, type Force, type Unit } from './types';
+import { ECHOES_UID, buildSeedState, loadEchoes, withBuiltinBooks } from './seed';
+import { STORAGE_KEY } from './storageKey';
+import { readSaved } from './loadState';
+import { keepUnread, saveHealth, savingHeld, setSaveHealth, whyNotSaved } from './saveHealth';
+import { fixGoesOn, gmFixing, noteGmFix } from './gmFix';
 import { noteVeterancy } from '../rules/training/veterancy';
 import { nowIso, uid } from './factory';
 import { localDate } from './date';
 import { clawbackDuplicateFeats, clawbackFeats } from '../rules/feats';
 import { canWriteForce } from './owner';
 import { claimGrants, sweepCap } from '../rules/fieldCap';
-import { toast } from '../components/ui';
+import { setSyncBase, syncBase } from './syncBase';
 
-import { setSyncBase, syncBase, type SyncBase } from './syncBase';
+export { STORAGE_KEY } from './storageKey';
+export { UNREADABLE_KEY } from './saveHealth';
 
-const STORAGE_KEY = 'opr-crusade-tracker:v1';
-/** Where a save that failed to load is kept, so starting fresh never destroys it. */
-export const UNREADABLE_KEY = 'opr-crusade-tracker:unreadable';
+/** The save as this tab last read or wrote it: anything else there came from another tab. */
+let seen: string | null = null;
+/** The state that save holds, so it isn't written back unchanged. */
+let seenState: AppState | null = null;
+
+const stored = (): string | null => {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+};
 
 function load(): AppState {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const { campaignBase, ...parsed } = JSON.parse(raw) as AppState & { campaignBase?: SyncBase };
-      setSyncBase(campaignBase);
-      return {
-        ...parsed,
-        books: withBuiltinBooks(parsed.books ?? []),
-        forces: parsed.forces.map(migrateForce),
-        battle: migrateBattle(parsed.battle),
-        settings: { ...DEFAULT_SETTINGS, ...parsed.settings, bp: { ...DEFAULT_SETTINGS.bp, ...parsed.settings?.bp } },
-      };
-    }
-  } catch (e) {
-    // The starter data replaces it on the next save, so keep the unreadable save under its own key first.
-    console.error('Could not read saved data; starting fresh', e);
-    if (raw) {
-      try {
-        localStorage.setItem(UNREADABLE_KEY, raw);
-      } catch {
-        // Nowhere to keep it.
-      }
-    }
+  const raw = stored();
+  seen = raw;
+  seenState = null;
+  if (!raw) return buildSeedState();
+  const { state, base, lost } = readSaved(raw);
+  if (lost.length) {
+    // The next save replaces it, so the unread one gets a copy of its own first.
+    console.error('Could not read all of the saved data', lost);
+    setSaveHealth({ damaged: { lost, raw, kept: keepUnread(raw, nowIso()) } });
   }
-  return buildSeedState();
+  if (!state) return buildSeedState();
+  setSyncBase(base);
+  const read = { ...state, books: withBuiltinBooks(state.books) };
+  if (!lost.length) seenState = read;
+  return read;
 }
 
 interface Store {
   state: AppState;
   /** The state as of the last change, even if the page hasn't been drawn with it yet. */
   current: () => AppState;
-  /** Save to browser storage now, rather than with the next change. */
-  save: () => void;
-  /** Mutate a deep copy of the state; the copy becomes the new state. */
-  update: (fn: (draft: AppState) => void) => void;
+  /** Save to browser storage now, rather than with the next change. False: it couldn't be saved. */
+  save: () => boolean;
+  /** Mutate a deep copy of the state; the copy becomes the new state. `synced`: the change came from the cloud. */
+  update: (fn: (draft: AppState) => void, synced?: boolean) => void;
   updateForce: (forceId: string, fn: (f: Force) => void) => void;
   updateUnit: (forceId: string, unitId: string, fn: (u: Unit) => void) => void;
   addBook: (book: CatalogBook) => void;
   replaceState: (s: AppState) => void;
   /** The signed-in account (null: none). Tidy steps touch only the forces it may change (canWriteForce). */
   setSignedIn: (email: string | null) => void;
+  /** How many times the state was taken over from another tab. */
+  adopted: () => number;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -75,22 +78,57 @@ function useStoreApi(initial: () => AppState, persist: boolean, signedIn?: strin
   // Who is signed in: another player's force is read-only here, and the sync undoes any change made to it.
   const me = useRef<string | null>(signedIn ?? null);
 
-  const save = useCallback(() => {
-    if (!persist) return;
+  const adoptions = useRef(0);
+
+  const save = useCallback((): boolean => {
+    if (!persist) return true;
+    if (savingHeld()) return false;
     try {
       // The sync's base is saved with the state it belongs to: one without the other would count changes twice.
       const base = syncBase();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(base ? { ...latest.current, campaignBase: base } : latest.current));
+      const raw = JSON.stringify(base ? { ...latest.current, campaignBase: base } : latest.current);
+      if (raw !== seen || stored() !== raw) localStorage.setItem(STORAGE_KEY, raw);
+      seen = raw;
+      seenState = latest.current;
+      setSaveHealth({ saving: 'ok' });
+      return true;
     } catch (e) {
       console.error('Could not save to browser storage', e);
-      toast('Browser storage is full — this change was not saved. Remove some pictures or export a backup.', 'error');
+      setSaveHealth({ saving: whyNotSaved(e) });
+      return false;
     }
   }, [persist]);
-  useEffect(save, [state, save]);
+  useEffect(() => {
+    if (state !== seenState) save();
+  }, [state, save]);
   const current = useCallback(() => latest.current, []);
 
-  const update = useCallback((fn: (d: AppState) => void) => {
-    const draft = structuredClone(latest.current);
+  /** Another tab saved since: go on from what it left, unless this tab holds something it couldn't save. */
+  const refresh = useCallback(() => {
+    if (!persist || saveHealth().saving !== 'ok' || savingHeld()) return;
+    const raw = stored();
+    if (!raw || raw === seen) return;
+    const { state: next, base, lost } = readSaved(raw);
+    if (!next || lost.length) return;
+    seen = raw;
+    setSyncBase(base);
+    seenState = latest.current = { ...next, books: withBuiltinBooks(next.books) };
+    adoptions.current++;
+    setState(latest.current);
+  }, [persist]);
+  useEffect(() => {
+    if (!persist || typeof window === 'undefined') return;
+    const heard = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) refresh();
+    };
+    window.addEventListener('storage', heard);
+    return () => window.removeEventListener('storage', heard);
+  }, [persist, refresh]);
+
+  const update = useCallback((fn: (d: AppState) => void, synced = false) => {
+    refresh();
+    const before = latest.current;
+    const draft = structuredClone(before);
     // Veterancy never drops: noted before a change (a unit removed keeps its XP in it) and after (XP just earned).
     // Only on forces this device may change: noting it on another player's force would be undone by the sync, again
     // and again. Feats paid at older, higher rewards give the difference back here too, once (clawbackFeats), as do
@@ -110,9 +148,16 @@ function useStoreApi(initial: () => AppState, persist: boolean, signedIn?: strin
     tidy();
     fn(draft);
     tidy();
+    // The GM fixing a player's force: written in that force's own log.
+    for (const f of draft.forces) {
+      if (!gmFixing(f.id)) continue;
+      if (JSON.stringify(f) === JSON.stringify(before.forces.find((x) => x.id === f.id))) continue;
+      if (synced) fixGoesOn(f);
+      else noteGmFix(f, localDate(), nowIso());
+    }
     latest.current = draft;
     setState(draft);
-  }, []);
+  }, [refresh]);
 
   const updateForce = useCallback(
     (forceId: string, fn: (f: Force) => void) =>
@@ -153,11 +198,19 @@ function useStoreApi(initial: () => AppState, persist: boolean, signedIn?: strin
 
   const setSignedIn = useCallback((email: string | null) => void (me.current = email), []);
 
-  return { state, current, save, update, updateForce, updateUnit, addBook, replaceState, setSignedIn };
+  const adopted = useCallback(() => adoptions.current, []);
+
+  return { state, current, save, update, updateForce, updateUnit, addBook, replaceState, setSignedIn, adopted };
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const store = useStoreApi(load, true);
+  // Every save has the Void Echoes book; one that lost it gets it back as soon as it is here.
+  const { update } = store;
+  const lacks = !store.state.books.some((b) => b.uid === ECHOES_UID);
+  useEffect(() => {
+    if (lacks) loadEchoes().then(() => update((d) => void (d.books = withBuiltinBooks(d.books)), true), console.error);
+  }, [lacks, update]);
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
 

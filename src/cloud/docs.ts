@@ -73,6 +73,8 @@ export interface Who {
   isGm: boolean;
   /** Id of the campaign in the cloud, if any: players may update it but not replace it. */
   cloudCampaignId?: string;
+  /** The GM: another player's forces being fixed right now (model/gmFix.ts). */
+  fixing?: (forceId: string) => boolean;
 }
 
 /** Everything in the state that syncs. Forces without an owner stay on this device. */
@@ -80,7 +82,7 @@ export function localDocs(state: AppState, who: Who, images: Map<string, string>
   const docs: LocalDoc[] = [];
   for (const f of state.forces) {
     if (!f.owner) continue;
-    docs.push({ path: `forces/${f.id}`, json: toCloudJson(f, images), updatedAt: f.updatedAt, canWrite: canWriteForce(f, who.email), fields: { owner: f.owner } });
+    docs.push({ path: `forces/${f.id}`, json: toCloudJson(f, images), updatedAt: f.updatedAt, canWrite: canWriteForce(f, who.email) || (who.isGm && !!who.fixing?.(f.id)), fields: { owner: f.owner } });
   }
   const c = state.campaign;
   if (c) {
@@ -99,22 +101,22 @@ export function localDocs(state: AppState, who: Who, images: Map<string, string>
   // Zone battles in progress, so their player can pick them up on another device.
   for (const z of state.zoneSaves ?? []) {
     if (!z.owner) continue;
-    docs.push({ path: `${ZONE_SAVE_PREFIX}${z.id}`, json: toCloudJson(z, images), updatedAt: z.updatedAt, canWrite: who.isGm || z.owner === who.email });
+    docs.push({ path: `${ZONE_SAVE_PREFIX}${z.id}`, json: toCloudJson(z, images), updatedAt: z.updatedAt, canWrite: who.isGm || z.owner === who.email, fields: { owner: z.owner } });
   }
   // Maze blueprints, so a player has theirs on every device (one made before signing in stays on that device).
   for (const b of state.blueprints ?? []) {
     if (!b.owner) continue;
-    docs.push({ path: `${BLUEPRINT_PREFIX}${b.id}`, json: JSON.stringify(b), updatedAt: b.updatedAt, canWrite: who.isGm || b.owner === who.email });
+    docs.push({ path: `${BLUEPRINT_PREFIX}${b.id}`, json: JSON.stringify(b), updatedAt: b.updatedAt, canWrite: who.isGm || b.owner === who.email, fields: { owner: b.owner } });
   }
   // Training runs in progress, so their player can pick them up on another device (cloudRun.ts keeps each under the
   // document size limit).
   for (const r of state.trainingRuns ?? []) {
     if (!r.owner) continue;
-    docs.push({ path: `${CLOUD_RUN_PREFIX}${r.forceId}`, json: cloudRunJson(r), updatedAt: r.updatedAt, canWrite: who.isGm || r.owner === who.email });
+    docs.push({ path: `${CLOUD_RUN_PREFIX}${r.forceId}`, json: cloudRunJson(r), updatedAt: r.updatedAt, canWrite: who.isGm || r.owner === who.email, fields: { owner: r.owner } });
   }
   for (const r of state.warpathRuns ?? []) {
     if (!r.owner) continue;
-    docs.push({ path: `${WARPATH_RUN_PREFIX}${r.forceId}`, json: cloudWarpathJson(r), updatedAt: r.updatedAt, canWrite: who.isGm || r.owner === who.email });
+    docs.push({ path: `${WARPATH_RUN_PREFIX}${r.forceId}`, json: cloudWarpathJson(r), updatedAt: r.updatedAt, canWrite: who.isGm || r.owner === who.email, fields: { owner: r.owner } });
   }
   return docs;
 }

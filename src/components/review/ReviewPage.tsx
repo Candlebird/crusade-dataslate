@@ -184,7 +184,7 @@ function Games({ forceId }: { forceId?: string }) {
   const tested = (logs ?? []).filter((l) => l.playtest && inView(l));
   const stats = useMemo(() => forceStats(shown), [shown]);
   const statsOf = (id: string): ForceStats | undefined => stats.find((s) => s.forceId === id);
-  const name = (email?: string) => (email ? cloud.members.find((m) => m.email === email)?.name || email.split('@')[0] : '');
+  const name = (email?: string) => (email ? cloud.nameOf(email) : '');
 
   // Forces with logged runs here, then the rest, weakest median first so the one in trouble is near the top.
   const forces = [...state.forces].sort((a, b) => {

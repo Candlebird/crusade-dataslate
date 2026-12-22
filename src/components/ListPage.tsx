@@ -11,6 +11,8 @@ import { MARKS, traitMark } from './marks';
 import { Issues, Panel, Stepper, TextArea, TextField, confirmAction, toast } from './ui';
 import { Icon } from './Icon';
 import { useTheirs } from './editMode';
+import { useCloud } from '../cloud/CloudSync';
+import { capital } from '../cloud/names';
 
 export default function ListPage({ forceId, listId }: { forceId: string; listId: string }) {
   const { state, updateForce } = useStore();
@@ -19,6 +21,7 @@ export default function ListPage({ forceId, listId }: { forceId: string; listId:
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   // Another player's list can be viewed and printed here, not changed: the sync would undo it.
   const theirs = useTheirs(f);
+  const cloud = useCloud();
 
   // The browser uses the page title as the default PDF file name.
   useEffect(() => {
@@ -85,7 +88,7 @@ export default function ListPage({ forceId, listId }: { forceId: string; listId:
 
         {theirs && (
           <div className="panel notice">
-            <b>{f.owner}</b>'s list. You can view and print it, but only they can change it.
+            <b>{capital(cloud.nameOf(f.owner))}</b>'s list. You can view and print it, but only they can change it.
           </div>
         )}
 
