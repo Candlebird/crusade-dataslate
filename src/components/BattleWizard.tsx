@@ -357,6 +357,7 @@ function Report({ forceId, battleId, sideId }: Props) {
       {step === 0 && input.patrol && (
         <p className="panel notice small">
           <span className="tag cyan">Solo patrol</span> A downtime game of up to {SOLO_PATROL.points} pts vs the AI. Units earn their usual participation and kill XP, and the force earns {SOLO_PATROL.rp} RP: no reward rolls or Marked for Greatness.
+          {input.zone && ` Fought on the zone board, it pays ${Math.round(ZONE_REWARDS[input.zone].xp * 100)}% of that XP.`}
           {linked && ' A win still counts as a patrol against the Echoes and earns a Strategic Asset.'}
         </p>
       )}

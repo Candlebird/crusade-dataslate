@@ -508,8 +508,8 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
       if (input.underdog && input.result === 'win' && !input.patrol) parts.push({ label: 'Underdog', xp: input.underdog });
     }
     // A zone battle earns a share of the XP a table game would (what its reward rolls give comes on top, in full).
-    // A solo patrol fought there is paid as a patrol, not cut twice.
-    if (input.zone && !input.patrol) for (const p of parts) p.xp = Math.round(p.xp * ZONE_REWARDS[input.zone].xp * 10) / 10;
+    // That goes for a solo patrol fought there too: a browser battle always pays less than one at the table.
+    if (input.zone) for (const p of parts) p.xp = Math.round(p.xp * ZONE_REWARDS[input.zone].xp * 10) / 10;
     // A solo patrol pays its share of the battle's XP.
     if (input.patrol) for (const p of parts) p.xp = Math.round(p.xp * SOLO_PATROL.xp * 10) / 10;
     // Glory Seekers: every unit that fought and lived earns a little more, in full however the battle was fought.

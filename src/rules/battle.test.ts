@@ -207,3 +207,17 @@ describe('a win away from the map', () => {
     expect(winsSkirmish({ ...input, result: 'loss' })).toBe(false);
   });
 });
+
+describe('patrol pay', () => {
+  it('is a table patrol in full, and the zone board share of it in a zone battle', () => {
+    const xp = (patch: Partial<BattleInput>) => {
+      const { f, input } = setup();
+      return resolveBattle(f, { ...input, patrol: true, vsAi: true, ...patch }, () => 'x').units.reduce((n, o) => n + o.gain, 0);
+    };
+    const table = xp({});
+    expect(table).toBeGreaterThan(0);
+    expect(xp({ zone: 'command' })).toBeLessThan(table);
+    expect(xp({ zone: 'quick' })).toBeLessThan(xp({ zone: 'command' }));
+    expect(xp({ zone: 'quick' })).toBeGreaterThan(0);
+  });
+});
