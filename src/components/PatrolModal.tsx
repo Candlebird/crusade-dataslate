@@ -13,7 +13,9 @@ import { echoesBook, randomEchoes } from '../rules/echoForce';
 import { ECHOES } from '../rules/nexusData';
 import { SOLO_PATROL } from '../rules/downtimeData';
 import { declinePatrol, rollPatrolEnemy } from '../rules/downtime';
-import { Modal, confirmAction, toast } from './ui';
+import { GameFrame, StartBar } from './GameFrame';
+import { ResultPage } from './ResultPage';
+import { Empty, confirmAction, toast } from './ui';
 import { localDate } from '../model/date';
 
 /** What the patrol ran into: fight it on the battle tracker, or turn back for a little XP. */
@@ -33,6 +35,8 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
   const active = force.units.filter((u) => u.status === 'active');
   const [picked, setPicked] = useState<string[]>([]);
   const [found, setFound] = useState<Sighting | null>(null);
+  /** Who turned back, and from what, once that is saved. */
+  const [back, setBack] = useState<{ names: string[]; from: Sighting } | null>(null);
   const points = active.filter((u) => picked.includes(u.id)).reduce((n, u) => n + u.points, 0);
   const book = echoesBook(state.books);
 
@@ -50,87 +54,105 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
     go(href.tracker());
   };
 
+  const names = active.filter((u) => picked.includes(u.id)).map(unitName);
+
+  /** Turning back saves the XP straight away; returns the line written in the ledger. */
   const decline = () => {
-    if (!found) return;
+    if (!found) return '';
     let summary = '';
     updateForce(force.id, (d) => {
       summary = declinePatrol(d, picked, found.points, localDate(), uid);
       if (linked) markUnitsUsed(d, c!, picked);
     });
-    toast(summary);
+    return summary;
+  };
+
+  const turnBack = () => {
+    if (!found) return;
+    decline();
+    setBack({ names, from: found });
+  };
+
+  // Leaving once the enemy is in sight is turning back: no rerolling the enemy.
+  const leave = () => {
+    if (found && !back) toast(decline());
     onClose();
   };
 
-  let body;
-  let footer;
-  if (!found) {
-    body = (
-      <>
-        <p>
-          Take up to {SOLO_PATROL.points} pts out to find a {SOLO_PATROL.enemyMin}–{SOLO_PATROL.enemyMax} pts force of the {ECHOES.name}.
-          Fight it against the AI for half the usual participation and kill XP (no RP or reward rolls), or turn back for +{SOLO_PATROL.declineXp} XP per unit.
-          {linked ? ' Either way, the units have gone out for this round.' : ''}
-        </p>
-        {done && <p className="small"><span className="tag gold">{force.name} already recorded a patrol this round.</span></p>}
-        {used.length > 0 && <p className="muted small">Units that already fought this round can go again, Battle-Worn: -1 Quality and -1 Defense.</p>}
-        <div className="mission-pick">
-          {active.length === 0 && <span className="muted small">No active units.</span>}
-          {active.map((u) => {
-            const on = picked.includes(u.id);
-            const spent = used.includes(u.id);
-            const over = !on && points + u.points > SOLO_PATROL.points;
-            const bp = battlePoints(u, state.settings);
-            return (
-              <label key={u.id} className={`shop-item${on ? ' selected' : ''}${over ? ' disabled' : ''}`}
-                data-tip={over ? `Too big: the patrol would go over ${SOLO_PATROL.points} pts` : undefined}>
-                <input type="checkbox" checked={on} disabled={over} onChange={() => setPicked(on ? picked.filter((x) => x !== u.id) : [...picked, u.id])} />
-                <div className="grow">
-                  <b>{unitName(u)}</b> <span className="muted small">{u.points} pts{bp ? ` · ${bp} BP` : ''}</span>
-                  {spent && <> <WornTag /></>}
-                </div>
-              </label>
-            );
-          })}
-        </div>
-        {!book && <p className="muted small">Load the {ECHOES.name} army book to generate their army, or fill in the AI side by hand.</p>}
-      </>
-    );
-    footer = (
-      <>
-        <b className="grow">{points} / {SOLO_PATROL.points} pts</b>
-        <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={!picked.length} data-tip={picked.length ? undefined : 'Pick at least one unit'} onClick={setOut}>Send patrol</button>
-      </>
-    );
-  } else {
-    const names = active.filter((u) => picked.includes(u.id)).map(unitName);
-    body = (
-      <>
-        <p>
-          Your patrol has found a force of the {ECHOES.name}: <b>{points} pts</b> of yours against <b>{found.points} pts</b> of theirs.
-        </p>
-        <p className="small"><span className="muted">Your patrol:</span> {names.join(', ')}</p>
-        <p className="small"><span className="muted">Mission:</span> <b>{found.mission.name}</b></p>
-        {found.echoes && (
-          <ul className="small">
-            {found.echoes.map((u) => <li key={u.id}>{unitName(u)} <span className="muted">{u.points} pts</span></li>)}
-          </ul>
-        )}
-        <p className="muted small">
-          Fight: the battle opens on its own page, under Play. Record it when it's over.
-          {' '}Turn back: each unit gets +{SOLO_PATROL.declineXp} XP{linked ? ' and sits out the rest of this round' : ''}.
-          {' '}Closing this window also turns back.
-        </p>
-      </>
-    );
-    footer = (
-      <>
-        <button onClick={decline}>Turn back (+{SOLO_PATROL.declineXp} XP each)</button>
-        <button className="primary" onClick={fight}>Fight</button>
-      </>
-    );
-  }
+  const theirs = (s: Sighting) => s.echoes && (
+    <ul>
+      {s.echoes.map((u) => <li key={u.id}>{unitName(u)} <span className="muted">{u.points} pts</span></li>)}
+    </ul>
+  );
 
-  // Closing once the enemy is in sight is turning back: no rerolling the enemy.
-  return <Modal title="Solo patrol" onClose={found ? decline : onClose} footer={footer} wide>{body}</Modal>;
+  const start = !found && (
+    <>
+      <p>
+        Take up to {SOLO_PATROL.points} pts out to find a {SOLO_PATROL.enemyMin}–{SOLO_PATROL.enemyMax} pts force of the {ECHOES.name}.
+        Fight it against the AI for half the usual participation and kill XP (no RP or reward rolls), or turn back for +{SOLO_PATROL.declineXp} XP per unit.
+        {linked ? ' Either way, the units have gone out for this round.' : ''}
+      </p>
+      {done && <p className="warn-text">{force.name} already recorded a patrol this round.</p>}
+      {used.length > 0 && <p className="muted small">Units that already fought this round can go again, Battle-Worn: -1 Quality and -1 Defense.</p>}
+      {active.length === 0 && <Empty>No active units.</Empty>}
+      <div className="mission-pick">
+        {active.map((u) => {
+          const on = picked.includes(u.id);
+          const spent = used.includes(u.id);
+          const over = !on && points + u.points > SOLO_PATROL.points;
+          const bp = battlePoints(u, state.settings);
+          return (
+            <label key={u.id} className={`shop-item${on ? ' selected' : ''}${over ? ' disabled' : ''}`}
+              data-tip={over ? `Too big: the patrol would go over ${SOLO_PATROL.points} pts` : undefined}>
+              <input type="checkbox" checked={on} disabled={over} onChange={() => setPicked(on ? picked.filter((x) => x !== u.id) : [...picked, u.id])} />
+              <div className="grow">
+                <b>{unitName(u)}</b> <span className="muted small">{u.points} pts{bp ? ` · ${bp} BP` : ''}</span>
+                {spent && <> <WornTag /></>}
+              </div>
+            </label>
+          );
+        })}
+      </div>
+      {!book && <p className="muted small">Load the {ECHOES.name} army book to generate their army, or fill in the AI side by hand.</p>}
+    </>
+  );
+
+  const bar = found ? (
+    <>
+      <button type="button" onClick={turnBack}>Turn back (+{SOLO_PATROL.declineXp} XP each)</button>
+      <button type="button" className="primary start-main" onClick={fight}>Fight</button>
+    </>
+  ) : (
+    <StartBar label="Send patrol" onStart={setOut} disabled={!picked.length} why="Pick at least one unit" note={`${points} / ${SOLO_PATROL.points} pts`} />
+  );
+
+  const result = back && (
+    <ResultPage
+      title="Turned back"
+      outcome={`Your patrol left a ${back.from.points} pts force of the ${ECHOES.name} alone.${linked ? ' These units have gone out for this round.' : ''}`}
+      rewards={back.names.map((who) => ({ who, what: `+${SOLO_PATROL.declineXp} XP` }))}
+      details={[{ title: 'What you met', body: <><p>Mission: {back.from.mission.name}</p>{theirs(back.from)}</> }]}
+      actions={<button type="button" className="primary start-main" onClick={onClose}>Done</button>}
+    />
+  );
+
+  return (
+    <GameFrame title="Solo patrol" onBack={leave} backTip={found && !back ? 'Turns back, and saves the XP' : 'Leave'} start={start} bar={bar} result={result}>
+      {found && (
+        <>
+          <p>
+            Your patrol has found a force of the {ECHOES.name}: <b>{points} pts</b> of yours against <b>{found.points} pts</b> of theirs.
+          </p>
+          <p><span className="muted">Your patrol:</span> {names.join(', ')}</p>
+          <p><span className="muted">Mission:</span> <b>{found.mission.name}</b></p>
+          {theirs(found)}
+          <p className="muted small">
+            Fight: the battle opens on its own page, under Play. Record it when it's over.
+            {' '}Turn back: each unit gets +{SOLO_PATROL.declineXp} XP{linked ? ' and sits out the rest of this round' : ''}.
+            {' '}Leaving with Back also turns back.
+          </p>
+        </>
+      )}
+    </GameFrame>
+  );
 }

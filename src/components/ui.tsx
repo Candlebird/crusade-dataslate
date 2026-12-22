@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { LEVEL_THRESHOLDS } from '../rules/data';
 import { xpProgress, xpShown, type Issue } from '../rules/engine';
 import { Icon, IconText } from './Icon';
+import { TOASTS_SHOWN, addToast, makeToast, type ToastMsg, type ToastOptions } from './toastQueue';
+import { useDialog } from './useDialog';
 
+/** A window over the page. Focus moves in and comes back on close, Escape closes only the top one, and the footer stays in reach while the body scrolls. */
 export function Modal({ title, onClose, children, footer, wide }: {
   title: ReactNode;
   onClose: () => void;
@@ -10,17 +14,15 @@ export function Modal({ title, onClose, children, footer, wide }: {
   footer?: ReactNode;
   wide?: boolean;
 }) {
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', on);
-    return () => window.removeEventListener('keydown', on);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useDialog(box, onClose);
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={wide ? { maxWidth: 980 } : undefined} role="dialog" aria-modal="true">
+      <div ref={box} className="modal" style={wide ? { maxWidth: 980 } : undefined} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="modal-head">
-          <h2>{title}</h2>
-          <button className="ghost" onClick={onClose} aria-label="Close"><Icon name="l:x" /></button>
+          <h2 id={titleId}>{title}</h2>
+          <button type="button" className="ghost tap" onClick={onClose} aria-label="Close"><Icon name="l:x" /></button>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
@@ -38,9 +40,9 @@ export function Stepper({ value, onChange, step = 1, min }: { value: number; onC
   const clamp = (n: number) => (min != null ? Math.max(min, n) : n);
   return (
     <span className="stepper">
-      <button type="button" onClick={() => onChange(clamp(value - step))}>−</button>
+      <button type="button" aria-label="Less" onClick={() => onChange(clamp(value - step))}>−</button>
       <input type="number" value={value} onChange={(e) => onChange(clamp(Number(e.target.value) || 0))} />
-      <button type="button" onClick={() => onChange(clamp(value + step))}>+</button>
+      <button type="button" aria-label="More" onClick={() => onChange(clamp(value + step))}>+</button>
     </span>
   );
 }
@@ -166,29 +168,86 @@ export function Dropzone({ onFiles, accept, children }: { onFiles: (files: File[
 
 // ---- toasts ----
 
-type ToastMsg = { text: string; kind: 'ok' | 'error' };
 const listeners = new Set<(t: ToastMsg) => void>();
 
-export function toast(text: string, kind: ToastMsg['kind'] = 'ok') {
-  listeners.forEach((l) => l({ text, kind }));
+/** A short message at the bottom of the window. `toast('Saved')`, `toast('No room', 'error')`, or options for a button or a set time. */
+export function toast(text: string, opts: ToastMsg['kind'] | ToastOptions = 'ok') {
+  const t = makeToast(text, typeof opts === 'string' ? { kind: opts } : opts);
+  listeners.forEach((l) => l(t));
 }
 
-export function Toaster() {
-  const [msg, setMsg] = useState<ToastMsg | null>(null);
+/** A message with an Undo button (Ctrl+Z works too), for a removal that needn't ask first. `undo` must put back only what was removed. */
+export const toastUndo = (text: string, undo: () => void) => toast(text, { action: { label: 'Undo', run: undo } });
+
+let slot: HTMLElement | null = null;
+const slotListeners = new Set<(el: HTMLElement | null) => void>();
+
+/** Where messages go while it is on the page, instead of floating over it. ResultPage has one, so nothing covers the result. */
+export function ToastSlot() {
+  const ref = useCallback((el: HTMLElement | null) => {
+    slot = el;
+    slotListeners.forEach((l) => l(el));
+  }, []);
+  return <div ref={ref} className="toast-slot" />;
+}
+
+function ToastItem({ t, onDone }: { t: ToastMsg; onDone: (id: number) => void }) {
+  const [held, setHeld] = useState(false);
+  const left = useRef(t.ms);
+  // The clock stops while the pointer or the focus is on it, and always leaves two seconds afterwards.
   useEffect(() => {
-    let timer: number | undefined;
-    const on = (t: ToastMsg) => {
-      setMsg(t);
+    if (held) return;
+    const start = Date.now();
+    const timer = window.setTimeout(() => onDone(t.id), left.current);
+    return () => {
       clearTimeout(timer);
-      timer = window.setTimeout(() => setMsg(null), 3500);
+      left.current = Math.max(2000, left.current - (Date.now() - start));
     };
+  }, [held, t.id, onDone]);
+  return (
+    <div className={`toast${t.kind === 'error' ? ' error' : ''}`} role={t.kind === 'error' ? 'alert' : undefined}
+      onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+      <span className="toast-text"><IconText text={t.text} /></span>
+      {t.action && <button type="button" onClick={() => { onDone(t.id); t.action!.run(); }}>{t.action.label}</button>}
+      <button type="button" className="ghost icon toast-close" aria-label="Dismiss message" onClick={() => onDone(t.id)}><Icon name="l:x" /></button>
+    </div>
+  );
+}
+
+/** Shows the messages: up to three at once, the rest in turn. Mounted once, in App. */
+export function Toaster() {
+  const [queue, setQueue] = useState<ToastMsg[]>([]);
+  const [into, setInto] = useState(slot);
+  const done = useCallback((id: number) => setQueue((q) => q.filter((t) => t.id !== id)), []);
+  const visible = queue.slice(0, TOASTS_SHOWN);
+  const undo = [...visible].reverse().find((t) => t.action?.label === 'Undo');
+
+  useEffect(() => {
+    const on = (t: ToastMsg) => setQueue((q) => addToast(q, t));
     listeners.add(on);
+    slotListeners.add(setInto);
+    setInto(slot);
     return () => {
       listeners.delete(on);
-      clearTimeout(timer);
+      slotListeners.delete(setInto);
     };
   }, []);
-  return msg ? <div className={`toast ${msg.kind === 'error' ? 'error' : ''}`}><IconText text={msg.text} /></div> : null;
+
+  useEffect(() => {
+    if (!undo) return;
+    const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.shiftKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
+      if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
+      e.preventDefault();
+      done(undo.id);
+      undo.action!.run();
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [undo, done]);
+
+  const list = <div className="toasts" role="status" aria-live="polite">{visible.map((t) => <ToastItem key={t.id} t={t} onDone={done} />)}</div>;
+  return into ? createPortal(list, into) : list;
 }
 
 /** The brief stand-in while a lazily loaded page or panel arrives. */
@@ -233,8 +292,14 @@ export function useCollapsed(id: string, initial = false): [boolean, () => void]
   return [closed, toggle];
 }
 
-/** A panel whose body can be folded away with the chevron next to its heading. `extra` stays visible either way. */
-export function Panel({ id, title, extra, h = 2, className, style, domId, collapsed, lead, children }: {
+/** The one line shown where a list would be when there is nothing in it. */
+export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
+
+/**
+ * A panel whose body can be folded away with the chevron next to its heading. `extra` stays visible either way.
+ * Folding is for long, optional panels: pass `fold={false}` for one that is short or always needed, and `empty` when it has nothing in it.
+ */
+export function Panel({ id, title, extra, h = 2, className, style, domId, collapsed, lead, fold = true, empty, children }: {
   id: string;
   title: ReactNode;
   style?: CSSProperties;
@@ -246,24 +311,32 @@ export function Panel({ id, title, extra, h = 2, className, style, domId, collap
   collapsed?: boolean;
   /** Shown above the children even while the panel is folded. */
   lead?: ReactNode;
+  /** False: no arrow, always open, whatever was folded on this device before. */
+  fold?: boolean;
+  /** One line shown instead of the children, with no arrow. Pass it only while there is nothing to show: `empty={!list.length && 'No duels yet.'}`. */
+  empty?: ReactNode;
   children: ReactNode;
 }) {
-  const [closed, toggle] = useCollapsed(id, collapsed);
+  const [shut, toggle] = useCollapsed(id, collapsed);
+  const folds = fold && !empty;
+  const closed = folds && shut;
   const H = h === 2 ? 'h2' : 'h3';
   return (
     <div id={domId} style={style} className={`panel${className ? ` ${className}` : ''}${closed ? ' collapsed' : ''}`}>
       <div className="panel-title">
         <span className="panel-head">
-          <button type="button" className="ghost icon fold" onClick={toggle} aria-expanded={!closed} data-tip={closed ? 'Expand' : 'Collapse'} aria-label={closed ? 'Expand' : 'Collapse'}>
-            <Icon name={closed ? 'l:chevron-right' : 'l:chevron-down'} />
-          </button>
+          {folds && (
+            <button type="button" className="ghost icon fold" onClick={toggle} aria-expanded={!closed} data-tip={closed ? 'Expand' : 'Collapse'} aria-label={closed ? 'Expand' : 'Collapse'}>
+              <Icon name={closed ? 'l:chevron-right' : 'l:chevron-down'} />
+            </button>
+          )}
           {/* The title folds it too: a bigger target on phones. The arrow stays the keyboard control. */}
-          <H className="fold-title" onClick={toggle}>{title}</H>
+          <H className={folds ? 'fold-title' : undefined} onClick={folds ? toggle : undefined}>{title}</H>
         </span>
         {extra}
       </div>
       {lead && <div className="panel-lead">{lead}</div>}
-      {!closed && children}
+      {empty ? <Empty>{empty}</Empty> : !closed && children}
     </div>
   );
 }
