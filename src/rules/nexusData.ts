@@ -175,6 +175,9 @@ export const COMBAT_MANIPULATIONS = [
   { name: 'Bombardment', desc: 'At the end of round 1, one enemy unit takes 6 hits with AP(1).' },
   { name: 'Dark Shroud', desc: 'The first time one chosen unit takes wounds, ignore up to 3 of them.' },
 ];
+/** Bombardment's hits, and the wounds Dark Shroud ignores (as their text above), for browser battles. */
+export const BOMBARDMENT = { hits: 6, ap: 1 };
+export const DARK_SHROUD = 3;
 export const MANIPULATION_PREFIX = 'Combat Manipulation';
 /** What a faction can spend a Strategic Asset on, in the round's Battle. One Asset each. */
 /** Supply Limit a Reinforced sector's defender gets (a Void Echoes stand-in too). */

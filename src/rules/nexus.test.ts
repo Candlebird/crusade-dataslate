@@ -132,6 +132,14 @@ describe('nexus resolution', () => {
     expect(out.warnings).toEqual([]);
   });
 
+  it('keeps the manipulations a browser battle had no use for', () => {
+    const { f, input, id } = setup();
+    f.nexus!.pending = ['Combat Manipulation: Bombardment', 'Combat Manipulation: any (free)', 'Combat Manipulation: any (free)', 'Organized Strike'];
+    input.keepManipulations = ['Combat Manipulation: any (free)'];
+    resolveBattle(f, input, id);
+    expect(f.nexus!.pending).toEqual(['Combat Manipulation: any (free)', 'Organized Strike']);
+  });
+
   it('caps the match bonus per round', () => {
     const { f, input, id } = setup();
     input.nexus = nexusGeneration(campaign(), 'A', '', 'win', false);

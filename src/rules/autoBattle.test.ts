@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { newUnit } from '../model/factory';
+import { newForce, newUnit } from '../model/factory';
+import type { BattleInput } from './battle';
 import type { Campaign, Unit } from '../model/types';
 import { AUTO_BATTLE, applyAutoBattle, autoBattle, autoBattleBlock, autoOdds, autoSetup, avgAttacks, fighter, fightersOf, warStories } from './autoBattle';
 import { FACE_OFF_MISSIONS } from './missions';
-import { leaders, loadUnits, newBattle, resultFor } from './tracker';
+import { leaders, loadUnits, newBattle, resultFor, wizardPrefill } from './tracker';
 
 // Auto-battle: overall Attack and Defense from a unit's profile, then 4 rounds of trading blows.
 
@@ -119,6 +120,45 @@ describe('auto-battle morale and sector effects', () => {
     expect(moves.some((m) => m.shaken?.length)).toBe(true);
     expect(moves.some((m) => m.kind === 'rally')).toBe(true);
     expect(rate(squad({ rules: ['Fearless'] })).morale).toBe(1);
+  });
+
+  it('plays the Combat Manipulations it can, spends those and keeps the rest', () => {
+    const b = battle([squad(), squad()], [squad(), squad()]);
+    b.sides[0].manipulations = ['From the Shadows', 'Dark Shroud', 'Bombardment', 'Umbral Fog of War'].map((n) => ({ text: `Combat Manipulation: ${n}`, used: false }));
+    const s = autoSetup(b, []);
+    const own = s.fighters.filter((f) => f.team === 'A');
+    expect(own.some((f) => f.fast)).toBe(true);
+    expect(own.some((f) => f.shield === 3)).toBe(true);
+    expect(s.effects.join(' ')).toMatch(/Umbral Fog of War .*kept for a later battle/);
+    const r = autoBattle(s.fighters, seeded(3), undefined, s);
+    const hits = r.moves.filter((m) => m.kind === 'bombard');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].round).toBe(1);
+    applyAutoBattle(b, r, [], s.manips);
+    expect(b.sides[0].manipulations.map((m) => m.used)).toEqual([true, true, true, false]);
+    const input = { units: {}, agendas: [], notes: '' } as unknown as BattleInput;
+    const kept = () => wizardPrefill(b, b.sides[0].id, input, newForce('Alpha')).keepManipulations;
+    expect(kept()).toEqual(['Combat Manipulation: Umbral Fog of War']);
+    // At the table they are all spent, used or not.
+    delete b.auto;
+    expect(kept()).toBeUndefined();
+  });
+
+  it('gives the Echo Lord its power in a Crisis', () => {
+    const start = (lord: string) => {
+      const b = battle([squad()], [squad(), squad({ name: 'Boss', points: 400 })]);
+      b.crisis = 4;
+      b.sides[1].ai = true;
+      return autoSetup(b, [], { id: 'c', name: '', updatedAt: '', round: 4, factions: [], sectors: [], log: [], crisis: { round: 4, lord } } as unknown as Campaign);
+    };
+    const boss = (s: ReturnType<typeof start>) => s.fighters.find((f) => f.notes.some((n) => n.startsWith('Echo Lord: ')))!;
+    const plain = start('broodmother');
+    expect(boss(plain).name).toBe('Boss');
+    expect(plain.effects.join(' ')).toMatch(/not played here/);
+    expect(boss(start('umbralTitan')).maxHp).toBe(boss(plain).maxHp + 6);
+    expect(boss(start('whisperer')).fast).toBe(true);
+    expect(boss(start('stormHerald')).abilities.some((a) => a.effects.some((e) => e.kind === 'barrage'))).toBe(true);
+    expect(start('hollowKing').fighters.filter((f) => f.team === 'A').every((f) => f.morale === -1)).toBe(true);
   });
 
   it('applies the sector modifiers to the defenders and attackers', () => {

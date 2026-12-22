@@ -76,6 +76,8 @@ export interface BattleInput {
   patrol?: boolean;
   /** Fought as a zone battle: Command or Quick (ZONE_REWARDS: XP share, and whether it rolls rewards). Neither earns the match bonus. */
   zone?: ZoneMode;
+  /** Nexus Wars: Combat Manipulations a zone or quick battle had no use for: they stay for a later battle. */
+  keepManipulations?: string[];
   /** Nexus Wars: XP each unit that fought gets on a win, for attacking a garrison over its Supply (rules/fieldCap.ts). */
   underdog?: number;
   /** Nexus Wars: the side raided the sector: a win pays `raidUs` Umbra Shards (RAID.us when not given). */
@@ -310,7 +312,7 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
   const relicGains: { unitId: string; name: string }[] = [];
   if (force.nexus) {
     const n = force.nexus;
-    expireNexus(n);
+    expireNexus(n, input.keepManipulations);
     for (const r of nexusRewards) {
       if (r.tokens) {
         n.traitTokens += r.tokens;

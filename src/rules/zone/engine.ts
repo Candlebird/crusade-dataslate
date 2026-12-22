@@ -2,6 +2,7 @@ import type { MissionDef } from '../missions';
 import type { Hook, SpellDef } from '../oprRules';
 import { newSide, score, type Holder, type TeamKey, type TrackedBattle } from '../tracker';
 import type { AiStyle } from '../aiTrees';
+import { BOMBARDMENT } from '../nexusData';
 import { dist, los, makeBoard, moveSquares, neighbours, reachable, xy, zoneOf, type BoardShape, type MoveOpts } from './board';
 import {
   atHalf, attack, canShoot, defendRaw, has, heal, holds, inches, morale, rulesOf, settle, shootable, sum, woundsLeft, type Ctx,
@@ -384,8 +385,23 @@ function passTurn(c: Ctx, acted: SideIx) {
   else endRound(c);
 }
 
+/** Bombardment (Combat Manipulation), at the end of round 1: hits on the enemy's most valuable unit on the table. */
+function bombard(c: Ctx) {
+  const b = c.b;
+  for (const side of b.bombard ?? []) {
+    const t = onTable(b).filter((u) => u.side !== side).sort((x, y) => y.points - x.points)[0];
+    if (!t) continue;
+    const res = defendRaw(c, t, BOMBARDMENT.hits, BOMBARDMENT.ap, 'Bombardment', []);
+    line(c, { side, target: t.id, kind: 'ability', wounds: res.wounds, text: `Bombardment hits ${t.name}: ${res.wounds} wound${res.wounds === 1 ? '' : 's'}${t.destroyed ? ', destroyed' : ''}.`, dice: res.dice });
+    settle(c);
+    if (!t.destroyed && res.wounds && atHalf(t)) morale(c, t, 'half strength');
+  }
+  delete b.bombard;
+}
+
 function endRound(c: Ctx) {
   const b = c.b;
+  if (b.round === 1) bombard(c);
   seize(c);
   missionRoundEnd(c);
   b.history.push([...b.control]);

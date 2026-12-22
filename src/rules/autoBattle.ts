@@ -5,6 +5,8 @@ import { deathDiceCount, hasRule, levelForXp, ruleRating } from './engine';
 import { activeEvent } from './nexus';
 import { teamsOf, type TeamKey, type TrackedBattle } from './tracker';
 import { leadsWith } from './warlords';
+import { BOMBARDMENT, DARK_SHROUD } from './nexusData';
+import { LORD_PLAY, lordLine, lordOf, playManipulations, spendManipulations, type PlayedManipulation } from './browserBattle';
 
 // Auto-battle: when there's no time to play a battle out, each unit gets an overall Attack and Defense from its
 // profile (quality, defense, weapons, traits, relics, level), and the units trade blows for 4 rounds. A unit brought
@@ -143,7 +145,7 @@ export interface Fighter {
   withdrawn?: boolean;
 }
 
-export type MoveKind = 'shoot' | 'charge' | 'advance' | 'rally' | 'return' | 'stunned' | 'heal';
+export type MoveKind = 'shoot' | 'charge' | 'advance' | 'rally' | 'return' | 'stunned' | 'heal' | 'bombard';
 
 export interface Move {
   round: number;
@@ -496,6 +498,8 @@ export interface AutoOptions {
   tide?: TeamKey;
   /** How hard each team pushes (Committed if not set). */
   stances?: Partial<Record<TeamKey, Stance>>;
+  /** Teams with a Bombardment (Combat Manipulation) to land at the end of round 1; one entry each. */
+  bombard?: TeamKey[];
 }
 
 /** What the battle's sector modifiers and Galactic Event do in an auto-battle. */
@@ -503,6 +507,8 @@ export interface AutoSetup extends AutoOptions {
   fighters: Fighter[];
   /** What's in play, to show. */
   effects: string[];
+  /** The Combat Manipulations it plays: spent when the result is applied. */
+  manips?: PlayedManipulation[];
 }
 
 const best = (fs: Fighter[], by: (f: Fighter) => number, n: number) => [...fs].sort((a, b) => by(b) - by(a)).slice(0, n);
@@ -577,6 +583,45 @@ export function autoSetup(b: TrackedBattle, forces: Force[], c?: Campaign): Auto
     give(leader, 'Warlord (Onslaught): +1 to hit', (f) => { f.hitMelee += 1; f.hitShoot += 1; });
     give(ours, 'Warlord (Onslaught): +1 to Morale tests', (f) => (f.morale += 1));
     setup.effects.push(`${lord.name} (Warlord, Onslaught): +1 to hit, and ${force.name} gets +1 to Morale tests.`);
+  }
+  // Combat Manipulations: each side's own, on the units they suit best.
+  const bombard: TeamKey[] = [];
+  const manips = playManipulations(b, setup.effects, (name, sideId) => {
+    const ours = fighters.filter((f) => f.sideId === sideId && f.hp > 0);
+    if (!ours.length) return undefined;
+    switch (name) {
+      case 'From the Shadows': {
+        const fs = best(ours.filter((f) => !f.fast), (f) => f.melee, 1);
+        if (!fs.length) return undefined;
+        give(fs, `${name}: Ambush, so can charge in round 1`, (f) => (f.fast = true));
+        return `${names(fs)} gains Ambush, so can charge in round 1.`;
+      }
+      case 'Bombardment':
+        bombard.push(ours[0].team);
+        return `at the end of round 1, the enemy's most valuable unit takes ${BOMBARDMENT.hits} hits with AP(${BOMBARDMENT.ap}).`;
+      case 'Dark Shroud': {
+        const fs = best(ours.filter((f) => !f.shield), (f) => f.points, 1);
+        if (!fs.length) return undefined;
+        give(fs, `${name}: ignores the first ${DARK_SHROUD} wounds`, (f) => (f.shield += DARK_SHROUD));
+        return `${names(fs)} ignores the first ${DARK_SHROUD} wounds it takes.`;
+      }
+      default: return undefined;
+    }
+  });
+  if (bombard.length) setup.bombard = bombard;
+  if (manips.length) setup.manips = manips;
+  // A Nexus Crisis: the Echoes' most expensive unit is the Echo Lord.
+  const echo = lordOf(b, c);
+  if (echo) {
+    const ai = new Set(b.sides.filter((s) => s.ai).map((s) => s.id));
+    const [f] = best(fighters.filter((x) => ai.has(x.sideId) && x.hp > 0), (x) => x.points, 1);
+    const play = LORD_PLAY[echo.id];
+    if (f && play) {
+      play.quick?.(f, fighters.filter((x) => x.team === f.team && x !== f), fighters.filter((x) => x.team !== f.team));
+      fighters.forEach((x) => touched.add(x));
+      f.notes.push(`Echo Lord: ${echo.name}`);
+      setup.effects.push(lordLine(echo, f.name, play.quickNot));
+    }
   }
   touched.forEach(rate);
   return setup;
@@ -823,6 +868,17 @@ export function autoBattle(start: Fighter[], rng: () => number = Math.random, ro
       }
       moves.push({ round, attacker: f.key, target: t.key, kind, dmg, back, targetHp: t.hp, attackerHp: f.hp, ...(hazard ? { hazard } : {}), ...(cowed ? { cowed } : {}), ...(shaken.length ? { shaken } : {}), ...(withdrew.length ? { withdrew } : {}), ...say() });
     }
+    // Bombardment lands once the first round is over.
+    if (round === 1) for (const team of opts.bombard ?? []) {
+      const t = best(fighters.filter((x) => x.team !== team && up(x)), (x) => x.points, 1)[0];
+      const by = fighters.find((x) => x.team === team);
+      if (!t || !by) continue;
+      const notes: string[] = [];
+      const lost = hurt(t, roll((BOMBARDMENT.hits * failChance(t.defense, Math.max(0, BOMBARDMENT.ap - (t.fortified ? 1 : 0)), t.defMod) * (1 - t.ignore)) / t.defBonus, rng), notes);
+      fallen(t);
+      const shaken = !stance(t).fearless && halfStrength(t, rng) ? [t.key] : [];
+      moves.push({ round, attacker: by.key, target: t.key, kind: 'bombard', dmg: lost, back: 0, targetHp: t.hp, attackerHp: by.hp, ...(shaken.length ? { shaken } : {}), ...(notes.length ? { notes } : {}) });
+    }
     first = (first + 1) % teams.length;
   }
   const dealtTo = (xs: Fighter[]) => xs.reduce((n, f) => n + (f.points * (start.find((s) => s.key === f.key)!.hp - f.hp)) / f.maxHp, 0);
@@ -866,7 +922,7 @@ export function warStories(start: Fighter[], r: AutoResult, team: (t: TeamKey) =
   for (const m of r.moves) {
     const a = byKey.get(m.attacker)!;
     const t = m.target ? byKey.get(m.target) : undefined;
-    if (t && m.kind !== 'heal' && m.targetHp <= 0 && (m.dmg > 0 || m.kind === 'advance')) killed(a, t, m.round);
+    if (t && m.kind !== 'heal' && m.kind !== 'bombard' && m.targetHp <= 0 && (m.dmg > 0 || m.kind === 'advance')) killed(a, t, m.round);
     if (t && m.kind === 'charge' && m.back > 0 && m.attackerHp <= 0) killed(t, a, m.round);
     for (const n of m.notes ?? []) {
       if (n.endsWith(`${a.name} makes a last stand`) && a.hp > 0) out.push({ score: 9, text: `${name(a)} made a last stand in round ${m.round}, and lived to tell of it.` });
@@ -958,7 +1014,7 @@ export function autoOdds(fighters: Fighter[], opts: AutoOptions, rolls: Set<stri
 }
 
 /** Write the outcome onto the tracked battle: wounds, losses and kill XP, and who won. It's then recorded like any other battle. */
-export function applyAutoBattle(b: TrackedBattle, r: AutoResult, stories: string[] = []) {
+export function applyAutoBattle(b: TrackedBattle, r: AutoResult, stories: string[] = [], manips?: PlayedManipulation[]) {
   // Already applied (a second click before the dialog closed): its kill XP would count twice.
   if (b.ended) return;
   for (const f of r.fighters) {
@@ -968,6 +1024,7 @@ export function applyAutoBattle(b: TrackedBattle, r: AutoResult, stories: string
     u.destroyed = f.hp <= 0;
     u.xp = (u.xp ?? 0) + f.xp;
   }
+  spendManipulations(b, manips);
   b.auto = { winner: r.winner, dealt: r.dealt, ...(stories.length ? { stories } : {}) };
   b.round = Math.max(b.round, Math.min(b.mission.rounds, AUTO_BATTLE.rounds));
   b.ended = true;

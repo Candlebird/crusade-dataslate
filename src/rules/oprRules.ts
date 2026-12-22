@@ -104,8 +104,8 @@ export type Hook =
   | { k: 'ablative' }
   /** Once a game, when attacked: takes half the wounds (rounded up) until the round ends. */
   | { k: 'halve' }
-  /** Once a round, ignores this many of the wounds it takes. */
-  | { k: 'soak'; n: Dice }
+  /** Once a round (`once`: once a battle), ignores this many of the wounds it takes. */
+  | { k: 'soak'; n: Dice; once?: boolean }
   /** Once a game, ignores all wounds from one weapon's attacks. */
   | { k: 'negate' }
   /** Once a game, when it takes its last wound, on `on`+ one model stays with 1 wound. */
@@ -814,7 +814,7 @@ export function hookText(h: Hook): string {
     case 'takedown': return `${h.sniper ? 'hits on 2+, picks a model' : 'picks a model'}${condText(h.c)}`;
     case 'range': return `+${h.n}" range`;
     case 'carry': return `leftover wounds carry to an enemy within ${h.range}"`;
-    case 'soak': return `once a round, ignores ${h.n} wounds`;
+    case 'soak': return h.once ? `the first time it takes wounds, ignores up to ${h.n}` : `once a round, ignores ${h.n} wounds`;
     case 'negate': return "once a game, ignores one weapon's wounds";
     case 'lastStand': return `once a game, stays with 1 wound on ${h.on}+`;
     case 'reflect': return `once a round, shots bounce back on ${h.on}+`;

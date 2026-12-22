@@ -176,6 +176,57 @@ describe('campaign hookup', () => {
     const lost = t.sides.flatMap((s) => s.units).filter((u) => u.destroyed).length;
     expect(lost).toBeGreaterThan(0);
   });
+
+  /** Two armies on a tracked battle; `c` a campaign in a Crisis led by `lord`. */
+  const tracked = (seed = 42) => {
+    const rng = mulberry32(seed);
+    const t = newBattle(STANDARD_MISSION, 'tb1', '2026-10-26', () => 0.5);
+    const armies = [randomArmy(DOTHEA, 1000, rng, 'd'), randomArmy(ECHOES, 1000, rng, 'e')];
+    const books = [DOTHEA, ECHOES].map((x, i) => ({ ...x, uid: `book${i}` }));
+    t.sides.forEach((s, i) => {
+      s.roster = armies[i].map((u) => ({ ...u, bookUid: `book${i}` }));
+      s.units = s.roster.map(trackerUnit);
+    });
+    return { t, books };
+  };
+
+  it('plays the Combat Manipulations it can, and keeps the rest', () => {
+    const { t, books } = tracked();
+    t.sides[0].manipulations = ['From the Shadows', 'Dark Shroud', 'Bombardment', 'Umbral Fog of War', 'any (free)']
+      .map((n) => ({ text: `Combat Manipulation: ${n}`, used: false }));
+    const { battle, effects } = startZoneBattle(t, [], books, 'quick', undefined, 9);
+    expect(battle.bombard).toEqual([0]);
+    expect(battle.manips).toHaveLength(3);
+    expect(battle.units.some((u) => u.side === 0 && u.effects.some((e) => e.from === 'Dark Shroud'))).toBe(true);
+    expect(effects.filter((e) => /kept for a later battle/.test(e))).toHaveLength(2);
+    expect(t.sides[0].manipulations.some((m) => m.used)).toBe(false); // only once it's applied
+    playOut(battle);
+    expect(battle.log.filter((l) => l.text.startsWith('Bombardment hits'))).toHaveLength(1);
+    applyZoneBattle(t, battle, ZONE_REWARDS.quick.xp);
+    expect(t.sides[0].manipulations.map((m) => m.used)).toEqual([true, true, true, false, false]);
+  });
+
+  it('gives the Echo Lord its power in a Crisis, and marks the unit', () => {
+    const start = (lord: string) => {
+      const { t, books } = tracked();
+      t.crisis = 4;
+      t.sides[1].ai = true;
+      const c = { id: 'c', name: '', updatedAt: '', round: 4, factions: [], sectors: [], log: [], crisis: { round: 4, lord } } as unknown as Campaign;
+      const r = startZoneBattle(t, [], books, 'quick', c, 9);
+      return { ...r, t, lord: r.battle.units.filter((u) => u.effects.some((e) => e.from.startsWith('Echo Lord: '))) };
+    };
+    const plain = start('broodmother');
+    expect(plain.lord).toHaveLength(1);
+    expect(plain.lord[0].side).toBe(1);
+    expect(plain.effects.join(' ')).toMatch(/not played here/);
+    const titan = start('umbralTitan');
+    expect(maxWoundsOf(titan.lord[0].p)).toBe(maxWoundsOf(plain.lord[0].p) + 6);
+    for (const [id, k] of [['devourer', 'ignore'], ['hollowKing', 'fear'], ['stormHerald', 'caster'], ['whisperer', 'terror'], ['shardEater', 'buff'], ['nexusWarden', 'aura'], ['mirrorWraith', 'hitIn'], ['rift', 'immobile']])
+      expect(unitHooks(start(id).lord[0].p).some((h) => h.k === k), id).toBe(true);
+    playOut(titan.battle);
+    applyZoneBattle(titan.t, titan.battle, ZONE_REWARDS.quick.xp);
+    for (const u of titan.t.sides[1].units) expect(u.wounds).toBeLessThanOrEqual(u.maxWounds);
+  });
 });
 
 describe('saving', () => {
