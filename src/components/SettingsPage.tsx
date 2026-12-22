@@ -35,7 +35,7 @@ export default function SettingsPage() {
 
       <div className="cols-2">
         <div>
-          <Panel id="settings.account" title="Account and backup">
+          <Panel id="settings.account" title="Account and backup" fold={false}>
             <div className="row" style={{ marginBottom: '0.75rem' }}>
               {cloud.email ? (
                 <>
@@ -70,8 +70,9 @@ export default function SettingsPage() {
           <Panel
             id="settings.rules"
             title="House rules"
+            fold={false}
             extra={!locked && (
-              <button className="ghost" onClick={() => {
+              <button className="ghost tap" onClick={() => {
                 if (!confirmAction(`Put every house rule back to the default${cloud.isGm ? ', for every player' : ''}? Your own numbers are lost.`)) return;
                 set((d) => Object.assign(d, structuredClone(DEFAULT_SETTINGS), { armyForgeProxy: d.armyForgeProxy }));
               }}>
@@ -100,7 +101,7 @@ export default function SettingsPage() {
             </p>
           </Panel>
 
-          <Panel id="settings.credits" title="Credits">
+          <Panel id="settings.credits" title="Credits" fold={false}>
             <p className="muted small">
               Game icons and emblem symbols by Lorc, Delapouite, Skoll, Caro Asercion and others from{' '}
               <a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a>, under{' '}

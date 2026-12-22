@@ -79,7 +79,7 @@ export default function DowntimePanel({ f }: { f: Force }) {
   const blocked = !nexus ? blocks.task : running || !blocks.task ? undefined : blocks.expedition;
 
   return (
-    <Panel id="force.downtime" title="Between games" h={3} className="downtime">
+    <Panel id="force.downtime" title="Between games" h={3} className="downtime" fold={false}>
       {/* Always listed, so a player outside Nexus Wars sees it exists and what it needs. */}
       <Mode icon="g:telescope" name="Send units out" button={running ? 'Resume' : 'Send out…'} blocked={blocked}
         onOpen={() => setOpen(running || !blocks.expedition ? 'expedition' : 'project')}

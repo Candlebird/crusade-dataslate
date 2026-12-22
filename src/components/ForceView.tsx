@@ -228,6 +228,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
           <Panel
             id="force.units"
             title="Order of Battle"
+            empty={!listed.length && <>No units yet. {edit ? <button onClick={() => setAdding(true)}>+ Add the first one</button> : <>Produce them at your planets, on the <a href={href.campaign('map', 'faction')}>War page</a>.</>}</>}
             extra={removedCount > 0 && (
               <label className="row small muted">
                 <input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} />
@@ -236,11 +237,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             )}
           >
             <TagFilter tags={tagsIn(listed.map((u) => unitTags(u, state.books)))} value={tagFilter} onChange={setTagFilter} />
-            {listed.length === 0 ? (
-              <div className="empty">
-                No units yet. {edit ? <button onClick={() => setAdding(true)}>+ Add the first one</button> : <>Produce them at your planets, on the <a href={href.campaign('map', 'faction')}>War page</a>.</>}
-              </div>
-            ) : units.length === 0 ? (
+            {units.length === 0 ? (
               <div className="empty">No units carry all of those tags.</div>
             ) : (
               <ul className="unit-rows">
@@ -294,6 +291,8 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
           <Panel
             id="force.lists"
             title="Battle lists"
+            fold={(f.lists?.length ?? 0) > 5}
+            empty={!f.lists?.length && 'No lists yet. A list prints the units you pick for one game.'}
             extra={!theirs && (
               <button
                 onClick={() => {
@@ -306,10 +305,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
               </button>
             )}
           >
-            {!f.lists?.length ? (
-              <p className="muted small">Pick units for a game and print their stats, traits, relics and rules.</p>
-            ) : (
-              f.lists.map((l) => {
+            {f.lists?.map((l) => {
                 const lt = listTotals(f, l, s);
                 return (
                   <div key={l.id} className="list-item">
@@ -317,13 +313,13 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
                     <span className={`small ${lt.points > l.pointsLimit ? 'tag red' : 'muted'}`}>{lt.points} / {l.pointsLimit} pts · {lt.units} units</span>
                   </div>
                 );
-              })
-            )}
+            })}
           </Panel>
 
           <Panel
             id="force.ledger"
             title="Requisition ledger"
+            empty={!f.ledger.length && `No entries. Starting Supply limit is ${f.startingSupply}.`}
             extra={!theirs && (
               <div className="row">
                 <button onClick={() => setShopping(true)}>Spend…</button>
@@ -332,27 +328,20 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
               </div>
             )}
           >
-            {f.ledger.length === 0 ? (
-              <p className="muted small">No entries. Starting Supply limit is {f.startingSupply}.</p>
-            ) : (
-              <>
-                <LedgerTable f={f} edit={edit} set={set} limit={LEDGER_RECENT} />
-                {f.ledger.length > LEDGER_RECENT && (
-                  <div className="row ledger-all"><a href={href.ledger(f.id)}>See all {f.ledger.length} entries</a></div>
-                )}
-              </>
+            <LedgerTable f={f} edit={edit} set={set} limit={LEDGER_RECENT} />
+            {f.ledger.length > LEDGER_RECENT && (
+              <div className="row ledger-all"><a href={href.ledger(f.id)}>See all {f.ledger.length} entries</a></div>
             )}
           </Panel>
 
           <Panel
             id="force.log"
             title="Battle log"
+            fold={(f.battleLog?.length ?? 0) > 3}
+            empty={!f.battleLog?.length && <>No battles yet.{!theirs && <> <a href={href.battle(f.id)}>Record one</a> after your next game.</>}</>}
             extra={<span className="muted small">{f.wins} win{f.wins === 1 ? '' : 's'} in {f.battles} battle{f.battles === 1 ? '' : 's'}</span>}
           >
-            {!f.battleLog?.length ? (
-              <p className="muted small">No battles yet.{!theirs && <> <a href={href.battle(f.id)}>Record one</a> after your next game.</>}</p>
-            ) : (
-              [...f.battleLog].reverse().map((b) => (
+            {[...(f.battleLog ?? [])].reverse().map((b) => (
                 <details key={b.id} className="list-item" style={{ display: 'block' }}>
                   <summary className="row">
                     <span className={`tag ${b.result === 'win' ? 'green' : b.result === 'loss' ? 'red' : 'gold'}`}>{RESULT_LABEL[b.result]}</span>
@@ -364,8 +353,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
                   {b.notes && <p className="small muted">{b.notes}</p>}
                   {!theirs && <UndoReport force={f} recordId={b.id} />}
                 </details>
-              ))
-            )}
+            ))}
           </Panel>
         </div>
 
@@ -473,8 +461,8 @@ function RelicVault({ f, readOnly }: { f: Force; readOnly: boolean }) {
   if (!vault.length && !carried.length) return null;
   const bearers = f.units.filter((u) => u.status !== 'removed' && relicBearer(u));
   return (
-    <Panel id="force.vault" title="Relic vault" h={3} extra={<span className="muted small">{vault.length} stored</span>}>
-      {vault.length === 0 && <p className="muted small">Empty. Use "To vault" on a unit's relic to store it here and hand it to another unit or send it to another of your forces.</p>}
+    <Panel id="force.vault" title="Relic vault" h={3} extra={<span className="muted small">{vault.length} stored</span>} fold={vault.length > 5}
+      empty={!vault.length && 'Empty. "To vault" on a unit’s relic stores it here.'}>
       {vault.map((r) => (
         <div key={r.id} className="list-item vault-item">
           <div className="grow">
