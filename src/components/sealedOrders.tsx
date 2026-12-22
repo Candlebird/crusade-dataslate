@@ -112,7 +112,7 @@ export function useMyOrders(c: Campaign) {
         n = openSieges(s.campaign, attacks.filter((a) => mineNow(a.forceId)), s.forces).length;
         if (n) s.campaign.updatedAt = nowIso();
       });
-      toast(`Orders locked in.${n ? ` ${n} attack${n === 1 ? '' : 's'} for the table: a siege opens, pinned for up to ${SIEGE.rounds} rounds.` : ''} Fight your battles below.`);
+      toast(`Orders locked in.${n ? ` ${n} attack${n === 1 ? '' : 's'} for the table: a siege opens, pinned for up to ${SIEGE.rounds} rounds.` : ''} Your battles are ready.`);
     }, fail('lock in your orders'));
   };
 
@@ -131,9 +131,9 @@ export function OrderMeans({ c, f, pick, kind }: { c: Campaign; f: Force; pick: 
     return t.length ? ` · ${t.join(' · ')}` : '';
   };
   if (read.kind === 'none') {
-    return kind === 'move' ? <>Pick where to move. Until you do, nothing is declared and it stays where it is.</>
-      : kind === 'attack' ? <>Pick which sector to attack. Until you do, nothing is declared and it stays where it is.</>
-      : <>Not declared yet: if you lock in without an order, it holds where it is.</>;
+    return kind === 'move' ? <>Pick where to move. Until you do, it has no order and stays where it is.</>
+      : kind === 'attack' ? <>Pick which sector to attack. Until you do, it has no order and stays where it is.</>
+      : <>No order yet: if you lock in without one, it holds where it is.</>;
   }
   if (read.kind === 'hold') return <>Stays at {read.target?.name ?? 'its sector'}.{digsIn(c, f) && ' Dug in: if attacked it fights and picks the deployment.'}{fx(read.target?.id)}</>;
   if (read.kind === 'lost') return <>That sector is out of reach now: pick again.</>;
@@ -143,12 +143,12 @@ export function OrderMeans({ c, f, pick, kind }: { c: Campaign; f: Force; pick: 
   const rating = aiDefended(target) ? ratingFor(target, f.nexus!.factionId, c) : undefined;
   const supply = supplyLimit(f);
   if (parsed.raid && rating !== undefined) {
-    return <><span className="tag red">Raid</span> Raids {target.name}: its garrison meets you at your own {supply} Supply, at the table or off it. Win and you take {raidShards(c, supply)} Umbra Shards, see all round it, and its garrison is {Math.round(raidCut(c, supply) * 100)}% weaker for good (one raid&apos;s cut a round; it grows back {Math.round(RAID.regrow * 100)}% each round nobody attacks it). The sector stays theirs.</>;
+    return <><span className="tag red">Raid</span> Raids {target.name}: its garrison meets you at your own {supply} Supply, at the table or off it. Win and you take {raidShards(c, supply)} Umbra Shards, see all round it, and its garrison is {Math.round(raidCut(c, supply) * 100)}% weaker (one raid&apos;s cut a round). It grows back {Math.round(RAID.regrow * 100)}% for each round nobody attacks it. The sector stays theirs.</>;
   }
   const underdog = underdogXp(rating, supply);
   return (
-    <><span className="tag red">Attack</span> Fights for {target.name}: a battle against {rating !== undefined ? `its ${rating} Supply AI garrison` : factionName(c, target.owner)}, at the table
-      {zoneOn ? ' or as a zone battle' : !overrunBlock(target, f, c) ? ' or overrun (an auto-battle)' : ''}, once you lock in. Win and it moves in{target.type === 'empty' && !target.owner ? ', and the space is yours: a space station' : ''}.
+    <><span className="tag red">Attack</span> Fights for {target.name}: a battle against {rating !== undefined ? `its ${rating} Supply AI garrison` : target.owner ? factionName(c, target.owner) : 'its AI garrison'}, at the table
+      {zoneOn ? ' or as a zone battle' : !overrunBlock(target, f, c) ? ' or as a quick battle' : ''}, once you lock in. Win and it moves in{target.type === 'empty' && !target.owner ? ', and the space is yours: a space station' : ''}.
       {underdog > 0 && <> Outnumbered: each unit that fights gets +{underdog} XP on a win.</>}
       {!parsed.apart && factionForces(state.forces, f.nexus!.factionId).length > 1 && <> If another of your faction&apos;s detachments attacks it too, they muster: one army, and all move in on a win.</>}</>
   );

@@ -19,6 +19,7 @@ import { Panel, Stepper, confirmAction, toast, umbraShards } from './ui';
 import { localDate, timeLeft } from '../model/date';
 import { useCloud } from '../cloud/CloudSync';
 import { countingOrders, resolveMoves, revealOrders, roundStart } from '../rules/orders';
+import { applyLateOrders, closeRevealedOrders } from '../rules/lateOrders';
 import { useSealedOrders } from './NexusOrders';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -69,24 +70,34 @@ export function useEndRound() {
 /**
  * End the round once, whichever device does it: claim it in the cloud (so no other device ends it too), make the
  * locked-in moves still waiting (meetings nobody called pass by, fights nobody played are draws), end it, and the
- * claim has opened the next orders. Signed out: just end it here. Resolves to false when another device got there first.
+ * claim has opened the next orders. Picks saved but not locked in are used too (rules/lateOrders.ts): the GM's device
+ * reads everyone's, a player's only their own, and each other player's device settles its own next time it opens
+ * (NexusAuto). Signed out: just end it here. Resolves to false when another device got there first.
  */
 export function useCloseRound(c: Campaign, sealed: ReturnType<typeof useSealedOrders>) {
   const end = useEndRound();
   const cloud = useCloud();
-  const { fb, round, current, revealed } = sealed;
+  const { fb, round, current, revealed, orders } = sealed;
   return async (): Promise<RoundEnd | undefined | false> => {
     const R = currentRound(c);
     if (!cloud.email || !sealed.online) return end(undefined, R);
     if (!fb || round === undefined) throw new Error('the orders are still loading, try again in a moment');
     const ordersRound = current?.round;
     // Read the orders before the claim moves them on (a revealed round's are only readable until then).
-    const all = ordersRound !== undefined ? await fb.fetchOrders(revealed) : [];
+    let open = revealed;
+    if (current && !open && cloud.isGm) {
+      await fb.setRound({ ...current, revealed: true });
+      open = true;
+    }
+    const all = ordersRound !== undefined ? await fb.fetchOrders(open) : [];
+    const own = orders.filter((o) => !o.locked && o.email === cloud.email && !all.some((x) => x.email === o.email));
     if (!(await fb.claimOrdersRound(c.id, R + 1))) return false;
     return end((cc, forces) => {
       if (ordersRound === undefined) return;
       const counting = countingOrders(all, ordersRound, revealed);
       resolveMoves(cc, revealOrders(roundStart(cc, ordersRound), counting, ordersRound, forces).moves, forces, ordersRound, () => true, true);
+      if (revealed) closeRevealedOrders(cc, all, ordersRound);
+      else applyLateOrders(cc, [...all, ...own], ordersRound, forces);
     }, R);
   };
 }

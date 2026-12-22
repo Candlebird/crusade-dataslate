@@ -8,6 +8,7 @@ import {
   capFor, claimGrants, heldOver, cutGarrison, fieldCap, foundFromBank, foundProblem, grantFromBank, grantProblem, isLean, pendingGrants,
   raidOffered, regrowCuts, roomFor, sweepCap, transferCost, transferProblem, transferUnit, uncutGarrison, underdogXp,
 } from './fieldCap';
+import { undoTransfer } from './detachments';
 import { emptyNexus, recordSectorGame, removeSectorGame, unitsUsed } from './nexus';
 import { FIELD_CAP, RAID } from './nexusData';
 
@@ -193,6 +194,25 @@ describe('moving units between detachments', () => {
     expect(a.umbraShards).toBe(2);
     expect(a.ledger.slice(-1)[0].us).toBe(-3);
     expect(unitsUsed(b, c)).toContain('u');
+  });
+
+  it('undo brings the unit home as it was, and only once', () => {
+    const { c, a, b, forces } = setup();
+    c.sectors[1].owner = 'A';
+    c.positions = { a: { sectorId: 'p1', factionId: 'A' }, b: { sectorId: 'hA', factionId: 'A' } };
+    const before = structuredClone(a);
+    transferUnit(c, forces, a, b, 'u', 'd', id);
+    a.ledger.push({ id: 'later', date: 'd', label: 'Something else', rp: 5, supply: 0, us: 0 });
+    expect(undoTransfer(a, b, before, 'u')).toBe(true);
+    expect(a.units.map((u) => u.id)).toEqual(before.units.map((u) => u.id));
+    expect([...a.lists![0].unitIds].sort()).toEqual([...before.lists![0].unitIds].sort());
+    expect(a.lists![0].joins).toEqual(before.lists![0].joins);
+    expect(a.umbraShards).toBe(before.umbraShards);
+    expect(a.ledger.map((e) => e.id)).toEqual([...before.ledger.map((e) => e.id), 'later']);
+    expect(b.units).toEqual([]);
+    expect(unitsUsed(b, c)).not.toContain('u');
+    expect(undoTransfer(a, b, before, 'u')).toBe(false);
+    expect(a.umbraShards).toBe(before.umbraShards);
   });
 
   it('only between one faction\'s detachments, and only with the shards', () => {

@@ -40,7 +40,7 @@ export default function FactionPanel({ c, me }: { c: Campaign; me: string }) {
       {!sectors.length && <span className="muted">None yet.</span>}
       {sectors.map((s) => (
         <div key={s.id} data-tip={benefitOf(s)?.desc ?? SECTOR_TYPES[s.type].desc}>
-          <a href={href.campaign('map', s.id)}>{s.name}</a> <span className="muted">— {benefitOf(s)?.name ?? SECTOR_TYPES[s.type].label}{isReinforced(s) ? ' · reinforced' : ''}{s.buildings?.length ? ` · ${s.buildings.length} building${s.buildings.length === 1 ? '' : 's'}` : ''}</span>
+          <a href={href.campaign('map', s.id)}>{s.name}</a> <span className="muted">{benefitOf(s)?.name ?? SECTOR_TYPES[s.type].label}{isReinforced(s) ? ' · reinforced' : ''}{s.buildings?.length ? ` · ${s.buildings.length} building${s.buildings.length === 1 ? '' : 's'}` : ''}</span>
         </div>
       ))}
     </div>
@@ -146,7 +146,7 @@ function HeroOffers({ f, c }: { f: Force; c: Campaign }) {
         return (
           <div key={o.id} className="row" data-tip={o.unit.rules.join(', ')}>
             <span className="grow">
-              <Icon name="g:round-star" /> <b>{o.unit.unitType}</b> <span className="muted">— level {levelForXp(o.unit.xp)}, {o.unit.points} pts{relic ? <>, carrying <b>{relic.name}</b> ({relic.tier})</> : ''}. {umbraShards(o.fee)}; {offerEnds(o) > currentRound(c) ? 'offer ends after next round' : 'offer ends when this round ends'}.</span>
+              <Icon name="g:round-star" /> <b>{o.unit.unitType}</b> <span className="muted">Level {levelForXp(o.unit.xp)}, {o.unit.points} pts{relic ? <>, carrying <b>{relic.name}</b> ({relic.tier})</> : ''}. {umbraShards(o.fee)}; {offerEnds(o) > currentRound(c) ? 'offer ends after next round' : 'offer ends when this round ends'}.</span>
             </span>
             <button disabled={!!block} data-tip={block ?? `Hire for ${o.fee} Umbra Shards. They join ${f.name} for good.`} onClick={() => {
               if (!confirmAction(`Hire ${o.unit.unitType} into ${f.name} for ${o.fee} Umbra Shards?`)) return;

@@ -45,7 +45,7 @@ const TOTALS = new Set([
 const WHOLE = new Set([
   'factions.*.warlord', 'factions.*.fallenWarlord', 'factions.*.thread', 'sectors.*.guardian', 'sectors.*.construction',
   'sectors.*.project', 'positions.*', 'movedFrom.positions.*', 'event', 'fieldCap', 'map', 'log.*.undo', 'log.*.loot',
-  'offers.*', 'marauders.*', 'duels.*', 'journals.*', 'rounds.*', 'reports.*', 'sortieBoard.*', 'siegeBoard.*', 'siegePars.*', 'siegeWins.*',
+  'offers.*', 'lateOrders.*', 'marauders.*', 'duels.*', 'journals.*', 'rounds.*', 'reports.*', 'sortieBoard.*', 'siegeBoard.*', 'siegePars.*', 'siegeWins.*',
 ]);
 /** These belong to one round: a newer round's replaces an older one's. */
 const ROUND_BOUND = new Set(['movedFrom', 'meetings', 'echoMarks', 'gameNight', 'event', 'crisis']);

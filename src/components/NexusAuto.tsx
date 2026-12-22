@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCloud } from '../cloud/CloudSync';
 import { useStore } from '../model/store';
-import type { Campaign } from '../model/types';
+import type { Campaign, LateOrder } from '../model/types';
 import { localDate } from '../model/date';
 import { nowIso } from '../model/factory';
 import { currentRound } from '../rules/nexus';
+import { applyLateOrders } from '../rules/lateOrders';
 import { countingOrders, resolveMoves, revealOrders, roundStart } from '../rules/orders';
 import { autoRounds, roundDue, roundStartDate } from '../rules/rounds';
 import { SIEGE, openSieges } from '../rules/sieges';
@@ -73,6 +74,22 @@ function Auto({ c }: { c: Campaign }) {
       .catch((err) => toast(`Couldn't end the round: ${errorText(err)}`, 'error'))
       .finally(() => void (busy.current = false));
   }, [due, now]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The round ended on somebody else's device while this player's picks were saved but not locked in: use them now, once.
+  const late = synced && !due && current && current.campaignRound === R && R > 1
+    ? orders.filter((o) => o.email === cloud.email && !o.locked && o.round === current.round - 1) : [];
+  const lateSig = late.length ? `${JSON.stringify(late)}|${c.updatedAt}|${state.forces.length}` : '';
+  useEffect(() => {
+    if (!lateSig || !current) return;
+    if (!applyLateOrders(structuredClone(c), late, current.round - 1, state.forces).length) return;
+    let notes: LateOrder[] = [];
+    update((d) => {
+      if (!d.campaign) return;
+      notes = applyLateOrders(d.campaign, late, current.round - 1, d.forces);
+      d.campaign.updatedAt = nowIso();
+    });
+    if (notes.length) toast(`Last round's saved orders: ${notes.map((n) => n.text).join(' ')}`);
+  }, [lateSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Locked-in orders take effect: this device's detachments move (or settle their meetings), table-only attacks open sieges.
   const counting = current && !due ? countingOrders(orders, current.round, revealed) : [];

@@ -34,7 +34,7 @@ describe('detachments', () => {
     const main = force('Main', 'A', 1000, 0);
     expect(detachmentName(c, [main], main)).toBe('Alpha');
     const second = force('Vanguard', 'A', 0, 0);
-    expect(detachmentName(c, [main, second], second)).toBe('Alpha — Vanguard');
+    expect(detachmentName(c, [main, second], second)).toBe('Alpha: Vanguard');
   });
 
   it('moves Supply, shards and units between forces for the cost, conserving the totals', () => {

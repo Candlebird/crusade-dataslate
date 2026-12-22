@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '../model/store';
 import { nowIso, uid } from '../model/factory';
 import { exportCampaign } from '../model/io';
@@ -8,7 +8,8 @@ import { href } from '../route';
 import { useCloud } from '../cloud/CloudSync';
 import { logFor, type ChronicleEntry } from '../rules/chronicle';
 import { reportFor } from '../rules/report';
-import OrdersPanel from './NexusOrders';
+import { lateOrdersFor } from '../rules/lateOrders';
+import OrdersPanel, { YourBattles } from './NexusOrders';
 import FactionPanel from './FactionPanel';
 import RoundPanel, { CampaignSettingsPanel } from './RoundPanel';
 import { RoundChecklist, ThisRound } from './RoundTodo';
@@ -22,7 +23,7 @@ import WarRoomPanel from './WarRoom';
 import type { Focus } from './HexMap';
 import { useMyOrders } from './sealedOrders';
 import { useImporter } from './importer';
-import { Dropzone, Loading, Panel, Stepper, TextField, confirmAction, toast } from './ui';
+import { Dropzone, Empty, Loading, Panel, Stepper, TextField, confirmAction, toast } from './ui';
 import { NEXUS_ROUNDS } from '../rules/nexusData';
 import { localDate } from '../model/date';
 import { Glyph, Icon } from './Icon';
@@ -70,7 +71,7 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
       el.classList.add('flash');
     }, 50);
   };
-  // A panel of the Map tab a link points at (the turn report, your faction): opened and flashed.
+  // A panel a link points at (the turn report, your faction): opened and flashed.
   const showPanel = (id: string) => setTimeout(() => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -87,7 +88,8 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
     if (!t) return;
     if (openTab === 'log' && at) showGame(at);
     else if (t === 'map' && (at === 'report' || at === 'faction')) {
-      setTab('map');
+      // These two moved off the Map tab: the report is war news, your faction is on Our side.
+      setTab(at === 'report' ? 'chronicle' : 'warlord');
       showPanel(at === 'report' ? 'turn-report' : 'war-faction');
     } else if (t === 'map' && at) showSector(at);
     else setTab(t);
@@ -114,18 +116,23 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
     return (
       <>
         <div className="page-head"><div><h1>Nexus Wars</h1></div></div>
-        <div className="cols-2">
-          <div className="panel">
-            <div className="panel-title"><h2>Player</h2></div>
-            <p className="muted">Import the campaign file your GM shared on Drive, then link your force to its faction on the force page.</p>
+        <div className="panel">
+          <div className="panel-title"><h2>Join your group&apos;s campaign</h2></div>
+          {cloud.email
+            ? <p>You&apos;re signed in, and your group&apos;s campaign hasn&apos;t reached this browser yet. It arrives by itself once the GM has started it and let you in.</p>
+            : <>
+              <p>Sign in to join your group&apos;s campaign. The map, your orders and your battles all come with it.</p>
+              <button className="primary" onClick={cloud.signIn}>Sign in with Google</button>
+            </>}
+          <Panel id="campaign.import" title="Playing without signing in?" collapsed h={3} className="plain">
+            <p className="muted small">Take the campaign file from your GM, then link your force to its faction on the force page.</p>
             {importer}
-          </div>
-          <div className="panel">
-            <div className="panel-title"><h2>Game master</h2></div>
-            <p className="muted">Start a campaign, add factions and sectors, and record games as players report them. It syncs to your group while you're signed in; <b>Save a backup</b> keeps a copy.</p>
-            <button className="primary" onClick={() => update((d) => void (d.campaign = newCampaign()))}>New campaign</button>
-          </div>
+          </Panel>
         </div>
+        <Panel id="campaign.new" title="Running a new group?" collapsed>
+          <p className="muted">Start a campaign, add factions and sectors, and record games as players report them. It syncs to your group while you&apos;re signed in; <b>Save a backup</b> keeps a copy.</p>
+          <button onClick={() => update((d) => void (d.campaign = newCampaign()))}>New campaign</button>
+        </Panel>
       </>
     );
   }
@@ -180,6 +187,7 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
 
   if (!gm) {
     const fog = viewAs || undefined;
+    const side = viewAs !== '-' ? viewAs || undefined : undefined;
     return (
       <>
         <div className="page-head">
@@ -205,37 +213,42 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
             {canGm && <a className="btn" href={href.campaignGm()}>GM controls <Icon name="l:arrow-right" /></a>}
           </div>
         </div>
-        <CampaignTabs tab={tab} setTab={setTab} />
+        <CampaignTabs groups={GROUPS} tab={tab} setTab={setTab} />
         {tab === 'map' && (
-          <div className="war-grid">
-            <div className="war-map"><PlayerMap c={c} setC={setC} viewAs={viewAs} focus={focus} /></div>
-            <div className="war-side">
-              {viewAs && viewAs !== '-' && <ThisRound c={c} me={viewAs} />}
-              {viewAs && viewAs !== '-' && <FactionPanel key={viewAs} c={c} me={viewAs} />}
-              <RoundPanel c={c} gm={false} viewer={fog} />
-            </div>
-            <div className="war-more">
-              <ReportPanel key={c.reports?.[c.reports.length - 1]?.round} c={c} viewer={fog} />
-              {viewAs !== '-' && <TechTreePanel c={c} setC={setC} faction={viewAs || undefined} />}
-            </div>
-          </div>
+          <>
+            <PlayerMap c={c} setC={setC} viewAs={viewAs} focus={focus} />
+            <Later>
+              <div className="war-below">
+                {side && <ThisRound c={c} me={side} />}
+                <RoundPanel c={c} gm={false} viewer={fog} />
+                <OrdersPanel c={c} onMap={!!c.map} />
+              </div>
+            </Later>
+          </>
         )}
         {tab === 'warlord' && (viewAs !== '-'
-          ? <WarlordsPanel c={c} setC={setC} faction={viewAs || undefined} gm={canGm} />
-          : <div className="panel"><p className="muted">Link a force to a faction on its force page to see your Warlord.</p></div>)}
+          ? <>
+            {side && <FactionPanel key={side} c={c} me={side} />}
+            <WarlordsPanel c={c} setC={setC} faction={side} gm={canGm} />
+            <Later><TechTreePanel c={c} setC={setC} faction={side} /></Later>
+          </>
+          : <Empty>Link a force to a faction on its force page to see your side of the war.</Empty>)}
         {tab === 'duels' && (
           <>
-            <DuelsPanel c={c} setC={setC} me={viewAs && viewAs !== '-' ? viewAs : undefined} gm={canGm} />
-            <JournalPanel c={c} setC={setC} me={viewAs && viewAs !== '-' ? viewAs : undefined} gm={canGm} />
+            <DuelsPanel c={c} setC={setC} me={side} gm={canGm} />
+            <JournalPanel c={c} setC={setC} me={side} gm={canGm} />
           </>
         )}
         {tab === 'chronicle' && (
           <>
-            <ChroniclePanel c={c} viewer={fog} onJump={jump} />
-            <LogPanel c={c} setC={setC} viewer={fog} />
+            <ReportPanel key={c.reports?.[c.reports.length - 1]?.round} c={c} viewer={fog} />
+            <Later>
+              <ChroniclePanel c={c} viewer={fog} onJump={jump} />
+              <LogPanel c={c} setC={setC} viewer={fog} />
+            </Later>
           </>
         )}
-        {tab === 'night' && <GameNightPanel c={c} setC={setC} me={viewAs && viewAs !== '-' ? viewAs : undefined} gm={canGm} />}
+        {tab === 'night' && <GameNightPanel c={c} setC={setC} me={side} gm={canGm} />}
         {tab === 'stats' && <WarRoomPanel c={c} />}
         {footer}
       </>
@@ -254,7 +267,7 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
           <button onClick={() => exportCampaign(c)} data-tip="Saves the whole campaign to a file: your backup, and the way to hand it to someone who isn't signed in">Save a backup</button>
         </div>
       </div>
-      <CampaignTabs tabs={GM_TABS} tab={tab} setTab={setTab} />
+      <CampaignTabs groups={GM_GROUPS} tab={tab} setTab={setTab} />
       {tab === 'round' && (
         <>
           <RoundPanel c={c} />
@@ -270,8 +283,10 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
             setTab('chronicle');
             setTimeout(() => document.getElementById('record-game')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
           }} /></Suspense>
-          <SectorsPanel c={c} setC={setC} />
-          <TechTreePanel c={c} setC={setC} />
+          <Later>
+            <SectorsPanel c={c} setC={setC} />
+            <TechTreePanel c={c} setC={setC} />
+          </Later>
         </>
       )}
       {tab === 'warlord' && <WarlordsPanel c={c} setC={setC} gm />}
@@ -306,19 +321,23 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
 }
 
 type CampaignTab = 'round' | 'setup' | 'map' | 'warlord' | 'duels' | 'stats' | 'night' | 'chronicle';
-const TABS: { id: CampaignTab; label: string }[] = [
-  { id: 'map', label: 'Map' },
-  { id: 'warlord', label: 'Warlord' },
-  { id: 'duels', label: 'Duels & Journal' },
-  { id: 'stats', label: 'War Room' },
-  { id: 'night', label: 'Game night' },
-  { id: 'chronicle', label: 'Chronicle & log' },
-];
+/** Every page of the war, by the id that links and older saves use. */
+const PAGES: Record<CampaignTab, string> = {
+  round: 'This round', map: 'Map', warlord: 'Our side', chronicle: 'News and log', duels: 'Duels and Journal', night: 'Game night', stats: 'War Room', setup: 'Setup',
+};
+/** The tabs along the top. One that holds several pages shows them in a second, smaller row. */
+interface Group { label: string; pages: CampaignTab[] }
+const THE_WAR: Group = { label: 'The war', pages: ['chronicle', 'duels', 'night', 'stats'] };
+const GROUPS: Group[] = [{ label: 'Map', pages: ['map'] }, { label: 'Our side', pages: ['warlord'] }, THE_WAR];
 /** The GM's page adds the round's controls in front and the rarely touched settings at the end. */
-const GM_TABS: typeof TABS = [{ id: 'round', label: 'This round' }, ...TABS, { id: 'setup', label: 'Setup' }];
+const GM_GROUPS: Group[] = [
+  { label: 'This round', pages: ['round'] }, { label: 'Map', pages: ['map'] }, { label: 'Warlords', pages: ['warlord'] }, THE_WAR, { label: 'Setup', pages: ['setup'] },
+];
+const TABS = GROUPS.flatMap((g) => g.pages);
+const GM_TABS = GM_GROUPS.flatMap((g) => g.pages);
 /** A tab id from a link or an older save: the Log tab is part of the Chronicle's now. */
-const tabOf = (t: string | null | undefined, tabs: typeof TABS): CampaignTab | undefined =>
-  t === 'log' ? 'chronicle' : tabs.find((x) => x.id === t)?.id;
+const tabOf = (t: string | null | undefined, tabs: CampaignTab[]): CampaignTab | undefined =>
+  t === 'log' ? 'chronicle' : tabs.find((x) => x === t);
 const TAB_KEY = 'opr-campaign-tab';
 const GM_TAB_KEY = 'opr-campaign-gm-tab';
 
@@ -345,12 +364,43 @@ function useCampaignTab(gm: boolean): [CampaignTab, (t: CampaignTab) => void] {
   }];
 }
 
-function CampaignTabs({ tabs = TABS, tab, setTab }: { tabs?: typeof TABS; tab: CampaignTab; setTab: (t: CampaignTab) => void }) {
+function CampaignTabs({ groups, tab, setTab }: { groups: Group[]; tab: CampaignTab; setTab: (t: CampaignTab) => void }) {
+  const open = groups.find((g) => g.pages.includes(tab));
   return (
-    <div className="seg campaign-tabs" role="tablist">
-      {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
-      ))}
+    <>
+      <div className="tabs" role="tablist" aria-label="War">
+        {groups.map((g) => (
+          <button key={g.label} role="tab" aria-selected={g === open} className={g === open ? 'on' : ''} onClick={() => g !== open && setTab(g.pages[0])}>{g.label}</button>
+        ))}
+      </div>
+      {open && open.pages.length > 1 && (
+        <div className="seg war-pages" role="group" aria-label={open.label}>
+          {open.pages.map((p) => <button key={p} aria-pressed={p === tab} className={p === tab ? 'on' : ''} onClick={() => setTab(p)}>{PAGES[p]}</button>)}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Panels under the first thing on a page: they wait until that is on screen, so a slow phone shows it sooner. */
+function Later({ children }: { children: ReactNode }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let t = 0;
+    const frame = requestAnimationFrame(() => { t = window.setTimeout(() => setOn(true)); });
+    return () => { cancelAnimationFrame(frame); clearTimeout(t); };
+  }, []);
+  return on ? <>{children}</> : null;
+}
+
+/** Orders that were used although nobody locked them in: your own faction's, or everyone's for the GM. */
+function LateOrders({ c, viewer, round }: { c: Campaign; viewer?: string; round?: number }) {
+  const notes = viewer === '-' ? [] : lateOrdersFor(c, viewer).filter((n) => round === undefined || n.round === round);
+  if (!notes.length) return null;
+  return (
+    <div className="late-orders small">
+      <b>Picks nobody locked in</b>
+      {notes.slice(0, 12).map((n, i) => <div key={i} className="muted">{round === undefined && `R${n.round} · `}{n.text}</div>)}
     </div>
   );
 }
@@ -380,6 +430,7 @@ function ReportPanel({ c, viewer }: { c: Campaign; viewer?: string }) {
           ))}
         </ul>
       )}
+      <LateOrders c={c} viewer={viewer} round={report.round} />
     </Panel>
   );
 }
@@ -483,7 +534,7 @@ function SectorsPanel({ c, setC }: { c: Campaign; setC: SetC }) {
                     <td className="s-2" data-label="Benefit">
                       {benefits.length > 0 ? (
                         <select value={s.benefit ?? ''} data-tip={benefitOf(s)?.desc} onChange={(e) => setS(s.id, (d) => void (d.benefit = e.target.value || undefined))}>
-                          <option value="">— choose —</option>
+                          <option value="">Choose one</option>
                           {benefits.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                         </select>
                       ) : <span className="muted small">{SECTOR_TYPES[s.type].desc}</span>}
@@ -540,14 +591,14 @@ function RecordPanel({ c, setC, preset }: { c: Campaign; setC: SetC; preset: { s
             const s = c.sectors.find((x) => x.id === e.target.value);
             set({ sectorId: e.target.value, defender: s?.owner ?? 'ai', winner: '' });
           }}>
-            <option value="">— choose —</option>
+            <option value="">Choose one</option>
             {c.sectors.map((s) => <option key={s.id} value={s.id}>{s.name} ({factionName(c, s.owner)})</option>)}
           </select>
         </label>
         <label className="field">
           Attacker
           <select value={ev.attacker} onChange={(e) => set({ attacker: e.target.value, winner: '' })}>
-            <option value="">— choose —</option>
+            <option value="">Choose one</option>
             {c.factions.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </label>
@@ -585,15 +636,16 @@ function LogPanel({ c, setC, viewer }: { c: Campaign; setC: SetC; viewer?: strin
   const log = useMemo(() => logFor(c, viewer), [c, viewer]);
   return (
     <Panel id="campaign.log" title="Campaign log" extra={<span className="muted small">{log.length} game{log.length === 1 ? '' : 's'}</span>}>
+      <LateOrders c={c} viewer={viewer} />
       {log.length === 0 ? <p className="muted small">No games {viewer ? 'you know of ' : ''}yet.</p> : [...log].reverse().map((e) => (
         <div key={e.id} id={`log-${e.id}`} className="list-item small">
           <span className="muted" data-tip={`Round ${e.round ?? 1}`}>R{e.round ?? 1} · {e.date}</span>
           <span className="grow">
             {e.skirmish ? <><Icon name="g:crossed-swords" /> Skirmish: <b>{factionName(c, e.winner)} wins</b>{e.defender === ECHOES.id ? <> a patrol against the {ECHOES.name}</> : ''}</>
               : e.crisis ? <><Icon name="g:crowned-skull" /> Nexus Crisis at <b>{sectorName(e.sectorId)}</b>: {e.winner === ECHOES.id ? <b>the Echo Lord prevails</b> : <b>the factions defeat the Echo Lord</b>}</>
-              : e.marauder ? <><Icon name="g:hood" /> <b>{sectorName(e.sectorId)}</b>: {factionName(c, e.attacker)} vs <b>{e.marauder.name}</b> ({e.marauder.strength} Supply) — {e.winner === e.attacker ? <b>the band is broken</b> : <b>the Marauders hold</b>}</>
+              : e.marauder ? <><Icon name="g:hood" /> <b>{sectorName(e.sectorId)}</b>: {factionName(c, e.attacker)} vs <b>{e.marauder.name}</b> ({e.marauder.strength} Supply): {e.winner === e.attacker ? <b>the band is broken</b> : <b>the Marauders hold</b>}</>
               : e.spread ? <><Icon name="g:biohazard" /> <b>{factionName(c, e.winner)}</b> spread to <b>{sectorName(e.sectorId)}</b>{e.defender && <> from {factionName(c, e.defender)}</>}</> : <>
-              <b>{sectorName(e.sectorId)}</b>: {factionName(c, e.attacker)} vs {factionName(c, e.defender)} —{' '}
+              <b>{sectorName(e.sectorId)}</b>: {factionName(c, e.attacker)} vs {factionName(c, e.defender)}:{' '}
               {e.winner ? <b>{factionName(c, e.winner)} wins</b> : 'draw'}
             </>}
             {e.loot && <span data-tip={`Guardian loot (rolled ${e.loot.roll})`}> · <Icon name="g:open-treasure-chest" /> {factionName(c, e.loot.factionId)} looted {e.loot.name}{e.loot.amount ? ` (+${e.loot.amount}${e.loot.id === 'research' ? ' Research' : ' Materials'})` : ''}</span>}
@@ -614,8 +666,8 @@ function PlayerMap({ c, setC, viewAs, focus }: { c: Campaign; setC: (fn: (c: Cam
   const orders = useMyOrders(c);
   return (
     <>
+      <YourBattles c={c} />
       <Suspense fallback={<Loading />}><HexMapPanel c={c} setC={setC} gm={false} fog={viewAs} focus={focus} orders={orders} /></Suspense>
-      <OrdersPanel c={c} onMap={!!c.map} />
     </>
   );
 }

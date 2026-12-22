@@ -740,6 +740,17 @@ export interface Warlord {
   xpBase?: number;
 }
 
+/** A saved order used, or dropped, as the round ended without it being locked in. */
+export interface LateOrder {
+  /** The campaign round it was settled in. */
+  round: number;
+  factionId: string;
+  forceId: string;
+  /** It moved the detachment or opened a siege; false: dropped, and `text` says why. */
+  used: boolean;
+  text: string;
+}
+
 export interface CampaignEvent {
   id: string;
   date: string;
@@ -857,6 +868,8 @@ export interface Campaign {
   /** Detachments the orders round has already moved (or settled in a meeting), with where each stood before (null: at its
    *  faction's home), so a move is made once and an order can be changed afterwards; `met`: meetings already applied. */
   movedFrom?: { round: number; positions: Record<string, ForcePosition | null>; met?: string[] };
+  /** What came of the picks saved but not locked in when a round ended, by `<orders round>:<force id>` (rules/lateOrders.ts). */
+  lateOrders?: Record<string, LateOrder>;
   /** The local date (YYYY-MM-DD) the current round began; rounds end on their own at the next weekly rollover (rules/rounds.ts). */
   roundStarted?: string;
   /** false: the GM ends rounds by hand; otherwise they end on their own each week (NEXUS_ROUNDS.endDay). */
