@@ -93,7 +93,7 @@ export default function FixMistake({ c }: { c: Campaign }) {
           )}
         </>
       )}
-      <h4>Safety copies</h4>
+      <h4 style={{ marginTop: 16 }}>Safety copies</h4>
       <p className="muted small">This device keeps the last few, one from before each round ends. A copy puts back the campaign, not forces.</p>
       <ul className="fix-copies">
         {own.map((x) => (
@@ -110,7 +110,7 @@ export default function FixMistake({ c }: { c: Campaign }) {
       <button onClick={async () => { if (await keepNow()) { await load(); toast('Safety copy kept.'); } }}>Save a safety copy now</button>
       {kept.length > 0 && (
         <>
-          <h4>Changes that were not taken</h4>
+          <h4 style={{ marginTop: 16 }}>Changes that were not taken</h4>
           <p className="muted small">Your changes that the campaign did not accept, or that clashed with a newer one. They stay on this device until you choose.</p>
           <button onClick={() => setChoosing(true)}>Look at {kept.length === 1 ? 'the change' : `the ${kept.length} changes`}</button>
         </>
