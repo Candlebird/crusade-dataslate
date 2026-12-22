@@ -90,11 +90,16 @@ function LootPage({ b, entry, to, onDone }: { b: TrackedBattle; entry: CampaignE
   const loot = entry.loot!;
   const where = c.sectors.find((s) => s.id === loot.sectorId)?.name;
   const claiming = to !== href.pastBattles();
+  const banked = lootAmount(loot);
+  // Only a short amount fits beside the name on a phone, so what other loot does goes under its name.
+  const forWho = `for ${factionName(c, loot.factionId)}${where ? `, banked at ${where}` : ''}`;
   return (
     <GameFrame title="Battle result" onBack={() => onDone(to)} backTip="The result is saved"
       result={
         <ResultPage title="Guardian defeated" tone="win" outcome={sectorEffect(c, entry)}
-          rewards={[{ icon: 'g:open-treasure-chest', who: `${loot.name}, for ${factionName(c, loot.factionId)}${where ? `, banked at ${where}` : ''}`, what: lootText(loot) }]}
+          rewards={[{ icon: 'g:open-treasure-chest', ...(banked
+            ? { who: `${loot.name}, ${forWho}`, what: banked }
+            : { what: <>{loot.name}, {forWho}<br /><small>{GUARDIAN_LOOT.table.find((x) => x.name === loot.name)?.desc}</small></> }) }]}
           facts={[{ label: 'Loot roll', value: loot.roll }, { label: 'Score', value: scoreText(b) }]}
           actions={<button className="primary" onClick={() => onDone(to)}>{claiming ? 'Claim your rewards' : 'Done'}</button>} />
       } />
@@ -103,9 +108,9 @@ function LootPage({ b, entry, to, onDone }: { b: TrackedBattle; entry: CampaignE
 
 const scoreText = (b: TrackedBattle) => { const sc = score(b); return teamsOf(b).map((t) => sc[t]!.total).join(' – '); };
 const LOOT_WORD: Record<string, string> = { materials: 'Materials', research: 'Research' };
-/** What was really banked, which full banks may have cut; else the table's own words. */
-const lootText = (l: NonNullable<CampaignEvent['loot']>) =>
-  l.amount !== undefined && LOOT_WORD[l.id] ? `+${l.amount} ${LOOT_WORD[l.id]}` : GUARDIAN_LOOT.table.find((x) => x.name === l.name)?.desc ?? l.name;
+/** What was really banked, which full banks may have cut. Nothing for loot that isn't an amount. */
+const lootAmount = (l: NonNullable<CampaignEvent['loot']>) =>
+  l.amount !== undefined && LOOT_WORD[l.id] ? `+${l.amount} ${LOOT_WORD[l.id]}` : undefined;
 
 type Tab = 'mine' | 'enemy' | 'score';
 
