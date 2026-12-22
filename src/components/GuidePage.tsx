@@ -2,6 +2,8 @@ import type { MouseEvent, ReactNode } from 'react';
 import { href } from '../route';
 import { Panel } from './ui';
 import { FIELD_CAP } from '../rules/nexusData';
+import { AUTO_BATTLE } from '../rules/autoBattle';
+import { ZONE_REWARDS } from '../rules/zone/rewards';
 import { Icon } from './Icon';
 
 /** One numbered tutorial step: a title, the page it happens on, and the instructions. */
@@ -38,7 +40,7 @@ export default function GuidePage() {
           <a href="#guide-force" onClick={jump}>2 · Import your force</a>
           <a href="#guide-edit" onClick={jump}>3 · Edit your force</a>
           <a href="#guide-claim" onClick={jump}>4 · Claim battle rewards</a>
-          <a href="#guide-cap" onClick={jump}>5 · Grow past the field cap</a>
+          <a href="#guide-cap" onClick={jump}>5 · Grow past the Supply limit</a>
         </nav>
         <p className="muted small" style={{ marginBottom: 0 }}>
           Looking up a trait, relic, scar or requisition? The <a href={href.rules()}>Rules</a> page has every table, with a search box at the top.
@@ -142,17 +144,19 @@ export default function GuidePage() {
           they like: it waits under <b>To do</b> on their <a href={href.home()}>Home</a> page. You can also find any battle this way:
         </p>
         <p className="muted small">
-          No time to play? Press <b><Icon name="g:power-lightning" /> Auto-battle</b> on a running battle. Each player picks their
-          force, or the AI generates one. Each unit's Attack and Defense come from its Quality, Defense, weapons, traits, upgrades,
-          relics, scars and level. Units trade attacks for 4 rounds. Most points destroyed wins; a close result is a draw. A unit at
-          half strength, or beaten in melee, tests Morale and may be Shaken, losing its next turn. Nexus sector fights add the sector's
-          modifiers, plus any Ion Storm that round. Apply and claim it like any battle: losses and kill XP carry over.
+          No time to play? Press <b><Icon name="g:crossed-swords" /> Zone battle</b> on a running battle: it is played out on a board of 12" zones,
+          either in <b>Command</b> (you order your side, for {Math.round(ZONE_REWARDS.command.xp * 100)}% of the XP and the reward rolls)
+          or <b>Quick</b> (the AI plays both, for {Math.round(ZONE_REWARDS.quick.xp * 100)}% of the XP and no rolls). Neither pays the match
+          bonus or a Strategic Asset. The side with more VP wins; level on VP, the side that lost the smaller share of its own points wins.
+          It's saved after every step, so you can close it and pick it up later. The Voidspawn, the Echo Lord, home challenges and battles
+          between players stay at the table.
         </p>
         <p className="muted small">
-          Once the GM switches on zone battles, the button reads <b><Icon name="g:crossed-swords" /> Zone battle</b> instead: the battle is
-          played out on a board of 12" zones, either in <b>Command</b> (you order your side, for ¾ of the XP and the reward rolls) or
-          <b> Quick</b> (the AI plays both, for half the XP). It's saved after every step, so you can close it and pick it up later.
-          The Voidspawn, the Echo Lord, home challenges and battles between players stay at the table.
+          On the war map, a small AI garrison can be settled as a quick battle instead, with no board. Each unit's Attack and Defense come
+          from its Quality, Defense, weapons, traits, upgrades, relics, scars and level, and the units trade attacks
+          for {AUTO_BATTLE.rounds} rounds. The side that lost the smaller share of its own points wins; within {Math.round(AUTO_BATTLE.drawMargin * 100)} points
+          of each other it's a draw. A unit at half strength, or beaten in melee, tests Morale and may be Shaken, losing its next turn.
+          Sector modifiers count, and any Ion Storm that round. Losses and kill XP carry over.
         </p>
         <Step n={1} title="Open Past battles" where={<a href={href.tracker()}>Battle</a>}>
           <p>The <b>Past battles</b> panel is at the bottom of the Battle page, under Play.</p>
@@ -174,10 +178,10 @@ export default function GuidePage() {
         </Step>
       </Panel>
 
-      <Panel id="guide.cap" domId="guide-cap" title="5 · Grow past the field cap (Nexus Wars)">
+      <Panel id="guide.cap" domId="guide-cap" title="5 · Grow past the Supply limit (Nexus Wars)">
         <p className="muted small" style={{ marginTop: 0 }}>
-          One detachment holds at most the field cap: {FIELD_CAP.base} Supply + {FIELD_CAP.perRound} a round, up to {FIELD_CAP.max}.
-          The force page shows <b>Supply x / cap y</b> under its name. Sector garrisons are sized to the cap too, not to your faction's total.
+          In a war, no one detachment's Supply limit goes above {FIELD_CAP.base} + {FIELD_CAP.perRound} a round, up to {FIELD_CAP.max}.
+          The force page shows your Supply and that limit under its name. Sector garrisons are sized to the limit too, not to your faction's total.
         </p>
         <Step n={1} title="Supply past the cap goes to the bank" where="War page, your faction's box">
           <p>
