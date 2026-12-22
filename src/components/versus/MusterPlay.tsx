@@ -13,7 +13,7 @@ import { VersusShell, type Frame } from './VersusShell';
 
 // Muster on screen: the field with your castle on the left (or, on a tall phone, at the bottom). Between rounds: pick
 // what to build (a treasury, or a post for one of your list's units) and tap a plot of your yard; tap a building to
-// upgrade or sell it; then Ready. The war carries on where it left off.
+// upgrade or sell it; then lock in orders. The war carries on where it left off.
 
 type Box = Pick<Frame<unknown>, 'w' | 'h' | 'top' | 'bottom'>;
 
@@ -83,6 +83,9 @@ export function MusterPlay(props: Props) {
         }
       }
     }
+    // Your side of the line is lit.
+    const [from, to] = me === 'a' ? [0, f.s.line] : [f.s.line, MUSTER.w];
+    fieldRect(ctx, v, from, 0, to - from, MUSTER.h, 'rgba(255, 244, 214, 0.08)');
     // The battle line.
     fieldRect(ctx, v, f.s.line - 0.12, 0, 0.24, MUSTER.h, 'rgba(255, 224, 138, 0.55)');
     const fight = f.s.fight;
@@ -98,6 +101,19 @@ export function MusterPlay(props: Props) {
       drawAgent(ctx, v, a, colors[a.side], { ghost: sold.has(a.id), sel: a.id === sel, label, noBar: false });
     }
     if (f.run) drawShots(ctx, v, fight, colors);
+    // Each castle's name, beside it on the field's side of the screen.
+    const fieldTop = Math.min(v.to(0, 0)[1], v.to(MUSTER.w, MUSTER.h)[1]);
+    for (const side of ['a', 'b'] as Side[]) {
+      const c = castleOf(f.s, side);
+      const [x, y] = v.to(c.x, c.y);
+      const r = c.r * v.s;
+      const text = mine.length === 1 && side === me ? 'Your castle' : `${props.names[side]}'s castle`;
+      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = colors[side];
+      const half = ctx.measureText(text).width / 2 + 4;
+      ctx.fillText(text, Math.min(Math.max(x, half), f.w - half), y - r - 22 > fieldTop ? y - r - 9 : y + r + 16);
+    }
     // Planned buildings, faint.
     if (planning) {
       for (const [k, c, r] of planRef.current.b ?? []) {
@@ -194,7 +210,7 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
       <div className="sk-row small">
         <span className="grow"><b>{gold}</b> gold · +{income} a round (every building adds to it), and gold for kills</span>
       </div>
-      <div className="sk-chips">
+      <div className="sk-chips two">
         <button className={`sk-chip${pick === 'treasury' ? ' on' : ''}`} onClick={() => { setPick(pick === 'treasury' ? null : 'treasury'); setPlot(null); }}>
           Treasury <span className="muted">{treasuryCost(treasuries)}g, +{MUSTER.treasury.income}/round</span>
         </button>
@@ -221,7 +237,7 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
             <button className="primary" onClick={() => tryPlan({ ...plan, up: [...(plan.up ?? []), [b.c, b.r]] })}>Level up {upCostOf(match, b, ups(b.c, b.r))}g</button>
           )}
         </div>
-      ) : (
+      ) : (pick !== null || s.round === 0) && (
         <div className="sk-row small muted">
           {pick !== null ? `Tap a plot of your yard to build ${pick === 'treasury' ? 'a Treasury' : `a ${units[pick].name} ${units[pick].immobile ? 'tower' : 'post'}`} there.`
             : `Pick what to build, then tap your yard. A post musters its unit at the line each round (front plots stand in front), then once more as reserves; Immobile units go up as towers. Each copy costs more; levels are the cheap way to grow. Tap a building to level it up or sell it.`}
@@ -231,7 +247,7 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
       <div className="sk-row">
         <span className="grow" />
         {anything && <button className="ghost" onClick={() => { setPlan({}); setPlot(null); }}>Reset</button>}
-        <button className="primary" disabled={sending || (!!offer?.length && plan.card === undefined)} onClick={send}>Ready</button>
+        <button className="primary" disabled={sending || (!!offer?.length && plan.card === undefined)} onClick={send}>Lock in orders</button>
       </div>
     </>
   );
