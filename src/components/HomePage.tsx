@@ -20,6 +20,7 @@ import { Icon } from './Icon';
 import { lockedIn, useSealedOrders } from './sealedOrders';
 import { Panel } from './ui';
 import { comingTonight } from '../rules/gameNight';
+import { weekTicks } from './homeDone';
 
 // The first page: this week's jobs, how the war stands, last round, your forces, and what can wait.
 
@@ -100,6 +101,7 @@ function WarNext({ c, me, mine }: { c: Campaign; me: string; mine: Force[] }) {
     if (dets.length && dets.every(lockedIn(c, state.forces, declared, current.round).isDeclared)) done.push('Your orders are locked in.');
   }
   if (c.gameNight?.round === currentRound(c) && comingTonight(c).includes(me)) done.push('You have said you are coming to game night.');
+  done.push(...weekTicks(c, state.forces, me, cloud.email));
   return <ThisWeek items={items} done={done} mine={mine} c={c} />;
 }
 
@@ -167,7 +169,7 @@ function ThisWeek({ items, done, mine, c }: { items: RoundTodo[]; done?: string[
   return (
     <section className="panel next">
       <div className="panel-title"><h2>This week</h2>{all.length > 0 && <span className="muted small">{all.length} to do</span>}</div>
-      {all.length > 0 ? <TodoList items={all} /> : done
+      {all.length > 0 ? <TodoList items={all} /> : done?.length
         ? <p className="week-done"><Icon name="l:check" /> Done for this week.</p>
         : <p className="muted">Nothing is waiting on you.</p>}
       {done && done.length > 0 && (

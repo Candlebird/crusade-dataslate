@@ -16,6 +16,13 @@ export function closeRevealedOrders(c: Campaign, orders: PlayerOrders[], ordersR
   }
 }
 
+/** A round's orders put together from several reads, one per player: the first list to have a player's counts. */
+export function pooledOrders(ordersRound: number, ...lists: PlayerOrders[][]): PlayerOrders[] {
+  const byPlayer = new Map<string, PlayerOrders>();
+  for (const o of lists.flat()) if (o.round === ordersRound && !byPlayer.has(o.email)) byPlayer.set(o.email, o);
+  return [...byPlayer.values()];
+}
+
 /** The late orders a faction may read about (the GM, with no faction given: all), newest round first. */
 export const lateOrdersFor = (c: Campaign, factionId?: string): LateOrder[] =>
   Object.values(c.lateOrders ?? {}).filter((n) => n.text && (!factionId || n.factionId === factionId)).sort((a, b) => b.round - a.round);

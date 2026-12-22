@@ -34,6 +34,8 @@ export interface PlayProps {
   claim?: ReactNode;
   /** Said when the game ended off the field (a resignation or a claim). */
   ended?: string;
+  /** Who that left as the winner. */
+  endedAs?: Side | 'draw';
   onClose: () => void;
 }
 
@@ -50,7 +52,7 @@ const NOTES_KEY = 'skirmish.notesHidden';
 /** Zoom: each button press, the most in (times filling the screen), and the margin round the whole field at the most out. */
 const ZOOM = { step: 1.25, max: 3, margin: 0.92 };
 
-export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResign, claim, ended, onClose }: PlayProps) {
+export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResign, claim, ended, endedAs, onClose }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // The field shows the turns before the newest one, so that one plays out on opening (unless it was this device's).
   const startAt = useMemo(() => {
@@ -542,6 +544,8 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
   const goLabel = firing.length ? `Fire ${firing.length > 1 ? `all ${firing.length}` : ''}${strikes ? ' + strike' : ''}` : strikes ? 'Strike' : 'End turn';
   const moveText = to !== undefined || fly || leap ? 'moving' : 'staying put';
   const result = over && !moving ? (over === 'draw' ? 'A draw: both sides are gone.' : `${names[over]} ${mine.length === 1 && mine[0] === over ? '(you) ' : ''}won.`) : null;
+  // A game ended on the field or off it gets the same result card.
+  const end = over ?? endedAs;
 
   return (
     <div className="warpath-screen sk-screen">
@@ -687,8 +691,8 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
           </>
         )}
       </div>
-      {over && !moving && !seeField && (
-        <DuelResult game={GAME_NAMES.skirmish} over={over} mine={mine} names={names} how={result!} onClose={onClose} onSeeField={() => setSeeField(true)} />
+      {end && !moving && !seeField && (
+        <DuelResult game={GAME_NAMES.skirmish} over={end} mine={mine} names={names} how={result ?? ended ?? ''} onClose={onClose} onSeeField={() => setSeeField(true)} />
       )}
     </div>
   );

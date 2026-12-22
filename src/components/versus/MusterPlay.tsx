@@ -28,6 +28,7 @@ interface Props {
   onResign?: () => void;
   claim?: ReactNode;
   ended?: string;
+  endedAs?: Side | 'draw';
   onClose: () => void;
 }
 
@@ -153,7 +154,7 @@ export function MusterPlay(props: Props) {
 
   return (
     <VersusShell<MOrder, MState>
-      rules={MUSTER_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} onClose={props.onClose}
+      rules={MUSTER_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} endedAs={props.endedAs} onClose={props.onClose}
       top={(s) => (
         <>
           <RulesButton name="Castle War" className="ghost sk-icon tap"><ModeIntro mode="muster" open /></RulesButton>

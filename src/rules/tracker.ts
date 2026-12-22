@@ -536,7 +536,7 @@ export function echoArmy(b: TrackedBattle, side: TrackerSide, c: Campaign | unde
 
 /** Another set of sides, keeping the armies already picked: players stay players in order, and so do AI sides. */
 export function reformat(b: TrackedBattle, format: (typeof FORMATS)[number]) {
-  const old = { player: b.sides.filter((x) => !x.ai && x.units.length), ai: b.sides.filter((x) => x.ai && x.units.length) };
+  const old = { player: b.sides.filter((x) => !x.ai && (x.units.length || x.forceId)), ai: b.sides.filter((x) => x.ai && x.units.length) };
   b.sides = [];
   format.teams.forEach((team, i) => team.forEach((kind) => {
     const side = addSide(b, TEAMS[i], kind === 'ai');
@@ -595,9 +595,10 @@ export type SectorGame = { event: Omit<CampaignEvent, 'id' | 'date'> } | { probl
  */
 export function sectorGame(b: TrackedBattle, c: Campaign | undefined, forces: Force[]): SectorGame | undefined {
   if (!c || !b.sectorId || b.practice) return undefined;
+  if (b.sectorId.startsWith('band-')) return undefined; // a Marauder band fight, not over a sector
   const sector = c.sectors.find((s) => s.id === b.sectorId);
   if (!sector) return { problem: 'The sector fought over is no longer in the campaign.' };
-  if (!b.attacker) return { problem: 'Pick the attacking team under Setup to update the Nexus map.' };
+  if (!b.attacker) return { problem: 'Pick the attacking team under Setup to update the war map.' };
   const faction = (t: TeamKey) => teamFaction(b, t, c, forces);
   const attacker = faction(b.attacker);
   if (!attacker) return { problem: `${teamName(b, b.attacker)} isn't playing for a Nexus faction: load a force linked to one, or set the side to the AI.` };

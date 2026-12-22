@@ -6,6 +6,7 @@ import { emptyUnitBattle, resolveBattle, type BattleInput } from './battle';
 import { ADVANCED_MISSION_TABLE, BUILTIN_MISSIONS, DEPLOYMENT_STYLES, EXAMPLE_MISSION, STANDARD_MISSION, allMissions, rollAdvancedMission, rollDeployment } from './missions';
 import {
   FORMATS,
+  reformat,
   addSide,
   atSector,
   sectorGame,
@@ -355,6 +356,23 @@ describe('battles over a Nexus sector', () => {
     setHolder(b, 0, 'A');
     // An unlinked defender: the sector's owner defends it.
     expect(sectorGame(b, c, fs)).toMatchObject({ event: { attacker: 'red', defender: 'blue', winner: 'red' } });
+  });
+});
+
+describe('band fights and format changes', () => {
+  it('does not look for a sector behind a Marauder band fight', () => {
+    const b = newBattle(STANDARD_MISSION, 'b', '', () => 0);
+    b.sectorId = 'band-m1';
+    const c: Campaign = { id: 'c', name: '', updatedAt: '', log: [], factions: [], sectors: [] };
+    expect(sectorGame(b, c, [])).toBeUndefined();
+  });
+
+  it('keeps a picked force with nothing ticked when the format changes', () => {
+    const b = newBattle(STANDARD_MISSION, 'b', '', () => 0);
+    b.sides[1].forceId = 'fB';
+    b.sides[0].forceId = 'fA';
+    reformat(b, FORMATS.find((f) => f.label === '2 v 1')!);
+    expect(b.sides.map((s) => s.forceId).filter(Boolean)).toEqual(['fA', 'fB']);
   });
 });
 

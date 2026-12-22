@@ -286,6 +286,20 @@ describe('sealed orders', () => {
     await ok(put(as(GM), mine, { round: 3, locked: false }));
     await no(del(as(ANN), mine));
   });
+  it('show picks never locked in once their round is over, but not before', async () => {
+    const theirs = `orders/${ANN}`;
+    await seed({ [theirs]: { round: 3, picks: { f: 's' }, locked: false } });
+    await no(read(as(BOB), theirs));
+    await no(read(as(GM), theirs));
+    await no(read(as(OUT), theirs));
+    await seed({ 'orderRound/current': round(4) });
+    await ok(read(as(BOB), theirs));
+    await ok(read(as(GM), theirs));
+    await no(read(as(OUT), theirs));
+    await no(read(nobody(), theirs));
+    // Reading is all the others get: the picks stay their player's.
+    await no(put(as(BOB), theirs, { round: 3, picks: {} }));
+  });
   it('show everyone who has declared', async () => {
     await ok(put(as(ANN), `declared/${ANN}`, { round: 3 }));
     await ok(read(as(BOB), `declared/${ANN}`));

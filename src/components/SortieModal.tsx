@@ -1360,6 +1360,9 @@ function CombatScreen({ run, skill, setSkill, onUse, onAuto, onStart, onBrace, o
                     disabled={sk.wait > 0 || !!sk.blocked}
                     onClick={() => pick(sk)}
                     data-tip={sk.blocked ? `${sk.blocked} ${sk.text}` : sk.text}
+                    // Tapping one that takes a target prints its text below, so no tooltip over "Pick a target".
+                    data-tip-touch={sk.reach && !sk.wait && !sk.blocked ? 'off' : undefined}
+                    aria-description={sk.text}
                   >
                     <b>{sk.name}</b>
                     <span className="muted">{sk.blocked ? sk.blocked : sk.wait ? `ready in ${sk.wait}` : sk.free ? 'free action' : sk.reach ? reachText(sk.reach) : sk.kind === 'atwill' ? 'nearest squad in reach' : ''}</span>

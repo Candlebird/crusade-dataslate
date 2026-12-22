@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '../model/store';
 import { nowIso, uid } from '../model/factory';
 import { exportCampaign } from '../model/io';
-import type { Campaign, Sector, SectorType } from '../model/types';
+import type { Campaign, CampaignEvent, Force, Sector, SectorType } from '../model/types';
 import { BENEFITS, ECHOES, currentRound, SECTOR_TYPES, SECTOR_TYPE_KEYS, benefitOf, factionColor, factionName, ownedSectors, recordSectorGame, removeSectorGame, sectorEffect, sidesOf } from '../rules/nexus';
 import { href } from '../route';
 import { useCloud } from '../cloud/CloudSync';
@@ -23,6 +23,11 @@ import WarRoomPanel from './WarRoom';
 import type { Focus } from './HexMap';
 import { useMyOrders } from './sealedOrders';
 import { useImporter } from './importer';
+import { isTheirs } from './editMode';
+import { gmFixing } from '../model/gmFix';
+import { undoBlocked } from '../rules/undoBattle';
+import UndoReport from './UndoReport';
+import { UndoRoundRow } from './FixMistake';
 import { Dropzone, Empty, Loading, Panel, Stepper, TextField, confirmAction, toast } from './ui';
 import { NEXUS_ROUNDS } from '../rules/nexusData';
 import { localDate } from '../model/date';
@@ -56,6 +61,8 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
   const [logSeen, setLogSeen] = useState(tab === 'chronicle');
   if (tab === 'chronicle' && !logSeen) setLogSeen(true);
   const [focus, setFocus] = useState<Focus>();
+  // The turn report picked, by round; unset shows the newest.
+  const [reportPick, setReportPick] = useState<number>();
   const showSector = (sectorId: string) => {
     setTab('map');
     setFocus((p) => ({ sectorId, n: (p?.n ?? 0) + 1 }));
@@ -87,10 +94,16 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
     const t = tabOf(openTab, TABS);
     if (!t) return;
     if (openTab === 'log' && at) showGame(at);
-    else if (t === 'map' && (at === 'report' || at === 'faction')) {
+    else if (t === 'map' && (at === 'faction' || at?.startsWith('report'))) {
       // These two moved off the Map tab: the report is war news, your faction is on Our side.
-      setTab(at === 'report' ? 'chronicle' : 'warlord');
-      showPanel(at === 'report' ? 'turn-report' : 'war-faction');
+      // #/campaign/map/report-3 asks for round 3's report.
+      const news = at !== 'faction';
+      if (news) {
+        const n = Number(at.slice('report-'.length));
+        setReportPick(n && n !== state.campaign?.reports?.[state.campaign.reports.length - 1]?.round ? n : undefined);
+      }
+      setTab(news ? 'chronicle' : 'warlord');
+      showPanel(news ? 'turn-report' : 'war-faction');
     } else if (t === 'map' && at) showSector(at);
     else setTab(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,7 +254,7 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
         )}
         {tab === 'chronicle' && (
           <>
-            <ReportPanel key={c.reports?.[c.reports.length - 1]?.round} c={c} viewer={fog} />
+            <ReportPanel c={c} viewer={fog} pick={reportPick} setPick={setReportPick} />
             <Later>
               <ChroniclePanel c={c} viewer={fog} onJump={jump} />
               <LogPanel c={c} setC={setC} viewer={fog} />
@@ -273,7 +286,7 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
           <RoundPanel c={c} />
           <RoundChecklist c={c} />
           <OrdersPanel c={c} />
-          <ReportPanel key={c.reports?.[c.reports.length - 1]?.round} c={c} />
+          <ReportPanel c={c} pick={reportPick} setPick={setReportPick} />
         </>
       )}
       {tab === 'map' && (
@@ -308,7 +321,7 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
       {tab === 'chronicle' && <ChroniclePanel c={c} onJump={jump} />}
       {tab === 'setup' && (
         <>
-          <Panel id="campaign.name" title="Campaign name">
+          <Panel id="campaign.name" title="Campaign name" fold={false}>
             <TextField value={c.name} onCommit={(v) => setC((d) => void (d.name = v || 'Nexus Wars'))} />
           </Panel>
           <FactionsPanel c={c} setC={setC} />
@@ -406,16 +419,18 @@ function LateOrders({ c, viewer, round }: { c: Campaign; viewer?: string; round?
 }
 
 /** The turn reports: what happened each round, the lines the viewer may read (all of them, with no viewer). */
-function ReportPanel({ c, viewer }: { c: Campaign; viewer?: string }) {
+function ReportPanel({ c, viewer, pick, setPick }: { c: Campaign; viewer?: string; pick: number | undefined; setPick: (round: number | undefined) => void }) {
   const reports = c.reports ?? [];
-  const [pick, setPick] = useState<number>();
   const report = reports.find((r) => r.round === pick) ?? reports[reports.length - 1];
   if (!report) return null;
   const lines = viewer === '-' ? [] : reportFor(report, viewer);
   const sectorName = (id?: string) => (id ? c.sectors.find((s) => s.id === id)?.name : undefined);
   return (
     <Panel id="campaign.report" domId="turn-report" title={`Turn report: round ${report.round}`} extra={reports.length > 1 && (
-      <select value={report.round} onChange={(e) => setPick(Number(e.target.value))} aria-label="Round">
+      <select value={report.round} onChange={(e) => {
+        const n = Number(e.target.value);
+        setPick(n === reports[reports.length - 1].round ? undefined : n);
+      }} aria-label="Round">
         {[...reports].reverse().map((r) => <option key={r.round} value={r.round}>Round {r.round}</option>)}
       </select>
     )}>
@@ -582,7 +597,7 @@ function RecordPanel({ c, setC, preset }: { c: Campaign; setC: SetC; preset: { s
   const effect = sectorEffect(c, ev);
 
   return (
-    <Panel id="campaign.record" domId="record-game" title="Record a sector game">
+    <Panel id="campaign.record" domId="record-game" title="Record a sector game" fold={false}>
       <div className="fields">
         <label className="field">Date<input type="date" value={ev.date} onChange={(e) => set({ date: e.target.value })} /></label>
         <label className="field">
@@ -621,8 +636,11 @@ function RecordPanel({ c, setC, preset }: { c: Campaign; setC: SetC; preset: { s
       <div className="row">
         <span className="spacer" />
         <button className="primary" disabled={!ready} onClick={() => {
-          setC((d) => recordSectorGame(d, { id: uid(), ...ev }));
-          toast('Game recorded.');
+          // recordSectorGame writes what was looted onto the entry itself, so keep hold of it to name it.
+          const game: CampaignEvent = { id: uid(), ...ev };
+          setC((d) => recordSectorGame(d, game));
+          const { loot } = game;
+          toast(loot ? `Game recorded. ${factionName(c, loot.factionId)} looted ${loot.name}${loot.amount ? ` (+${loot.amount}${loot.id === 'research' ? ' Research' : ' Materials'})` : ''}.` : 'Game recorded.');
           setEv(blank());
         }}>Record</button>
       </div>
@@ -634,9 +652,20 @@ function RecordPanel({ c, setC, preset }: { c: Campaign; setC: SetC; preset: { s
 function LogPanel({ c, setC, viewer }: { c: Campaign; setC: SetC; viewer?: string }) {
   const sectorName = (id: string) => c.sectors.find((s) => s.id === id)?.name ?? 'Deleted sector';
   const log = useMemo(() => logFor(c, viewer), [c, viewer]);
+  const { state } = useStore();
+  const cloud = useCloud();
+  // Battle reports this person can still take back, as on the force's page: a force's latest only, their own (or one
+  // they are fixing as GM).
+  const undoable = state.forces.flatMap((f: Force) => {
+    const rec = f.battleLog?.[f.battleLog.length - 1];
+    if (!rec?.undo || (isTheirs(f, cloud.email) && !gmFixing(f.id)) || undoBlocked(f, state.campaign, state.settings, rec.id)) return [];
+    return [{ f, rec }];
+  });
+  const reportsOf = (e: CampaignEvent) => undoable.filter(({ rec }) => (e.skirmish ? rec.undo!.skirmishId === e.id : !!e.battleId && rec.battleId === e.battleId));
   return (
     <Panel id="campaign.log" title="Campaign log" extra={<span className="muted small">{log.length} game{log.length === 1 ? '' : 's'}</span>}>
       <LateOrders c={c} viewer={viewer} />
+      {!viewer && <UndoRoundRow c={c} />}
       {log.length === 0 ? <p className="muted small">No games {viewer ? 'you know of ' : ''}yet.</p> : [...log].reverse().map((e) => (
         <div key={e.id} id={`log-${e.id}`} className="list-item small">
           <span className="muted" data-tip={`Round ${e.round ?? 1}`}>R{e.round ?? 1} · {e.date}</span>
@@ -651,6 +680,9 @@ function LogPanel({ c, setC, viewer }: { c: Campaign; setC: SetC; viewer?: strin
             {e.loot && <span data-tip={`Guardian loot (rolled ${e.loot.roll})`}> · <Icon name="g:open-treasure-chest" /> {factionName(c, e.loot.factionId)} looted {e.loot.name}{e.loot.amount ? ` (+${e.loot.amount}${e.loot.id === 'research' ? ' Research' : ' Materials'})` : ''}</span>}
             {e.notes && <span className="muted"> · {e.notes}</span>}
             {e.stories?.map((x) => <div key={x} className="muted small"><Icon name="g:quill-ink" /> {x}</div>)}
+            {reportsOf(e).map(({ f, rec }) => (
+              <div key={f.id} className="log-undo"><span className="muted">{f.name}'s battle report:</span> <UndoReport force={f} recordId={rec.id} /></div>
+            ))}
           </span>
           {!viewer && <button className="ghost icon" aria-label="Delete log entry"
             data-tip={e.undo ? 'Delete and restore the sector, unless a later game changed it' : 'Delete the entry'}

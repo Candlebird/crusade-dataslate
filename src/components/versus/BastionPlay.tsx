@@ -31,6 +31,7 @@ interface Props {
   onResign?: () => void;
   claim?: ReactNode;
   ended?: string;
+  endedAs?: Side | 'draw';
   onClose: () => void;
 }
 
@@ -140,7 +141,7 @@ export function BastionPlay(props: Props) {
 
   return (
     <VersusShell<BOrder, BState>
-      rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} onClose={props.onClose}
+      rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} endedAs={props.endedAs} onClose={props.onClose}
       top={(s) => (
         <>
           <RulesButton name="Bastion" className="ghost sk-icon tap"><ModeIntro mode="bastion" open /></RulesButton>

@@ -22,12 +22,14 @@ import { localDate, timeLeft } from '../model/date';
 import { useCloud } from '../cloud/CloudSync';
 import { countingOrders, resolveMoves, revealOrders, roundStart, type PlayerOrders } from '../rules/orders';
 import { ordersNumber, sameSide } from '../rules/orderRound';
-import { applyLateOrders, closeRevealedOrders } from '../rules/lateOrders';
+import { applyLateOrders, closeRevealedOrders, pooledOrders } from '../rules/lateOrders';
+import { syncBase } from '../model/syncBase';
 import { useSealedOrders } from './sealedOrders';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 import { breaksLeft, echoMarks, holders } from '../rules/voidspawn';
 import { Icon } from './Icon';
+import { WarWord } from './WarWord';
 import { runaways } from '../rules/runaway';
 import { useSiegeSettle } from './training/useSiegeSettle';
 
@@ -78,8 +80,9 @@ export function useEndRound() {
  * End the round once, whichever device does it: claim it in the cloud (so no other device ends it too), make the
  * locked-in moves still waiting (meetings nobody called pass by, fights nobody played are draws), end it, and the
  * claim has opened the next orders. Picks saved but not locked in are used too (rules/lateOrders.ts): the GM's device
- * reads everyone's, a player's only their own, and each other player's device settles its own next time it opens
- * (NexusAuto). Signed out: just end it here. Resolves to false when another device got there first.
+ * opens everyone's up first, a player's reads them once the claim has made the round a past one. Any it couldn't read
+ * are settled by their player's device next time it opens (NexusAuto). Signed out: just end it here. Signed in but not
+ * connected: refused, as everyone's orders would be ignored. Resolves to false when another device got there first.
  */
 export function useCloseRound(c: Campaign, sealed: ReturnType<typeof useSealedOrders>) {
   const end = useEndRound();
@@ -87,7 +90,16 @@ export function useCloseRound(c: Campaign, sealed: ReturnType<typeof useSealedOr
   const { fb, round, current, revealed, orders } = sealed;
   return async (): Promise<RoundEnd | undefined | false> => {
     const R = currentRound(c);
-    if (!cloud.email || !sealed.online) return end(undefined, R);
+    if (!cloud.email || !sealed.online) {
+      // Ended just here, everyone's orders would be ignored: only a device that isn't in the shared campaign may. That is
+      // one signed out, or one that has never synced with it (an account not let in, or the cloud failing to load).
+      const synced = syncBase()?.email;
+      const alone = cloud.email
+        ? cloud.status === 'not-member' && synced !== cloud.email
+        : cloud.status === 'signed-out' || (cloud.status === 'error' && !synced);
+      if (alone) return end(undefined, R);
+      throw new Error(cloud.status === 'loading' ? 'still signing in, try again in a moment' : "you're not connected to the campaign, try again once it has connected");
+    }
     if (!fb || round === undefined) throw new Error('the orders are still loading, try again in a moment');
     if (current && !sameSide(current, c.wentBack)) throw new Error('the orders are still following the campaign back, try again in a moment');
     const ask = { campaignId: c.id, campaignRound: R + 1, wentBack: c.wentBack };
@@ -111,13 +123,20 @@ export function useCloseRound(c: Campaign, sealed: ReturnType<typeof useSealedOr
       if (ending && !claimed) await fb.closeAgain(ending).catch((err) => console.error('Hiding the orders again failed:', err));
     }
     if (!claimed) return false;
-    const own = orders.filter((o) => !o.locked && o.email === cloud.email && !all.some((x) => x.email === o.email));
+    // The claim has made this a past round, so a player's device can now read the picks others never locked in (the GM's
+    // read them above). The round is claimed: it ends even if this fails or hangs.
+    let past: PlayerOrders[] = [];
+    if (!cloud.isGm && !revealed && ordersRound !== undefined) {
+      const slow = new Promise<PlayerOrders[]>((_, no) => setTimeout(() => no(new Error('it took too long')), 10_000));
+      past = await Promise.race([fb.fetchPastOrders(ordersRound), slow]).catch((err) => { console.error("Reading the orders not locked in failed:", err); return []; });
+    }
+    const own = orders.filter((o) => !o.locked && o.email === cloud.email);
     return end((cc, forces) => {
       if (ordersRound === undefined) return;
       const counting = countingOrders(all, ordersRound, revealed);
       resolveMoves(cc, revealOrders(roundStart(cc, ordersRound), counting, ordersRound, forces).moves, forces, ordersRound, () => true, true);
       if (revealed) closeRevealedOrders(cc, all, ordersRound);
-      else applyLateOrders(cc, [...all, ...own], ordersRound, forces);
+      else applyLateOrders(cc, pooledOrders(ordersRound, all, past, own), ordersRound, forces);
     }, R);
   };
 }
@@ -193,7 +212,7 @@ export default function RoundPanel({ c, gm = true, viewer }: { c: Campaign; gm?:
   return (
     <>
     {gm && <GmChecklist c={c} />}
-    <Panel id="campaign.round" domId="war-round" title={`Round ${round}`}
+    <Panel id="campaign.round" domId="war-round" fold={false} title={`Round ${round}`}
       extra={gm && (
         <span className="row" style={{ gap: 8 }}>
           <label className="row small" style={{ gap: 4 }} data-tip={`On: the round ends on its own at the weekly rollover (${WEEKDAYS[NEXUS_ROUNDS.endDay]} at midnight), on whichever player's device is open first. Off: you end rounds by hand`}>
@@ -418,6 +437,7 @@ function AssetsRow({ c, only }: { c: Campaign; only?: string }) {
       <span className="muted" data-tip={`One per skirmish won this round, and one per Weekly Siege won (Training), up to ${NEXUS_ROUNDS.assetsMax} in all. Spend them on your attacks; unspent ones are lost at round end.`}>
         Strategic Assets (1 per skirmish or Weekly Siege won, up to {NEXUS_ROUNDS.assetsMax}; lost if unspent at round end){shown.length ? ':' : `: ${only ? 'none' : 'nobody has one'} this round.`}
       </span>
+      {shown.length > 0 && <span className="muted"> Spend them on a <WarWord say="Battle">Battle</WarWord>, or on a Forced March.</span>}
       {shown.map((f) => {
         const a = assetsOf(c, f.id);
         return (

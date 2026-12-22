@@ -71,7 +71,7 @@ function RosterPicker({ force, picked, onChange }: { force: Force; picked: strin
 }
 
 /** A match on screen, in whichever mode it is. */
-function Play(p: { match: VMatch; mine: Side[]; bot?: Side; names: Record<Side, string>; onOrder: (o: unknown) => Promise<void>; onResign?: () => void; claim?: ReactNode; ended?: string; onClose: () => void }) {
+function Play(p: { match: VMatch; mine: Side[]; bot?: Side; names: Record<Side, string>; onOrder: (o: unknown) => Promise<void>; onResign?: () => void; claim?: ReactNode; ended?: string; endedAs?: Side | 'draw'; onClose: () => void }) {
   return p.match.mode === 'bastion'
     ? <BastionPlay {...p} match={p.match as BMatch} />
     : <MusterPlay {...p} match={p.match as MMatch} />;
@@ -172,6 +172,7 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
         }, 'You resigned.') : undefined}
         claim={claimOf(playing)}
         ended={playing.status !== 'done' ? undefined : playing.winner === 'draw' ? 'The game ended as a draw.' : playing.winner === me ? 'The game is over: you won.' : 'The game is over: you lost.'}
+        endedAs={playing.status !== 'done' ? undefined : playing.winner === 'draw' ? 'draw' : playing.winner === me ? mySide : other(mySide)}
         onClose={() => setView({ k: 'lobby' })} />
     );
   }

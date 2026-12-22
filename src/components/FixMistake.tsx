@@ -14,15 +14,13 @@ import { confirmAction, Panel, toast } from './ui';
 
 const when = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-/** GM only: take back the last round end, or go back to one of the safety copies this device keeps. */
-export default function FixMistake({ c }: { c: Campaign }) {
+/** The safety copies, and taking back the last round end: shared by "Fix a mistake" and the campaign log. */
+function useRoundUndo(c: Campaign) {
   const { state, current: now, update } = useStore();
   const cloud = useCloud();
   const { online, current, declared } = useSealedOrders(c);
   /** `was` is missing when that copy can't be read; it can still be downloaded. */
   const [copies, setCopies] = useState<(SafetyCopy & { was?: Campaign })[]>();
-  const kept = useClashes(cloud.email ?? null);
-  const [choosing, setChoosing] = useState(false);
   const [why, setWhy] = useState<string[]>([]);
   const round = currentRound(c);
 
@@ -42,8 +40,6 @@ export default function FixMistake({ c }: { c: Campaign }) {
     return () => clearTimeout(again);
   }, [load, round]);
 
-  if (cloud.email && !cloud.isGm) return null;
-  const own = copies?.filter((x) => !x.was || x.was.id === c.id) ?? [];
   const last = copies && roundEndCopy(c, copies.flatMap(({ was, ...x }) => (was ? [{ ...x, campaign: was, name: x.campaign }] : [])));
 
   /** Keeps a copy of things as they are, so going back can itself be taken back. */
@@ -75,6 +71,37 @@ export default function FixMistake({ c }: { c: Campaign }) {
     if (!confirmAction(`Undo the end of round ${round - 1}?\n\nThe campaign goes back to the copy made ${when(last.at)}, and round ${round - 1} starts its week again today. Also going back:\n- ${check.lost.join('\n- ')}\n\nForces are not changed. A copy of things as they are now is kept first.`)) return;
     if (await restore(undoneRound(last.campaign), () => !look().blocked.length)) toast(`Round ${round - 1} is open again.`);
   };
+
+  /** Whether the undo would go through for this person right now. */
+  const possible = () => {
+    if ((cloud.email && (!cloud.isGm || !online || !current)) || round < 2 || !last) return false;
+    const locks = current ? lockedIn(c, state.forces, declared, current.round) : undefined;
+    return !undoRoundCheck(c, last.campaign, state.forces, locks?.expected.filter(locks.isDeclared).length ?? 0).blocked.length;
+  };
+
+  return { round, copies, last, why, undo, possible, load, keepNow, restore };
+}
+
+/** The same "Undo this round end", on the GM's campaign log: only there while it can be done. */
+export function UndoRoundRow({ c }: { c: Campaign }) {
+  const { round, why, undo, possible } = useRoundUndo(c);
+  if (!possible() && !why.length) return null;
+  return (
+    <div className="list-item small">
+      <span className="grow">Round {round - 1} has ended.{why.length > 0 && <span className="warn-text" role="alert"> It can't be undone safely: {why.join(' ')}</span>}</span>
+      {possible() && <button className="small" onClick={undo}>Undo this</button>}
+    </div>
+  );
+}
+
+/** GM only: take back the last round end, or go back to one of the safety copies this device keeps. */
+export default function FixMistake({ c }: { c: Campaign }) {
+  const cloud = useCloud();
+  const kept = useClashes(cloud.email ?? null);
+  const [choosing, setChoosing] = useState(false);
+  const { round, copies, last, why, undo, load, keepNow, restore } = useRoundUndo(c);
+  if (cloud.email && !cloud.isGm) return null;
+  const own = copies?.filter((x) => !x.was || x.was.id === c.id) ?? [];
 
   return (
     <Panel id="campaign.fix" domId="fix-mistake" title="Fix a mistake" collapsed>

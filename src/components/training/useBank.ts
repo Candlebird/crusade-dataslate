@@ -132,6 +132,8 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
     const notes = [...honours, ...drill.filter((l) => !finale.includes(l))];
     onBanked?.({ xp: got.map((g) => ({ ...g })), finale: [...finale], feats: [...feats], notes, late });
     if (shown) return;
+    // No result page to say it, so a late siege score is said on its own.
+    if (late) toast(late, 'error');
     const led = lead && lead.kills > 0 ? `${lead.name} led the defence with ${lead.kills} kill${lead.kills === 1 ? '' : 's'}. ` : '';
     const xp = got.length ? `XP banked: ${got.map((g) => `${g.name} +${g.got}`).join(', ')}.` : 'No XP this time.';
     toast(`${led}${run.cleared} wave${run.cleared === 1 ? '' : 's'} cleared. ${xp}${feats.length ? ` ${feats.join('. ')}.` : ''}${honours.length ? ` ${honours.join('. ')}.` : ''}${shared.length ? ` ${shared.join('. ')}.` : ''}${drill.length ? ` ${drill.join('. ')}.` : ''}`);

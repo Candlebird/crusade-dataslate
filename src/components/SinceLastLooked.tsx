@@ -38,7 +38,7 @@ export default function SinceLastLooked() {
   };
   return (
     <Panel id="home.digest" title="Last round" extra={fresh.length > 0 && <button onClick={markSeen}>Mark all seen</button>}>
-      {link !== undefined && <p><a href={href.campaign('map', 'report')}>Round {link}'s turn report</a>{fresh.length === 0 && <span className="muted"> · nothing new since you last looked</span>}</p>}
+      {link !== undefined && <p><a href={href.campaign('map', `report-${link}`)}>Round {link}'s turn report</a>{fresh.length === 0 && <span className="muted"> · nothing new since you last looked</span>}</p>}
       <ul className="report">
         {(all ? fresh : fresh.slice(0, SHOWN)).map((i) => (
           <li key={i.key}><span className="report-icon"><Glyph g={i.icon} /></span><a href={i.href}>{i.text}</a></li>

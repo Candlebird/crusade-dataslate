@@ -1,5 +1,6 @@
 import { Suspense, useMemo, useState } from 'react';
 import { lazyPage } from '../lazyPage';
+import { useCloud } from '../../cloud/CloudSync';
 import { SandboxStoreProvider, useStore } from '../../model/store';
 import type { AppState, Force } from '../../model/types';
 import { sandboxId, sandboxState } from '../../rules/sandbox';
@@ -75,6 +76,7 @@ function SandboxPlay({ forceId }: { forceId: string }) {
  *  fresh and the force picker goes to the Playtest page. */
 export function SandboxPanel({ forceId, gm }: { forceId?: string; gm?: boolean }) {
   const { state } = useStore();
+  const cloud = useCloud();
   const [unlock, setUnlock] = useState(false);
   // A new copy each time the force, the unlock or Reset changes; otherwise the copy lives on while the page is open.
   const [gen, setGen] = useState(0);
@@ -84,8 +86,19 @@ export function SandboxPanel({ forceId, gm }: { forceId?: string; gm?: boolean }
   const copy: AppState | null = useMemo(() => (forceId ? sandboxState(state, forceId, { unlock, gm }) : null), [forceId, unlock, gen, gm]);
   const to = (id?: string) => (gm ? href.review('sandbox', id) : href.playtest(id));
 
+  const title = <><Icon name="g:test-tubes" /> {gm ? 'Sandbox' : 'Playtest'}</>;
+  const id = gm ? 'review.sandbox' : 'playtest';
+
+  // Signed out with no army on this device, there is nothing to pick.
+  if (cloud.status === 'signed-out' && !forces.length) return (
+    <Panel id={id} title={title} fold={false}>
+      <p className="small">Sign in to join your group's campaign.</p>
+      <button className="primary" onClick={cloud.signIn}>Sign in with Google</button>
+    </Panel>
+  );
+
   return (
-    <Panel id={gm ? 'review.sandbox' : 'playtest'} title={<><Icon name="g:test-tubes" /> {gm ? 'Sandbox' : 'Playtest'}</>}>
+    <Panel id={id} title={title}>
       <p className="small">
         Play any army in the campaign in every between-games mode{gm ? '' : ', to help check that the armies are balanced'}. It all happens on a
         copy held in this tab: nothing banks into the real force (no XP, records, feats, bests or siege scores) and nothing reaches the

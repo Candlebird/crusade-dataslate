@@ -3,7 +3,7 @@ import { newForce, newUnit } from '../model/factory';
 import type { Campaign } from '../model/types';
 import { STANDARD_MISSION } from './missions';
 import { unitsUsed } from './nexus';
-import { beforePatrol, patrolPays, startPatrol, turnBackPatrol } from './patrol';
+import { beforePatrol, fightPatrol, patrolPays, startPatrol, turnBackPatrol } from './patrol';
 
 const c = { id: 'c', name: 'C', updatedAt: '', round: 2, threat: 0, factions: [], sectors: [], log: [] } as unknown as Campaign;
 
@@ -24,6 +24,40 @@ describe('a patrol setting out', () => {
     startPatrol(f, undefined, { points: 400, mission: STANDARD_MISSION, unitIds: [], date: '2026-10-20' });
     expect(f.patrolSighting!.points).toBe(400);
     expect(beforePatrol(f, undefined)).toBe(f);
+  });
+});
+
+describe('fighting a patrol', () => {
+  const sent = () => {
+    const f = newForce('Test');
+    f.units.push(newUnit({ id: 'a' }), newUnit({ id: 'b' }));
+    f.nexus = { factionId: 'A', permanentTables: [], tempTables: [], traitTokens: 0, pending: [], usedUnits: { round: 2, ids: ['a'] } };
+    startPatrol(f, c, { points: 500, mission: STANDARD_MISSION, unitIds: ['a', 'b'], date: '2026-10-20' });
+    return f;
+  };
+  const next = { ...c, round: 3 };
+
+  it('keeps each unit as it left while the round lasts', () => {
+    const f = sent();
+    expect(unitsUsed(beforePatrol(f, c), c)).toEqual(['a']);
+    fightPatrol(f, c);
+    expect(f.patrolSighting).toBeUndefined();
+    expect(unitsUsed(f, c)).toEqual(['a', 'b']);
+  });
+
+  it('is fresh once that round has ended, and counts as this round\'s fight', () => {
+    const f = sent();
+    expect(unitsUsed(beforePatrol(f, next), next)).toEqual([]);
+    fightPatrol(f, next);
+    expect(unitsUsed(f, next)).toEqual(['a', 'b']);
+    // The new round's paid patrol is still there.
+    expect(patrolPays(f, next, '2026-10-28')).toBe(true);
+  });
+
+  it('wears a unit that has already gone out in the new round', () => {
+    const f = sent();
+    f.nexus!.usedUnits = { round: 3, ids: ['b'] };
+    expect(unitsUsed(beforePatrol(f, next), next)).toEqual(['b']);
   });
 });
 

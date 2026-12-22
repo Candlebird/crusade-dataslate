@@ -35,10 +35,19 @@ export function startPatrol(f: Force, c: Campaign | undefined, found: Omit<Patro
   f.nexus.patrolRound = currentRound(c);
 }
 
-/** The force as it stood when the patrol left, so its own units don't fight it Battle-Worn. */
+/** The force as it stood when the patrol left, so its own units don't fight it Battle-Worn. Once that round has ended
+ *  every unit is free again, so the force stands as it is now. */
 export function beforePatrol(f: Force, c: Campaign | undefined): Force {
-  if (!c || !f.nexus || !f.patrolSighting) return f;
+  if (!c || !f.nexus || !f.patrolSighting || f.nexus.patrolRound !== currentRound(c)) return f;
   return { ...f, nexus: { ...f.nexus, usedUnits: { round: currentRound(c), ids: f.patrolSighting.worn } } };
+}
+
+/** The patrol goes in to fight: the sighting is spent, and its units have gone out in the round the fight is in (a later
+ *  one than they left in, too), so nobody gets two fresh fights in a round. */
+export function fightPatrol(f: Force, c: Campaign | undefined) {
+  if (!f.patrolSighting) return;
+  if (c && f.nexus) markUnitsUsed(f, c, f.patrolSighting.unitIds);
+  delete f.patrolSighting;
 }
 
 /** Leave what was found alone. Pays the sighting XP unless the patrol was already used; returns the line to show. */

@@ -11,7 +11,7 @@ import { confirmAction, toast } from '../ui';
 import { GameFrame, StartBar } from '../GameFrame';
 import { GameRules } from '../GameRules';
 import { ResultPage } from '../ResultPage';
-import { onceSaved } from '../../model/saveHealth';
+import { dropOnceSaved, newerRun, payWaiting, runPaid } from '../../model/runPay';
 import { act } from './act';
 import { CardOffer } from './CardOffer';
 import { DamageMeter, WaveMeter } from './DamageMeter';
@@ -59,7 +59,12 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const [local, setLocal] = useState<Record<SaveSlot, SavedRun | null>>(readSaves);
   // The run in progress is kept in the cloud too, so it can be picked up on another device: resume the newer save.
   const clouds = { own: useCloudRun(force.id, 'own'), siege: useCloudRun(force.id, 'siege') };
-  const savedIn = (s: SaveSlot) => newerSave(local[s], clouds[s].saved);
+  // A run already paid out is not offered again, though its copies stay until the pay is saved.
+  const payKey = (r: TrainingRun) => `training:${force.id}:${slotOf(r)}:${r.seed}`;
+  const savedIn = (s: SaveSlot) => {
+    const x = newerSave(local[s], clouds[s].saved);
+    return x && !runPaid(payKey(x.run)) ? x : null;
+  };
   // The next run is this week's Weekly Siege (picked at first if that is the run last saved); finished weeks are settled on opening.
   const [siege, setSiege] = useState(() => !!loadRun(force.id)?.run.siege);
   const saved = savedIn(siege ? 'siege' : 'own');
@@ -141,10 +146,13 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
 
   /** Drop the save of a run just paid out, once the pay itself is written. */
   const forget = (r: TrainingRun) => {
-    const drop = () => { clearSave(r.forceId, slotOf(r)); setLocal(readSaves()); };
-    clouds[slotOf(r)].drop();
-    if (saveNow()) drop();
-    else onceSaved(drop);
+    const slot = slotOf(r), ended = new Date().toISOString();
+    dropOnceSaved(payKey(r), saveNow, () => {
+      if (!newerRun(loadRun(r.forceId, slot), r.seed, ended)) clearSave(r.forceId, slot);
+      clouds[slot].drop((s) => newerRun(s, r.seed, ended));
+      setLocal(readSaves());
+    });
+    setLocal(readSaves());
   };
 
   /** End a run for good: pay it out and drop its save. `shown` if the result page lists what it banked. */
@@ -161,6 +169,10 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
       if (!confirmAction(`Start a new ${siege ? 'siege' : 'run'}? The saved one (${n} wave${n === 1 ? '' : 's'} cleared) ends here and banks what it earned.`)) return;
       bank.reset();
       end(saved.run, false);
+    }
+    // The new run takes the old one's place, so it waits until what that one earned is saved.
+    if (payWaiting(`training:${force.id}:${siege ? 'siege' : 'own'}:`) && !saveNow()) {
+      return toast("Not started: the last run's rewards could not be saved yet. Try again once saving works.", 'error');
     }
     begin(freshRun(force, c, siege, mode));
   };

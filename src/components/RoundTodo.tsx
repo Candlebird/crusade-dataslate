@@ -63,7 +63,7 @@ export function useRoundItems(c: Campaign, me: string): RoundTodo[] {
 export function ThisRound({ c, me }: { c: Campaign; me: string }) {
   const items = useRoundItems(c, me);
   return (
-    <Panel id="campaign.todo" title="This round" extra={items.length > 0 && <span className="muted small">{items.length} thing{items.length === 1 ? '' : 's'} to do</span>}>
+    <Panel id="campaign.todo" fold={false} title="This round" extra={items.length > 0 && <span className="muted small">{items.length} thing{items.length === 1 ? '' : 's'} to do</span>}>
       {items.length === 0
         ? <p className="muted small">Nothing is waiting on you. Play a game, or send units out on a patrol, expedition or task.</p>
         : <TodoList items={items} />}
@@ -123,7 +123,7 @@ export function GmChecklist({ c }: { c: Campaign }) {
   );
 
   return (
-    <Panel id="campaign.checklist" title="Round checklist"
+    <Panel id="campaign.checklist" fold={false} title="Round checklist"
       extra={<span className="muted small">{steps.length ? `${steps.length} step${steps.length === 1 ? '' : 's'} open` : 'Round steps done'}</span>}>
       <ul className="gm-lines">
         {line('orders', !!locks && !late.length,

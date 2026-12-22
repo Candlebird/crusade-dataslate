@@ -188,6 +188,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
         }, 'You resigned.') : undefined}
         claim={claimOf(playing)}
         ended={playing.status !== 'done' ? undefined : playing.winner === 'draw' ? 'The game ended as a draw.' : playing.winner === me ? 'The game is over: you won.' : 'The game is over: you lost.'}
+        endedAs={playing.status !== 'done' ? undefined : playing.winner === 'draw' ? 'draw' : playing.winner === me ? mySide : other(mySide)}
         onClose={() => setView({ k: 'lobby' })} />
     );
   }

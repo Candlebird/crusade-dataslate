@@ -24,6 +24,7 @@ import { attackBattle, attackSupply, overrunBlock } from '../rules/overrun';
 import { Panel, confirmAction, toast } from './ui';
 import { Icon } from './Icon';
 import { OrderMarks, OrderMeans, errorText, lockedIn, useMyOrders, useSealedOrders, type Firebase } from './sealedOrders';
+import { WarWord } from './WarWord';
 
 export { lockedIn, useSealedOrders };
 
@@ -87,7 +88,7 @@ export default function OrdersPanel({ c, onMap }: { c: Campaign; onMap?: boolean
       {!locked && !(onMap && mine.length > 0) && (
         <>
           <p className="muted small">
-            Your orders are hidden until you lock them in. Locking in is final: your moves are made and your attacks are ready to fight.
+            Your orders are hidden until you <WarWord say="Lock in orders">lock them in</WarWord>. Locking in is final: your moves are made and your attacks are ready to fight.
             {ends && <> The round ends on its own on {ends.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}. Moves you picked but did not lock in are made then; an attack that has to be played at the table opens its siege, and any other attack only counts if you lock it in and fight it first.</>}
           </p>
           {mine.length === 0 && <p className="muted small">Link a force to a faction to give it orders.</p>}
@@ -271,6 +272,8 @@ function RevealedOrders({ c, orders, round, gm, revealed, fb, only }: { c: Campa
     toast('On the tracker: press Quick battle, then finish to log it.');
   };
   const adjust = gm && <AdjustOrders c={c} orders={orders} round={round} revealed={revealed} fb={fb} />;
+  // Only the first battle still to be started gets the gold button.
+  const first = attacks.find((a) => !foughtFor(c, a, currentRound(c)) && (gm || (a.forceIds ?? [a.forceId]).some((id) => !!id && isMine(id)) || defending(a.defender)));
   if (only && !attacks.length && !met.length) return <p className="muted small">Nothing to fight this round. Your moves are made on the map.</p>;
   if (!attacks.length && !moves.length && !holds.length) return <><p className="muted small">Nobody has given orders this round.</p>{adjust}</>;
   return (
@@ -313,7 +316,7 @@ function RevealedOrders({ c, orders, round, gm, revealed, fb, only }: { c: Campa
               <span className="tag green" data-tip={fought.notes || undefined}><Icon name="l:check" /> Fought: {fought.winner ? `${factionName(c, fought.winner)} won` : 'a draw'}</span>
             ) : (
               <span className="row" style={{ gap: 4 }}>
-                {(mine || defends) && <a className={`btn${only ? ' primary' : ''}`} href={href.tracker(a.sectorId, a.factionId, muster ? ids : a.forceId, a.raid)}><Icon name="g:crossed-swords" /> Start battle</a>}
+                {(mine || defends) && <a className={`btn${only && a === first ? ' primary' : ''}`} href={href.tracker(a.sectorId, a.factionId, muster ? ids : a.forceId, a.raid)}><Icon name="g:crossed-swords" /> Start battle</a>}
                 {siegeOf(c, a.forceId) && mine && (
                   <button className="small" data-tip="Call the siege off: the detachment is free to move from the next orders" onClick={() => {
                     if (!confirmAction('Lift the siege? The attack is called off.')) return;

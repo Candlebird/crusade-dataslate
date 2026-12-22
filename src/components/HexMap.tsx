@@ -74,7 +74,7 @@ export default function HexMapPanel({ c, setC, onRecord, gm = true, fog, focus, 
   if (!c.map && !gm) {
     return (
       <div className="panel">
-        <div className="panel-title"><h2>Sector map</h2></div>
+        <div className="panel-title"><h2>War map</h2></div>
         <p className="muted small">The GM hasn't laid out the map yet.</p>
       </div>
     );
@@ -82,7 +82,7 @@ export default function HexMapPanel({ c, setC, onRecord, gm = true, fog, focus, 
   if (!c.map) {
     return (
       <div className="panel">
-        <div className="panel-title"><h2>Sector map</h2></div>
+        <div className="panel-title"><h2>War map</h2></div>
         <p className="muted small">Generate a hex map from your factions and sectors, or paint an empty grid yourself.</p>
         <div className="row">
           <button className="primary" onClick={() => setGenOpen(true)}>Generate map…</button>
@@ -456,7 +456,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
   return (
     <>
       <section className="panel map-panel" id="sector-map">
-        <h2 className="hidden-text">{gm ? 'Sector map' : 'War map'}</h2>
+        <h2 className="hidden-text">War map</h2>
         {gm && <><div className="map-toolbar">
           <div className="seg">
             {TOOLS.map((t) => (
@@ -491,7 +491,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
             <svg
               ref={svgRef}
               role="group"
-              aria-label="Sector map. Arrow keys move between hexes, Enter picks one."
+              aria-label="War map. Arrow keys move between hexes, Enter picks one."
               onKeyDown={onKey}
               className={`hexmap tool-${tool}${squad ? ' ordering' : ''}`}
               viewBox={`${vx} ${vy} ${vw} ${vh}`}
@@ -701,7 +701,7 @@ function SectorView({ c, s, sight, gm, viewer, setC, onEdit, onRecord }: {
       {blocked && <p className="small"><span className="tag red">{blocked}</span></p>}
       {running?.sectorId === s.id && <p className="small"><Icon name="g:crossed-swords" /> <a href={href.tracker()}>{running.mission.name}</a> is being fought here, round {running.round}.</p>}
       <div className="row" style={{ marginTop: '0.75rem' }}>
-        <a className={`btn${waiting ? ' primary' : ''}`} href={href.tracker(s.id)} data-tip="Open the battle tracker for this sector; the result updates the map"><Icon name="g:crossed-swords" /> Start a battle here</a>
+        <a className={`btn${waiting && gm ? ' primary' : ''}`} href={href.tracker(s.id)} data-tip="Open the battle tracker for this sector; the result updates the map"><Icon name="g:crossed-swords" /> Start a battle here</a>
         {gm && onRecord && <button onClick={onRecord} data-tip="Log a game you didn't track">Record a game here</button>}
         {gm && <button onClick={onEdit}>Edit</button>}
       </div>
@@ -978,7 +978,7 @@ function ProductionBox({ s }: { s: Sector }) {
                 <option key={x.id} value={x.id}>{x.icon} {x.name}: {price(priced(x))}</option>
               ))}
             </select>
-            <button className="primary" disabled={!pick || !!block} data-tip={block} onClick={() => {
+            <button disabled={!pick || !!block} data-tip={block} onClick={() => {
               edit((y, c, fs) => void build(c, y, pick, fs.find((f) => f.id === payer?.id), today, uid));
               toast(`${b!.name} started at ${s.name}. Done at round end.`);
               setPick('');
@@ -1179,7 +1179,7 @@ function GenerateDialog({ c, setC, onClose }: { c: Campaign; setC: SetC; onClose
   };
 
   return (
-    <Modal title="Generate sector map" onClose={onClose} wide
+    <Modal title="Generate war map" onClose={onClose} wide
       footer={<><span className="muted small grow">{tooSmall ? `${total} sectors won't fit on a ${o.cols}×${o.rows} grid.` : `${total} sectors on a ${o.cols}×${o.rows} grid.`}</span><button onClick={onClose}>Cancel</button><button className="primary" onClick={run}>Generate</button></>}>
       {c.factions.length === 0 && <p className="small" style={{ color: 'var(--warn)' }}>Add factions first: their home sectors are spread across the map.</p>}
       <div className="cols-2">

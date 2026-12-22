@@ -190,6 +190,17 @@ describe('crossroads journal', () => {
     expect(u.scars.map((s) => s.name)).toEqual([j.options![3].scar!.name]);
   });
 
+  it('names a hero with no name of their own by the unit type', () => {
+    const c = campaign();
+    const fs = forces();
+    const u = Object.assign(fs[0].units[0], { name: '', unitType: 'Prime Brother' });
+    const j = deal(c, 'A', fs, () => 0, 'j1', '2026-10-21')!;
+    j.options = [{ rewardId: 'openWound', title: 'Wound', text: '', scar: { id: 's1', name: 'Limp', desc: '' } }];
+    pickOption(c, 'j1', 0, fs, '2026-10-22');
+    expect(payJournal(j, fs[0], '2026-10-22', ids())).toContain('Prime Brother scarred: Limp');
+    expect(u.scars.map((s) => s.name)).toEqual(['Limp']);
+  });
+
   it('takes lost Materials and Umbra Shards only as far as there are any', () => {
     const c = campaign();
     const fs = forces();

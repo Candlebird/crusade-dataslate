@@ -45,6 +45,7 @@ import { SOLO_PATROL } from '../rules/downtimeData';
 import { localDate } from '../model/date';
 import { Icon } from './Icon';
 import { WornTag } from './Tags';
+import { WarWord } from './WarWord';
 
 const STEPS = ['Setup', 'Units', 'Deaths', 'Rewards', 'Summary'] as const;
 const OUTCOME_LABEL: Record<DeathOutcome, string> = { scar: 'Battle scar', xp: '+1 XP', none: 'Nothing' };
@@ -369,7 +370,7 @@ function Report({ forceId, battleId, sideId }: Props) {
 
       {step === 0 && input.zone && !input.patrol && (
         <p className="panel notice small">
-          <span className="tag cyan">Zone battle · {input.zone === 'command' ? 'Command' : 'Quick'}</span> Fought on the zone board, not at the table.
+          <span className="tag cyan"><WarWord say="Zone battle">Zone battle</WarWord> · {input.zone === 'command' ? 'Command' : 'Quick'}</span> Fought on the zone board, not at the table.
           {' '}Units earn {Math.round(ZONE_REWARDS[input.zone].xp * 100)}% of the usual XP{ZONE_REWARDS[input.zone].rolls ? ' and roll rewards as usual' : ' and roll no rewards'}; there's no match bonus or Strategic Asset.
         </p>
       )}
@@ -492,7 +493,7 @@ function SetupStep({ input, set, campaign, filled }: { input: BattleInput; set: 
       {input.patrol ? (
         <div className="panel">
           <div className="panel-title"><h2>Solo patrol</h2></div>
-          <p className="muted small">No agendas on a patrol. Each unit that fought gains {participationXp(input) * SOLO_PATROL.xp} XP plus its kill XP, and the force earns {SOLO_PATROL.rp} RP.</p>
+          <p className="muted small">No agendas on a patrol. Each unit that fought gains {Math.round(participationXp(input) * (input.zone ? ZONE_REWARDS[input.zone].xp : 1) * SOLO_PATROL.xp * 10) / 10} XP plus {input.zone ? `${ZONE_REWARDS[input.zone].xp * SOLO_PATROL.xp * 100}% of its kill XP` : 'its kill XP'}, and the force earns {SOLO_PATROL.rp} RP.</p>
         </div>
       ) : <div className="panel">
         <div className="panel-title">
@@ -534,7 +535,7 @@ function UnitsStep({ units, input, setUnit, worn, preview }: {
       </div>
       {home.length > 0 && (
         <p className="small">
-          <span className="tag cyan">Staying home</span> {home.map(unitName).join(', ')}. {home.length === 1 ? 'It is' : 'They are'} Comatose and can't fight{input.patrol ? '.' : '; recovers when you apply this battle.'}
+          <span className="tag cyan">Staying home</span> {home.map(unitName).join(', ')}. {home.length === 1 ? 'It is' : 'They are'} <WarWord say="Comatose">Comatose</WarWord> and can't fight{input.patrol ? '.' : '; recovers when you apply this battle.'}
         </p>
       )}
       <div className="table-wrap">
@@ -673,7 +674,7 @@ function RewardsStep({ units, input, set, setPick, warnings, inNexus }: {
         <h2>Rewards</h2>
         {!input.patrol && <label className="row small">Agenda RP <Stepper value={input.agendaRp} min={0} onChange={(n) => set({ agendaRp: n })} /></label>}
       </div>
-      <p className="muted small">{input.patrol ? `Solo patrol: the usual participation and kill XP and ${SOLO_PATROL.rp} RP, no reward rolls.` : 'Every battle earns 1 RP, plus any Agenda RP you set above.'}</p>
+      <p className="muted small">{input.patrol ? `Solo patrol: ${input.zone ? `${Math.round(ZONE_REWARDS[input.zone].xp * 100)}% of the` : 'the'} usual participation and kill XP and ${SOLO_PATROL.rp} RP, no reward rolls.` : 'Every battle earns 1 RP, plus any Agenda RP you set above.'}</p>
       {rows.map((row) => {
         // What still needs doing on this table (a result this force can't take, a unit to pick), shown where it's fixed.
         const todo = warnings.filter((w) => w.startsWith(`${row.source}: `) && !w.endsWith('not rolled yet.')).map((w) => w.slice(row.source.length + 2));
@@ -805,7 +806,7 @@ function ShareStep({ outcome, onShare }: { outcome: BattleOutcome; onShare: (giv
       <div className="alloc">
         {o.takers.map((t) => (
           <label key={t.unitId}>
-            <span>{t.name} <span className="muted small">room for {t.room}</span></span>
+            <span>{t.name} <span className="muted small">room for {t.room === Infinity ? 'any' : t.room}</span></span>
             <Stepper value={t.given} min={0} onChange={(n) => onShare({ ...given, [t.unitId]: n })} />
           </label>
         ))}

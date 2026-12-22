@@ -9,6 +9,7 @@ import { fetchBook, normalizeBook, proxyOf } from '../armyforge/book';
 import { listBookUids, listToForce } from '../armyforge/list';
 import { confirmAction, toast } from './ui';
 import { localDate } from '../model/date';
+import { syncBase } from '../model/syncBase';
 
 const BUNDLED_UID = 'ykNPXx5YgsdGWqJi';
 
@@ -27,7 +28,7 @@ async function missingBooks(raw: any, have: CatalogBook[], proxy: string): Promi
 
 /** Handle dropped JSON files: forces, campaigns, full backups, raw Army Forge books, or Army Forge lists. */
 export function useImporter() {
-  const { email: me, isGm } = useCloud();
+  const { email: me, isGm, status } = useCloud();
   const { state, update, addBook, replaceState } = useStore();
 
   return useCallback(
@@ -39,6 +40,11 @@ export function useImporter() {
       for (const file of files) {
         try {
           const got = await readJsonFile(file);
+          // `me` is also empty while sign-in loads, or when the cloud couldn't load on a device that has synced: restoring
+          // as if signed out would then replace everything a signed-in player has here.
+          if ((got.kind === 'campaign' || got.kind === 'backup') && !me && (status === 'loading' || (status === 'error' && syncBase()))) {
+            throw new Error(status === 'loading' ? 'Still signing in, try again in a moment. Nothing was changed.' : "Can't tell who is signed in, try again once you're connected. Nothing was changed.");
+          }
           if (got.kind === 'book') {
             const old = books.find((b) => b.uid === got.book.uid);
             if (old?.edited && !confirmAction(`"${old.name}" has datasheets edited in the app. Importing it again replaces them with the file's. Continue?`)) continue;
@@ -117,6 +123,6 @@ export function useImporter() {
         }
       }
     },
-    [state.forces, state.campaign, state.books, state.settings.armyForgeProxy, update, addBook, replaceState, me, isGm],
+    [state.forces, state.campaign, state.books, state.settings.armyForgeProxy, update, addBook, replaceState, me, isGm, status],
   );
 }

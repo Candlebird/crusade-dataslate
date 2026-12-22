@@ -62,10 +62,10 @@ export default function JournalPanel({ c, setC, me, gm }: { c: Campaign; setC: S
         {waiting.length > 0 ? `${waiting.length} journal${waiting.length === 1 ? '' : 's'} in progress.` : 'A new journal is ready to deal.'}
       </span>
     )}>
-      {dealable.map((f) => (
+      {dealable.map((f, i) => (
         <div key={f.id} className="row">
           <span>{f.name}'s Warlord, {f.warlord!.name}, has no journal yet this round.</span>
-          <button className="primary" onClick={() => deal(f.id)}>Deal the journal</button>
+          <button className={i === 0 ? 'primary' : undefined} onClick={() => deal(f.id)}>Deal the journal</button>
         </div>
       ))}
       {current.map((j) => <JournalCard key={j.id} c={c} setC={setC} j={j} gm={gm} own={own} />)}

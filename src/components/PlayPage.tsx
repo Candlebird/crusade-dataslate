@@ -5,6 +5,7 @@ import { downtimeBlocks } from '../model/downtime';
 import { EXPEDITION, OFF_TABLE_XP, SOLO_PATROL, SORTIE, TRAINING } from '../rules/downtimeData';
 import { finalWon } from '../rules/training';
 import { loadRun } from '../rules/training/save';
+import { loadSortie } from '../rules/sortieSave';
 import { loadWarpath } from '../rules/warpath/save';
 import { expeditionSite, offTableKey, offTableLeft } from '../rules/downtime';
 import { localDate } from '../model/date';
@@ -31,9 +32,6 @@ import { Icon, type IconName } from './Icon';
 const FORCE_KEY = 'opr-play-force';
 const lastForce = () => { try { return localStorage.getItem(FORCE_KEY) ?? undefined; } catch { return undefined; } };
 const keepForce = (id: string) => { try { localStorage.setItem(FORCE_KEY, id); } catch { /* just not remembered */ } };
-
-/** A Sortie left half way on this device, if there is one (nothing when there is no such save). */
-const sortieSaved = (forceId: string) => { try { return !!localStorage.getItem(`sortieRun:${forceId}`); } catch { return false; } };
 
 /** One way to play: its name, a line on what it is, what it earns, how it stands, and the one button. */
 function Card({ icon, name, what, earns, status, due = 0, blocked, action, small }: {
@@ -94,11 +92,13 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
   const run = f && loadRun(f.id);
   const saved = {
     training: run ? `Saved at wave ${run.run.wave}` : undefined,
-    sortie: f && sortieSaved(f.id) ? 'Saved run' : undefined,
+    sortie: f && loadSortie(f.id) ? 'Saved run' : undefined,
     warpath: f && loadWarpath(f.id) ? 'Saved run' : undefined,
   };
   const own = (m: 'training' | 'sortie' | 'warpath', blocked?: string) => start(m, blocked, saved[m] ? 'Resume' : 'Play', !!saved[m] && !blocked);
   const practice = (m?: 'bastion' | 'muster') => (f && practiceWaiting(m, f.id) ? 'Practice game saved' : undefined);
+  // A patrol that has set out waits until it fights or turns back.
+  const sighted = !!f?.patrolSighting;
   const week = f ? offTableKey(c, localDate()) : '';
   // Comatose units can't play, so their XP isn't on offer.
   const units = f?.units.filter((u) => u.status === 'active') ?? [];
@@ -122,7 +122,13 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
           </label>
         )}
       </div>
-      {!f && <p className="panel empty">Games are played with a force. <a href={href.forces()}>Make or import one</a>.</p>}
+      {!f && (cloud.status === 'signed-out' ? (
+        <div className="panel empty">
+          <p>Sign in to join your group's campaign.</p>
+          <button className="primary" onClick={cloud.signIn}>Sign in with Google</button>
+          <p>Or <a href={href.forces()}>make or import a force</a> on this device.</p>
+        </div>
+      ) : <p className="panel empty">Games are played with a force. <a href={href.forces()}>Make or import one</a>.</p>)}
 
       <h2>At the table</h2>
       <div className="play-grid">
@@ -130,7 +136,8 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
           earns="XP, Requisition (RP) and sectors: the most of any way to play" status={state.battle && `In progress: ${state.battle.mission.name}`} due={waiting.length}
           action={<a className={`btn${state.battle || waiting.length ? ' primary' : ''}`} href={waiting.length && !state.battle ? href.pastBattles() : href.tracker()}>{state.battle ? 'Continue' : waiting.length ? 'Claim rewards' : 'Set up'}</a>} />
         <Card icon="g:radar-dish" name={GAME_NAMES.patrol} what={`Send up to ${SOLO_PATROL.points} pts against a random enemy, played on your own table. Turn back if it looks too strong.`}
-          earns={`XP and ${SOLO_PATROL.rp} RP for a fight${nexus ? ', and a Strategic Asset on a win' : ''}`} blocked={none ?? blocks.patrol} action={start('patrol', none ?? blocks.patrol, 'Send out')} />
+          earns={`XP and ${SOLO_PATROL.rp} RP for a fight${nexus ? ', and a Strategic Asset on a win' : ''}`} status={sighted ? 'Enemy sighted: fight or turn back' : undefined}
+          blocked={none ?? blocks.patrol} action={start('patrol', none ?? blocks.patrol, sighted ? 'Resume' : 'Send out', sighted && !(none ?? blocks.patrol))} />
         <Card icon="g:scroll-unfurled" name="Missions" what="Browse every mission and its map before game night."
           action={<a className="btn" href={href.missions()}>Browse</a>} />
       </div>

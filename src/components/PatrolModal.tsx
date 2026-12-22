@@ -7,7 +7,7 @@ import { go, href } from '../route';
 import { unitName } from '../rules/battle';
 import { battlePoints } from '../rules/engine';
 import { currentRound, unitsUsed } from '../rules/nexus';
-import { beforePatrol, patrolPays, startPatrol, turnBackPatrol, type PatrolSighting } from '../rules/patrol';
+import { beforePatrol, fightPatrol, patrolPays, startPatrol, turnBackPatrol, type PatrolSighting } from '../rules/patrol';
 import { rollAdvancedMission, type MissionDef } from '../rules/missions';
 import { patrolBattle } from '../rules/tracker';
 import { echoesBook, randomEchoes } from '../rules/echoForce';
@@ -17,12 +17,13 @@ import { rollPatrolEnemy } from '../rules/downtime';
 import { GameFrame, StartBar } from './GameFrame';
 import { GameRules } from './GameRules';
 import { ResultPage } from './ResultPage';
-import { Empty, confirmAction, toast } from './ui';
+import { Empty, confirmAction } from './ui';
 import { localDate } from '../model/date';
 
 /**
  * Send up to 500 pts of one force out on a Solo patrol. It meets a 400–700 pts enemy, and the player fights it or turns
- * back. The patrol is used up, and what it met saved, the moment it leaves: reopening shows the same enemy.
+ * back. The patrol is used up, and what it met saved, the moment it leaves: Back only closes, and reopening shows the same
+ * enemy.
  */
 export default function PatrolModal({ force, mission, onClose }: { force: Force; mission?: MissionDef; onClose: () => void }) {
   const { state, current, update, updateForce } = useStore();
@@ -33,6 +34,8 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
   // Its own units aren't Battle-Worn for this fight.
   const used = linked ? unitsUsed(beforePatrol(force, c), c) : [];
   const done = linked && force.nexus!.patrolRound === currentRound(c!);
+  // The patrol left in a round that has since ended, so its units aren't held for this one.
+  const later = linked && !!found && !done;
   // Whether turning back from the patrol that is out (or the next one sent) pays its XP.
   const pays = found ? !found.unpaid : patrolPays(force, linked ? c : undefined, localDate());
   const when = linked ? 'this round' : 'today';
@@ -55,27 +58,19 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
     if (!found) return;
     if (state.battle && !confirmAction('A battle is already in progress. Replace it with this patrol?')) return;
     update((s) => void (s.battle = patrolBattle(found.mission, uid(), nowIso(), beforePatrol(force, s.campaign), picked, s.settings, found.echoes, linked ? s.campaign : undefined)));
-    updateForce(force.id, (d) => void delete d.patrolSighting);
+    updateForce(force.id, (d) => fightPatrol(d, linked ? c : undefined));
     onClose();
     go(href.tracker());
   };
 
   const names = active.filter((u) => picked.includes(u.id)).map(unitName);
 
-  /** Turning back saves what it pays straight away, once; returns the line to show. */
+  /** Turning back saves what it pays straight away, once. */
   const turnBack = () => {
     const met = current().forces.find((x) => x.id === force.id)?.patrolSighting;
     if (!met) return;
-    let summary = '';
-    updateForce(force.id, (d) => void (summary = turnBackPatrol(d, localDate(), uid)));
+    updateForce(force.id, (d) => void turnBackPatrol(d, localDate(), uid));
     setBack({ names, from: met });
-    return summary;
-  };
-
-  // Leaving once the enemy is in sight is turning back.
-  const leave = () => {
-    if (found) toast(turnBack() ?? '');
-    onClose();
   };
 
   const theirs = (s: PatrolSighting) => s.echoes && (
@@ -93,7 +88,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
       </p>
       {done && <p className="warn-text">{force.name} already sent a patrol this round.</p>}
       {!pays && <p className="warn-text">Turning back pays no more XP {when}.</p>}
-      {used.length > 0 && <p className="muted small">Units that already fought this round can go again, Battle-Worn: -1 Quality and -1 Defense.</p>}
+      {used.length > 0 && <p className="muted small">Units that already fought this round can go again, Battle-Worn: -1 Quality and -1 Defense (not in a zone battle).</p>}
       {active.length === 0 && <Empty>No active units.</Empty>}
       <div className="mission-pick">
         {active.map((u) => {
@@ -119,7 +114,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
 
   const bar = found ? (
     <>
-      <button type="button" onClick={() => void turnBack()}>Turn back ({pays ? `+${SOLO_PATROL.declineXp} XP each` : 'no XP'})</button>
+      <button type="button" onClick={turnBack}>Turn back ({pays ? `+${SOLO_PATROL.declineXp} XP each` : 'no XP'})</button>
       <button type="button" className="primary start-main" onClick={fight}>Fight</button>
     </>
   ) : (
@@ -129,7 +124,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
   const result = back && (
     <ResultPage
       title="Turned back"
-      outcome={`Your patrol left a ${back.from.points} pts force of the ${ECHOES.name} alone.${linked ? ' These units have gone out for this round.' : ''}`}
+      outcome={`Your patrol left a ${back.from.points} pts force of the ${ECHOES.name} alone.${linked && done ? ' These units have gone out for this round.' : ''}`}
       rewards={back.from.unpaid ? [] : back.names.map((who) => ({ who, what: `+${SOLO_PATROL.declineXp} XP` }))}
       noRewards={`No XP: the patrol was already used ${when}.`}
       details={[{ title: 'What you met', body: <><p>Mission: {back.from.mission.name}</p>{theirs(back.from)}</> }]}
@@ -138,7 +133,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
   );
 
   return (
-    <GameFrame title="Solo patrol" tools={<GameRules game="patrol" />} onBack={leave} backTip={!found ? 'Leave' : pays ? 'Turns back, and saves the XP' : 'Turns back'} start={start} bar={bar} result={result}>
+    <GameFrame title="Solo patrol" tools={<GameRules game="patrol" />} onBack={onClose} start={start} bar={bar} result={result}>
       {found && (
         <>
           <p>
@@ -149,8 +144,8 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
           {theirs(found)}
           <p className="muted small">
             Fight: the battle opens on its own page, under Play. Record it when it's over.
-            {' '}Turn back: {pays ? `each unit gets +${SOLO_PATROL.declineXp} XP` : `no XP, as the patrol was already used ${when}`}{linked ? (pays ? ' and sits out the rest of this round' : '; they sit out the rest of this round') : ''}.
-            {' '}Leaving with Back also turns back.
+            {' '}Turn back: {pays ? `each unit gets +${SOLO_PATROL.declineXp} XP` : `no XP, as the patrol was already used ${when}`}{linked && !later ? (pays ? ' and sits out the rest of this round' : '; they sit out the rest of this round') : ''}.
+            {' '}Back keeps this enemy waiting for you.
           </p>
         </>
       )}

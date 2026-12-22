@@ -6,6 +6,7 @@ import type { Force } from '../model/types';
 import { NumberField, Panel, TextField, UsAbbr } from './ui';
 import { EditModeButton, EditModeNotice, TheirForceNotice, useEditMode, useTheirs } from './editMode';
 import { Icon } from './Icon';
+import { NotShown } from './ForceView';
 
 /** How many entries the force page shows before "See all". */
 export const LEDGER_RECENT = 5;
@@ -78,7 +79,7 @@ export default function LedgerPage({ forceId }: { forceId: string }) {
   const f = state.forces.find((x) => x.id === forceId);
   const { edit } = useEditMode(f);
   const theirs = useTheirs(f);
-  if (!f) return <div className="panel empty">Force not found. <a href={href.forces()}>Back to forces</a></div>;
+  if (!f) return <NotShown what="force" />;
   const t = forceTotals(f, state.settings);
   return (
     <>

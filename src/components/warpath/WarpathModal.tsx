@@ -7,7 +7,7 @@ import { useStore } from '../../model/store';
 import { useRunLog } from '../review/useRunLog';
 import { warpathLog } from '../../rules/runLog';
 import { useCloud } from '../../cloud/CloudSync';
-import { onceSaved } from '../../model/saveHealth';
+import { dropOnceSaved, newerRun, payWaiting, runPaid } from '../../model/runPay';
 import { bankOffTableXp, offTableKey } from '../../rules/downtime';
 import { awardFeats, featFaction } from '../../rules/feats';
 import { weekKey } from '../../rules/sortie';
@@ -52,7 +52,10 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
   const [mode, setMode] = useState<WarpathMode>('normal');
   const cloudRun = useWarpathCloud(force.id);
   const [local, setLocal] = useState(() => loadWarpath(force.id));
-  const saved = newerWarpath(local, cloudRun.saved);
+  // A run already paid out is not offered again, though its copies stay until the pay is saved.
+  const payKey = (r: WarpathRun) => `warpath:${force.id}:${r.seed}`;
+  const newest = newerWarpath(local, cloudRun.saved);
+  const saved = newest && !runPaid(payKey(newest.run)) ? newest : null;
   const [run, setRun] = useState<WarpathRun | null>(null);
   const [over, setOver] = useState<WarpathRun | null>(null);
   const [news, setNews] = useState<News | null>(null);
@@ -74,6 +77,10 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
   };
 
   const start = () => {
+    // The new run takes the old one's place, so it waits until what that one earned is saved.
+    if (payWaiting(`warpath:${force.id}:`) && !saveNow()) {
+      return toast("Not started: the last run's rewards could not be saved yet. Try again once saving works.", 'error');
+    }
     const r = newRun({ force, heroId, books: state.books, campaign: c, mode, date });
     setNews(null);
     setAuto(false);
@@ -98,12 +105,13 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
     paid.current.add(r.seed);
     r.banked = true;
     // The saved run goes only once what it earned is saved: a full browser must not lose both.
+    const ended = new Date().toISOString();
     const clear = () => {
-      const kept = loadWarpath(force.id)?.run;
-      if (kept && (kept.seed !== r.seed || kept.week !== r.week)) return; // a newer run by now
-      clearWarpath(force.id);
-      setLocal(null);
-      cloudRun.drop();
+      if (!newerRun(loadWarpath(force.id), r.seed, ended)) {
+        clearWarpath(force.id);
+        setLocal(null);
+      }
+      cloudRun.drop((s) => newerRun(s, r.seed, ended));
     };
     postLog((b) => warpathLog(r, force, b));
     if (r.auto) {
@@ -133,9 +141,7 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
       ];
       f.updatedAt = nowIso();
     });
-    const stored = saveNow();
-    if (stored) clear();
-    else onceSaved(clear);
+    const stored = dropOnceSaved(payKey(r), saveNow, clear);
     return { news: out, stored };
   };
 

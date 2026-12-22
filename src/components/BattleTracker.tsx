@@ -31,6 +31,7 @@ import { GameRules } from './GameRules';
 import { ResultPage } from './ResultPage';
 import { Modal, Panel, Stepper, TextArea, confirmAction, toast, toastUndo, umbraShards } from './ui';
 import { Icon } from './Icon';
+import { WarWord } from './WarWord';
 
 /** With a sector (from the War page), a new battle is set up to be fought over it. */
 export default function BattleTracker(p: { sectorId?: string; attacker?: string; forceId?: string; raid?: boolean; crisis?: boolean; night?: boolean; past?: boolean }) {
@@ -625,7 +626,7 @@ function Result({ b, set, onFinish, game, crisis }: { b: TrackedBattle; set: Set
         }>
         {b.practice && <p>This was a practice game, so there is nothing to record.</p>}
         {c && game && ('problem' in game
-          ? <p className="warn-text">{game.problem} Until then, saving won't touch the war map. The GM can still record it by hand in the GM controls on the War page.</p>
+          ? <p className="warn-text">{game.problem} Until then, saving won't touch the war map. The GM can still record it by hand in the GM controls on the <WarWord say="War page, war map">War page</WarWord>.</p>
           : <p><b>War map.</b> {factionName(c, game.event.attacker)} attacked {factionName(c, game.event.defender)}: {game.event.winner ? `${factionName(c, game.event.winner)} wins` : 'a draw'}. {sectorEffect(c, game.event) || "The sector doesn't change hands."}</p>)}
         {c && crisis && (
           <p><b>Nexus Crisis.</b>{' '}

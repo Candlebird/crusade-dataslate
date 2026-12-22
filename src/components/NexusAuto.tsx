@@ -88,7 +88,8 @@ function Auto({ c }: { c: Campaign }) {
       .finally(() => void (busy.current = false));
   }, [due, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The round ended on somebody else's device while this player's picks were saved but not locked in: use them now, once.
+  // The round ended on somebody else's device while this player's picks were saved but not locked in. That device uses
+  // them itself; this is the fallback for when it couldn't read them. `lateOrders` keeps them from being used twice.
   const late = synced && !due && current && current.campaignRound === R && inStep(current, c, R) && R > 1
     ? orders.filter((o) => o.email === cloud.email && !o.locked && o.round === current.round - 1) : [];
   const lateSig = late.length ? `${JSON.stringify(late)}|${c.updatedAt}|${state.forces.length}` : '';

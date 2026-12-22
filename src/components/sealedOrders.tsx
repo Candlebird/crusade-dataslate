@@ -13,6 +13,7 @@ import { pickOf, readOrder } from '../rules/orderMap';
 import { HOLD, countingOrders, digsIn, myDetachments, parsePick, playedDetachments, revealOrders, roundStart, withMark, type Declared, type OrderRound, type PlayerOrders } from '../rules/orders';
 import { overrunBlock } from '../rules/overrun';
 import { SIEGE, openSieges, siegeOf } from '../rules/sieges';
+import { WarWord } from './WarWord';
 import { standingEffects } from '../rules/standing';
 import { useZoneBattles } from './zoneSaves';
 import { confirmAction, toast } from './ui';
@@ -122,7 +123,9 @@ export function useMyOrders(c: Campaign) {
 export type MyOrders = ReturnType<typeof useMyOrders>;
 
 /** In words, what a detachment's order does. `kind`: the order being picked before it has a sector (the dropdowns). */
-export function OrderMeans({ c, f, pick, kind }: { c: Campaign; f: Force; pick: string; kind?: string }) {
+export function OrderMeans({ c, f, pick, kind, tapWords }: { c: Campaign; f: Force; pick: string; kind?: string;
+  /** Make the war words tappable: only where one order is shown, so a panel doesn't repeat them. */
+  tapWords?: boolean }) {
   const { state } = useStore();
   const zoneOn = useZoneBattles();
   const read = readOrder(c, f, pick);
@@ -149,7 +152,8 @@ export function OrderMeans({ c, f, pick, kind }: { c: Campaign; f: Force; pick: 
   const underdog = underdogXp(rating, supply);
   return (
     <><span className="tag red">Attack</span> Fights for {target.name}: a battle against {rating !== undefined ? `its ${rating} Supply AI garrison` : target.owner ? factionName(c, target.owner) : 'its AI garrison'}, at the table
-      {zoneOn ? ' or as a zone battle' : !overrunBlock(target, f, c) ? ' or as a quick battle' : ''}, once you lock in. Win and it moves in{target.type === 'empty' && !target.owner ? ', and the space is yours: a space station' : ''}.
+      {zoneOn ? <> or as a {tapWords ? <WarWord say="Zone battle">zone battle</WarWord> : 'zone battle'}</>
+        : !overrunBlock(target, f, c) ? <> or as a {tapWords ? <WarWord say="Quick battle">quick battle</WarWord> : 'quick battle'}</> : ''}, once you lock in. Win and it moves in{target.type === 'empty' && !target.owner ? ', and the space is yours: a space station' : ''}.
       {underdog > 0 && <> Outnumbered: each unit that fights gets +{underdog} XP on a win.</>}
       {!parsed.apart && factionForces(state.forces, f.nexus!.factionId).length > 1 && <> If another of your faction&apos;s detachments attacks it too, they muster: one army, and all move in on a win.</>}</>
   );

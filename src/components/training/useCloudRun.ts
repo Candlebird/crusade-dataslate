@@ -38,8 +38,8 @@ export interface CloudRunApi {
   push: (run: TrainingRun) => void;
   /** Write it a few seconds after the last move. */
   pushSoon: (run: TrainingRun) => void;
-  /** The run ended: drop the cloud copy. */
-  drop: () => void;
+  /** The run ended: drop the cloud copy, unless `keep` says it is another run by now. */
+  drop: (keep?: (saved: SavedRun) => boolean) => void;
   /** Has the open run moved on on another device since this one last wrote or picked it up? */
   movedOn: boolean;
 }
@@ -80,10 +80,12 @@ export function useCloudRun(forceId: string, slot: SaveSlot): CloudRunApi {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => push(run), SOON_MS);
     },
-    drop: () => {
+    drop: (keep) => {
       clearTimeout(timer.current);
-      since.current = null;
       update((d) => {
+        const there = cloudEntry(d.trainingRuns, forceId, slot);
+        if (there && keep?.(there.saved)) return;
+        since.current = null;
         const left = withoutCloudRun(d.trainingRuns, forceId, slot);
         if (left.length !== (d.trainingRuns?.length ?? 0)) d.trainingRuns = left;
       });

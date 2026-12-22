@@ -10,6 +10,7 @@ import { TagFilter, UnitTags } from './Tags';
 import { MARKS, traitMark } from './marks';
 import { Issues, Panel, Stepper, TextArea, TextField, confirmAction, toast } from './ui';
 import { Icon } from './Icon';
+import { NotShown } from './ForceView';
 import { useTheirs } from './editMode';
 import { useCloud } from '../cloud/CloudSync';
 import { capital } from '../cloud/names';
@@ -31,7 +32,7 @@ export default function ListPage({ forceId, listId }: { forceId: string; listId:
     return () => void (document.title = prev);
   }, [f?.name, l?.name]);
 
-  if (!f) return <div className="panel empty">Force not found. <a href={href.forces()}>Back to forces</a></div>;
+  if (!f) return <NotShown what="force" />;
   if (!l) return <div className="panel empty">List not found. <a href={href.force(f.id)}>Back to {f.name}</a></div>;
 
   const s = state.settings;

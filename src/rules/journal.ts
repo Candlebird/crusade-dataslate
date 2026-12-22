@@ -1,5 +1,6 @@
 import type { Campaign, CampaignFaction, CrossroadsJournal, Force, JournalMark, JournalOption, JournalRoll, Unit } from '../model/types';
 import { MAX_SCARS, SCAR_TABLE } from './data';
+import { unitName } from './battle';
 import { applyScar, hasRule, levelForXp, relicTierAllowed, ruleRating } from './engine';
 import { abilitiesOf, type Effect } from './abilities';
 import { visibleTo } from './fog';
@@ -505,13 +506,13 @@ export function payJournal(j: CrossroadsJournal, f: Force, date: string, newId: 
       continue;
     } else if (e.kind === 'xp') {
       u.xp += e.n;
-      bits.push(`${u.name} +${e.n} XP`);
+      bits.push(`${unitName(u)} +${e.n} XP`);
     } else if (e.kind === 'relic' && o.relic) {
       const relic = { ...o.relic };
-      bits.push(grantText(relic, u, grantRelic(f, u, relic)));
+      bits.push(grantText(relic, u, grantRelic(f, u, relic), unitName(u)));
     } else if (e.kind === 'scar' && o.scar) {
       const res = applyScar(u, o.scar);
-      bits.push(res === 'removed' ? `${u.name} is lost for good` : `${u.name} scarred: ${o.scar.name}`);
+      bits.push(res === 'removed' ? `${unitName(u)} is lost for good` : `${unitName(u)} scarred: ${o.scar.name}`);
     }
   }
   (f.nexus.journalsPaid ??= []).push(j.id);

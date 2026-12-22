@@ -12,7 +12,8 @@ export interface WarpathCloud {
   saved: SavedWarpath | null;
   adopt: (run: WarpathRun) => void;
   push: (run: WarpathRun) => void;
-  drop: () => void;
+  /** Drop the cloud copy, unless `keep` says it is another run by now. */
+  drop: (keep?: (saved: SavedWarpath) => boolean) => void;
   movedOn: boolean;
 }
 
@@ -45,9 +46,11 @@ export function useWarpathCloud(forceId: string): WarpathCloud {
       push(run);
     },
     push,
-    drop: () => {
-      since.current = null;
+    drop: (keep) => {
       update((d) => {
+        const there = d.warpathRuns?.find((r) => r.forceId === forceId);
+        if (there && keep?.(there.saved)) return;
+        since.current = null;
         if (d.warpathRuns?.some((r) => r.forceId === forceId)) d.warpathRuns = d.warpathRuns.filter((r) => r.forceId !== forceId);
       });
     },

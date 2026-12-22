@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Campaign } from './types';
 import { newForce, newUnit } from './factory';
 import { markUnitsUsed } from '../rules/nexus';
@@ -14,6 +14,17 @@ describe('downtimeBlocks', () => {
     expect(downtimeBlocks(f, undefined)).toEqual({ task: NO_FACTION });
     f.nexus = { factionId: 'A', permanentTables: [], tempTables: [], traitTokens: 0, pending: [] };
     expect(downtimeBlocks(f, campaign())).toEqual({});
+  });
+
+  it('keeps a sighted patrol and a saved Sortie open to resume', () => {
+    const f = newForce('Spears');
+    f.units = [newUnit({ id: 'a', status: 'comatose' })];
+    f.patrolSighting = {} as never;
+    vi.stubGlobal('localStorage', { getItem: (k: string) => (k === `sortieRun:${f.id}` ? JSON.stringify({ v: 1, run: { rng: 1, screen: 'map', party: [], map: [] } }) : null) });
+    const b = downtimeBlocks(f, undefined);
+    vi.unstubAllGlobals();
+    expect(b.patrol).toBeUndefined();
+    expect(b.sortie).toBeUndefined();
   });
 
   it('says why a Sortie needs three units and why an empty force can do nothing', () => {

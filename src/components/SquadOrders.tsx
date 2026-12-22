@@ -101,7 +101,7 @@ export function SquadDetail({ c, f, orders, choices, onOrder, onSector }: {
       {here && bands.length > 0 && <p className="small"><button className="link" onClick={() => { onSector(here); setTimeout(() => document.querySelector('.marauder-box')?.scrollIntoView({ block: 'nearest' })); }}><Icon name="g:hood" /> {bands.map((m) => m.name).join(' and ')} {bands.length > 1 ? 'bands are' : 'band is'} here: fight them</button></p>}
       {siege ? <p className="small">Besieging <b>{sectorOf(c, siege.sectorId)?.name}</b> until round {siege.until}. It attacks again this round and can&apos;t move. Play the battle at the table to end it.</p> : (
         <>
-          <p className="small"><OrderMeans c={c} f={f} pick={picked} /></p>
+          <p className="small"><OrderMeans c={c} f={f} pick={picked} tapWords /></p>
           <OrderMarks c={c} f={f} pick={picked} onPick={(p) => orders.pick(f.id, p)} />
           <div className="row">
             <button className={picked === HOLD ? 'on' : ''} onClick={() => onOrder(HOLD)}><Icon name="g:shield" /> Hold here</button>

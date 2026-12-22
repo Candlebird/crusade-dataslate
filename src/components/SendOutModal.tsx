@@ -101,7 +101,7 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
       : null;
 
   const busyNames = job === 'expedition' ? '' : picked.slice(0, seats).map(unitName).join(' and ');
-  const warning = busyNames && `${busyNames} can't take another job for the rest of round ${currentRound(c)}, and fight${picked.length > 1 ? '' : 's'} Battle-Worn (-1 Quality and -1 Defense).`;
+  const warning = busyNames && `${busyNames} can't take another job for the rest of round ${currentRound(c)}, and fight${picked.length > 1 ? '' : 's'} Battle-Worn (-1 Quality and -1 Defense) in a table or quick battle.`;
 
   const start = () => {
     if (problem) return;
@@ -142,7 +142,7 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
     return (
       <Modal title="Send units out" onClose={onClose} footer={<button className="primary" onClick={onClose}>Done</button>}>
         <p className="small panel"><b>Recorded on {force.name}:</b> {done}</p>
-        <p className="muted small">The unit{job === 'mentor' ? 's are' : ' is'} busy until the round ends, and Battle-Worn (-1 Quality and -1 Defense) in any battle.</p>
+        <p className="muted small">The unit{job === 'mentor' ? 's are' : ' is'} busy until the round ends, and Battle-Worn (-1 Quality and -1 Defense) in a table or quick battle.</p>
       </Modal>
     );
   }

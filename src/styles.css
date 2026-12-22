@@ -1875,6 +1875,8 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .sk-seg > button.on { border-color: #ffe08a; color: #ffe08a; }
 .sk-aim { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
 .sk-aim button { padding: 2px 7px; }
+.log-undo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.log-undo p { margin: 0; }
 .sk-pick { max-height: 40vh; overflow-y: auto; margin: 0.25rem 0 0.5rem; }
 .sk-pick .bad, p.bad { color: #ff9d92; }
 .sk-due { background: rgba(255, 224, 138, 0.06); }
@@ -2044,7 +2046,7 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .start-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; min-width: 0; margin-right: auto; }
 .start-main { justify-content: center; min-width: 9rem; min-height: 2.75rem; font-size: 1.1rem; }
 /* One scrollbar only: lists that scroll by themselves elsewhere run their full length in here. */
-.game-scroll :is(.pick-list, .history, .mission-pick, .sortie-pick, .sortie-log, .auto-log) { max-height: none; overflow: visible; }
+.game-scroll :is(.pick-list, .history, .mission-pick, .sk-pick, .sortie-pick, .sortie-log, .auto-log) { max-height: none; overflow: visible; }
 @media (max-width: 860px), (max-height: 560px) {
   .game-back { padding: 0; }
   .game-frame { border: 0; border-radius: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
@@ -2293,8 +2295,8 @@ body:has(.game-bar) .toasts { bottom: calc(4.75rem + var(--bar)); }
 }
 /* === A: War === */
 .hidden-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-button.link { display: inline; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--gold); font: inherit; letter-spacing: 0; text-transform: none; text-align: left; }
-button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+button.link { display: inline; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font: inherit; letter-spacing: 0; text-transform: none; text-align: left; text-decoration: underline; }
+button.link:hover:not(:disabled) { background: none; text-decoration-thickness: 2px; }
 .war-pages { max-width: 100%; margin-bottom: 1rem; overflow-x: auto; }
 .war-pages button { flex: none; }
 .war-battles, .band-fight { margin-bottom: 0.75rem; }

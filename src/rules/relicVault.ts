@@ -58,5 +58,5 @@ export function grantRelic(f: Force, u: Unit | undefined, r: Relic): 'unit' | 'v
 }
 
 /** The summary words for a granted relic. */
-export const grantText = (r: Relic, u: Unit | undefined, where: 'unit' | 'vault', name = u?.name) =>
+export const grantText = (r: Relic, u: Unit | undefined, where: 'unit' | 'vault', name = u && (u.name || u.unitType || 'Unnamed unit')) =>
   where === 'unit' ? `${r.name} to ${name}` : `${r.name} to the relic vault${u ? ` (${name} has no room for it)` : ''}`;

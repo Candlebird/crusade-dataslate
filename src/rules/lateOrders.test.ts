@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newForce } from '../model/factory';
 import type { Campaign, Force } from '../model/types';
-import { applyLateOrders, closeRevealedOrders, lateOrdersFor } from './lateOrders';
+import { applyLateOrders, closeRevealedOrders, lateOrdersFor, pooledOrders } from './lateOrders';
 import { positionOf } from './movement';
 import { emptyNexus } from './nexus';
 
@@ -87,5 +87,12 @@ describe('orders saved but not locked in when the round ends', () => {
     closeRevealedOrders(c, orders, 2);
     expect(applyLateOrders(c, orders, 2, [f])).toEqual([]);
     expect(lateOrdersFor(c)).toEqual([]);
+  });
+});
+
+describe('putting a round\'s orders together', () => {
+  it('keeps one per player, from the first list to have it, and only that round\'s', () => {
+    const o = (email: string, round: number, pick = 'p1') => ({ email, round, picks: { f: pick } });
+    expect(pooledOrders(2, [o('a@x', 2), o('b@x', 1)], [o('a@x', 2, 'p2'), o('b@x', 2)], [o('c@x', 3)])).toEqual([o('a@x', 2), o('b@x', 2)]);
   });
 });

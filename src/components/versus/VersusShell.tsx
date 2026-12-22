@@ -41,6 +41,8 @@ export interface ShellProps<O, S> {
   claim?: ReactNode;
   /** Said when the game ended off the field (a resignation or a claim). */
   ended?: string;
+  /** Who that left as the winner. */
+  endedAs?: Side | 'draw';
   onClose: () => void;
   /** What the top bar shows for this mode (after the names). */
   top: (s: S) => ReactNode;
@@ -214,6 +216,8 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   };
 
   const result = over ? (over === 'draw' ? 'A draw.' : `${names[over]}${mine.length === 1 && mine[0] === over ? ' (you)' : ''} won.`) : null;
+  // A game ended on the field or off it gets the same result card.
+  const end = over ?? p.endedAs;
   const shown = live ? live.s : settled;
   const summary = !live && p.summary?.(settled);
 
@@ -269,8 +273,8 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
           </>
         )}
       </div>
-      {over && !live && full <= seen.current && !seeField && (
-        <DuelResult game={MODE_NAMES[match.mode]} over={over} mine={mine} names={names} how={result!} last={summary || undefined} onClose={p.onClose}
+      {end && !live && full <= seen.current && !seeField && (
+        <DuelResult game={MODE_NAMES[match.mode]} over={end} mine={mine} names={names} how={result ?? p.ended ?? ''} last={summary || undefined} onClose={p.onClose}
           onSeeField={() => setSeeField(true)}
           onWatch={full > 0 ? () => setLive(replayWith(rules, match, true) as { s: S; run: RoundRun }) : undefined} />
       )}

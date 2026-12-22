@@ -5,6 +5,7 @@ import { expeditionsLeft } from '../rules/downtime';
 import { freeUnits } from '../rules/tasks';
 import { canTrain } from '../rules/training/recipes';
 import { canSortie } from '../rules/sortie';
+import { loadSortie } from '../rules/sortieSave';
 
 export type DowntimeMode = 'expedition' | 'task' | 'patrol' | 'training' | 'sortie';
 
@@ -36,6 +37,9 @@ export function downtimeBlocks(f: Force, c: Campaign | undefined, forces: Force[
   } else out.task = NO_FACTION;
   // A saved Expedition can always be resumed, whatever else has happened since it set out.
   if (c && f.nexus?.run) delete out.expedition;
+  // The same for a Sortie left half way on this device, and a patrol with an enemy sighted.
+  if (out.sortie && loadSortie(f.id)) delete out.sortie;
+  if (f.patrolSighting) delete out.patrol;
   for (const k of Object.keys(out) as DowntimeMode[]) if (!out[k]) delete out[k];
   return out;
 }

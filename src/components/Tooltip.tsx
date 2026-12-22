@@ -8,6 +8,8 @@ import { placeTip, type TipPlace } from './tooltipPlace';
  *
  * Plain text: put `data-tip="..."` on any element (HTML or SVG). One delegated listener in the provider reads it, so a
  * `title="..."` becomes `data-tip="..."`. `data-tip-place="below"` prefers below the anchor (default above).
+ * `data-tip-touch="off"` keeps a tap from opening it, for a button whose text shows on the page once tapped: give it
+ * `aria-description` too.
  * An icon-only control still needs its accessible name: give it `aria-label` too.
  * Rich content: wrap one element in `<Tip content={<Stats />} place="below">`.
  */
@@ -49,7 +51,7 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
     const down = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') return;
       const a = anchorOf(e.target);
-      show(a && a !== openRef.current?.anchor ? a : null, true);
+      show(a && a !== openRef.current?.anchor && a.getAttribute('data-tip-touch') !== 'off' ? a : null, true);
     };
     const focusIn = (e: FocusEvent) => {
       const t = e.target;

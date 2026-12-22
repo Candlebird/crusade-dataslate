@@ -78,6 +78,9 @@ export default function UmbraForm({ force, buyKey: sel, onBack, foot }: { force:
     if (item.key === 'revive' && !units.length) return 'No unit is comatose.';
     if (NEEDS_UNIT.has(item.key) && !unit) return 'Choose a unit.';
     if ((item.key === 'manipulation' || item.key === 'relic' || item.key === 'evolution') && !choice) return 'Make a choice.';
+    // Another player may have taken the relic since it was picked.
+    const taken = item.key === 'relic' ? relicTaken(held, choice) : undefined;
+    if (taken) return `${choice} is taken. ${taken}.`;
     const noRoom = item.key === 'relic' && unit ? carryProblem(unit, { tier }) : undefined;
     if (noRoom) return noRoom;
     if (item.key === 'expansion' && c && fid && !sectorChoices.length) return 'No unguarded, unheld sector borders your territory or lies in a Warp Gate’s reach.';
@@ -153,15 +156,22 @@ export default function UmbraForm({ force, buyKey: sel, onBack, foot }: { force:
         break;
     }
 
+    let gone = false;
     update((d) => {
       const f = d.forces.find((x) => x.id === force.id);
       if (!f) return;
+      // Checked once more against what is there at the moment of buying.
+      if (item.key === 'relic' && relicTaken(relicHolders(d.forces, d.campaign), choice)) {
+        gone = true;
+        return;
+      }
       f.umbraShards -= cost;
       f.ledger.push({ id: uid(), date: today, label, rp: rpDelta, supply: 0, us: -cost });
       mutate?.(f, f.units.find((u) => u.id === unitId));
       f.updatedAt = new Date().toISOString();
       if (sectorFn && d.campaign) sectorFn(d.campaign);
     });
+    if (gone) return toast(`${choice} was just taken. Nothing was spent.`);
     setResult(outcome);
     // A clean form, so what is wrong with buying the same thing again doesn't read as this buy failing.
     setUnitId('');

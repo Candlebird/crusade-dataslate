@@ -12,6 +12,7 @@ import { factionName } from '../rules/nexus';
 import { href } from '../route';
 import { Empty, Modal, Panel, Stepper, confirmAction, toast, toastUndo } from './ui';
 import { localDate } from '../model/date';
+import { GameRules } from './GameRules';
 import { Icon } from './Icon';
 
 type SetC = (fn: (c: Campaign) => void) => void;
@@ -76,6 +77,7 @@ export default function DuelsPanel({ c, setC, me, gm }: { c: Campaign; setC: Set
         on <a href={href.tracker()}>Battle</a> for XP and rewards, then record the result here.
         The loser's stakes go to the winner. A draw moves nothing.
       </p>
+      <div><GameRules game="duels" /></div>
       {canChallenge && <Challenge c={c} setC={setC} me={me} gm={gm} own={own} gold={!waiting} />}
       {!duels.length && c.factions.length >= 2 && (
         <Empty>No duels yet.{canChallenge ? ' Pick a faction above, then set the wagers.' : ''}</Empty>

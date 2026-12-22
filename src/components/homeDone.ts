@@ -1,0 +1,28 @@
+import type { Campaign, Force } from '../model/types';
+import { assetsOf, roundStartDate } from '../rules/rounds';
+import { factionClaimedRound } from '../rules/detachments';
+import { currentRound } from '../rules/nexus';
+
+/**
+ * The finished jobs "This week" ticks: only what the saved data shows was done this round. Level-ups are left out,
+ * as an upgrade keeps no date or round.
+ */
+export function weekTicks(c: Campaign, forces: Force[], me: string, email: string | null | undefined): string[] {
+  const out: string[] = [];
+  const round = currentRound(c);
+  // Claiming the last ended round can only have happened since it ended.
+  const ended = c.rounds?.[c.rounds.length - 1]?.round;
+  if (ended !== undefined && (factionClaimedRound(forces, me) ?? 0) >= ended) out.push('Round income claimed.');
+  const assets = assetsOf(c, me);
+  if (assets.spent.length && !assets.left) out.push('Your Strategic Assets are spent.');
+  const start = roundStartDate(c);
+  if (c.journals?.some((j) => j.factionId === me && j.picked != null && (j.round === round || (!!j.pickedOn && !!start && j.pickedOn > start))))
+    out.push('Your journal choice is made.');
+  // Only a force's latest report keeps the round it was collected in, so an earlier one this round goes unticked.
+  for (const f of forces) {
+    if (email ? f.owner !== email : !!f.owner) continue;
+    const r = f.battleLog?.[f.battleLog.length - 1];
+    if (r?.battleId && r.undo?.round === round) out.push(`Battle rewards collected: ${f.name} vs ${r.opponent}.`);
+  }
+  return out;
+}

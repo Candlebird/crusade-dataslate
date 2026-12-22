@@ -180,6 +180,21 @@ export async function fetchOrders(revealed: boolean): Promise<PlayerOrders[]> {
   return snap.docs.map((d) => toOrders(d.id, d.data()));
 }
 
+/**
+ * The picks saved but never locked in for a round that is over (the rules show them only then). `declared` says who
+ * saved some, and each is read by itself: a query couldn't be sure to satisfy the rules, and one that can't be read
+ * mustn't lose the rest.
+ */
+export async function fetchPastOrders(ordersRound: number): Promise<PlayerOrders[]> {
+  const declared = await getDocs(collection(db, 'declared'));
+  const ids = declared.docs.filter((d) => Number(d.data().round ?? 0) === ordersRound && d.data().locked !== true).map((d) => d.id);
+  const got = await Promise.all(ids.map((id) => getDoc(doc(db, 'orders', id)).then(
+    (snap) => (snap.exists() ? toOrders(snap.id, snap.data()) : undefined),
+    (err) => { console.error("A player's saved orders couldn't be read:", err); return undefined; },
+  )));
+  return got.filter((o): o is PlayerOrders => o?.round === ordersRound);
+}
+
 export function watchDeclared(cb: (d: Declared[]) => void, onError: (err: Error) => void): () => void {
   return onSnapshot(
     collection(db, 'declared'),

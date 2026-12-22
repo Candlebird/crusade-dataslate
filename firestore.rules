@@ -86,8 +86,9 @@ service cloud.firestore {
     }
 
     // Nexus Wars sealed orders. Each player sees only their own orders, which they can change, until they lock them in:
-    // locked orders are final and everyone can read them. Everyone sees who has declared and locked in. Any player's
-    // device opens the next orders when the campaign round moves on (the round ends on its own each week); the GM can
+    // locked orders are final and everyone can read them. Once a round is over nothing about it is secret, so picks never
+    // locked in can be read too: whichever device ends the round uses them. Everyone sees who has declared and locked in.
+    // Any player's device opens the next orders when the campaign round moves on (the round ends on its own each week); the GM can
     // also reveal everyone's at once, which closes them.
     function round() { return get(/databases/$(database)/documents/orderRound/current).data; }
     function sealing() { return exists(/databases/$(database)/documents/orderRound/current) && round().revealed == false && request.resource.data.round == round().round; }
@@ -104,7 +105,7 @@ service cloud.firestore {
     // The GM can also correct anyone's orders for the current round (after the reveal, say), or unlock them.
     function gmFixing() { return gm() && exists(/databases/$(database)/documents/orderRound/current) && request.resource.data.round == round().round; }
     match /orders/{id} {
-      allow read: if own(id) || (player() && (resource.data.locked == true || round().revealed == true));
+      allow read: if own(id) || (player() && (resource.data.locked == true || round().revealed == true || resource.data.round < round().round));
       allow create, update: if (own(id) && player() && sealing() && unlocked()) || gmFixing();
     }
     match /declared/{id} {
