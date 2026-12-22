@@ -89,7 +89,7 @@ export default function TechTreePanel({ c, setC, faction }: { c: Campaign; setC:
                       )}
                       {(st === 'open' || archive) && (
                         <div className="row tech-actions">
-                          {st === 'open' && <button className="primary" disabled={!!why} data-tip={why} onClick={() => go(b, 'research')}>Research</button>}
+                          {st === 'open' && <button disabled={!!why} data-tip={why} onClick={() => go(b, 'research')}>Research</button>}
                           {st === 'open' && (f.blueprints ?? 0) > 0 && <button disabled={!!whyBp} data-tip={whyBp ?? 'Spend a Blueprint'} onClick={() => go(b, 'blueprint')}>Blueprint</button>}
                           {archive && <button data-tip="Spend an Archive unlock: ignores requirements" onClick={() => go(b, 'archive')}>Archive</button>}
                         </div>

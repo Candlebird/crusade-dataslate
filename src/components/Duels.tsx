@@ -64,6 +64,8 @@ export default function DuelsPanel({ c, setC, me, gm }: { c: Campaign; setC: Set
   const canUndo = (d: NexusDuel) => (gm || !!roleOf(d, me)) && !undoBlocker(c, d, state.forces, mayChange);
 
   const canChallenge = gm || !!me;
+  // One gold button for the section: the first duel waiting on your agreement, else the challenge.
+  const waiting = open.find((d) => { const r = roleOf(d, me); return r && !d[r].agreed && !!d[r].forceId; })?.id;
   return (
     <Panel id="campaign.duels" title="Nexus Duels" lead={open.length > 0 && (
       <span className="muted small">{open.length} duel{open.length === 1 ? '' : 's'} being arranged.</span>
@@ -74,11 +76,11 @@ export default function DuelsPanel({ c, setC, me, gm }: { c: Campaign; setC: Set
         on <a href={href.tracker()}>Battle</a> for XP and rewards, then record the result here.
         The loser's stakes go to the winner. A draw moves nothing.
       </p>
-      {canChallenge && <Challenge c={c} setC={setC} me={me} gm={gm} own={own} />}
+      {canChallenge && <Challenge c={c} setC={setC} me={me} gm={gm} own={own} gold={!waiting} />}
       {!duels.length && c.factions.length >= 2 && (
         <Empty>No duels yet.{canChallenge ? ' Pick a faction above, then set the wagers.' : ''}</Empty>
       )}
-      {open.map((d) => <DuelCard key={d.id} c={c} setC={setC} d={d} me={me} gm={gm} onRecorded={recorded} />)}
+      {open.map((d) => <DuelCard key={d.id} c={c} setC={setC} d={d} me={me} gm={gm} gold={d.id === waiting} onRecorded={recorded} />)}
       {settled.length > 0 && (
         <>
           <h3 style={{ marginTop: '0.9rem' }}>Recent duels</h3>
@@ -97,7 +99,7 @@ const forcesOf = (forces: Force[], factionId: string) => forces.filter((f) => f.
  * Challenge another faction. Any faction but your own can be challenged, whether or not its forces are in this
  * browser; you pick your own force, and the other side picks theirs when it sets its wager, if it isn't known here.
  */
-function Challenge({ c, setC, me, gm, own }: { c: Campaign; setC: SetC; me?: string; gm?: boolean; own: Force[] }) {
+function Challenge({ c, setC, me, gm, own, gold }: { c: Campaign; setC: SetC; me?: string; gm?: boolean; own: Force[]; gold: boolean }) {
   const { state } = useStore();
   const [from, setFrom] = useState(me ?? '');
   const [picked, setTo] = useState('');
@@ -145,13 +147,13 @@ function Challenge({ c, setC, me, gm, own }: { c: Campaign; setC: SetC; me?: str
           {theirsToPick.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
       )}
-      <button className="primary" disabled={!fromFaction || !to || !a} onClick={send}
+      <button className={gold ? 'primary' : undefined} disabled={!fromFaction || !to || !a} onClick={send}
         data-tip={!fromFaction ? 'Pick the challenger first' : !a ? `${factionName(c, fromFaction)} has no force linked here` : !to ? 'Pick who to challenge' : undefined}><Icon name="g:crossed-swords" /> Request a duel</button>
     </div>
   );
 }
 
-function DuelCard({ c, setC, d, me, gm, onRecorded }: { c: Campaign; setC: SetC; d: NexusDuel; me?: string; gm?: boolean; onRecorded: (id: string) => void }) {
+function DuelCard({ c, setC, d, me, gm, gold, onRecorded }: { c: Campaign; setC: SetC; d: NexusDuel; me?: string; gm?: boolean; gold: boolean; onRecorded: (id: string) => void }) {
   const { state } = useStore();
   const [editing, setEditing] = useState(false);
   const mine = roleOf(d, me);
@@ -199,7 +201,7 @@ function DuelCard({ c, setC, d, me, gm, onRecorded }: { c: Campaign; setC: SetC;
               <div>Puts up: {wagerText(s.wager)}</div>
               {(mine === r || (gm && !mine)) && (s.agreed
                 ? <button className="small" onClick={() => agree(s, false)}>Take back agreement</button>
-                : <button className="primary small" disabled={!s.forceId} data-tip={s.forceId ? undefined : 'Pick a force first in Change wagers'} onClick={() => agree(s, true)}>{mine ? 'Agree' : `Agree for ${sideName(s)}`}</button>)}
+                : <button className={gold ? 'primary small' : 'small'} disabled={!s.forceId} data-tip={s.forceId ? undefined : 'Pick a force first in Change wagers'} onClick={() => agree(s, true)}>{mine ? 'Agree' : `Agree for ${sideName(s)}`}</button>)}
               {issues.length > 0 && <ul className="issues">{issues.map((i) => <li key={i} className="warn">{i} If it loses, it pays what it has.</li>)}</ul>}
             </div>
           );
@@ -211,8 +213,8 @@ function DuelCard({ c, setC, d, me, gm, onRecorded }: { c: Campaign; setC: SetC;
           {ready && (
             <>
               <span className="muted small">Result:</span>
-              <button className="primary" onClick={() => record(d.challenger.factionId)}>{sideName(d.challenger)} won</button>
-              <button className="primary" onClick={() => record(d.challenged.factionId)}>{sideName(d.challenged)} won</button>
+              <button onClick={() => record(d.challenger.factionId)}>{sideName(d.challenger)} won</button>
+              <button onClick={() => record(d.challenged.factionId)}>{sideName(d.challenged)} won</button>
               <button onClick={() => record('')}>Draw</button>
             </>
           )}
@@ -322,7 +324,7 @@ function Settled({ c, d, own, onUndo }: { c: Campaign; d: NexusDuel; own: Force[
           <select style={{ maxWidth: '100%' }} value={unitId || carriers[0]?.id || ''} onChange={(e) => setUnitId(e.target.value)} aria-label="Relic carrier">
             {carriers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
-          <button className="primary small" disabled={!carriers.length} onClick={collect}>Collect winnings</button>
+          <button className="small" disabled={!carriers.length} onClick={collect}>Collect winnings</button>
         </span>
       )}
     </li>
