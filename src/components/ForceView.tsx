@@ -569,7 +569,7 @@ function NexusPanel({ f, onShop }: { f: Force; onShop: () => void }) {
               const zero = detachment && f.startingSupply !== NEXUS_DETACHMENTS.startingSupply;
               if (zero && !confirmAction(`${factionName(c, id)} already has a force, so ${f.name} becomes a detachment. Its Starting Supply drops from ${f.startingSupply} to ${NEXUS_DETACHMENTS.startingSupply}; reorganise detachments to give it Supply, shards and units. Link it?`)) return;
               // Unlinking throws the war record away, so say what goes.
-              if (!id && n && !confirmAction(`Take ${f.name} out of ${faction ? `${faction.name}'s` : 'its faction\'s'} war? It loses its faction link, trait tokens, bonuses waiting for the next match, unlocked Nexus tables${n.run ? ', the Expedition under way' : ''} and its record of this round's jobs and claimed income. Linking it again starts from nothing.`)) return;
+              if (!id && n && !confirmAction(`Take ${f.name} out of ${faction ? `${faction.name}'s` : 'its faction\'s'} war? It loses its faction link, trait tokens, bonuses waiting for the next match, unlocked Nexus tables${n.run ? ', the Expedition under way' : ''} and its record of this round's jobs and claimed income.${n.forged?.length ? ` The ${n.forged.length === 1 ? `${n.forged[0]} relic` : `${n.forged.length} relics (${n.forged.join(', ')})`} forged and not yet taken from the shop ${n.forged.length === 1 ? 'is' : 'are'} lost too.` : ''} Linking it again starts from nothing.`)) return;
               set((d) => {
                 if (!id) d.nexus = undefined;
                 else if (d.nexus) d.nexus.factionId = id;
