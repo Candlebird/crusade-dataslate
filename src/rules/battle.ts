@@ -55,6 +55,8 @@ export interface BattleInput {
   result: BattleResult;
   vsAi: boolean;
   agendas: string[];
+  /** How each agenda went at the table, from the battle tracker: a tally and whether it was done. */
+  agendaTally?: { name: string; count: number; done: boolean }[];
   myBp: number;
   oppBp: number;
   notes: string;

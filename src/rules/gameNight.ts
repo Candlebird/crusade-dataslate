@@ -89,7 +89,7 @@ export function planNight(c: Campaign, forces: Force[], attacks: Attack[], comin
     if (aiDefended(s)) {
       const garrison = a.raid ? points : ratingFor(s, a.factionId, c) ?? points;
       if (!a.raid && Math.max(garrison, points) >= MUSTER.lopsided * Math.min(garrison, points))
-        notes.push(`Lopsided: ${points} against a ${garrison} garrison. Settle it off the table (overrun or zone battle) and keep the table for a close fight`);
+        notes.push(`Lopsided: ${points} against a ${garrison} garrison. Settle it off the table (quick battle or zone battle) and keep the table for a close fight`);
       tables.push({ ...base, kind: s.guardian ? 'guardian' : 'ai', factions: [a.factionId], points: garrison,
         foe: s.guardian ? `${s.guardian.name} (guardian)` : s.owner ? ECHOES.name : "The sector's defenders" });
       continue;

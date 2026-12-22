@@ -1053,6 +1053,8 @@ export interface AssetUse {
   date: string;
   /** The detachment it was spent on (Forced March). */
   forceId?: string;
+  /** The tracked battle it was used in: the round's other battles don't get it. */
+  battleId?: string;
 }
 
 export interface RuleText {

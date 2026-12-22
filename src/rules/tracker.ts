@@ -2,13 +2,17 @@ import type { ArmyList, BattleResult, Campaign, CampaignEvent, Force, Settings, 
 import { battlePoints } from './engine';
 import { listUnits } from './lists';
 import { emptyUnitBattle, unitName, type BattleInput } from './battle';
-import { NEXUS_CRISIS, activeEvent, unitsUsed, benefitOf, ECHOES, factionName, lordById, ORGANIZED_STRIKE, ownedSectors } from './nexus';
+import { NEXUS_CRISIS, NEXUS_REINFORCE_BONUS, activeEvent, unitsUsed, benefitOf, ECHOES, factionName, lordById, ORGANIZED_STRIKE, ownedSectors } from './nexus';
 import type { MissionDef, MissionRule, ObjectiveRoll } from './missions';
 import { aiStyleFor, type AiStyle } from './aiTrees';
 import { aiDefended, modifierOf, ratingFor } from './difficulty';
 import { supplyLimit } from './detachments';
 import { raidShards, underdogXp } from './fieldCap';
-import { isReinforced } from './production';
+import { hasBuilding, isReinforced } from './production';
+import { BUILDINGS, MANIPULATION_PREFIX, STRATEGIC_ASSETS } from './nexusData';
+import { hexDistance, isPlaced } from './hexmap';
+import { currentRound } from './nexus';
+import type { NightTable } from './gameNight';
 import type { ZoneMode } from './zone/rewards';
 
 // The battle tracker: one game in progress, scored from the mission it was started with.
@@ -54,6 +58,8 @@ export interface TrackerUnit {
   aiStyle?: AiStyle;
   /** Battle-Worn: it already fought this round (a Solo patrol, an Expedition or a task), so it fights at -1 Quality and -1 Defense. */
   worn?: boolean;
+  /** Held in reserve (a Strategic Asset) gave it Ambush for this battle. */
+  ambush?: boolean;
 }
 
 export interface TrackerAgenda {
@@ -80,6 +86,10 @@ export interface TrackerSide {
   units: TrackerUnit[];
   /** A generated army's full units (no crusade force to look them up in), for its printable sheet. */
   roster?: Unit[];
+  /** Names of the force's comatose units: they stay home. */
+  away?: string[];
+  /** Strategic Assets its faction spent on this round's Battle (addExtras). */
+  assets?: { id: string; key: string; used: boolean }[];
 }
 
 export interface TrackedBattle {
@@ -110,6 +120,12 @@ export interface TrackedBattle {
   /** OPR Advanced deployment style, if one was picked or rolled. */
   deploymentStyle?: string;
   notes: string;
+  /** What the game night plan said about this table. Shown during the battle, left out of the report. */
+  brief?: string[];
+  /** Army size agreed for the table, in points. */
+  points?: number;
+  /** Started without any force on purpose: nothing to record at the end. */
+  practice?: boolean;
   ended: boolean;
   /** Settled by auto-battle instead of being played: who won, and the points of enemy each team destroyed. */
   auto?: { winner: TeamKey | 'draw'; dealt: Partial<Record<TeamKey, number>>;
@@ -151,15 +167,15 @@ function cleanTeams(b: TrackedBattle) {
   if (b.attacker && !live.has(b.attacker)) b.attacker = undefined;
 }
 
-/** The teams in play, in A, B, C order. */
 /** The side's points: every unit it started with. */
 export const sidePoints = (side: TrackerSide) => side.units.reduce((n, u) => n + (u.points ?? 0), 0);
 
 /** Load a generated army (no crusade force) into a side. */
 export function loadUnits(side: TrackerSide, name: string, units: Unit[]) {
-  Object.assign(side, { name, forceId: undefined, listId: undefined, units: units.map(trackerUnit), roster: structuredClone(units), bp: 0, manipulations: [] });
+  Object.assign(side, { name, forceId: undefined, listId: undefined, units: units.map(trackerUnit), roster: structuredClone(units), bp: 0, manipulations: [], away: undefined, assets: undefined });
 }
 
+/** The teams in play, in A, B, C order. */
 export const teamsOf = (b: TrackedBattle): TeamKey[] => TEAMS.filter((t) => b.sides.some((x) => x.team === t));
 export const membersOf = (b: TrackedBattle, t: TeamKey) => b.sides.filter((x) => x.team === t);
 export const teamName = (b: TrackedBattle, t: TeamKey) => membersOf(b, t).map((x) => x.name).join(' & ') || `Team ${t}`;
@@ -206,10 +222,13 @@ const wornUnit = (worn: Set<string>) => (u: Unit): TrackerUnit => ({ ...trackerU
 
 /**
  * Fill a side from a force (and one of its lists, or every active unit). Only comatose units stay home: with the
- * campaign, units that already fought this round come Battle-Worn.
+ * campaign, units that already fought this round come Battle-Worn. `only`: the units ticked as brought.
  */
-export function loadForce(side: TrackerSide, f: Force, list: ArmyList | undefined, s: Settings, c?: Campaign) {
-  const units = (list ? listUnits(f, list) : f.units).filter((u) => u.status === 'active');
+export function loadForce(side: TrackerSide, f: Force, list: ArmyList | undefined, s: Settings, c?: Campaign, only?: string[]) {
+  const all = list ? listUnits(f, list) : f.units;
+  const units = all.filter((u) => u.status === 'active' && (!only || only.includes(u.id)));
+  side.away = all.filter((u) => u.status === 'comatose').map(unitName);
+  side.assets = undefined;
   side.name = f.name;
   side.forceId = f.id;
   side.listId = list?.id;
@@ -217,6 +236,19 @@ export function loadForce(side: TrackerSide, f: Force, list: ArmyList | undefine
   side.units = units.map(wornUnit(new Set(unitsUsed(f, c))));
   side.bp = units.reduce((n, u) => n + battlePoints(u, s), 0);
   side.manipulations = (f.nexus?.pending ?? []).map((text) => ({ text, used: false }));
+}
+
+/** The units to tick for a force: those it brought last time, else its latest list, else as many as fit the points. */
+export function suggestUnits(f: Force, points: number, last?: string[]): string[] {
+  const active = f.units.filter((u) => u.status === 'active');
+  const known = (ids: string[] | undefined) => active.filter((u) => ids?.includes(u.id)).map((u) => u.id);
+  const before = known(last);
+  if (before.length) return before;
+  const listed = known(f.lists?.[f.lists.length - 1]?.unitIds);
+  if (listed.length) return listed;
+  let left = points || Infinity;
+  const fit = active.filter((u) => u.points <= left && ((left -= u.points), true));
+  return (fit.length ? fit : active).map((u) => u.id);
 }
 
 /** A solo patrol: some of one force's active units against the AI, and a random Void Echoes army when one is given. */
@@ -316,6 +348,50 @@ export function roundRules(b: TrackedBattle): MissionRule[] {
   return (b.mission.rules ?? []).filter((r) => r.round === undefined || r.round === b.round);
 }
 
+/** The buildings at the sector that change the battle, plus a Signal Jammer its owner has next door. For its defender. */
+export function sectorDefences(c: Campaign | undefined, sectorId: string | undefined): { id: string; name: string; desc: string; from?: string }[] {
+  const sector = c?.sectors.find((s) => s.id === sectorId);
+  if (!c || !sector) return [];
+  const here = BUILDINGS.filter((b) => b.rule === 'table' && hasBuilding(sector, b.id)).map(({ id, name, desc }) => ({ id, name, desc }));
+  if (here.some((b) => b.id === 'jammer') || !sector.owner || !isPlaced(sector)) return here;
+  const next = c.sectors.find((s) => s.owner === sector.owner && hasBuilding(s, 'jammer') && isPlaced(s) && hexDistance(s, sector) === 1);
+  const jammer = next && BUILDINGS.find((b) => b.id === 'jammer');
+  return jammer ? [...here, { id: jammer.id, name: jammer.name, desc: jammer.desc, from: next.name }] : here;
+}
+
+/** Can't this side use Combat Manipulations: it attacks a sector under a Signal Jammer. */
+export const jammed = (b: TrackedBattle, side: TrackerSide, c: Campaign | undefined) =>
+  !!b.attacker && side.team === b.attacker && sectorDefences(c, b.sectorId).some((d) => d.id === 'jammer');
+
+/**
+ * Give each faction in the battle what it earned for it, once, on its first side: the free Combat Manipulations of its
+ * Space Ports, and the Strategic Assets it spent this round that no other battle has used. Safe to call again.
+ */
+export function addExtras(b: TrackedBattle, c: Campaign | undefined, forces: Force[]) {
+  if (!c || b.patrol || b.practice) return;
+  const seen = new Set<string>();
+  const factionOf = (x: TrackerSide) => forces.find((f) => f.id === x.forceId)?.nexus?.factionId;
+  for (const side of b.sides) {
+    const factionId = factionOf(side);
+    if (!factionId || seen.has(factionId)) continue;
+    seen.add(factionId);
+    const team = b.sides.filter((x) => factionOf(x) === factionId);
+    if (team.some((x) => x.assets)) continue;
+    const free = (why: string) => side.manipulations.push({ text: `${MANIPULATION_PREFIX}: any (${why})`, used: false });
+    const ports = ownedSectors(c, factionId).filter((s) => benefitOf(s)?.id === 'spacePort').length;
+    for (let i = 0; i < ports; i++) free('Militarized Space Port');
+    const spent = (c.assetsSpent ?? []).filter((a) => a.factionId === factionId && a.round === currentRound(c) && a.asset !== 'forcedMarch' && (!a.battleId || a.battleId === b.id));
+    for (const a of spent) if (a.asset === 'manipulation') free(STRATEGIC_ASSETS.find((x) => x.key === a.asset)!.name);
+    side.assets = spent.map((a) => ({ id: a.id, key: a.asset, used: false }));
+  }
+}
+
+/** Remember which battle the sides' Strategic Assets went into, so the round's next battle doesn't get them again. */
+export function settleAssets(b: TrackedBattle, c: Campaign) {
+  const ids = new Set(b.sides.flatMap((x) => (x.assets ?? []).map((a) => a.id)));
+  if (ids.size) c.assetsSpent = (c.assetsSpent ?? []).map((a) => (ids.has(a.id) && !a.battleId ? { ...a, battleId: b.id } : a));
+}
+
 /** Nexus Wars context for the sector fought over: supply bonuses and free manipulations. */
 export function nexusNotes(b: TrackedBattle, c: Campaign | undefined, forces: Force[]): string[] {
   const notes: string[] = [];
@@ -326,6 +402,7 @@ export function nexusNotes(b: TrackedBattle, c: Campaign | undefined, forces: Fo
       notes.push(`${defenders.map((x) => x.name).join(' & ')} ${defenders.length > 1 ? 'defend' : 'defends'} a Reinforced sector: +200 Supply Limit.`);
     const rating = c && ratingFor(sector, teamFaction(b, b.attacker, c, forces), c);
     if (rating !== undefined && aiDefended(sector)) notes.push(`${sector.name}'s AI garrison: ${rating} Supply.`);
+    for (const d of sectorDefences(c, sector.id)) notes.push(`${d.name}${d.from ? ` (at ${d.from})` : ''}, for the defender: ${d.desc}`);
     for (const m of (sector.modifiers ?? []).map(modifierOf)) if (m) notes.push(`Sector modifier, ${m.name}: ${m.desc}`);
     for (const x of membersOf(b, b.attacker))
       if (x.manipulations.some((m) => m.text.startsWith(ORGANIZED_STRIKE))) notes.push(`${x.name} attacks with an Organized Strike: +200 Supply Limit.`);
@@ -333,19 +410,11 @@ export function nexusNotes(b: TrackedBattle, c: Campaign | undefined, forces: Fo
   if (c && b.crisis && c.crisis?.round === b.crisis) {
     const lord = lordById(c.crisis.lord);
     const at = c.sectors.find((s) => s.id === c.crisis!.sectorId);
-    if (lord) notes.push(`Nexus Crisis at ${at?.name ?? 'the Voidspawn'}: ${lord.name} leads the ${ECHOES.name} — their most expensive unit. ${lord.desc}`);
-    notes.push(`Destroying ${lord?.name ?? 'the Echo Lord'} is worth +${NEXUS_CRISIS.lordVp} VP (add as a VP adjustment). Win: every force earns ${NEXUS_CRISIS.winUs} Umbra Shards, and the force with the most unit XP gets a ${NEXUS_CRISIS.mvpTier} relic.`);
+    if (lord) notes.push(`Nexus Crisis at ${at?.name ?? 'the Voidspawn'}: ${lord.name} leads the ${ECHOES.name} : their most expensive unit. ${lord.desc}`);
+    notes.push(`Destroying ${lord?.name ?? 'the Echo Lord'} is worth +${NEXUS_CRISIS.lordVp} VP. Win: every force earns ${NEXUS_CRISIS.winUs} Umbra Shards, and the force with the most unit XP gets a ${NEXUS_CRISIS.mvpTier} relic.`);
   }
   const event = c && activeEvent(c);
   if (event?.battle) notes.push(`Galactic event, ${event.name}: ${event.battle}`);
-  if (c) {
-    for (const side of b.sides) {
-      const factionId = forces.find((f) => f.id === side.forceId)?.nexus?.factionId;
-      if (!factionId) continue;
-      const ports = ownedSectors(c, factionId).filter((s) => benefitOf(s)?.id === 'spacePort').length;
-      if (ports) notes.push(`${side.name} gets ${ports} free Combat Manipulation${ports > 1 ? 's' : ''} (Militarized Space Port).`);
-    }
-  }
   return notes;
 }
 
@@ -379,6 +448,74 @@ export function atSector(b: TrackedBattle, c: Campaign, forces: Force[], s: Sett
     ids.forEach((id, i) => load('A', attacker, id, players()[i]));
   } else load('A', attacker, ids[0]);
   if (owner !== attacker) load('B', owner);
+}
+
+/** How big an army to make for an AI side: the garrison it stands for, else the biggest team against it, else the table's points. */
+export function enemyPoints(b: TrackedBattle, side: TrackerSide, c: Campaign | undefined, forces: Force[]): number {
+  const against = teamsOf(b).filter((t) => t !== side.team);
+  const loaded = Math.max(0, ...against.map((t) => membersOf(b, t).reduce((n, x) => n + sidePoints(x), 0)));
+  const sector = c?.sectors.find((x) => x.id === b.sectorId);
+  if (c && sector && b.attacker && side.team !== b.attacker && aiDefended(sector)) {
+    if (b.raid) {
+      const raiders = membersOf(b, b.attacker).reduce((n, x) => {
+        const f = forces.find((y) => y.id === x.forceId);
+        return n + (f ? supplyLimit(f) : 0);
+      }, 0);
+      if (raiders) return raiders;
+    } else {
+      const rating = ratingFor(sector, teamFaction(b, b.attacker, c, forces), c);
+      if (rating) return rating;
+    }
+  }
+  const reinforced = sector && isReinforced(sector) && b.attacker && side.team !== b.attacker ? NEXUS_REINFORCE_BONUS : 0;
+  return (loaded || b.points || 0) + reinforced;
+}
+
+/** Another set of sides, keeping the armies already picked: players stay players in order, and so do AI sides. */
+export function reformat(b: TrackedBattle, format: (typeof FORMATS)[number]) {
+  const old = { player: b.sides.filter((x) => !x.ai && x.units.length), ai: b.sides.filter((x) => x.ai && x.units.length) };
+  b.sides = [];
+  format.teams.forEach((team, i) => team.forEach((kind) => {
+    const side = addSide(b, TEAMS[i], kind === 'ai');
+    const was = old[kind].shift();
+    if (was) Object.assign(side, { ...was, id: side.id, team: side.team, ai: side.ai });
+  }));
+  cleanTeams(b);
+}
+
+/** Why a battle can't start yet: nobody has an army (unless it's a practice game), or the map couldn't tell the sides apart. */
+export function startProblem(b: TrackedBattle, c: Campaign | undefined, forces: Force[]): string | undefined {
+  if (b.practice) return undefined;
+  const players = b.sides.filter((x) => !x.ai);
+  if (!players.some((x) => x.units.length)) return players.some((x) => x.forceId) ? 'Tick the units you brought.' : 'Pick a force first.';
+  const twice = b.sides.find((x, i) => x.forceId && b.sides.findIndex((y) => y.forceId === x.forceId) < i);
+  if (twice) return `${twice.name} is on two sides.`;
+  if (!c || !b.sectorId || !b.attacker) return undefined;
+  const attacker = teamFaction(b, b.attacker, c, forces);
+  if (!attacker) return "Pick the attacker's force.";
+  if (teamsOf(b).some((t) => t !== b.attacker && teamFaction(b, t, c, forces) === attacker)) return `Both sides are ${factionName(c, attacker)}. Change one of them.`;
+  return undefined;
+}
+
+/** The set-up a game night table needs: its sides, points, mission and notes. A Marauder or skirmish table isn't fought over a sector. */
+export function atTable(t: NightTable, id: string, startedAt: string, c: Campaign, forces: Force[], s: Settings, rand = Math.random): TrackedBattle {
+  const label = t.factions.length > 1 ? '1 v 1' : '1 v AI';
+  const b = newBattle(t.mission, id, startedAt, rand, FORMATS.find((f) => f.label === label));
+  b.points = t.points;
+  if (t.notes.length) b.brief = t.notes.map((n) => (/[.!?]$/.test(n) ? n : `${n}.`));
+  if (t.sectorId && t.kind !== 'marauder') {
+    atSector(b, c, forces, s, t.sectorId, t.factions[0], t.forceIds ?? t.forceId);
+    if (t.raid) b.raid = true;
+  } else {
+    t.factions.forEach((factionId, i) => {
+      const theirs = forces.filter((f) => f.nexus?.factionId === factionId);
+      const side = b.sides.filter((x) => !x.ai)[i];
+      if (side && theirs.length === 1) loadForce(side, theirs[0], undefined, s, c);
+    });
+  }
+  const ai = b.sides.find((x) => x.ai);
+  if (ai && t.foe) ai.name = t.foe;
+  return b;
 }
 
 const aiDefendedSector = (s: { owner?: string }) => !s.owner || s.owner === ECHOES.id;
@@ -492,6 +629,7 @@ export function wizardPrefill(b: TrackedBattle, sideId: string, input: BattleInp
     result: resultFor(b, sideId),
     vsAi: opps.some((x) => x.ai),
     agendas: side.agendas.map((a) => a.name),
+    ...(side.agendas.some((a) => a.count || a.done) ? { agendaTally: side.agendas.map(({ name, count, done }) => ({ name, count, done })) } : {}),
     myBp: teamBp(side.team) || input.myBp,
     oppBp: oppBp || input.oppBp,
     sectorId: sector?.id ?? input.sectorId,
