@@ -1571,7 +1571,7 @@ table.ledger td:first-child { white-space: nowrap; }
 .nav-more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; min-width: 9rem; background: #15171b; border: 1px solid var(--gold-dim); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6); }
 .topbar nav .nav-more-menu a { padding: 0.6rem 0.9rem; text-align: left; }
 /* Too narrow for one line: title with dice + account on the first row, the page links on their own row below. */
-@media (max-width: 1150px) {
+@media (max-width: 1350px) {
   .brand { flex: 1 1 0; min-width: 0; }
   .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar nav.nav-tools { order: 2; width: auto; margin-left: 0; flex-wrap: nowrap; }

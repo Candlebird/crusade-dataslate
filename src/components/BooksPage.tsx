@@ -73,7 +73,7 @@ export default function BooksPage() {
 
       <Panel id="books.add" title="Add an army book">
         <p className="small" style={{ marginTop: 0 }}>
-          On Army Forge, open the army, use <b>Share</b> (or copy the address) and paste the link here. The whole group gets the book;
+          On Army Forge, open the army, use <b>Share</b> (or copy the address) and paste the link here. The whole group gets the book;{' '}
           <b>Refresh</b> pulls in later changes.
         </p>
         <div className="row">
