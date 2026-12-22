@@ -1,6 +1,7 @@
 import type { BattleResult, Force, Unit } from '../model/types';
 import {
   BATTLE_RP,
+  LEVEL_THRESHOLDS,
   CATEGORIES,
   RELICS,
   MARKED_XP,
@@ -81,6 +82,8 @@ export interface BattleInput {
   /** Nexus Wars: the side raided the sector: a win pays `raidUs` Umbra Shards (RAID.us when not given). */
   raid?: boolean;
   raidUs?: number;
+  /** Who gets the overflow XP, by unit id (see shareOverflow). Absent: the units with the least XP. */
+  overflow?: Record<string, number>;
 }
 
 export interface RewardRow {
@@ -223,6 +226,63 @@ export interface BattleOutcome {
   nexus: string[];
   warnings: string[];
   summary: string[];
+  overflow?: Overflow;
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/** XP past what levels a unit once: who passes it on, and who can take it. */
+export interface Overflow {
+  /** XP to share out: each giver's excess, halved and rounded up. */
+  pool: number;
+  takers: { unitId: string; name: string; room: number; given: number }[];
+  /** XP the player could still hand to a unit with room (only when they share it out themselves). */
+  unshared: number;
+  /** XP no unit has room for. */
+  lost: number;
+}
+
+/**
+ * Overflow XP (the Rules page): a unit only gains enough XP to level up once a battle. The rest is halved, rounding
+ * up, and handed to other units that took part, up to their own next level. `input.overflow` is the player's split;
+ * without it the units with the least XP get it first. Adds the parts to each outcome.
+ */
+function shareOverflow(outcomes: UnitOutcome[], byId: Map<string, Unit>, input: BattleInput): Overflow | undefined {
+  let pool = 0;
+  const takers: (Overflow['takers'][number] & { xp: number })[] = [];
+  for (const o of outcomes) {
+    const u = byId.get(o.unitId)!;
+    const total = round1(o.parts.reduce((n, p) => n + p.xp, 0));
+    // From the XP it has now: a unit that lost a trait this battle dropped a level first.
+    const next = LEVEL_THRESHOLDS.find((t) => t > u.xp) ?? Infinity;
+    const room = round1(next - u.xp - total);
+    if (room < 0) {
+      o.parts.push({ label: 'Over one level', xp: room });
+      pool += Math.min(-room, Math.ceil(-room / 2));
+    } else if (room > 0 && o.played && u.status !== 'removed') {
+      takers.push({ unitId: o.unitId, name: o.name, room, given: 0, xp: u.xp + total });
+    }
+  }
+  pool = round1(pool);
+  if (!pool) return undefined;
+  let left = pool;
+  const give = (t: (typeof takers)[number], n: number) => {
+    const k = round1(Math.max(0, Math.min(n, t.room - t.given, left)));
+    t.given = round1(t.given + k);
+    left = round1(left - k);
+  };
+  if (input.overflow) for (const t of takers) give(t, input.overflow[t.unitId] ?? 0);
+  else {
+    // One point at a time to whoever has the least XP and still has room.
+    while (left > 0) {
+      const open = takers.filter((t) => t.given < t.room).sort((a, b) => a.xp + a.given - (b.xp + b.given));
+      if (!open.length) break;
+      give(open[0], 1);
+    }
+  }
+  for (const t of takers) if (t.given) outcomes.find((o) => o.unitId === t.unitId)!.parts.push({ label: 'Shared overflow', xp: t.given });
+  const unshared = round1(Math.min(left, takers.reduce((n, t) => n + t.room - t.given, 0)));
+  return { pool, takers: takers.map(({ xp: _, ...t }) => t), unshared, lost: round1(left - unshared) };
 }
 
 /** The summary line for a battle's Materials until they're banked (the wizard swaps in where they went). */
@@ -245,7 +305,7 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
 
   const ledger: BattleOutcome['ledger'] = [{
     label: `${input.patrol ? 'Solo patrol' : 'Battle'} vs ${input.opponent || 'unknown'} — ${RESULT_LABEL[input.result]}${input.vsAi ? ' (AI)' : ''}`,
-    rp: input.patrol ? 0 : BATTLE_RP + input.agendaRp,
+    rp: input.patrol ? SOLO_PATROL.rp : BATTLE_RP + input.agendaRp,
     supply: 0,
   }];
 
@@ -443,8 +503,9 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
       if (input.underdog && input.result === 'win' && !input.patrol) parts.push({ label: 'Underdog', xp: input.underdog });
     }
     // A zone battle earns a share of the XP a table game would (what its reward rolls give comes on top, in full).
-    if (input.zone) for (const p of parts) p.xp = Math.round(p.xp * ZONE_REWARDS[input.zone].xp * 10) / 10;
-    // A solo patrol pays half the battle's XP.
+    // A solo patrol fought there is paid as a patrol, not cut twice.
+    if (input.zone && !input.patrol) for (const p of parts) p.xp = Math.round(p.xp * ZONE_REWARDS[input.zone].xp * 10) / 10;
+    // A solo patrol pays its share of the battle's XP.
     if (input.patrol) for (const p of parts) p.xp = Math.round(p.xp * SOLO_PATROL.xp * 10) / 10;
     // Glory Seekers: every unit that fought and lived earns a little more, in full however the battle was fought.
     if (r.in && !r.destroyed && input.nexus?.glory && !input.patrol) parts.push({ label: 'Glory Seekers', xp: input.nexus.glory });
@@ -474,11 +535,17 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
       }
     }
 
-    o.gain = parts.reduce((n, p) => n + p.xp, 0);
-    u.xp += o.gain;
-    o.xpAfter = u.xp;
-    o.levelsGained = levelForXp(u.xp) - levelForXp(xpBefore);
     outcomes.push(o);
+  }
+
+  const overflow = shareOverflow(outcomes, byId, input);
+  if (overflow?.unshared) warnings.push(`${overflow.unshared} XP from levelling over is still to share out.`);
+  for (const o of outcomes) {
+    const u = byId.get(o.unitId)!;
+    o.gain = round1(o.parts.reduce((n, p) => n + p.xp, 0));
+    u.xp = round1(u.xp + o.gain);
+    o.xpAfter = u.xp;
+    o.levelsGained = levelForXp(u.xp) - levelForXp(o.xpBefore);
   }
 
   for (const g of relicGains) {
@@ -508,6 +575,7 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
   }
   const rp = ledger.reduce((n, l) => n + l.rp, 0);
   const supply = ledger.reduce((n, l) => n + l.supply, 0);
+  if (overflow?.lost) summary.push(`${overflow.lost} overflow XP had no unit with room for it.`);
   summary.push(...nexusLines);
   if (materials) summary.push(materialsLine(materials));
   if (lostMaterials) summary.push('Materials only go to a Nexus Wars faction: none banked.');
@@ -522,5 +590,5 @@ export function resolveBattle(force: Force, input: BattleInput, newId: () => str
     ...(input.from ? { battleId: input.from.battleId, sideId: input.from.sideId } : {}),
   });
 
-  return { units: outcomes, ledger, rp, supply, us, materials, nexus: nexusLines, warnings, summary };
+  return { units: outcomes, ledger, rp, supply, us, materials, nexus: nexusLines, warnings, summary, ...(overflow ? { overflow } : {}) };
 }

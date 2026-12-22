@@ -253,17 +253,25 @@ describe('solo patrols', () => {
     return { f, input };
   }
 
-  it('pays participation and kill XP only: no RP, reward rolls or Marked', () => {
+  it('pays participation and kill XP and 1 RP: no reward rolls or Marked', () => {
     const { f, input } = setup();
     expect(rewardRows(input)).toEqual([]);
     expect(participationXp(input)).toBe(PARTICIPATION_XP);
     let n = 0;
     const out = resolveBattle(f, input, () => `id${n++}`);
-    expect(f.units[0].xp).toBe((PARTICIPATION_XP + 2) / 2); // a patrol pays half
-    expect(out.rp).toBe(0);
+    expect(f.units[0].xp).toBe(PARTICIPATION_XP + 2); // nothing for being Marked
+    expect(out.rp).toBe(SOLO_PATROL.rp);
     expect(f.ledger[0].label).toMatch(/^Solo patrol vs/);
     expect(f.units[1].status).toBe('comatose'); // a patrol doesn't count as the battle a comatose unit sits out
     expect(f.battleLog![0].patrol).toBe(true);
+  });
+
+  it('adds no zone share on the zone board', () => {
+    const { f, input } = setup();
+    let n = 0;
+    const out = resolveBattle(f, { ...input, zone: 'quick' }, () => `id${n++}`);
+    expect(f.units[0].xp).toBe(PARTICIPATION_XP + 2);
+    expect(out.rp).toBe(SOLO_PATROL.rp);
   });
 
   it('starts a 1 v AI battle with only the chosen units', () => {

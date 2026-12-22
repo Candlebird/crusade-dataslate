@@ -26,9 +26,10 @@ describe('battle resolution', () => {
     input.rewards.main = { roll: 1, alloc: { a: 4, b: 2 }, target: '' }; // winners 1: 6 XP to distribute
     const out = resolveBattle(f, input, id);
     const a = f.units[0];
-    expect(a.xp).toBe(8 + 3 + 3 + 2 + 4); // no agendas = 3 participation
-    expect(out.units[0].levelsGained).toBe(2); // 8 → 20 crosses 10 and 20
-    expect(f.units[1].xp).toBe(25 + 3 + 2);
+    expect(out.units[0].parts).toContainEqual({ label: 'Over one level', xp: -10 });
+    expect(a.xp).toBe(10); // 3 + 3 + 2 + 4 = 12 from 8: one level only
+    expect(out.units[0].levelsGained).toBe(1);
+    expect(f.units[1].xp).toBe(25 + 3 + 2 + 5); // half of the 10 over, rounded up
     expect(f.units[2].xp).toBe(0);
     expect(f.units[2].status).toBe('active'); // comatose sat out and recovers
     expect(f.battles).toBe(1);
@@ -55,8 +56,47 @@ describe('battle resolution', () => {
     resolveBattle(f, input, id);
     expect(f.units[0].scars).toEqual([]);
     expect(f.units[1].upgrades).toEqual([]);
-    expect(f.units[1].xp).toBe(10 + 3); // dropped to the previous bracket (10), then this battle's XP
+    expect(f.units[1].xp).toBe(10 + 3 + 1); // dropped to 10, then this battle's XP and Alpha's overflow
     expect(f.wins).toBe(0);
+  });
+
+  it('shares out XP past one level (the rules page example)', () => {
+    const { f, input, id } = setup();
+    f.units[0].xp = 9;
+    input.units.a = { ...input.units.a, bonusXp: 17 }; // 3 participation + 17 = 20
+    input.units.b = { ...input.units.b, in: true };
+    const out = resolveBattle(f, input, id);
+    expect(f.units[0].xp).toBe(10);
+    expect(out.units[0].levelsGained).toBe(1);
+    expect(out.overflow).toMatchObject({ pool: 10, unshared: 0, lost: 0 });
+    expect(out.overflow!.takers).toEqual([{ unitId: 'b', name: 'Bravo', room: 12, given: 10 }]);
+    expect(f.units[1].xp).toBe(25 + 3 + 10);
+  });
+
+  it('gives overflow XP to the units with least first, or as the player chooses', () => {
+    const run = (overflow?: Record<string, number>) => {
+      const { f, input, id } = setup();
+      f.units.push(newUnit({ id: 'd', name: 'Delta', xp: 1 }));
+      input.units.d = emptyUnitBattle(f.units[3]);
+      input.units.a = { ...input.units.a, bonusXp: 7 }; // 8 + 10: 8 over, 4 to share
+      input.overflow = overflow;
+      const out = resolveBattle(f, input, id);
+      return { f, out };
+    };
+    expect(run().f.units[3].xp).toBe(1 + 3 + 4);
+    const chosen = run({ b: 3 });
+    expect(chosen.f.units[1].xp).toBe(25 + 3 + 3);
+    expect(chosen.f.units[3].xp).toBe(1 + 3);
+    expect(chosen.out.overflow!.unshared).toBe(1);
+    expect(chosen.out.warnings).toContain('1 XP from levelling over is still to share out.');
+  });
+
+  it('loses overflow XP when nobody has room for it', () => {
+    const { f, input, id } = setup();
+    input.units.a = { ...input.units.a, bonusXp: 9 };
+    input.units.b = { ...input.units.b, in: false };
+    const out = resolveBattle(f, input, id);
+    expect(out.overflow).toMatchObject({ pool: 5, lost: 5, takers: [] });
   });
 
   it('adds RP and supply to the ledger', () => {
