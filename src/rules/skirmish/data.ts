@@ -71,3 +71,6 @@ export const DEPLOY = {
 };
 
 export const other = (s: Side): Side => (s === 'a' ? 'b' : 'a');
+
+/** Days a player may leave a duel without moving before the waiting one may claim the win or call a draw. */
+export const DUEL_CLAIM_DAYS = 7;

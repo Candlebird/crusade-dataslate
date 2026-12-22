@@ -2229,7 +2229,7 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
   .review-forces td[data-label]::before { content: attr(data-label) ' '; color: var(--muted); }
   .review-forces td div { display: inline; margin-left: 0.3rem; }
   .review-forces td.acts .row { display: flex; }
-=======
+}
 /* d: battle report, and short screens (a phone on its side) */
 .report-score { font-size: 1.1rem; margin: 0 0 0.75rem; }
 @media (max-height: 500px) {
@@ -2242,3 +2242,20 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
   .places a { flex-direction: row; gap: 0.3rem; }
   .places a svg.icon { width: 1.2rem; height: 1.2rem; }
 }
+/* H: Play page and duels */
+.sk-unused { padding-left: 2rem; }
+.sk-unused summary { cursor: pointer; padding: .5rem 0; }
+.duel-result > .game-back { z-index: 65; }
+.small-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.5rem; }
+.play-card.small-card { padding: 0.6rem 0.75rem; column-gap: 0.6rem; }
+.small-card .play-icon { font-size: 1.4rem; }
+.small-card h3 { font-size: 1rem; }
+.small-card p { font-size: 0.85rem; line-height: 1.35; margin-top: 0.2rem; }
+.play-xp h2 { margin-bottom: 0.35rem; }
+.play-xp p { margin: 0 0 0.35rem; }
+.play-xp summary { cursor: pointer; min-height: 2.4rem; display: flex; align-items: center; gap: 0.4rem; }
+.play-xp summary::before { content: '▸'; }
+.play-xp details[open] summary::before { content: '▾'; }
+.play-xp ul { margin: 0; padding-left: 1.2rem; }
+.play-xp { margin-top: 1.25rem; }
+.sk-chips.two { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; flex-shrink: 0; }

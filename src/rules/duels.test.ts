@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newForce, newUnit } from '../model/factory';
 import type { Campaign, Force } from '../model/types';
-import { agreeDuel, cancelDuel, duelReady, duelsOwed, newDuel, payDuel, setWagers, settleDuel, wagerIssues } from './duels';
+import { agreeDuel, cancelDuel, duelReady, duelsOwed, newDuel, payDuel, setWagers, settleDuel, undoBlocker, undoSettle, unpayDuel, wagerIssues } from './duels';
 import { NEXUS_DUELS } from './nexusData';
 import { bankCap } from './production';
 
@@ -136,5 +136,50 @@ describe('Nexus Duels', () => {
     }
     expect(c.duels?.length).toBe(NEXUS_DUELS.keep);
     expect(c.duels?.[0].id).toBe('d1');
+  });
+});
+
+describe('undoing a duel result', () => {
+  const settle = () => {
+    const c = campaign();
+    const [a, b] = forces();
+    const d = agreed(c);
+    return { c, a, b, d, before: structuredClone(c.factions), banked: c.sectors.map((s) => s.bank ?? 0) };
+  };
+  const mine = () => true;
+
+  it('hands the faction stakes back and reopens the duel', () => {
+    const { c, a, b, d, before, banked } = settle();
+    settleDuel(c, 'd', 'B', '2026-10-22');
+    expect(undoBlocker(c, d, [a, b], mine)).toBeUndefined();
+    expect(undoSettle(c, 'd')).toBe(true);
+    expect(duelReady(c.duels![0])).toBe(true);
+    expect(c.factions).toEqual(before);
+    expect(c.sectors.reduce((n, s) => n + (s.bank ?? 0), 0)).toBe(banked.reduce((n, x) => n + x, 0));
+  });
+
+  it('takes back the Umbra Shards a force already paid', () => {
+    const { c, a, b } = settle();
+    delete c.duels![0].challenger.wager.relics;
+    settleDuel(c, 'd', 'B', '2026-10-22');
+    const d = c.duels![0];
+    payDuel(d, a, '2026-10-22', ids());
+    payDuel(d, b, '2026-10-22', ids());
+    expect(undoBlocker(c, d, [a, b], mine)).toBeUndefined();
+    expect(undoBlocker(c, d, [a, b], () => false)).toContain('already paid');
+    unpayDuel(d, a);
+    unpayDuel(d, b);
+    expect([a.umbraShards, b.umbraShards]).toEqual([6, 2]);
+    expect(a.ledger).toEqual([]);
+    expect(a.nexus!.duelsPaid).toEqual([]);
+  });
+
+  it('refuses once the winnings are spent or relics have moved', () => {
+    const { c, a, b, d } = settle();
+    settleDuel(c, 'd', 'B', '2026-10-22');
+    payDuel(d, a, '2026-10-22', ids());
+    expect(undoBlocker(c, d, [a, b], mine)).toContain('Relics');
+    c.factions[1].research = 0;
+    expect(undoBlocker(c, d, [a, b], mine)).toContain('spent');
   });
 });

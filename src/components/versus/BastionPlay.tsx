@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { other, type Side } from '../../rules/skirmish/data';
 import {
   BASTION, BASTION_RULES, SENDS, cellAt, incomeOf, placeCost, planned, sendCost, upCost, wavePreview, type BMatch, type BOrder, type BState,
@@ -14,7 +14,7 @@ import { VersusShell, type Frame } from './VersusShell';
 
 // Bastion on screen: both lanes side by side (yours on the left), creeps coming down from the top. Between waves:
 // pick one of your list's units and tap a cell of your grid to put it there; tap a defender to upgrade or sell it;
-// send raiders at the other player's next wave; then Ready.
+// send raiders at the other player's next wave; then lock in orders.
 
 const GAP = 3;
 const CREEP_COLOR = '#c9a0ff';
@@ -27,6 +27,8 @@ interface Props {
   names: Record<Side, string>;
   onOrder: (o: BOrder) => Promise<void>;
   onResign?: () => void;
+  claim?: ReactNode;
+  ended?: string;
   onClose: () => void;
 }
 
@@ -62,11 +64,19 @@ export function BastionPlay(props: Props) {
   const army = (s: Side) => (s === 'a' ? match.a : match.b ?? match.a);
 
   const drawLane = (ctx: CanvasRenderingContext2D, v: View, s: BState, side: Side, f: Frame<BState>, planning: boolean) => {
-    drawGround(ctx, v, BASTION.w, BASTION.h, '#1d2a1f', 4);
+    // Your lane is lit, the other one dim.
+    drawGround(ctx, v, BASTION.w, BASTION.h, side === left ? '#2a3b2c' : '#172019', 4);
     // Where creeps come in, and where they get through.
     fieldRect(ctx, v, 0, -1, BASTION.w, 1, 'rgba(201, 160, 255, 0.25)');
     fieldRect(ctx, v, 0, BASTION.h - 1, BASTION.w, 1, 'rgba(255, 110, 90, 0.35)');
     const run = f.run?.fights[side];
+    const [nx, ny] = v.to(BASTION.w / 2, -0.5);
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = army(side).color;
+    ctx.fillText(mine.length === 1 && side === left ? 'Your lane' : `${props.names[side]}'s lane`, nx, ny, BASTION.w * v.s);
+    ctx.textBaseline = 'alphabetic';
     const sel = selRef.current;
     if (planning) {
       for (let c = 0; c < BASTION.cols; c++) {
@@ -128,7 +138,7 @@ export function BastionPlay(props: Props) {
 
   return (
     <VersusShell<BOrder, BState>
-      rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} onClose={props.onClose}
+      rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} onClose={props.onClose}
       top={(s) => (
         <>
           <span className="sk-turn">Wave {Math.min(BASTION.waves, s.wave + 1)}/{BASTION.waves}</span>
@@ -188,7 +198,7 @@ function BastionPlanner({ s, match, side, plan, setPlan, pick, setPick, cell, se
           ))}
         </span>
       </div>
-      <div className="sk-chips">
+      <div className="sk-chips two">
         {units.map((u, i) => (
           <button key={i} className={`sk-chip${pick === i ? ' on' : ''}`} onClick={() => { setPick(pick === i ? null : i); setCell(null); }}>
             {u.role && <RoleBadge role={u.role} bare />} {u.name} <span className="muted">{placeCost(u, have(i))}g{have(i) ? ` · ${have(i)} out` : ''}{u.immobile ? ' · Immobile' : ''}</span>
@@ -207,7 +217,7 @@ function BastionPlanner({ s, match, side, plan, setPlan, pick, setPick, cell, se
           )}
           {def.lvl < levelCap(units[def.u]) && <button className="primary" onClick={() => tryPlan({ ...plan, up: [...(plan.up ?? []), [def.c, def.r]] })}>Level up {upCost(units[def.u], def.lvl)}g</button>}
         </div>
-      ) : (
+      ) : (pick !== null || s.wave === 0) && (
         <div className="sk-row small muted">{pick !== null ? `Tap a cell of your grid to put ${units[pick].name} there (${placeCost(units[pick], have(pick))}g).` : 'Pick a unit, then tap your grid to place it. Each copy of a unit costs more; levels are the cheap way to grow. Tap a defender to level it up or sell it.'}</div>
       )}
       <PerkLine perks={me.perks} units={units} />
@@ -223,9 +233,9 @@ function BastionPlanner({ s, match, side, plan, setPlan, pick, setPick, cell, se
         {sends.length > 0 && <button className="sk-chip ghost" onClick={() => setPlan({ ...plan, send: [] })}>Clear sends</button>}
       </div>
       <div className="sk-row">
-        <span className="grow small muted">Sends join the other lane's next wave and raise your income for good; they cost more as the waves grow.</span>
+        <span className="grow small muted">{s.wave === 0 && "Sends join the other lane's next wave and raise your income for good; they cost more as the waves grow."}</span>
         {anything && <button className="ghost" onClick={() => { setPlan({}); setCell(null); }}>Reset</button>}
-        <button className="primary" disabled={sending || (!!me.offer?.length && plan.card === undefined)} onClick={send}>Ready</button>
+        <button className="primary" disabled={sending || (!!me.offer?.length && plan.card === undefined)} onClick={send}>Lock in orders</button>
       </div>
     </>
   );

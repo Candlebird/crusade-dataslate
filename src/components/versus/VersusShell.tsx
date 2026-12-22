@@ -3,6 +3,8 @@ import type { Side } from '../../rules/skirmish/data';
 import { replayWith, toOrder, type ModeRules, type RoundRun, type VMatch } from '../../rules/versus/game';
 import { Icon } from '../Icon';
 import { toast } from '../ui';
+import { DuelResult } from '../skirmish/DuelResult';
+import { MODE_NAMES } from '../../rules/versus/modes';
 import { fitCanvas } from './drawFight';
 
 // The screen both wave modes play on: the field fills it, a bar along the top, the controls along the bottom. Between
@@ -35,6 +37,10 @@ export interface ShellProps<O, S> {
   names: Record<Side, string>;
   onOrder: (o: O) => Promise<void>;
   onResign?: () => void;
+  /** Buttons to claim a game the other player has left hanging. */
+  claim?: ReactNode;
+  /** Said when the game ended off the field (a resignation or a claim). */
+  ended?: string;
   onClose: () => void;
   /** What the top bar shows for this mode (after the names). */
   top: (s: S) => ReactNode;
@@ -92,7 +98,8 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
 
   const over = live || broken ? undefined : rules.outcome(settled);
   const side = toOrder(match);
-  const myOrders = !over && !broken && !live && !!match.b && mine.includes(side) && bot !== side;
+  const [seeField, setSeeField] = useState(false);
+  const myOrders = !p.ended && !over && !broken && !live && !!match.b && mine.includes(side) && bot !== side;
 
   // The bot's orders, a moment after the field settles.
   useEffect(() => {
@@ -214,12 +221,12 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
     <div className="warpath-screen sk-screen vs-screen">
       <canvas ref={canvas} className="warpath-canvas" style={{ touchAction: 'none' }} onPointerDown={down} onPointerMove={move} onPointerUp={(e) => up(e, true)} onPointerCancel={(e) => up(e, false)} onWheel={wheel} />
       <div className="sk-top" ref={topBar}>
-        <button className="ghost sk-icon" onClick={p.onClose} aria-label="Back"><Icon name="l:arrow-left" /></button>
+        <button className="ghost sk-icon tap" onClick={p.onClose} aria-label="Back"><Icon name="l:arrow-left" /></button>
         {(['a', 'b'] as Side[]).map((s) => (
           <span key={s} className={`sk-name${!live && !over && side === s ? ' vs-up' : ''}`} style={{ color: (s === 'a' ? match.a : match.b ?? match.a).color }}>{names[s]}</span>
         ))}
         {p.top(shown)}
-        {zoomed && <button className="ghost sk-icon" onClick={() => { cam.current = { k: 1, x: 0, y: 0 }; setZoomed(false); }} aria-label="Fit the field">Fit</button>}
+        {zoomed && <button className="ghost sk-icon tap" onClick={() => { cam.current = { k: 1, x: 0, y: 0 }; setZoomed(false); }} aria-label="Fit the field">Fit</button>}
       </div>
       <div className="sk-bottom" ref={bottomBar}>
         {live && (
@@ -247,9 +254,11 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
         )}
         {!live && !broken && !over && !myOrders && match.b && (
           <div className="sk-row">
-            <span className="grow">{bot === side ? `${names[side]} is planning…` : `Waiting for ${names[side]}'s orders.`}</span>
-            {p.onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}
-            {p.onResign && confirmResign && <button className="danger" onClick={p.onResign}>Resign: they win</button>}
+            <span className="grow">{p.ended ?? (bot === side ? `${names[side]} is planning…` : `Waiting for ${names[side]}'s orders.`)}</span>
+            {p.claim}
+            {!p.ended && p.onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}
+            {!p.ended && p.onResign && confirmResign && <button className="danger" onClick={p.onResign}>Resign: they win</button>}
+            {p.ended && <button className="primary" onClick={p.onClose}>Done</button>}
           </div>
         )}
         {myOrders && (
@@ -260,6 +269,11 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
           </>
         )}
       </div>
+      {over && !live && full <= seen.current && !seeField && (
+        <DuelResult game={MODE_NAMES[match.mode]} over={over} mine={mine} names={names} how={result!} last={summary || undefined} onClose={p.onClose}
+          onSeeField={() => setSeeField(true)}
+          onWatch={full > 0 ? () => setLive(replayWith(rules, match, true) as { s: S; run: RoundRun }) : undefined} />
+      )}
     </div>
   );
 }

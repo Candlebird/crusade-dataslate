@@ -125,3 +125,26 @@ export function skUnit(u: Unit, force?: Force): SkUnit {
 export function armyOf(force: Force, units: Unit[], owner: string, player: string, color: string): Army {
   return { owner, player, force: force.name, forceId: force.id, color, units: units.map((u) => skUnit(u, force)) };
 }
+
+/** What the game reads from a unit. Skirmish has no use for the class, rule extras, casting or melee hit bonus. */
+function reads(u: Unit, force: Force | undefined, wave: boolean): string {
+  const { face: _face, extras, role, cast, hitMelee, ...rest } = skUnit(u, force);
+  return JSON.stringify(wave ? { ...rest, extras, role, cast, hitMelee } : rest);
+}
+
+/** The unit's traits and relics that change nothing in the game: `wave` for Castle War and Bastion, else Skirmish. */
+export function unusedInGames(u: Unit, force: Force | undefined, wave: boolean): string[] {
+  const items = [
+    ...u.upgrades.map((x) => ({ name: x.name, drop: (v: Unit) => ({ ...v, upgrades: v.upgrades.filter((y) => y !== x) }) })),
+    ...u.relics.map((x) => ({ name: x.name, drop: (v: Unit) => ({ ...v, relics: v.relics.filter((y) => y !== x) }) })),
+  ];
+  let cur = u;
+  const out: string[] = [];
+  for (const item of items) {
+    const next = item.drop(cur);
+    if (reads(next, force, wave) !== reads(cur, force, wave)) continue;
+    out.push(item.name);
+    cur = next;
+  }
+  return out;
+}

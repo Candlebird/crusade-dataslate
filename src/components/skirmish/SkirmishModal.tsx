@@ -7,16 +7,20 @@ import { useStore } from '../../model/store';
 import { useCloud } from '../../cloud/CloudSync';
 import { unitName } from '../../rules/battle';
 import { armyOf, fieldable, listPoints, listProblem } from '../../rules/skirmish/army';
-import { acceptDoc, challengeDoc, declineDoc, matchOf, resignDoc, setupDoc, sideOf, turnDoc, type SkirmishDoc } from '../../rules/skirmish/cloud';
-import { DEPLOY, SKIRMISH, other, type Side } from '../../rules/skirmish/data';
+import { acceptDoc, challengeDoc, declineDoc, matchOf, canClaim, resignDoc, setupDoc, sideOf, turnDoc, type SkirmishDoc } from '../../rules/skirmish/cloud';
+import { DEPLOY, DUEL_CLAIM_DAYS, SKIRMISH, other, type Side } from '../../rules/skirmish/data';
 import { newMatch, type Match } from '../../rules/skirmish/game';
 import type { Placement, TurnInput } from '../../rules/skirmish/sim';
-import { Modal, toast } from '../ui';
+import { Empty, toast } from '../ui';
 import { Portrait } from '../Emblem';
 import { RoleBadge } from '../warpath/RoleBadge';
 import { roleOfUnit } from '../../rules/archetype/filing';
 import { SkirmishPlay } from './SkirmishPlay';
 import { firebase, useSkirmishes } from './useSkirmishes';
+import { GameFrame, StartBar } from '../GameFrame';
+import { practiceKey, practiceOver, readPractice, type Practice } from '../duelPractice';
+import { ClaimButtons } from './ClaimButtons';
+import { UnusedNote } from './UnusedNote';
 
 // Skirmish, from a force's page: challenge any player in the campaign to a 1000-point artillery duel, answer
 // challenges, and take your turn in any number of games at once. Or practise on this device against the bot, or
@@ -24,25 +28,14 @@ import { firebase, useSkirmishes } from './useSkirmishes';
 
 const COLORS: Record<Side, string> = { a: '#8fc7ff', b: '#ff8a6a' };
 const HIDDEN_KEY = 'skirmish-hidden';
-const practiceKey = (forceId: string) => `skirmish-practice:${forceId}`;
-
-interface Practice { match: Match; bot: boolean }
 
 function readHidden(): string[] {
   try { return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]') as string[]; } catch { return []; }
 }
-function readPractice(forceId: string): Practice | null {
+function savePractice(forceId: string, p: Practice<Match> | null) {
   try {
-    const p = JSON.parse(localStorage.getItem(practiceKey(forceId)) ?? 'null') as Practice | null;
-    return p?.match?.v === 2 && p.match.b ? p : null;
-  } catch {
-    return null;
-  }
-}
-function savePractice(forceId: string, p: Practice | null) {
-  try {
-    if (p) localStorage.setItem(practiceKey(forceId), JSON.stringify(p));
-    else localStorage.removeItem(practiceKey(forceId));
+    if (p) localStorage.setItem(practiceKey(undefined, forceId), JSON.stringify(p));
+    else localStorage.removeItem(practiceKey(undefined, forceId));
   } catch { /* kept for this visit only */ }
 }
 
@@ -54,13 +47,16 @@ function UnitPicker({ force, picked, onChange }: { force: Force; picked: string[
     <div className="sk-pick">
       <div className="small"><b className={pts > SKIRMISH.points ? 'bad' : ''}>{pts}</b> / {SKIRMISH.points} pts</div>
       {units.map((u) => (
-        <label key={u.id} className="list-item small">
-          <input type="checkbox" checked={picked.includes(u.id)} onChange={(e) => onChange(e.target.checked ? [...picked, u.id] : picked.filter((x) => x !== u.id))} />
-          <Portrait unit={u} size={22} />
-          <RoleBadge role={roleOfUnit(u)} bare />
-          <span className="grow">{unitName(u)} <span className="muted">{u.size > 1 ? `${u.size} models, ` : ''}Q{u.quality}+ D{u.defense}+{u.tough > 1 ? ` Tough(${u.tough})` : ''}</span></span>
-          <span>{u.points} pts</span>
-        </label>
+        <div key={u.id}>
+          <label className="list-item small">
+            <input type="checkbox" checked={picked.includes(u.id)} onChange={(e) => onChange(e.target.checked ? [...picked, u.id] : picked.filter((x) => x !== u.id))} />
+            <Portrait unit={u} size={22} />
+            <RoleBadge role={roleOfUnit(u)} bare />
+            <span className="grow">{unitName(u)} <span className="muted">{u.size > 1 ? `${u.size} models, ` : ''}Q{u.quality}+ D{u.defense}+{u.tough > 1 ? ` Tough(${u.tough})` : ''}</span></span>
+            <span>{u.points} pts</span>
+          </label>
+          <UnusedNote unit={u} force={force} />
+        </div>
       ))}
       {!units.length && <p className="muted small">This force has no units to bring.</p>}
     </div>
@@ -96,7 +92,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
   const [opp, setOpp] = useState('');
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(readHidden);
-  const [practice, setPractice] = useState<Practice | null>(() => readPractice(force.id));
+  const [practice, setPractice] = useState(() => readPractice(undefined, force.id));
   const [foeForce, setFoeForce] = useState(force.id);
   const [foePicked, setFoePicked] = useState<string[]>(() => autoPick(force));
   const [bot, setBot] = useState(true);
@@ -148,6 +144,9 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(next.slice(-200))); } catch { /* not kept */ }
   };
 
+  // A finished practice game has nothing to resume.
+  const live = useMemo(() => !!practice && !practiceOver(practice.match), [practice]);
+
   // ---- Playing ----
   const playing = view.k === 'play' ? games.find((g) => g.id === view.id) : undefined;
   const playMatch = useMemo(() => (playing ? matchOf(playing) : null), [playing]);
@@ -178,6 +177,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     });
   }, [force.id]);
 
+  const claimOf = (g: SkirmishDoc) => (me && canClaim(g, me) ? <ClaimButtons game={g} me={me} /> : undefined);
   if (view.k === 'play' && playing && playMatch?.b && me) {
     const mySide = sideOf(playing, me)!;
     return (
@@ -186,6 +186,8 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
           const fb = await firebase();
           await fb.updateSkirmish(playing.id, playing.turns, (cur) => resignDoc(cur, me));
         }, 'You resigned.') : undefined}
+        claim={claimOf(playing)}
+        ended={playing.status !== 'done' ? undefined : playing.winner === 'draw' ? 'The game ended as a draw.' : playing.winner === me ? 'The game is over: you won.' : 'The game is over: you lost.'}
         onClose={() => setView({ k: 'lobby' })} />
     );
   }
@@ -248,27 +250,30 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     return (
       <div key={g.id} className={`list-item small${g.next === me ? ' sk-due' : ''}`}>
         <span className="grow">{text}</span>
+        {g.status === 'active' && !!matchOf(g) && claimOf(g)}
         {buttons}
       </div>
     );
   };
 
-  const footer = view.k === 'challenge' ? (
-    <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" disabled={busy || !!problem || !opp} onClick={send}>Send challenge</button></>
+  const back = () => setView({ k: 'lobby' });
+  const bar = view.k === 'challenge' ? (
+    <StartBar label="Send challenge" onStart={send} disabled={busy || !!problem || !opp} why={problem ?? (opp ? undefined : 'Pick who to challenge.')} />
   ) : view.k === 'accept' && accepting ? (
-    <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" disabled={busy || !!problem} onClick={() => accept(accepting)}>Accept with this list</button></>
+    <StartBar label="Accept with this list" onStart={() => accept(accepting)} disabled={busy || !!problem} why={problem} />
   ) : view.k === 'practice' ? (
-    <><button onClick={() => setView({ k: 'lobby' })}>Back</button><button className="primary" onClick={startPractice}>Start</button></>
+    <StartBar label="Start" onStart={startPractice} disabled={!!problem} why={problem} />
   ) : view.k === 'lobby' ? (
     <>
-      {practice && <button onClick={() => setView({ k: 'practicePlay' })}>Resume practice</button>}
-      <button className={online ? '' : 'primary'} onClick={() => setView({ k: 'practice' })}>{practice ? 'New practice…' : 'Practise'}</button>
+      <span className="grow" />
+      {live && <button onClick={() => setView({ k: 'practicePlay' })}>Resume practice</button>}
+      <button className={online ? '' : 'primary'} onClick={() => setView({ k: 'practice' })}>{live ? 'New practice…' : 'Practise'}</button>
       {online && <button className="primary" disabled={!opponents.length} onClick={() => { setPicked(autoPick(force)); setView({ k: 'challenge' }); }}>Challenge…</button>}
     </>
   ) : undefined;
 
   return (
-    <Modal title={GAME_NAMES.skirmish} onClose={onClose} footer={footer}>
+    <GameFrame title={GAME_NAMES.skirmish} onBack={view.k === 'lobby' ? onClose : back} backTip={view.k === 'lobby' ? 'Leave' : 'Back to your games'} bar={bar} start={<>
       {view.k === 'lobby' && (
         <>
           <GameIntro
@@ -279,6 +284,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
               <><b>A turn.</b> One of your units walks, flies, or leaps (aimed like a shot), then every ranged weapon fires on its own aim. Melee weapons strike whatever enemy it lands on or walks into.</>,
               <><b>Losses.</b> All its models fight, and it loses models as it takes wounds.</>,
               <><b>The field.</b> Wind pushes every shot except Indirect ones. Long falls hurt, the water drowns, and from turn {SKIRMISH.sudden.turn} the water rises.</>,
+              <><b>Waiting.</b> After {DUEL_CLAIM_DAYS} days without a move from the other player, you may claim the win or call a draw.</>,
             ]}
           />
           {!online && <p className="small">Sign in to the campaign to challenge other players. You can still practise here.</p>}
@@ -289,7 +295,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
                 <h3 className="grow" style={{ margin: 0 }}>Your games</h3>
               </div>
               {!ready && <p className="muted small">Loading…</p>}
-              {ready && !listed.length && <p className="muted small">No games yet.</p>}
+              {ready && !listed.length && <Empty>No games yet.</Empty>}
               {listed.map(row)}
             </>
           )}
@@ -338,9 +344,9 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
             </select>
           </h4>
           <UnitPicker force={state.forces.find((f) => f.id === foeForce) ?? force} picked={foePicked} onChange={setFoePicked} />
-          {practice && <p className="small muted">Starting a new practice replaces the one in progress.</p>}
+          {live && <p className="small muted">Starting a new practice replaces the one in progress.</p>}
         </>
       )}
-    </Modal>
+    </>} />
   );
 }

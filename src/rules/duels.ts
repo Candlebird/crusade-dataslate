@@ -123,19 +123,85 @@ export function wagerIssues(c: Campaign, forces: Force[], side: DuelSide): strin
 }
 
 /** Move the loser's faction stakes to the winner, as far as the loser has them. Materials go to the winner's banks with room, home first. */
-function moveFactionStakes(c: Campaign, from: string, to: string, w: DuelWager) {
+function moveFactionStakes(c: Campaign, from: string, to: string, w: DuelWager): NonNullable<NexusDuel['moved']> {
+  const moved: NonNullable<NexusDuel['moved']> = {};
   const F = c.factions.find((x) => x.id === from);
   const T = c.factions.find((x) => x.id === to);
-  if (!F || !T) return;
+  if (!F || !T) return moved;
   for (const { key } of FACTION_STAKES) {
     const n = Math.min(w[key] ?? 0, F[key] ?? 0);
     if (!n) continue;
     F[key] = (F[key] ?? 0) - n;
     if (!F[key]) delete F[key];
     T[key] = (T[key] ?? 0) + n;
+    moved[key] = n;
   }
-  depositBanked(c, to, withdrawBanked(c, from, w.materials ?? 0));
+  const taken = withdrawBanked(c, from, w.materials ?? 0);
+  if (taken) {
+    moved.materials = taken;
+    moved.got = depositBanked(c, to, taken);
+  }
+  return moved;
 }
+
+/**
+ * Why a settled result can't be undone, or undefined when it can. `forces` are the ones this browser can see;
+ * `mine` says which of them it may change. A force that has already paid or collected is put back too (`unpayDuel`),
+ * unless it's someone else's, relics moved, or the winnings are spent.
+ */
+export function undoBlocker(c: Campaign, d: NexusDuel, forces: Force[], mine: (f: Force) => boolean): string | undefined {
+  if (d.status !== 'settled' || !d.moved) return 'This result can no longer be undone.';
+  const loser = loserOf(d);
+  if (!loser) return undefined;
+  const T = c.factions.find((x) => x.id === d.winner);
+  if (FACTION_STAKES.some((s) => (T?.[s.key] ?? 0) < (d.moved![s.key] ?? 0)) || banked(c, d.winner!) < (d.moved.got ?? 0)) return "The winner has already spent some of it, so it can't be undone.";
+  for (const f of forces) {
+    if (!f.nexus?.duelsPaid?.includes(d.id)) continue;
+    if (!mine(f)) return `${f.name} has already paid or collected, so it can't be undone here.`;
+    if (loser.wager.relics?.length) return "Relics have changed hands, so it can't be undone.";
+    if (loser.forceId !== f.id && f.umbraShards < (loser.wager.shards ?? 0)) return "The winner has already spent the Umbra Shards, so it can't be undone.";
+  }
+  return undefined;
+}
+
+/** Reopen a settled duel and hand the faction stakes back. Check `undoBlocker` first, and `unpayDuel` the forces. */
+export function undoSettle(c: Campaign, id: string): boolean {
+  const d = c.duels?.find((x) => x.id === id);
+  if (!d || d.status !== 'settled' || !d.moved) return false;
+  const loser = loserOf(d);
+  const F = c.factions.find((x) => x.id === loser?.factionId);
+  const T = c.factions.find((x) => x.id === d.winner);
+  if (loser && F && T) {
+    for (const { key } of FACTION_STAKES) {
+      const n = d.moved[key] ?? 0;
+      if (!n) continue;
+      T[key] = (T[key] ?? 0) - n;
+      if (!T[key]) delete T[key];
+      F[key] = (F[key] ?? 0) + n;
+    }
+    withdrawBanked(c, T.id, d.moved.got ?? 0);
+    depositBanked(c, F.id, d.moved.materials ?? 0);
+  }
+  d.status = 'open';
+  delete d.winner;
+  delete d.settledOn;
+  delete d.moved;
+  return true;
+}
+
+/** Take back what `payDuel` did with Umbra Shards on this force. Not for relics (see `undoBlocker`). */
+export function unpayDuel(d: NexusDuel, f: Force) {
+  if (!f.nexus?.duelsPaid?.includes(d.id)) return;
+  const entry = f.ledger.find((e) => e.id === duelEntry(d.id));
+  if (entry) {
+    f.umbraShards -= entry.us ?? 0;
+    f.ledger = f.ledger.filter((e) => e !== entry);
+  }
+  f.nexus.duelsPaid = f.nexus.duelsPaid.filter((x) => x !== d.id);
+}
+
+/** The ledger line of a duel's Umbra Shards, so an undo can find it. */
+const duelEntry = (id: string) => `duel-${id}`;
 
 /** Record the result of an agreed duel: the winning faction, or '' for a draw. The loser's faction stakes move now. */
 export function settleDuel(c: Campaign, id: string, winner: string, date: string): boolean {
@@ -145,7 +211,7 @@ export function settleDuel(c: Campaign, id: string, winner: string, date: string
   d.winner = winner;
   d.settledOn = date;
   const loser = loserOf(d);
-  if (loser) moveFactionStakes(c, loser.factionId, winner, loser.wager);
+  d.moved = loser ? moveFactionStakes(c, loser.factionId, winner, loser.wager) : {};
   // Keep the newest settled duels. One whose forces may still have shards or relics to pay or collect is kept longer.
   const settled = c.duels!.filter((x) => x.status === 'settled');
   const owed = (x: NexusDuel) => { const l = loserOf(x); return !!l && forceStake(l.wager); };
@@ -195,7 +261,7 @@ export function payDuel(d: NexusDuel, f: Force, date: string, newId: () => strin
       return grantText(relic, unit, grantRelic(f, unit, relic));
     }).join(', ');
     line = `${label}: ${[w.shards ? `+${w.shards} Umbra Shards` : '', relics].filter(Boolean).join(', ')}.`;
-    if (w.shards) f.ledger.push({ id: newId(), date, label, rp: 0, supply: 0, us: w.shards });
+    if (w.shards) f.ledger.push({ id: duelEntry(d.id), date, label, rp: 0, supply: 0, us: w.shards });
   } else {
     const n = Math.min(w.shards ?? 0, Math.max(0, f.umbraShards));
     f.umbraShards -= n;
@@ -203,7 +269,7 @@ export function payDuel(d: NexusDuel, f: Force, date: string, newId: () => strin
     for (const u of f.units) u.relics = u.relics.filter((r) => !ids.has(r.id));
     if (f.relicVault) f.relicVault = f.relicVault.filter((r) => !ids.has(r.id)); // stowed since it was staked
     line = `${label}: ${[n ? `−${n} Umbra Shards` : '', ...(w.relics ?? []).map((r) => `${r.name} handed over`)].filter(Boolean).join(', ')}.`;
-    if (n) f.ledger.push({ id: newId(), date, label, rp: 0, supply: 0, us: -n });
+    if (n) f.ledger.push({ id: duelEntry(d.id), date, label, rp: 0, supply: 0, us: -n });
   }
   (f.nexus.duelsPaid ??= []).push(d.id);
   return line;

@@ -366,6 +366,21 @@ describe('duels', () => {
     await no(put(as(ANN), 'skirmishes/s', duel({ status: 'done', turns: 1, winner: ANN })));
     await ok(put(as(ANN), 'skirmishes/s', duel({ status: 'done', turns: 1, winner: BOB })));
   });
+  it('can be claimed by the waiting player after a week without a move', async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const left = (days: number) => duel({ status: 'active', next: BOB, turns: 3, updatedAt: ago(days) });
+    const end = (winner: string, over: object = {}) => duel({ status: 'done', next: '', turns: 3, winner, updatedAt: ago(0), ...over });
+    await seed({ 'skirmishes/new': left(5), 'skirmishes/a': left(7.01), 'skirmishes/b': left(30), 'skirmishes/odd': duel({ status: 'active', next: BOB, turns: 3, updatedAt: 't' }) });
+    await no(put(as(ANN), 'skirmishes/new', end(ANN)));
+    await no(put(as(ANN), 'skirmishes/new', end('draw')));
+    await no(put(as(ANN), 'skirmishes/odd', end(ANN)));
+    await no(put(as(BOB), 'skirmishes/b', end(BOB))); // it was their move
+    await no(put(as(ANN), 'skirmishes/b', end(ANN, { data: '{"changed":1}' })));
+    await no(put(as(ANN), 'skirmishes/b', end(ANN, { turns: 4 })));
+    await no(put(as(OUT), 'skirmishes/b', end(OUT)));
+    await ok(put(as(ANN), 'skirmishes/a', end(ANN)));
+    await ok(put(as(ANN), 'skirmishes/b', end('draw')));
+  });
   it('can be withdrawn before they start', async () => {
     await seed({ 'skirmishes/s': duel() });
     await no(del(as(GM), 'skirmishes/s'));
