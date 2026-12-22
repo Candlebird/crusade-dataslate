@@ -41,10 +41,15 @@ export function spendManipulations(b: TrackedBattle, played: PlayedManipulation[
   }
 }
 
-/** The manipulations a side still has after a browser battle. */
-export const keptManipulations = (b: TrackedBattle, sideId: string): string[] =>
-  (b.sides.find((s) => s.id === sideId)?.manipulations ?? []).filter((m) => !m.used && manipulationName(m.text) !== undefined).map((m) => m.text);
-
+/**
+ * The manipulations a side still has after a browser battle, for its report: `keep` came with the force, `gain` was given
+ * for this battle. A free one picked but not played is free to pick again.
+ */
+export function keptManipulations(b: TrackedBattle, sideId: string): { keep: string[]; gain: string[] } {
+  const left = (b.sides.find((s) => s.id === sideId)?.manipulations ?? []).filter((m) => !m.used && manipulationName(m.text) !== undefined);
+  const texts = (extra: boolean) => left.filter((m) => !!m.extra === extra).map((m) => m.was ?? m.text);
+  return { keep: texts(false), gain: texts(true) };
+}
 
 /** The Echo Lord leading the AI's side of a Nexus Crisis battle. */
 export function lordOf(b: TrackedBattle, c: Campaign | undefined) {
@@ -64,7 +69,7 @@ export interface LordPlay {
   quickNot?: string;
 }
 
-const NOT_AT_ALL = 'Its power is not played here.';
+const NOT_AT_ALL = "The lord's power is not played here.";
 const ability = (f: Fighter, source: string, effect: Fighter['abilities'][number]['effects'][number]) => { f.abilities = [...f.abilities, { source, effects: [effect] }]; };
 
 /** How each Echo Lord's power (ECHO_LORDS) plays without a table. Numbers follow its text; a quick battle has no distances, so there they are rough. */

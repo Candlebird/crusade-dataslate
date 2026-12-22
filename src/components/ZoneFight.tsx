@@ -1,11 +1,11 @@
-import { Suspense, useRef, useState } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import { lazyPage } from './lazyPage';
 import { useStore } from '../model/store';
 import { useCloud } from '../cloud/CloudSync';
 import { nowIso } from '../model/factory';
 import { ZONE_REWARDS, type ZoneMode } from '../rules/zone/rewards';
 import { savedBattle, type ZoneCtx, type ZoneSave } from '../rules/zone/save';
-import { startZoneBattle } from '../rules/zone/setup';
+import { notCountedIn, startZoneBattle } from '../rules/zone/setup';
 import type { ZBattle } from '../rules/zone/state';
 import type { TrackedBattle } from '../rules/tracker';
 import { GameFrame, StartBar } from './GameFrame';
@@ -55,6 +55,9 @@ export default function ZoneFight({ id, title, tracked, ctx, modes = ['command',
   const save = saved ?? (ended.current ? undefined : last.current);
   const [err, setErr] = useState('');
   const [mode, setMode] = useState<ZoneMode>(modes[0]);
+
+  const fresh = !save;
+  const skipped = useMemo(() => (fresh ? notCountedIn(tracked, state.forces, state.books) : []), [fresh, tracked, state.forces, state.books]);
 
   const start = () => {
     try {
@@ -111,6 +114,12 @@ export default function ZoneFight({ id, title, tracked, ctx, modes = ['command',
           and shoot in squares (24" is 4). Both sides take turns to deploy and to activate a unit, as at the table.
         </p>
       </details>
+      {skipped.length > 0 && (
+        <details>
+          <summary>Not counted here, or only in part ({skipped.length})</summary>
+          <ul className="zb-effects small">{skipped.map((x) => <li key={x}>{x}</li>)}</ul>
+        </details>
+      )}
       {err && <p className="warn-text" role="alert">{err}</p>}
     </>
   );

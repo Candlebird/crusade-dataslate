@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { newForce, newUnit } from '../model/factory';
-import { DEFAULT_SETTINGS, type Campaign, type Force, type Sector } from '../model/types';
+import { DEFAULT_SETTINGS, type Campaign, type Force, type Marauder, type Sector } from '../model/types';
 import type { BattleInput } from './battle';
 import type { NightTable } from './gameNight';
 import { echoesBook } from './echoForce';
+import { bandBattle } from './bandBattle';
+import { meetingBattle, type Meeting } from './meetings';
 import { STANDARD_MISSION } from './missions';
+import { attackBattle } from './overrun';
 import { MANIPULATION_PREFIX, emptyNexus } from './nexus';
 import { mulberry32 } from './zone/dice';
 import {
-  FORMATS, addExtras, atCrisis, atSector, atTable, echoArmy, enemyPoints, jammed, loadForce, newBattle, reformat, sectorDefences,
+  FORMATS, addExtras, assetTicked, assetUses, atCrisis, atSector, atTable, echoArmy, enemyPoints, jammed, loadForce, newBattle, reformat, sectorDefences,
   sectorGame, settleAssets, sidePoints, startProblem, suggestUnits, wizardPrefill,
 } from './tracker';
 
@@ -158,6 +161,53 @@ describe('Strategic Assets and free manipulations', () => {
     loadForce(later.sides[0], red, undefined, DEFAULT_SETTINGS);
     addExtras(later, c, [red]);
     expect(later.sides[0].assets).toEqual([]);
+  });
+
+  it('does not pile up a Space Port manipulation kept from an earlier zone battle', () => {
+    const c = campaign();
+    c.sectors.push(sector('port', 12, { owner: 'red', benefit: 'spacePort' }));
+    const red = force('Red Host', 'red', unit('Guard', 200));
+    red.nexus!.pending = [`${MANIPULATION_PREFIX}: any (Militarized Space Port)`];
+    const b = battle('1 v AI');
+    loadForce(b.sides[0], red, undefined, DEFAULT_SETTINGS);
+    addExtras(b, c, [red]);
+    expect(b.sides[0].manipulations).toHaveLength(1);
+  });
+
+  it('spends only the ticked assets in a zone or quick battle, and Covert support', () => {
+    const c = campaign();
+    c.assetsSpent = [spent('1', 'manipulation'), spent('2', 'rerolls'), spent('3', 'reserve')];
+    const red = force('Red Host', 'red', unit('Guard', 200));
+    const b = battle('1 v AI');
+    loadForce(b.sides[0], red, undefined, DEFAULT_SETTINGS);
+    addExtras(b, c, [red]);
+    b.auto = { winner: 'A', dealt: {} };
+    b.sides[0].assets![1].rolled = 1;
+    settleAssets(b, c);
+    expect(c.assetsSpent!.map((a) => a.battleId)).toEqual(['b', 'b', undefined]);
+  });
+
+  it('counts a re-roll at a time, and an older ticked one as both', () => {
+    expect(assetUses('rerolls')).toBe(2);
+    expect(assetTicked({ key: 'rerolls', used: false, rolled: 1 })).toBe(1);
+    expect(assetTicked({ key: 'rerolls', used: true })).toBe(2);
+    expect(assetTicked({ key: 'mission', used: false })).toBe(0);
+  });
+
+  it('reach the battles set up from orders, a band and a meeting', () => {
+    const c = campaign();
+    c.sectors.push(sector('port', 12, { owner: 'red', benefit: 'spacePort' }));
+    c.assetsSpent = [spent('1', 'rerolls')];
+    const red = force('Red Host', 'red', unit('Guard', 200));
+    const blue = force('Blue Host', 'blue', unit('Line', 200));
+    const attack = attackBattle(c, { email: '', forceId: red.id, factionId: 'red', sectorId: 'fort', defender: 'blue', flags: [] }, [red, blue], [], DEFAULT_SETTINGS, () => 0.5);
+    const band = bandBattle(c, { id: 'm', name: 'Reavers', strength: 500, sectorId: 'fort' } as Marauder, 'red', [red], [], DEFAULT_SETTINGS, () => 0.5);
+    const meet = meetingBattle(c, { key: 'k', sides: [red.id, blue.id], sectorId: 'fort' } as Meeting, [red, blue], DEFAULT_SETTINGS, () => 0.5);
+    for (const b of [attack, band, meet]) {
+      const side = b.sides.find((x) => x.forceId === red.id)!;
+      expect(side.assets?.map((a) => a.key)).toEqual(['rerolls']);
+      expect(side.manipulations.map((m) => m.text)).toEqual([`${MANIPULATION_PREFIX}: any (Militarized Space Port)`]);
+    }
   });
 });
 

@@ -144,6 +144,24 @@ describe('auto-battle morale and sector effects', () => {
     expect(kept()).toBeUndefined();
   });
 
+  it('keeps manipulations given for the battle, frees an unplayed pick again, and leaves out a ticked one', () => {
+    const b = battle([squad(), squad()], [squad(), squad()]);
+    b.sides[0].manipulations = [
+      { text: 'Combat Manipulation: Umbral Fog of War (free)', was: 'Combat Manipulation: any (free)', used: false },
+      { text: 'Combat Manipulation: any (Militarized Space Port)', used: false, extra: true },
+      { text: 'Combat Manipulation: Bombardment', used: true },
+    ];
+    const s = autoSetup(b, []);
+    expect(s.manips ?? []).toEqual([]);
+    const r = autoBattle(s.fighters, seeded(3), undefined, s);
+    expect(r.moves.some((m) => m.kind === 'bombard')).toBe(false);
+    applyAutoBattle(b, r, [], s.manips);
+    const input = { units: {}, agendas: [], notes: '' } as unknown as BattleInput;
+    const out = wizardPrefill(b, b.sides[0].id, input, newForce('Alpha'));
+    expect(out.keepManipulations).toEqual(['Combat Manipulation: any (free)']);
+    expect(out.gainManipulations).toEqual(['Combat Manipulation: any (Militarized Space Port)']);
+  });
+
   it('gives the Echo Lord its power in a Crisis', () => {
     const start = (lord: string) => {
       const b = battle([squad()], [squad(), squad({ name: 'Boss', points: 400 })]);

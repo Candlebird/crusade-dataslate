@@ -7,7 +7,7 @@ import { shootable, woundsLeft } from '../rules/zone/combat';
 import { forecastSims, type ZForecast } from '../rules/zone/forecast';
 import { alive, maxWoundsOf } from '../rules/zone/profile';
 import { playOut } from '../rules/zone/sim';
-import { ZONE_REWARDS, type ZoneMode } from '../rules/zone/setup';
+import { ZONE_REWARDS, notCounted, type ZoneMode } from '../rules/zone/setup';
 import { handOver, onTable, playerSide, unitById, type LogLine, type SideIx, type ZBattle, type ZUnit } from '../rules/zone/state';
 import { confirmAction } from './ui';
 import { GameFrame } from './GameFrame';
@@ -503,6 +503,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
     );
   }
 
+  const skipped = notCounted(z.units);
   return (
     <GameFrame title={title} onBack={onClose} fill result={result}
       end={z.phase === 'battle' ? {
@@ -520,6 +521,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
             {key}
             <ZoneMission z={z} />
             {effects.length > 0 && <div className="small"><b>In play</b><ul className="zb-effects muted">{effects.map((e) => <li key={e}>{e}</li>)}</ul></div>}
+            {skipped.length > 0 && <details className="small"><summary>Not counted here, or only in part ({skipped.length})</summary><ul className="zb-effects muted">{skipped.map((x) => <li key={x}>{x}</li>)}</ul></details>}
           </div>
         </div>
         <div className="zb-side">

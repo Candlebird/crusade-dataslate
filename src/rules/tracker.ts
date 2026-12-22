@@ -10,7 +10,7 @@ import { aiDefended, modifierOf, ratingFor } from './difficulty';
 import { supplyLimit } from './detachments';
 import { raidShards, underdogXp } from './fieldCap';
 import { hasBuilding, isReinforced } from './production';
-import { BUILDINGS, MANIPULATION_PREFIX, STRATEGIC_ASSETS } from './nexusData';
+import { BUILDINGS, FORTUNE_REROLLS, MANIPULATION_PREFIX, STRATEGIC_ASSETS } from './nexusData';
 import { hexDistance, isPlaced } from './hexmap';
 import { currentRound } from './nexus';
 import { randomEchoes } from './echoForce';
@@ -86,14 +86,21 @@ export interface TrackerSide {
   vpAdjust: number;
   agendas: TrackerAgenda[];
   /** Combat Manipulations and other one-use effects for this match. */
-  manipulations: { text: string; used: boolean }[];
+  manipulations: {
+    text: string;
+    used: boolean;
+    /** The line as it was before the player picked what a free one is. */
+    was?: string;
+    /** Given for this battle (a Space Port, Covert support, added by hand), so not one of the force's own. */
+    extra?: boolean;
+  }[];
   units: TrackerUnit[];
   /** A generated army's full units (no crusade force to look them up in), for its printable sheet. */
   roster?: Unit[];
   /** Names of the force's comatose units: they stay home. */
   away?: string[];
   /** Strategic Assets its faction spent on this round's Battle (addExtras). */
-  assets?: { id: string; key: string; used: boolean }[];
+  assets?: { id: string; key: string; used: boolean; /** Fortune favours: how many of its re-rolls are ticked. */ rolled?: number }[];
 }
 
 export interface TrackedBattle {
@@ -363,9 +370,15 @@ export function sectorDefences(c: Campaign | undefined, sectorId: string | undef
   return jammer ? [...here, { id: jammer.id, name: jammer.name, desc: jammer.desc, from: next.name }] : here;
 }
 
+/** How many times a Strategic Asset can be ticked off in one battle, and how many are ticked (older battles only have `used`). */
+export const assetUses = (key: string) => (key === 'rerolls' ? FORTUNE_REROLLS : 1);
+export const assetTicked = (a: { key: string; used: boolean; rolled?: number }) => (a.used ? assetUses(a.key) : a.rolled ?? 0);
+
 /** Can't this side use Combat Manipulations: it attacks a sector under a Signal Jammer. */
 export const jammed = (b: TrackedBattle, side: TrackerSide, c: Campaign | undefined) =>
   !!b.attacker && side.team === b.attacker && sectorDefences(c, b.sectorId).some((d) => d.id === 'jammer');
+
+const PORT = 'Militarized Space Port';
 
 /**
  * Give each faction in the battle what it earned for it, once, on its first side: the free Combat Manipulations of its
@@ -381,18 +394,23 @@ export function addExtras(b: TrackedBattle, c: Campaign | undefined, forces: For
     seen.add(factionId);
     const team = b.sides.filter((x) => factionOf(x) === factionId);
     if (team.some((x) => x.assets)) continue;
-    const free = (why: string) => side.manipulations.push({ text: `${MANIPULATION_PREFIX}: any (${why})`, used: false });
+    const free = (why: string) => side.manipulations.push({ text: `${MANIPULATION_PREFIX}: any (${why})`, used: false, extra: true });
+    // One kept from an earlier zone or quick battle takes the place of a new one, so they don't pile up.
+    const kept = team.flatMap((x) => x.manipulations).filter((m) => m.text.includes(PORT)).length;
     const ports = ownedSectors(c, factionId).filter((s) => benefitOf(s)?.id === 'spacePort').length;
-    for (let i = 0; i < ports; i++) free('Militarized Space Port');
+    for (let i = kept; i < ports; i++) free(PORT);
     const spent = (c.assetsSpent ?? []).filter((a) => a.factionId === factionId && a.round === currentRound(c) && a.asset !== 'forcedMarch' && (!a.battleId || a.battleId === b.id));
     for (const a of spent) if (a.asset === 'manipulation') free(STRATEGIC_ASSETS.find((x) => x.key === a.asset)!.name);
     side.assets = spent.map((a) => ({ id: a.id, key: a.asset, used: false }));
   }
 }
 
-/** Remember which battle the sides' Strategic Assets went into, so the round's next battle doesn't get them again. */
+/**
+ * Remember which battle the sides' Strategic Assets went into, so the round's next battle doesn't get them again. A zone or
+ * quick battle doesn't play them, so there only the ticked ones went (Covert support is on the side's list, played or kept).
+ */
 export function settleAssets(b: TrackedBattle, c: Campaign) {
-  const ids = new Set(b.sides.flatMap((x) => (x.assets ?? []).map((a) => a.id)));
+  const ids = new Set(b.sides.flatMap((x) => (x.assets ?? []).filter((a) => !b.auto || a.used || a.rolled || a.key === 'manipulation').map((a) => a.id)));
   if (ids.size) c.assetsSpent = (c.assetsSpent ?? []).map((a) => (ids.has(a.id) && !a.battleId ? { ...a, battleId: b.id } : a));
 }
 
@@ -403,12 +421,12 @@ export function nexusNotes(b: TrackedBattle, c: Campaign | undefined, forces: Fo
   if (sector && b.attacker) {
     const defenders = b.sides.filter((x) => x.team !== b.attacker);
     if (isReinforced(sector) && defenders.length)
-      notes.push(`${defenders.map((x) => x.name).join(' & ')} ${defenders.length > 1 ? 'defend' : 'defends'} a Reinforced sector: +200 Supply Limit.`);
+      notes.push(`${defenders.map((x) => x.name).join(' & ')} ${defenders.length > 1 ? 'defend' : 'defends'} a Reinforced sector: +200 Supply limit.`);
     const rating = c && ratingFor(sector, teamFaction(b, b.attacker, c, forces), c);
     if (rating !== undefined && aiDefended(sector)) notes.push(`${sector.name}'s AI garrison: ${rating} Supply.`);
     for (const m of (sector.modifiers ?? []).map(modifierOf)) if (m) notes.push(`Sector modifier, ${m.name}: ${m.desc}`);
     for (const x of membersOf(b, b.attacker))
-      if (x.manipulations.some((m) => m.text.startsWith(ORGANIZED_STRIKE))) notes.push(`${x.name} attacks with an Organized Strike: +200 Supply Limit.`);
+      if (x.manipulations.some((m) => m.text.startsWith(ORGANIZED_STRIKE))) notes.push(`${x.name} attacks with an Organized Strike: +200 Supply limit.`);
   }
   if (c && b.crisis && c.crisis?.round === b.crisis) {
     const lord = lordById(c.crisis.lord);
@@ -669,8 +687,9 @@ export function wizardPrefill(b: TrackedBattle, sideId: string, input: BattleInp
     ...(b.patrol ? { patrol: true } : {}),
     ...(b.zoneMode ? { zone: b.zoneMode } : {}),
     ...(() => {
-      const keep = b.auto ? keptManipulations(b, sideId) : [];
-      return keep.length ? { keepManipulations: keep } : {};
+      if (!b.auto) return {};
+      const { keep, gain } = keptManipulations(b, sideId);
+      return { ...(keep.length ? { keepManipulations: keep } : {}), ...(gain.length ? { gainManipulations: gain } : {}) };
     })(),
     ...(() => {
       if (!b.raid || side.team !== b.attacker) return {};

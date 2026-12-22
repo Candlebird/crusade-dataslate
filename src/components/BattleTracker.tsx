@@ -258,6 +258,7 @@ function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: st
         </p>
       )}
 
+      <Defences b={b} />
       <div className="track-panes">
         {pane('score', <ScorePane b={b} set={set} role={role} />)}
         {pane('mine', membersOf(b, own).map((x) => <SidePlay key={x.id} id={x.id} b={b} set={set} />))}
@@ -296,6 +297,22 @@ function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: st
   );
 }
 
+/** The defences the sector's buildings give, above the tabs so a phone shows them on whichever one is open. */
+function Defences({ b }: { b: TrackedBattle }) {
+  const { state } = useStore();
+  const defences = sectorDefences(state.campaign, b.sectorId);
+  if (!defences.length) return null;
+  const defenders = b.attacker ? teamsOf(b).filter((t) => t !== b.attacker).map((t) => teamName(b, t)).join(' & ') : 'the defender';
+  return (
+    <section className="panel track-defences">
+      <details className="track-more" style={{ border: 0, margin: 0, padding: 0 }} open>
+        <summary>Defences here, for {defenders}</summary>
+        {defences.map((d) => <p key={d.id + d.from} className="small"><b>{d.name}</b>{d.from && ` (in ${d.from})`}: {d.desc}</p>)}
+      </details>
+    </section>
+  );
+}
+
 /** Everything that scores: markers, tallies and extra VP, then the mission and what the sector adds to it. */
 function ScorePane({ b, set, role }: { b: TrackedBattle; set: SetBattle; role: (t: TeamKey) => string }) {
   const { state } = useStore();
@@ -303,19 +320,11 @@ function ScorePane({ b, set, role }: { b: TrackedBattle; set: SetBattle; role: (
   const sc = score(b);
   const c = state.campaign;
   const notes = nexusNotes(b, c, state.forces);
-  const defences = sectorDefences(c, b.sectorId);
-  const defenders = b.attacker ? teams.filter((t) => t !== b.attacker).map((t) => teamName(b, t)).join(' & ') : 'the defender';
   const holderName = (h: Holder) => (h === '' ? 'Nobody' : h === 'x' ? 'Contested' : teamName(b, h));
   const lord = b.crisis && c?.crisis?.round === b.crisis ? lordById(c.crisis.lord) : undefined;
   const adjust = (id: string, n: number) => set((d) => { const x = d.sides.find((y) => y.id === id); if (x) x.vpAdjust = n; });
   return (
     <>
-      {defences.length > 0 && (
-        <section className="panel track-defences">
-          <h2>Defences here, for {defenders}</h2>
-          {defences.map((d) => <p key={d.id + d.from} className="small"><b>{d.name}</b>{d.from && ` (in ${d.from})`}: {d.desc}</p>)}
-        </section>
-      )}
       <section className="panel">
         <h2>Objectives</h2>
         {b.objectives > 0

@@ -3,7 +3,7 @@ import { isPlaced } from './hexmap';
 import { nearestHeld, positionOf, setPosition } from './movement';
 import type { Move, Revealed } from './orders';
 import { STANDARD_MISSION } from './missions';
-import { FORMATS, loadForce, newBattle, type TrackedBattle } from './tracker';
+import { FORMATS, addExtras, loadForce, newBattle, type TrackedBattle } from './tracker';
 
 // Meeting engagements (Nexus Wars): detachments of two factions whose moves through open ground run into each other.
 // Each side picks Fight or Pass. Both pass and they pass by; either fights and they fight it out (at the table, or
@@ -116,5 +116,7 @@ export function meetingBattle(c: Campaign, m: Meeting, forces: Force[], settings
     const f = forces.find((x) => x.id === id);
     if (f) loadForce(b.sides[i], f, undefined, settings, c);
   });
+  // Only the outcome counts, so nothing played here is spent: it is all still there for the round's battle.
+  addExtras(b, c, forces);
   return b;
 }

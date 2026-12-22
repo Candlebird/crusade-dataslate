@@ -84,7 +84,7 @@ class Reader {
     const mount = this.mount(label);
     if (mount) return;
     const r = resolve(label, this.book);
-    if (!r) return void this.notes.push(`${label}: not in the rules map`);
+    if (!r) return void this.notes.push(`${label}: not played here`);
     if (r.partial) this.notes.push(`${label}: ${r.partial}`);
     for (const h of r.hooks) {
       if (h.k === 'none') { this.notes.push(`${label}: ${h.why}`); continue; }
@@ -123,7 +123,7 @@ function gunOf(w: Pick<Weapon, 'name' | 'range' | 'attacks' | 'rules'> & { trait
   const bearer: Hook[] = [];
   for (const label of labels) {
     const r = resolve(label, book);
-    if (!r) { notes.push(`${w.name}: ${label}: not in the rules map`); continue; }
+    if (!r) { notes.push(`${w.name}: ${label}: not played here`); continue; }
     if (r.partial) notes.push(`${w.name}: ${label}: ${r.partial}`);
     for (const h of r.hooks) {
       if (h.k === 'none') notes.push(`${w.name}: ${label}: ${h.why}`);

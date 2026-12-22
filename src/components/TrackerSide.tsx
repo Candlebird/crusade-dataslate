@@ -10,7 +10,7 @@ import { xpShown } from '../rules/engine';
 import { COMBAT_MANIPULATIONS, MANIPULATION_PREFIX } from '../rules/nexus';
 import { ECHOES, STRATEGIC_ASSETS } from '../rules/nexusData';
 import {
-  TEAMS, addExtras, echoArmy, enemyPoints, jammed, loadForce, membersOf, removeSide, setTeam, sidePoints,
+  TEAMS, addExtras, assetTicked, assetUses, echoArmy, enemyPoints, jammed, loadForce, membersOf, removeSide, setTeam, sidePoints,
   type TeamKey, type TrackedBattle, type TrackerSide, type TrackerUnit,
 } from '../rules/tracker';
 import AiActivation from './AiActivation';
@@ -175,15 +175,16 @@ function NexusEffects({ b, side, setSide }: { b: TrackedBattle; side: TrackerSid
   const assets = (side.assets ?? []).filter((a) => a.key !== 'manipulation');
   if (!state.campaign && !side.manipulations.length) return null;
   const blocked = jammed(b, side, state.campaign);
-  const left = side.manipulations.filter((m) => !m.used).length + assets.filter((a) => !a.used).length;
+  const left = side.manipulations.filter((m) => !m.used).length + assets.reduce((n, a) => n + assetUses(a.key) - assetTicked(a), 0);
+  const all = side.manipulations.length + assets.length;
   return (
-    <details className="track-more" open={side.manipulations.length + assets.length > 0}>
-      <summary>Nexus effects <span className="muted small">{side.manipulations.length + assets.length ? `${left} left to use` : 'none'}</span></summary>
+    <details className="track-more" open={all > 0}>
+      <summary>Nexus effects <span className="muted small">{all ? `${left} left to use` : 'none'}</span></summary>
       {blocked && <p className="small warn-text">A Signal Jammer covers this sector, so the attacker can't use Combat Manipulations here.</p>}
       {side.manipulations.map((m, i) => m.text.startsWith(ANY) ? (
         <div key={i} className="tally">
           <select className="grow" value="" disabled={blocked} aria-label="Pick your free Combat Manipulation"
-            onChange={(e) => e.target.value && setSide((s) => void (s.manipulations[i].text = `${MANIPULATION_PREFIX}: ${e.target.value} (${m.text.slice(ANY.length)}`))}>
+            onChange={(e) => e.target.value && setSide((s) => void Object.assign(s.manipulations[i], { text: `${MANIPULATION_PREFIX}: ${e.target.value} (${m.text.slice(ANY.length)}`, was: m.text }))}>
             <option value="">Pick a free Combat Manipulation ({m.text.slice(ANY.length)}…</option>
             {COMBAT_MANIPULATIONS.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
           </select>
@@ -202,6 +203,19 @@ function NexusEffects({ b, side, setSide }: { b: TrackedBattle; side: TrackerSid
       ))}
       {assets.map((a) => {
         const def = STRATEGIC_ASSETS.find((x) => x.key === a.key);
+        const uses = assetUses(a.key);
+        if (uses > 1) {
+          const done = assetTicked(a);
+          const roll = (n: number) => setSide((s) => { const x = s.assets?.find((y) => y.id === a.id); if (x) Object.assign(x, { rolled: n, used: n >= uses }); });
+          return (
+            <div key={a.id} className="tally" style={{ flexWrap: 'wrap' }}>
+              <span className={`grow${a.used ? ' muted' : ''}`}><b>{def?.name}</b>{a.used && ' · used'}<span className="muted small track-desc">{def?.desc}</span></span>
+              {Array.from({ length: uses }, (_, i) => (
+                <label key={i} className="row"><input type="checkbox" checked={i < done} onChange={(e) => roll(done + (e.target.checked ? 1 : -1))} /> Re-roll {i + 1}</label>
+              ))}
+            </div>
+          );
+        }
         const tick = (used: boolean) => setSide((s) => { const x = s.assets?.find((y) => y.id === a.id); if (x) x.used = used; });
         return a.key === 'reserve' && !a.used ? (
           <div key={a.id} className="tally">
@@ -227,8 +241,8 @@ function NexusEffects({ b, side, setSide }: { b: TrackedBattle; side: TrackerSid
           </div>
         );
       })}
-      {side.manipulations.length > 0 && <p className="muted small">Manipulations last for this battle. Tick each one when you use it: a zone battle on this site doesn't play them out for you.</p>}
-      <select value="" aria-label="Add a Combat Manipulation" onChange={(e) => e.target.value && setSide((s) => void s.manipulations.push({ text: `${MANIPULATION_PREFIX}: ${e.target.value}`, used: false }))}>
+      {side.manipulations.length > 0 && <p className="muted small">At the table, tick each one when you use it: used or not, they last for this battle only. A zone battle plays the ones it can and keeps the rest for a later battle. It leaves out any you have ticked.</p>}
+      <select value="" aria-label="Add a Combat Manipulation" onChange={(e) => e.target.value && setSide((s) => void s.manipulations.push({ text: `${MANIPULATION_PREFIX}: ${e.target.value}`, used: false, extra: true }))}>
         <option value="">+ Add a Combat Manipulation…</option>
         {COMBAT_MANIPULATIONS.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
       </select>

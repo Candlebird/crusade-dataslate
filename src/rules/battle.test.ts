@@ -60,6 +60,21 @@ describe('battle resolution', () => {
     expect(f.wins).toBe(0);
   });
 
+  it('never adds a scar the unit already has, and asks for another', () => {
+    const { f, input, id } = setup();
+    f.units[0].scars = [{ id: 'old', name: 'Weakened Armor' }];
+    input.units.a = { ...input.units.a, destroyed: true, death: { dice: [1], outcome: 'scar' }, scar: 'scar:Weakened Armor' };
+    const again = structuredClone(f);
+    const out = resolveBattle(f, input, id);
+    expect(f.units[0].scars.map((s) => s.id)).toEqual(['old']);
+    expect(out.units[0].scarResult).toBeUndefined();
+    expect(out.warnings).toContain('Alpha: already has Weakened Armor, so roll or pick another scar.');
+    // Another scar still counts.
+    input.units.a.scar = 'scar:Faulty Aim';
+    resolveBattle(again, input, id);
+    expect(again.units[0].scars.map((s) => s.name)).toEqual(['Weakened Armor', 'Faulty Aim']);
+  });
+
   it('shares out XP past one level (the rules page example)', () => {
     const { f, input, id } = setup();
     f.units[0].xp = 9;

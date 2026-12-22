@@ -7,7 +7,7 @@ import { STANDARD_MISSION } from './missions';
 import { positionOf } from './movement';
 import { ECHOES, OVERRUN } from './nexusData';
 import type { Attack } from './orders';
-import { FORMATS, atSector, loadForce, loadUnits, newBattle, type TrackedBattle } from './tracker';
+import { FORMATS, addExtras, atSector, loadForce, loadUnits, newBattle, type TrackedBattle } from './tracker';
 
 // Overrun (Nexus Wars). Table time is scarce, so an attack doesn't always need it: a detachment that clearly
 // outweighs an AI garrison may fight it out on the auto-battle instead. It can still lose. Set pieces stay at the
@@ -66,5 +66,6 @@ export function attackBattle(c: Campaign, a: Attack, forces: Force[], books: Cat
     const target = a.raid ? supply : ratingFor(s, a.factionId, c) ?? (supply || 1000);
     loadUnits(ai, ECHOES.name, garrison(s, echoesBook(books), target, rand));
   }
+  addExtras(b, c, forces);
   return b;
 }
