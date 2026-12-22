@@ -1,6 +1,6 @@
 name: Publish Firestore rules
 
-# Publishes firestore.rules to the crusade-dataslate project whenever it changes on main.
+# Publishes firestore.rules to the crusade-dataslate project whenever it changes on main, once its tests pass.
 # Keyless: GitHub's OIDC token is exchanged for the rules-deployer service account (scripts/setup-rules-deploy.sh).
 on:
   push:
@@ -10,15 +10,34 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: firestore-rules
   cancel-in-progress: false
 
 jobs:
-  publish:
+  # Against the emulator on this machine only: a demo- project id can't reach a live project, and this job has no sign-in.
+  test:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npm run test:rules
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     env:
       PROJECT: crusade-dataslate
     steps:
