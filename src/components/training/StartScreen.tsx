@@ -20,6 +20,8 @@ export interface StartScreenProps {
   c?: Campaign;
   /** The force's saved run, if any. */
   saved: SavedRun | null;
+  /** A saved run of the other kind (your own run or the siege), so it isn't forgotten. */
+  other?: SavedRun | null;
   /** An older version's saved run was dropped on opening (say so, once). */
   cleared?: boolean;
   /** The next run is this week's Weekly Siege (and the toggle that picks it). */
@@ -41,15 +43,15 @@ const saveTab = (t: Tab) => {
 };
 
 /** Before a run: a launch strip (your own run or the Weekly Siege, the difficulty, the record so far and any saved run),
- *  then tabs: the campaign's Nexus or the siege boards, progress (Final ladder, Drill Honours, feats), the units that
+ *  then tabs: the campaign's war or the siege boards, progress (Final ladder, Drill Honours, feats), the units that
  *  can be crafted, maze blueprints, and how to play. */
-export function StartScreen({ force, c, saved, cleared, siege, onSiege, mode, onMode, week = '' }: StartScreenProps) {
+export function StartScreen({ force, c, saved, other, cleared, siege, onSiege, mode, onMode, week = '' }: StartScreenProps) {
   const key = offTableKey(c, localDate());
   const units = force.units.filter(canTrain);
   const modes = modesOpen(siege ? week : undefined);
   const nexus = !siege && !!nexusOf(c);
   const tabs: [Tab, string][] = [
-    ...(siege ? [['boards', 'Boards'] as [Tab, string]] : nexus ? [['nexus', 'Nexus'] as [Tab, string]] : []),
+    ...(siege ? [['boards', 'Boards'] as [Tab, string]] : nexus ? [['nexus', 'War'] as [Tab, string]] : []),
     ['progress', siege ? 'Feats' : 'Progress'],
     ['units', `Units (${units.length})`],
     ['blueprints', 'Blueprints'],
@@ -76,6 +78,7 @@ export function StartScreen({ force, c, saved, cleared, siege, onSiege, mode, on
         <div className="training-launch-facts small">{launchFacts(force, siege)}</div>
         {siege && <div className="small"><WeekCountdown /></div>}
         {cleared && !saved && <div className="small training-cleared">Training was updated; your saved run was cleared.</div>}
+        {other && <div className="small muted">{other.run.siege ? 'A Weekly Siege run' : 'Your own run'} is saved too ({other.run.cleared} wave{other.run.cleared === 1 ? '' : 's'} cleared): pick it above to resume it.</div>}
         {saved && (
           <div className="small training-saved">
             <b>Saved {saved.run.siege ? `Weekly Siege (${saved.run.siege})` : 'run'}{saved.run.mode ? `, ${modeName(saved.run.mode)}` : ''}:</b>{' '}
@@ -164,7 +167,7 @@ function launchFacts(force: Force, siege?: boolean): string {
   return `Final wave ${finaleOpen(force)}${bits.length ? ` · Best: ${bits.join(', ')}` : ''}`;
 }
 
-/** The campaign's Nexus as a new run meets it: threat and affixes, the Galactic Event, and the Echo Lords by wave. */
+/** The campaign's war as a new run meets it: threat and affixes, the Galactic Event, and the Echo Lords by wave. */
 function NexusBrief({ force, c }: { force: Force; c?: Campaign }) {
   const nx = nexusOf(c);
   // Outside a campaign there is no threat and every boss is a plain Echo Lord: nothing worth a box.
@@ -172,7 +175,7 @@ function NexusBrief({ force, c }: { force: Force; c?: Campaign }) {
   const lines = nexusLines(nx, !!pickNemesis(force.sortie), finaleOpen(force));
   return (
     <div className="training-nexus">
-      <div><b>The Nexus</b> <span className="muted">· {lines.threat}</span></div>
+      <div><b>The war</b> <span className="muted">· {lines.threat}</span></div>
       {nx && (
         <ul>
           {lines.affixes.map((a) => <li key={a}>{a}</li>)}
@@ -214,7 +217,7 @@ function ModePicker({ mode, onMode, siege }: { mode?: RunMode; onMode: (mode: Ru
   const about = (m?: RunMode) => {
     if (!m) return siege ? 'The siege as everyone plays it.' : 'The waves as they come.';
     const hp = `Waves rise to ×${M[m][siege ? 'siege' : 'train']} wounds by wave ${M.rampTo}`;
-    const worth = siege ? `own boards, ×${M[m].reward} Shards and RP` : 'its own feats';
+    const worth = siege ? `own boards, ×${M[m].reward} Umbra Shards and Requisition (RP)` : 'its own feats';
     return `${hp}; ${worth}. ${m === 'insane' ? 'Next to impossible: for the very strongest forces.' : 'For a force that already crushes Normal.'}`;
   };
   return (

@@ -116,3 +116,27 @@ describe('localStorage', () => {
     expect(loadRun('f')).toBeNull();
   });
 });
+
+describe('two saves a force', () => {
+  const siegeRun = (wave: number) => ({ ...blankRun(), siege: '2026-W52', wave });
+
+  it('keeps your own run and the Weekly Siege apart', () => {
+    vi.stubGlobal('localStorage', fakeStorage());
+    saveRun({ ...blankRun(), wave: 3 });
+    saveRun(siegeRun(7));
+    expect(loadRun('f', 'own')!.run.wave).toBe(3);
+    expect(loadRun('f', 'siege')!.run.wave).toBe(7);
+    clearSave('f', 'own');
+    expect(loadRun('f', 'own')).toBeNull();
+    expect(loadRun('f')!.run.wave).toBe(7);
+  });
+
+  it('moves a siege run saved under the old single key into the siege save, without losing it', () => {
+    const s = fakeStorage();
+    vi.stubGlobal('localStorage', s);
+    s.setItem(saveKey('f'), JSON.stringify({ v: SAVE_VERSION, savedAt: '2026-12-01T00:00:00Z', run: siegeRun(5) }));
+    expect(loadRun('f', 'own')).toBeNull();
+    expect(loadRun('f', 'siege')!.run.wave).toBe(5);
+    expect(s.m.has(saveKey('f'))).toBe(false);
+  });
+});

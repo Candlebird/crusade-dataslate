@@ -30,7 +30,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 export function gunLine(t: Tower, g: TowerGun): string {
   const rules = [g.ap ? `AP(${g.ap})` : '', g.blast > 1 ? `Blast(${g.blast})` : '', g.deadly > 1 ? `Deadly(${g.deadly})` : '', g.rending ? 'Rending' : '']
     .filter(Boolean).join(', ');
-  const dmg = Math.max(1, g.deadly) + levelDmg(t, g);
+  const dmg = r1(Math.max(1, g.deadly) + levelDmg(t, g));
   const air = g.air && g.air !== 1 ? ` · ×${g.air} to flyers` : '';
   const only = g.only === 'air' ? ' · flyers only' : g.only === 'land' ? ' · walkers only' : '';
   return `${g.name}: ${r1(g.attacks)} attack${g.attacks === 1 ? '' : 's'}, ${g.melee ? 'melee' : `${r1(reach(t, g))} cells`}, ${dmg} dmg${rules ? ` · ${rules}` : ''}${air}${only}`;
@@ -40,7 +40,7 @@ export function gunLine(t: Tower, g: TowerGun): string {
 function gunStats(t: Tower, g: TowerGun): string {
   const rules = [g.ap ? `AP${g.ap}` : '', g.blast > 1 ? `Blast ${g.blast}` : '', g.deadly > 1 ? `Deadly ${g.deadly}` : '', g.rending ? 'Rending' : '']
     .filter(Boolean).join(' ');
-  const dmg = Math.max(1, g.deadly) + levelDmg(t, g);
+  const dmg = r1(Math.max(1, g.deadly) + levelDmg(t, g));
   const air = g.air && g.air !== 1 ? ` · ×${g.air} vs flyers` : '';
   const only = g.only === 'air' ? ' · flyers only' : g.only === 'land' ? ' · walkers only' : '';
   return `${g.melee ? 'melee' : `${r1(reach(t, g))} cells`} · ${r1(g.attacks)}×${dmg} dmg${rules ? ` · ${rules}` : ''}${air}${only}`;

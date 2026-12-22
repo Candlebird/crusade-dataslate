@@ -87,10 +87,10 @@ export function TrainingBuild({ run, portraits, onClose, onChange }: TrainingBui
   const v = buildOf(run);
   const boss = nextBoss(run);
   return (
-    <div className="training-build" role="dialog" aria-label="Build">
+    <div className="training-build" role="dialog" aria-label="Stats">
       <div className="training-build-panel small">
         <div className="row">
-          <b className="grow training-build-title">Build{run.phase === 'wave' ? ' · paused' : ''}</b>
+          <b className="grow training-build-title">Stats{run.phase === 'wave' ? ' · paused' : ''}</b>
           <button className="small" onClick={onClose}>Close (B)</button>
         </div>
         {boss && <NextBossLine b={boss} />}

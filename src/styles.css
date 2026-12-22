@@ -842,13 +842,6 @@ fieldset.fields:disabled { opacity: 0.6; }
 /* Training sim: the modal fills the window but for a small margin; the map (with its HUD) is the stage and takes all the
    room the side panels leave, a box of any shape (the map fits its short side; zoomed in, the long side shows more).
    On a phone it changes shape (below). */
-.modal-back:has(> .modal > .modal-body > .training-game) { padding: 0 8px; align-items: stretch; }
-.modal:has(> .modal-body > .training-game) {
-  width: calc(100vw - 16px); max-width: 100% !important; height: calc(100vh - 16px); height: calc(100dvh - 16px);
-  display: flex; flex-direction: column;
-}
-.modal:has(> .modal-body > .training-game) > .modal-head { padding: 0.4rem 0.8rem; }
-.modal-body:has(> .training-game) { flex: 1; min-height: 0; padding: 8px 10px 10px; }
 .training-game { --side: 440px; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: minmax(0, 1fr); gap: 12px; }
 .training-stage { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
 .training-board { position: relative; flex: 1; min-height: 0; width: 100%; }
@@ -930,7 +923,6 @@ fieldset.fields:disabled { opacity: 0.6; }
 .training-tabs > button { position: relative; flex: 1; min-width: 0; padding: 2px 4px; }
 .training-tab-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px var(--gold); }
 .training-sec { display: none; }
-.training-foot-quit { display: none; }
 .training-sec.on { display: flex; flex-direction: column; gap: 6px; }
 @media (min-width: 861px) and (min-height: 561px) {
   .training-tab-wave { display: none; }
@@ -947,12 +939,6 @@ fieldset.fields:disabled { opacity: 0.6; }
    beside it, held sideways) the HUD, then the panels one tab at a time, scrolling on their own. Touch targets 42px. */
 @media (max-width: 860px), (max-height: 560px) {
   body:has(.training-game) { overflow: hidden; }
-  .modal-back:has(> .modal > .modal-body > .training-game) { padding: 0; align-items: stretch; overflow: hidden; overscroll-behavior: none; }
-  .modal:has(> .modal-body > .training-game) { width: 100%; height: 100vh; height: 100dvh; border: 0; }
-  .modal:has(> .modal-body > .training-game) > .modal-head { padding: 2px 2px 2px 10px; }
-  .modal:has(> .modal-body > .training-game) > .modal-head h2 { font-size: 1rem; }
-  .modal:has(> .modal-body > .training-game) > .modal-head button { min-width: 42px; min-height: 42px; }
-  .modal-body:has(> .training-game) { padding: 4px 8px max(8px, env(safe-area-inset-bottom)); }
   .training-game { gap: 6px; }
   .training-game button { min-height: 42px; touch-action: manipulation; }
   .training-hud { gap: 2px 10px; min-height: 0; }
@@ -969,11 +955,11 @@ fieldset.fields:disabled { opacity: 0.6; }
   .training-map-banner { left: 6px; right: 6px; bottom: 6px; }
 }
 /* Upright: the HUD and a square map fill the screen; the panels run on below at full length, so the page scrolls down
-   to read them (the HUD and their tabs stay pinned at the top) and back up to the map. End run waits at the very foot. */
+   to read them (the HUD and their tabs stay pinned at the top) and back up to the map. */
 @media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 561px) {
   /* The page comes to rest either with the whole map just under the pinned HUD or down in the panels, never with the
      map's top rows hidden under the HUD (where nothing could be placed). */
-  .modal-body:has(> .training-game), .game-fill:has(> .training-game) { overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; }
+  .game-fill:has(> .training-game) { overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; }
   .training-game { height: auto; min-height: 100%; display: flex; flex-direction: column; }
   /* The HUD (Start wave) stays pinned at the top while the page scrolls down to the panels; their tabs pin just under it. */
   .training-stage { display: contents; }
@@ -984,8 +970,6 @@ fieldset.fields:disabled { opacity: 0.6; }
   .training-board, .training-side { scroll-snap-align: start; scroll-margin-top: calc(var(--hud-h, 0px) + 2px); }
   .training-map { height: auto; aspect-ratio: 1; }
   .training-side { flex: none; overflow: visible; padding-bottom: 0; }
-  .training-hud-quit { display: none; }
-  .training-game > .training-foot-quit { display: block; width: 100%; margin-top: 6px; scroll-snap-align: end; }
 }
 /* Held sideways: the map down the left, as tall as the screen; the HUD and the tabs beside it. */
 @media (max-height: 560px) and (orientation: landscape) {
@@ -2275,3 +2259,5 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
   .sortie-orders .sortie-skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
   .sortie-orders .sortie-skill { min-width: 0; padding: 4px 6px; }
 }
+/* G: Training and Siege result page */
+.training-late { margin: 0 0 1rem; color: var(--gold); }
