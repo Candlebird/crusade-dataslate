@@ -115,6 +115,11 @@ export function restartInput(blank: BattleInput, prev: BattleInput, used: string
   return next;
 }
 
+/** A win away from the map: it goes into the campaign log. A patrol's counts even when fought on the zone board. */
+export function winsSkirmish(input: BattleInput, crisis?: unknown): boolean {
+  return input.result === 'win' && !input.sectorId && !crisis && (!input.zone || !!input.patrol);
+}
+
 export const unitName = (u: Unit) => u.name || u.unitType || 'Unnamed unit';
 
 export function mainTable(input: BattleInput): RewardTableKey {

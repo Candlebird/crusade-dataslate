@@ -2212,3 +2212,16 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
   .stepper button:first-child::after { left: auto; right: 0; transform: translateY(-50%); }
   .stepper button:last-child::after { left: 0; transform: translateY(-50%); }
 }
+
+/* d: battle report, and short screens (a phone on its side) */
+.report-score { font-size: 1.1rem; margin: 0 0 0.75rem; }
+@media (max-height: 500px) {
+  /* The bars scroll away with the page, so they never cover a form. */
+  .topbar, .start-bar, .wizard-nav { position: static; }
+  .topbar { min-height: 3rem; }
+}
+@media (max-height: 500px) and (max-width: 760px) {
+  :root { --bar: calc(2.75rem + env(safe-area-inset-bottom, 0px)); }
+  .places a { flex-direction: row; gap: 0.3rem; }
+  .places a svg.icon { width: 1.2rem; height: 1.2rem; }
+}

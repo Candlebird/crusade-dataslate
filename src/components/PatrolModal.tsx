@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { WornTag } from './Tags';
 import { useStore } from '../model/store';
 import { nowIso, uid } from '../model/factory';
-import type { Force, Unit } from '../model/types';
+import type { Force } from '../model/types';
 import { go, href } from '../route';
 import { unitName } from '../rules/battle';
 import { battlePoints } from '../rules/engine';
-import { currentRound, markUnitsUsed, unitsUsed } from '../rules/nexus';
+import { currentRound, unitsUsed } from '../rules/nexus';
+import { beforePatrol, startPatrol, type PatrolSighting } from '../rules/patrol';
 import { rollAdvancedMission, type MissionDef } from '../rules/missions';
 import { patrolBattle } from '../rules/tracker';
 import { echoesBook, randomEchoes } from '../rules/echoForce';
@@ -18,81 +19,78 @@ import { ResultPage } from './ResultPage';
 import { Empty, confirmAction, toast } from './ui';
 import { localDate } from '../model/date';
 
-/** What the patrol ran into: fight it on the battle tracker, or turn back for a little XP. */
-interface Sighting {
-  points: number;
-  mission: MissionDef;
-  echoes?: Unit[];
-}
-
-/** Send up to 500 pts of one force out on a Solo patrol. It meets a 400–700 pts enemy, and the player fights it or turns back. */
+/**
+ * Send up to 500 pts of one force out on a Solo patrol. It meets a 400–700 pts enemy, and the player fights it or turns
+ * back. The patrol is used up, and what it met saved, the moment it leaves: reopening shows the same enemy.
+ */
 export default function PatrolModal({ force, mission, onClose }: { force: Force; mission?: MissionDef; onClose: () => void }) {
-  const { state, update, updateForce } = useStore();
+  const { state, current, update, updateForce } = useStore();
   const c = state.campaign;
   const linked = !!(c && force.nexus && c.factions.some((x) => x.id === force.nexus!.factionId));
-  const used = linked ? unitsUsed(force, c) : [];
+  // A patrol already out, waiting to be fought or turned down.
+  const found = force.patrolSighting;
+  // Its own units aren't Battle-Worn for this fight.
+  const used = linked ? unitsUsed(beforePatrol(force, c), c) : [];
   const done = linked && force.nexus!.patrolRound === currentRound(c!);
   const active = force.units.filter((u) => u.status === 'active');
-  const [picked, setPicked] = useState<string[]>([]);
-  const [found, setFound] = useState<Sighting | null>(null);
+  const [chosen, setPicked] = useState<string[]>([]);
+  const picked = found ? found.unitIds : chosen;
   /** Who turned back, and from what, once that is saved. */
-  const [back, setBack] = useState<{ names: string[]; from: Sighting } | null>(null);
+  const [back, setBack] = useState<{ names: string[]; from: PatrolSighting } | null>(null);
   const points = active.filter((u) => picked.includes(u.id)).reduce((n, u) => n + u.points, 0);
   const book = echoesBook(state.books);
 
   const setOut = () => {
+    if (done && !confirmAction(`${force.name} already recorded a patrol this round. Send another anyway?`)) return;
     const enemy = rollPatrolEnemy();
-    setFound({ points: enemy, mission: mission ?? rollAdvancedMission(), echoes: book ? randomEchoes(book, enemy) : undefined });
+    const met = { points: enemy, mission: mission ?? rollAdvancedMission(), echoes: book ? randomEchoes(book, enemy) : undefined, unitIds: picked, date: localDate() };
+    updateForce(force.id, (d) => startPatrol(d, linked ? c : undefined, met));
   };
 
   const fight = () => {
     if (!found) return;
-    if (done && !confirmAction(`${force.name} already recorded a patrol this round. Fight another anyway?`)) return;
     if (state.battle && !confirmAction('A battle is already in progress. Replace it with this patrol?')) return;
-    update((s) => void (s.battle = patrolBattle(found.mission, uid(), nowIso(), force, picked, s.settings, found.echoes, linked ? s.campaign : undefined)));
+    update((s) => void (s.battle = patrolBattle(found.mission, uid(), nowIso(), beforePatrol(force, s.campaign), picked, s.settings, found.echoes, linked ? s.campaign : undefined)));
+    updateForce(force.id, (d) => void delete d.patrolSighting);
     onClose();
     go(href.tracker());
   };
 
   const names = active.filter((u) => picked.includes(u.id)).map(unitName);
 
-  /** Turning back saves the XP straight away; returns the line written in the ledger. */
-  const decline = () => {
-    if (!found) return '';
+  /** Turning back saves the XP straight away, once; returns the line written in the ledger. */
+  const turnBack = () => {
+    const met = current().forces.find((x) => x.id === force.id)?.patrolSighting;
+    if (!met) return;
     let summary = '';
     updateForce(force.id, (d) => {
-      summary = declinePatrol(d, picked, found.points, localDate(), uid);
-      if (linked) markUnitsUsed(d, c!, picked);
+      summary = declinePatrol(d, met.unitIds, met.points, localDate(), uid);
+      delete d.patrolSighting;
     });
+    setBack({ names, from: met });
     return summary;
   };
 
-  const turnBack = () => {
-    if (!found) return;
-    decline();
-    setBack({ names, from: found });
-  };
-
-  // Leaving once the enemy is in sight is turning back: no rerolling the enemy.
+  // Leaving once the enemy is in sight is turning back.
   const leave = () => {
-    if (found && !back) toast(decline());
+    if (found) toast(turnBack() ?? '');
     onClose();
   };
 
-  const theirs = (s: Sighting) => s.echoes && (
+  const theirs = (s: PatrolSighting) => s.echoes && (
     <ul>
       {s.echoes.map((u) => <li key={u.id}>{unitName(u)} <span className="muted">{u.points} pts</span></li>)}
     </ul>
   );
 
-  const start = !found && (
+  const start = !found && !back && (
     <>
       <p>
         Take up to {SOLO_PATROL.points} pts out to find a {SOLO_PATROL.enemyMin}–{SOLO_PATROL.enemyMax} pts force of the {ECHOES.name}.
-        Fight it against the AI for half the usual participation and kill XP (no RP or reward rolls), or turn back for +{SOLO_PATROL.declineXp} XP per unit.
-        {linked ? ' Either way, the units have gone out for this round.' : ''}
+        Fight it against the AI for the usual participation and kill XP and {SOLO_PATROL.rp} RP (no reward rolls), or turn back for +{SOLO_PATROL.declineXp} XP per unit.
+        {linked ? " The patrol counts as this round's as soon as it leaves." : ''}
       </p>
-      {done && <p className="warn-text">{force.name} already recorded a patrol this round.</p>}
+      {done && <p className="warn-text">{force.name} already sent a patrol this round.</p>}
       {used.length > 0 && <p className="muted small">Units that already fought this round can go again, Battle-Worn: -1 Quality and -1 Defense.</p>}
       {active.length === 0 && <Empty>No active units.</Empty>}
       <div className="mission-pick">
@@ -119,7 +117,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
 
   const bar = found ? (
     <>
-      <button type="button" onClick={turnBack}>Turn back (+{SOLO_PATROL.declineXp} XP each)</button>
+      <button type="button" onClick={() => void turnBack()}>Turn back (+{SOLO_PATROL.declineXp} XP each)</button>
       <button type="button" className="primary start-main" onClick={fight}>Fight</button>
     </>
   ) : (
@@ -137,7 +135,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
   );
 
   return (
-    <GameFrame title="Solo patrol" onBack={leave} backTip={found && !back ? 'Turns back, and saves the XP' : 'Leave'} start={start} bar={bar} result={result}>
+    <GameFrame title="Solo patrol" onBack={leave} backTip={found ? 'Turns back, and saves the XP' : 'Leave'} start={start} bar={bar} result={result}>
       {found && (
         <>
           <p>

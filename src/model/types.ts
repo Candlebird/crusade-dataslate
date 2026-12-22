@@ -136,6 +136,8 @@ export interface BattleRecord {
   sideId?: string;
   /** A solo patrol (downtime), not a full battle. */
   patrol?: boolean;
+  /** What applying this report changed, kept on the latest one only (rules/undoBattle.ts). */
+  undo?: import('../rules/undoBattle').BattleUndo;
 }
 
 /** A force's Nexus Wars state (only once it is linked to a campaign faction). */
@@ -434,6 +436,8 @@ export interface Force {
   umbraShards: number;
   nexus?: ForceNexus;
   battleLog?: BattleRecord[];
+  /** A solo patrol that has set out and not yet fought or turned back (rules/patrol.ts). */
+  patrolSighting?: import('../rules/patrol').PatrolSighting;
   lists?: ArmyList[];
   /** Most waves cleared in one training run (rules/training.ts). */
   trainingBest?: number;

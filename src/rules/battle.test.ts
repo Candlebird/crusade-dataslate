@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newForce, newUnit } from '../model/factory';
 import { href, parseRoute } from '../route';
 import { REWARD_TABLES } from './data';
-import { emptyUnitBattle, materialsLine, nexusOnlyReward, participationXp, resolveBattle, restartInput, rewardRows, rollReward, type BattleInput } from './battle';
+import { emptyUnitBattle, materialsLine, nexusOnlyReward, participationXp, resolveBattle, restartInput, rewardRows, rollReward, winsSkirmish, type BattleInput } from './battle';
 import { emptyNexus } from './nexus';
 
 function setup() {
@@ -194,5 +194,16 @@ describe('back to past battles', () => {
   it('opens the Battle page at its Past battles list', () => {
     expect(parseRoute(href.pastBattles())).toEqual({ page: 'tracker', past: true });
     expect(parseRoute(href.tracker())).toEqual({ page: 'tracker' });
+  });
+});
+
+describe('a win away from the map', () => {
+  it('counts for a patrol, even on the zone board', () => {
+    const { input } = setup();
+    expect(winsSkirmish(input)).toBe(true);
+    expect(winsSkirmish({ ...input, zone: 'quick' })).toBe(false);
+    expect(winsSkirmish({ ...input, zone: 'quick', patrol: true })).toBe(true);
+    expect(winsSkirmish({ ...input, sectorId: 's' })).toBe(false);
+    expect(winsSkirmish({ ...input, result: 'loss' })).toBe(false);
   });
 });
