@@ -15,6 +15,9 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const source = readFileSync('firestore.rules', 'utf8');
 const HASH = /toHexString\(\)\.lower\(\) == '([0-9a-f]{64})'/g;
 
+// `emulators:exec` says where its emulator listens, so another port in the config works too.
+const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8085').split(':');
+
 // Every refusal is reported by the client too; the tests expect them.
 setLogLevel('silent');
 
@@ -36,7 +39,7 @@ beforeAll(async () => {
   expect([...source.matchAll(HASH)]).toHaveLength(1);
   env = await initializeTestEnvironment({
     projectId: 'demo-dataslate',
-    firestore: { rules: source.replace(HASH, `toHexString().lower() == '${sha(GM)}'`), host: '127.0.0.1', port: 8085 },
+    firestore: { rules: source.replace(HASH, `toHexString().lower() == '${sha(GM)}'`), host, port: Number(port) },
   });
 });
 afterAll(() => env?.cleanup());
