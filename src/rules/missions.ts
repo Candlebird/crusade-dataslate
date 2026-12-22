@@ -1,6 +1,8 @@
 // Mission definitions for the battle tracker. These are plain data: add, remove or tweak a mission here
 // (or in the app's Mission Library, which saves custom missions for every player) and the tracker follows.
 
+import { ZONE_DRAW_MARGIN } from './zone/rewards';
+
 export type MissionSource = 'OPR' | 'Crusade' | 'Nexus Wars' | 'Custom';
 
 /** Something both sides tally during the game, worth `vp` each (e.g. "Relics recovered"). */
@@ -23,6 +25,8 @@ export type MissionGroup = 'Face-Off' | 'Progressive Scoring' | 'Attack & Defend
 export interface MissionRule {
   title: string;
   text: string;
+  /** What the zone battle's window says instead, where a tie is settled in another way there (see `zoneMissionText`). */
+  zone?: string;
   round?: number;
 }
 
@@ -73,7 +77,7 @@ export const STANDARD_MISSION: MissionDef = {
   rules: [
     { title: 'Objectives', text: 'Roll D3+2 markers. Players alternate placing them, starting with the player who deploys second: at least 9" from each other and outside deployment zones.' },
     { title: 'Seizing', text: SEIZE_RULE },
-    { title: 'Winning', text: 'After round 4, the side holding the most markers wins. Equal markers is a draw.' },
+    { title: 'Winning', text: 'After round 4, the side holding the most markers wins. Equal markers is a draw.', zone: 'After round 4, the side holding the most markers wins.' },
   ],
 };
 
@@ -134,7 +138,7 @@ export const FACE_OFF_MISSIONS: MissionDef[] = [
     counters: [{ id: 'destroyed', label: 'Enemy marker destroyed', vp: 1, max: 1 }],
     rules: [
       OWN_MARKERS, SEIZE,
-      { title: 'Winning', text: 'After 4 rounds, the side that destroyed the enemy marker while its own is still intact wins. Otherwise it is a draw.' },
+      { title: 'Winning', text: 'After 4 rounds, the side that destroyed the enemy marker while its own is still intact wins. Otherwise it is a draw.', zone: 'After 4 rounds, the side that destroyed the enemy marker while its own is still intact wins.' },
     ],
   }),
   faceOff({
@@ -320,6 +324,19 @@ export const SOURCES: MissionSource[] = ['OPR', 'Crusade', 'Nexus Wars', 'Custom
 export function allMissions(custom: MissionDef[] = []): MissionDef[] {
   const ids = new Set(custom.map((m) => m.id));
   return [...BUILTIN_MISSIONS.filter((m) => !ids.has(m.id)), ...custom];
+}
+
+/**
+ * How a mission is won in a zone battle. On level points the zone board looks at losses, where some missions are a plain
+ * draw at the table. A battle keeps a copy of its mission, so an older one is looked up here by its id.
+ */
+export function zoneMissionText(m: MissionDef): { win?: string; tie: string } {
+  const won = (x?: MissionDef) => x?.rules?.find((r) => r.title === 'Winning');
+  const rule = won(BUILTIN_MISSIONS.find((x) => x.id === m.id)) ?? won(m);
+  return {
+    win: rule?.zone ?? rule?.text,
+    tie: `Level on points: the side that lost the smaller share of its army wins. Within ${ZONE_DRAW_MARGIN * 100}% of each other, it is a draw.`,
+  };
 }
 
 export const isBuiltin = (id: string) => BUILTIN_MISSIONS.some((m) => m.id === id);

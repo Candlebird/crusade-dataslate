@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applySelection, normalizeBook } from '../../armyforge/book';
 import { unitFromCatalog } from '../../model/factory';
-import { ATTACK_DEFEND_MISSIONS, FACE_OFF_MISSIONS, PROGRESSIVE_MISSIONS, STANDARD_MISSION } from '../missions';
+import { ATTACK_DEFEND_MISSIONS, BUILTIN_MISSIONS, FACE_OFF_MISSIONS, PROGRESSIVE_MISSIONS, STANDARD_MISSION, zoneMissionText } from '../missions';
 import { bookRules, resolve } from '../oprRules';
 import { dist, los, makeBoard, reachable, zoneOf } from './board';
 import { mulberry32 } from './dice';
@@ -28,6 +28,21 @@ export function bookUnit(book: ReturnType<typeof load>, name: string, picks: str
   for (const s of cu.sections) for (const o of s.options) if (picks.some((p) => o.label.includes(p))) sel[`${s.id}:${o.id}`] = 1;
   return unitFromCatalog(cu, applySelection(cu, sel), book);
 }
+
+describe('mission text in a zone battle', () => {
+  it('says how a tie is settled, and never that level points are a draw', () => {
+    for (const m of BUILTIN_MISSIONS) {
+      const { win, tie } = zoneMissionText(m);
+      expect(win ?? '', m.name).not.toMatch(/is a draw/i);
+      expect(tie).toBe('Level on points: the side that lost the smaller share of its army wins. Within 5% of each other, it is a draw.');
+    }
+  });
+  it('finds the zone wording for a battle saved with an older copy of the mission', () => {
+    const duel = BUILTIN_MISSIONS.find((m) => m.rules?.some((r) => r.zone))!;
+    const old = { ...duel, rules: duel.rules!.map(({ zone: _, ...r }) => r) };
+    expect(zoneMissionText(old).win).toBe(zoneMissionText(duel).win);
+  });
+});
 
 describe('profile', () => {
   const br = bookRules([ECHOES]);

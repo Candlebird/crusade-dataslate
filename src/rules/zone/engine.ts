@@ -3,6 +3,7 @@ import type { Hook, SpellDef } from '../oprRules';
 import { newSide, score, type Holder, type TeamKey, type TrackedBattle } from '../tracker';
 import type { AiStyle } from '../aiTrees';
 import { BOMBARDMENT } from '../nexusData';
+import { ZONE_DRAW_MARGIN } from './rewards';
 import { dist, los, makeBoard, moveSquares, neighbours, reachable, xy, zoneOf, type BoardShape, type MoveOpts } from './board';
 import {
   atHalf, attack, canShoot, defendRaw, has, heal, holds, inches, morale, rulesOf, settle, shootable, sum, woundsLeft, type Ctx,
@@ -684,7 +685,7 @@ export function shoot(c: Ctx, u: ZUnit, targetId?: string) {
     const killed = before.models - alive(t.p).length;
     line(c, {
       side: u.side, unit: u.id, target: t.id, kind: 'shoot', wounds: r.wounds,
-      text: `${u.name} shoots ${t.name} (${names}): ${r.wounds} wound${r.wounds === 1 ? '' : 's'}${killed ? `, ${killed} model${killed === 1 ? '' : 's'} down` : ''}${t.destroyed ? ' — destroyed' : ''}.`,
+      text: `${u.name} shoots ${t.name} (${names}): ${r.wounds} wound${r.wounds === 1 ? '' : 's'}${killed ? `, ${killed} model${killed === 1 ? '' : 's'} down` : ''}${t.destroyed ? ', destroyed' : ''}.`,
       dice: r.dice,
     });
     settle(c);
@@ -751,7 +752,7 @@ function fight(c: Ctx, u: ZUnit, t: ZUnit, from: number, charging: boolean) {
     const verb = who === 'first' ? 'strikes first at' : who === 'charge' ? 'fights' : 'strikes back at';
     line(c, {
       side: a.side, unit: a.id, target: d.id, kind: 'melee', wounds: r.wounds + ravW,
-      text: `${a.name} ${verb} ${d.name}${sixes ? ' (6s only)' : ''}: ${r.wounds + ravW} wound${r.wounds + ravW === 1 ? '' : 's'}${d.destroyed ? ' — destroyed' : ''}.`,
+      text: `${a.name} ${verb} ${d.name}${sixes ? ' (6s only)' : ''}: ${r.wounds + ravW} wound${r.wounds + ravW === 1 ? '' : 's'}${d.destroyed ? ', destroyed' : ''}.`,
       dice: r.dice,
     });
     settle(c);
@@ -876,7 +877,7 @@ function fire(c: Ctx, u: ZUnit, at: string, targetId?: string) {
       for (const t of pool) {
         if (h.on) { const r = d6(c.rng); if (r < h.on) continue; }
         const res = defendRaw(c, t, roll(h.n, c.rng), h.ap, '', h.rules ?? [], u);
-        line(c, { side: u.side, unit: u.id, target: t.id, kind: 'ability', wounds: res.wounds, text: `${u.name} hits ${t.name}: ${res.wounds} wound${res.wounds === 1 ? '' : 's'}${t.destroyed ? ' — destroyed' : ''}.`, dice: res.dice });
+        line(c, { side: u.side, unit: u.id, target: t.id, kind: 'ability', wounds: res.wounds, text: `${u.name} hits ${t.name}: ${res.wounds} wound${res.wounds === 1 ? '' : 's'}${t.destroyed ? ', destroyed' : ''}.`, dice: res.dice });
         settle(c);
         if (!t.destroyed && res.wounds && atHalf(t) && at !== 'charge') morale(c, t, 'half strength');
       }
@@ -1217,9 +1218,9 @@ function finish(c: Ctx) {
   const share: [number, number] = [lost[0] / Math.max(1, totalPoints(b, 0)), lost[1] / Math.max(1, totalPoints(b, 1))];
   let winner: SideIx | 'draw';
   let why: string;
-  if (vp[0] !== vp[1]) { winner = vp[0] > vp[1] ? 0 : 1; why = `${vp[winner]}–${vp[other(winner)]} on VP`; }
-  else if (Math.abs(share[0] - share[1]) <= 0.05) { winner = 'draw'; why = `level on VP (${vp[0]}–${vp[1]}) and on losses`; }
-  else { winner = share[0] < share[1] ? 0 : 1; why = `level on VP (${vp[0]}–${vp[1]}), fewer points lost (${Math.round(share[winner] * 100)}% to ${Math.round(share[other(winner)] * 100)}%)`; }
+  if (vp[0] !== vp[1]) { winner = vp[0] > vp[1] ? 0 : 1; why = `${vp[winner]}–${vp[other(winner)]} on victory points`; }
+  else if (Math.abs(share[0] - share[1]) <= ZONE_DRAW_MARGIN) { winner = 'draw'; why = `level on victory points (${vp[0]}–${vp[1]}) and on losses`; }
+  else { winner = share[0] < share[1] ? 0 : 1; why = `level on victory points (${vp[0]}–${vp[1]}), fewer points lost (${Math.round(share[winner] * 100)}% to ${Math.round(share[other(winner)] * 100)}%)`; }
   b.result = { winner, vp, lost, share, why };
   b.phase = 'ended';
   line(c, { kind: 'end', text: winner === 'draw' ? `The battle ends in a draw: ${why}.` : `${sideName(b, winner)} wins: ${why}.` });

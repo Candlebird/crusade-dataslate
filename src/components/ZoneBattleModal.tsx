@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WornTag } from './Tags';
 import { aiTurn } from '../rules/zone/ai';
 import { xy, zoneOf } from '../rules/zone/board';
@@ -9,7 +9,11 @@ import { alive, maxWoundsOf } from '../rules/zone/profile';
 import { playOut } from '../rules/zone/sim';
 import { ZONE_REWARDS, type ZoneMode } from '../rules/zone/setup';
 import { onTable, unitById, type LogLine, type SideIx, type ZBattle, type ZUnit } from '../rules/zone/state';
-import { Modal, confirmAction } from './ui';
+import { confirmAction } from './ui';
+import { GameFrame } from './GameFrame';
+import { ResultPage } from './ResultPage';
+import { useDialog } from './useDialog';
+import { ObjectiveRing, TerrainPicture, ZoneKey, ZoneMission, terrainClass, terrainTip } from './ZoneTerrain';
 import { EmblemBadge, Portrait } from './Emblem';
 import { ZoneFx } from './ZoneFx';
 import { useStore } from '../model/store';
@@ -25,6 +29,8 @@ import type { Unit } from '../model/types';
 
 /** The pause after each action, in ms (the same as the Sortie's). */
 export const ACTION_PAUSE = 600;
+/** How long the board stays up after the last blow, before the result covers it. */
+const END_PAUSE = 1200;
 
 const ACTION_TIP: Record<Action, string> = {
   hold: 'Stay put, then shoot with every gun that reaches',
@@ -42,11 +48,12 @@ const isPhone = () => typeof window !== 'undefined' && !!window.matchMedia?.('(m
 
 /**
  * Plays a battle on screen. `onSave` gets every step; `onDone` the ended battle, once the player takes the result.
- * `after` says what taking the result does, on the result screen.
+ * `after` says what taking the result does, on the result screen. `earns`: XP and rewards ride on it (not in practice,
+ * nor when only the outcome counts), so the window says what each way of playing pays.
  */
-export default function ZoneBattleModal({ battle, mode: mode0, effects = [], title, canQuick = true, after, onSave, onDone, onClose }: {
+export default function ZoneBattleModal({ battle, mode: mode0, effects = [], title, canQuick = true, after, earns = true, onSave, onDone, onClose }: {
   battle: ZBattle; mode: ZoneMode; effects?: string[]; title: string; canQuick?: boolean;
-  after?: string; onSave: (z: ZBattle, mode: ZoneMode) => void; onDone: (z: ZBattle, mode: ZoneMode) => void; onClose: () => void;
+  after?: string; earns?: boolean; onSave: (z: ZBattle, mode: ZoneMode) => void; onDone: (z: ZBattle, mode: ZoneMode) => void; onClose: () => void;
 }) {
   const [z, setZ] = useState<ZBattle>(() => structuredClone(battle));
   const [mode, setMode] = useState<ZoneMode>(mode0);
@@ -66,6 +73,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const [aid, setAid] = useState('');
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [odds, setOdds] = useState<ZForecast | 'busy' | null>(null);
+  const [showEnd, setShowEnd] = useState(battle.phase === 'ended');
   const worker = useRef<Worker | null>(null);
   const field = useRef<HTMLDivElement>(null);
   const { state } = useStore();
@@ -222,7 +230,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   };
 
   const toQuick = () => {
-    if (!confirmAction(`Hand the rest of the battle to the AI? Rewards drop to Quick: ${Math.round(ZONE_REWARDS.quick.xp * 100)}% XP and no reward rolls.`)) return;
+    if (!confirmAction(`Let the AI finish the battle for both sides?${earns ? ` Rewards drop to Quick: ${rewardText('quick')}.` : ''}`)) return;
     setMode('quick');
     const next = structuredClone(z);
     for (const m of next.members) m.ai = true;
@@ -230,14 +238,12 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
     onSave(next, 'quick');
   };
   const skip = () => step((b) => { for (const m of b.members) m.ai = true; playOut(b); });
-  const concede = () => confirmAction('End the battle now? It is scored as it stands.') && step((b) => endNow(b));
 
   // ---- The pop-ups over the board: a unit's orders, the shooting step, and what a picked order waits for ----
   let pop = null;
   if (canAct && menu) {
     pop = (
-      <div className="zb-pop-back" onClick={cancel}>
-        <div className="zb-pop" role="dialog" onClick={(e) => e.stopPropagation()}>
+      <BoardPop key="orders" label={`Orders for ${unit!.name}`} onClose={cancel}>
           <h3>{unit!.name}</h3>
           <p className="small muted">{acts.includes('idle') ? 'Shaken: it can only spend the activation recovering.' : acts.includes('wait') ? `Waiting in Ambush.${acts.includes('arrive') ? '' : ' No square is over 9" from every enemy this round.'}` : 'What does it do?'}</p>
           <div className="zb-pop-acts">
@@ -270,13 +276,11 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
             </label>
           )}
           <div className="row wrap"><span className="grow" /><button className="ghost" onClick={cancel}>Cancel</button></div>
-        </div>
-      </div>
+      </BoardPop>
     );
   } else if (attacking && !aiming) {
     pop = (
-      <div className="zb-pop-back">
-        <div className="zb-pop" role="dialog">
+      <BoardPop key="attack" label={`${pend!.name} attacks`}>
           <h3>{pend!.name}: {brawls.length ? 'attack' : 'shoot'}</h3>
           <p className="small muted">{shots.length ? `${shots.length} enem${shots.length === 1 ? 'y' : 'ies'} in reach.` : 'No enemy in reach of its guns from here.'}{brawls.length ? ` It can fight ${brawls.length === 1 ? 'the enemy' : 'an enemy'} beside it in melee instead (not a charge).` : ''}</p>
           <div className="row wrap">
@@ -285,8 +289,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
             {shots.length > 0 && <button className="primary" onClick={() => setAiming('shoot')}>Shoot</button>}
             <button className={shots.length || brawls.length ? '' : 'primary'} onClick={() => attackGo()}>{shots.length ? 'Hold fire' : 'End activation'}</button>
           </div>
-        </div>
-      </div>
+      </BoardPop>
     );
   }
   // Above the board for the whole battle, saying what a tap does now; it keeps its place and height either way, so the
@@ -335,17 +338,17 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
         const cls = [
           'zb-sq',
           (x + 1) % 2 === 0 && x < W - 1 ? 'zr' : '', (y + 1) % 2 === 0 && y < z.board.h - 1 ? 'zb' : '',
-          t ? (t.blocking ? 'blocking' : t.dangerous ? 'dangerous' : t.difficult ? 'difficult' : 'cover') : '',
+          t ? terrainClass(t) : '',
           deployOf.has(i) ? `dep${tone(deployOf.get(i)!)}` : '',
           lit.has(i) ? 'lit' : '', lit.has(i) && order === 'rush' ? 'far' : '', canAct && (menu || order) && unit!.sq === i ? 'here' : '',
           lastPath && (lastPath[0] === i || lastPath[1] === i) ? 'last' : '',
         ].filter(Boolean).join(' ');
         const how = lit.has(i) && order ? ACTION_TIP[order] : '';
-        const tip = [how, t ? `${t.name}: ${[t.cover && 'cover', t.difficult && 'difficult', t.dangerous && 'dangerous', t.blocking && 'impassable'].filter(Boolean).join(', ')}` : '', m !== undefined ? `Objective ${m + 1}${holder === '' || holder === undefined ? '' : holder === 'x' ? ' (contested)' : ` (held by ${sideName(holder)})`}${z.gone[m] ? ' (gone)' : ''}` : ''].filter(Boolean).join(' · ');
+        const tip = [how, t ? terrainTip(t) : '', m !== undefined ? `Objective ${m + 1}${holder === '' || holder === undefined ? '' : holder === 'x' ? ' (contested)' : ` (held by ${sideName(holder)})`}${z.gone[m] ? ' (gone)' : ''}` : ''].filter(Boolean).join(' · ');
         return (
           <div key={i} className={cls} onClick={() => clickSquare(i)} data-tip={tip || undefined} data-zone={zoneOf(z.board, i)}>
-            {t && <span className="zb-terrain">{t.name.slice(0, 1)}</span>}
-            {m !== undefined && !z.gone[m] && <span className={`zb-obj${holder === 0 || holder === 1 ? ` ${tone(holder)}` : holder === 'x' ? ' x' : ''}`}>◆</span>}
+            {t && <TerrainPicture t={t} />}
+            {m !== undefined && !z.gone[m] && <ObjectiveRing held={holder === 0 || holder === 1 ? tone(holder) : holder === 'x' ? 'x' : ''} />}
             {(here.get(i) ?? []).map((u) => <Token key={u.id} u={u} fu={forceUnits.get(u.id.slice(u.id.indexOf('|') + 1))} tone={tone(u.side)} sel={u.id === sel} can={targetable.has(u.id)} cue={cueReady && mineReady.includes(u)} done={u.activated && z.phase === 'battle'} onClick={(e) => { e.stopPropagation(); clickUnit(u); }} />)}
           </div>
         );
@@ -376,13 +379,13 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const vp = vpOf(z);
   const head = (
     <div className="zb-head small">
-      <span className={`tag ${tone(0) === 'mine' ? 'gold' : 'red'}`}>{sideName(0)} {vp[0]}</span>
-      <span className="muted">VP</span>
-      <span className={`tag ${tone(1) === 'mine' ? 'gold' : 'red'}`}>{sideName(1)} {vp[1]}</span>
+      <span className={`zb-score ${tone(0)}`}>{sideName(0)} <b>{vp[0]}</b></span>
+      <span className="muted">victory points</span>
+      <span className={`zb-score ${tone(1)}`}>{sideName(1)} <b>{vp[1]}</b></span>
       <span className="grow" />
       {z.phase === 'battle' && <span>Round {z.round}/{z.rounds} · {sideName(z.turn)} to act</span>}
       {z.phase === 'deploy' && <span>Deployment · {sideName(z.turn)}</span>}
-      <span className={`tag ${mode === 'command' ? 'cyan' : ''}`} data-tip={`${Math.round(ZONE_REWARDS[mode].xp * 100)}% XP${ZONE_REWARDS[mode].rolls ? ', reward rolls' : ', no reward rolls'}, no match bonus or Strategic Asset`}>{z.practice ? 'Practice' : mode === 'command' ? 'Command' : 'Quick'}</span>
+      <span className="tag" data-tip={earns ? `${rewardText(mode)}, no match bonus or Strategic Asset` : undefined}>{z.practice ? 'Practice' : mode === 'command' ? 'Command' : 'Quick'}</span>
     </div>
   );
 
@@ -447,48 +450,74 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
       </div>
     );
   } else {
-    const r = z.result!;
-    orders = (
-      <div className="zb-panel">
-        <h3>{r.winner === 'draw' ? 'A draw' : `${sideName(r.winner)} wins`}</h3>
-        <p className="small">{r.why.charAt(0).toUpperCase() + r.why.slice(1)}.</p>
-        <p className="small">
-          <span className="muted">Victory points:</span> {sideName(0)} {vp[0]}, {sideName(1)} {vp[1]}
-          <br /><span className="muted">Points lost:</span> {sideName(0)} {r.lost[0]}, {sideName(1)} {r.lost[1]}
-        </p>
-        {z.practice
-          ? <p className="small muted">Practice: nothing is recorded.</p>
-          : <p className="small muted">Nothing is recorded until you take the result.{after ? ` ${after}` : ''}</p>}
-        <button className="primary" onClick={() => onDone(z, mode)}>{z.practice ? 'Close' : 'Take the result'}</button>
-      </div>
-    );
+    orders = <div className="zb-panel"><h3>The battle is over</h3></div>;
   }
 
-  // the result stands alone once it's over (a unit tapped afterwards still shows)
-  useEffect(() => { if (z.phase === 'ended') setSel(undefined); }, [z.phase]);
+  // The last blow plays out on the board, then the result takes the window (the board is folded away under it).
+  useEffect(() => {
+    if (z.phase !== 'ended') return;
+    setSel(undefined);
+    const t = window.setTimeout(() => setShowEnd(true), END_PAUSE);
+    return () => window.clearTimeout(t);
+  }, [z.phase]);
   const card = unit && <UnitCard z={z} u={unit} />;
   const log = <BattleLog lines={z.log} open={open} setOpen={setOpen} />;
   const tools = (
     <div className="row wrap small">
-      {z.phase !== 'ended' && mode === 'command' && canQuick && anyMine && <button className="small" onClick={toQuick} data-tip={`The AI plays the rest for both sides. Rewards drop to Quick: ${Math.round(ZONE_REWARDS.quick.xp * 100)}% XP, no reward rolls`}>Auto-Battle</button>}
+      {z.phase !== 'ended' && mode === 'command' && canQuick && anyMine && <button className="small" onClick={toQuick} data-tip={`The AI plays the rest for both sides.${earns ? ` Rewards drop to Quick: ${rewardText('quick')}` : ''}`}>Let the AI finish</button>}
       {z.phase !== 'ended' && !anyMine && <button className="small" onClick={skip} data-tip="The AI plays out the rest at once">Skip to the end</button>}
-      {z.phase === 'battle' && <button className="small danger" onClick={concede} data-tip="Stop here and score the battle as it stands">End now</button>}
       {z.phase !== 'ended' && <button className="small" onClick={runForecast} disabled={odds === 'busy'} data-tip="The AI plays it out from here many times over">Forecast</button>}
-      {odds && odds !== 'busy' && <span className="muted">{sideName(0)} {Math.round((odds.wins[0] / odds.n) * 100)}% · {sideName(1)} {Math.round((odds.wins[1] / odds.n) * 100)}% · draw {Math.round((odds.draws / odds.n) * 100)}% ({odds.n} sims)</span>}
+      {odds && odds !== 'busy' && <span className="muted">{sideName(0)} {Math.round((odds.wins[0] / odds.n) * 100)}% · {sideName(1)} {Math.round((odds.wins[1] / odds.n) * 100)}% · draw {Math.round((odds.draws / odds.n) * 100)}% ({odds.n} tries)</span>}
       {odds === 'busy' && <span className="muted">Forecasting…</span>}
     </div>
   );
 
+  const [gold, red] = tone(0) === 'mine' ? [sideName(0), sideName(1)] : [sideName(1), sideName(0)];
+  const key = <ZoneKey z={z} names={anyMine ? ['you', 'the enemy'] : [gold, red]} />;
+
+  let result;
+  if (z.phase === 'ended' && showEnd) {
+    const r = z.result!;
+    // Victory or defeat only for a player with a side in it; anyone else reads who won.
+    const won = r.winner !== 'draw' && anyMine ? mine(r.winner) : undefined;
+    result = (
+      <ResultPage
+        title={r.winner === 'draw' ? 'A draw' : won === undefined ? `${sideName(r.winner)} wins` : won ? 'Victory' : 'Defeat'}
+        tone={r.winner === 'draw' ? 'draw' : won === undefined ? 'plain' : won ? 'win' : 'loss'}
+        outcome={`${r.why.charAt(0).toUpperCase()}${r.why.slice(1)}.`}
+        facts={([0, 1] as SideIx[]).flatMap((s) => [
+          { label: `${sideName(s)}: victory points`, value: vp[s] },
+          { label: `${sideName(s)}: army lost`, value: `${r.lost[s]} pts` },
+        ])}
+        details={[
+          { title: 'The board at the end', body: <>{board}{key}{card}</> },
+          { title: 'Battle log', body: log },
+        ]}
+        actions={<button className="primary" onClick={() => onDone(z, mode)}>{z.practice ? 'Close' : 'Take the result'}</button>}
+      >
+        <p>{z.practice ? 'Practice: nothing is recorded.' : `Nothing is recorded until you take the result.${after ? ` ${after}` : ''}`}</p>
+      </ResultPage>
+    );
+  }
+
   return (
-    <Modal title={title} onClose={onClose} wide>
+    <GameFrame title={title} onBack={onClose} fill result={result}
+      end={z.phase === 'battle' ? {
+        label: 'End now',
+        banks: `The battle stops here and is scored as it stands: ${sideName(0)} ${vp[0]}, ${sideName(1)} ${vp[1]}.${z.practice ? '' : ' Losses so far count.'}`,
+        onEnd: () => step((b) => endNow(b)),
+      } : undefined}>
       <div className="zb">
         <div className="zb-main">
           {head}
           {hint}
           {ambushStrip}
           {board}
-          <p className="zb-key small muted">A letter marks terrain and ◆ an objective: hover or tap a square for its rules.</p>
-          {effects.length > 0 && <ul className="zb-effects small muted">{effects.map((e) => <li key={e}>{e}</li>)}</ul>}
+          <div className="zb-info">
+            {key}
+            <ZoneMission z={z} />
+            {effects.length > 0 && <div className="small"><b>In play</b><ul className="zb-effects muted">{effects.map((e) => <li key={e}>{e}</li>)}</ul></div>}
+          </div>
         </div>
         <div className="zb-side">
           {orders}
@@ -497,7 +526,20 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
           {log}
         </div>
       </div>
-    </Modal>
+    </GameFrame>
+  );
+}
+
+const rewardText = (m: ZoneMode) => `${Math.round(ZONE_REWARDS[m].xp * 100)}% XP${ZONE_REWARDS[m].rolls ? ' and reward rolls' : ', no reward rolls'}`;
+
+/** A pop-up over the board. Without `onClose` it has to be answered: Escape and a tap beside it do nothing. */
+function BoardPop({ label, onClose, children }: { label: string; onClose?: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose ?? (() => {}));
+  return (
+    <div className="zb-pop-back" onClick={onClose}>
+      <div ref={box} className="zb-pop" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onClick={(e) => e.stopPropagation()}>{children}</div>
+    </div>
   );
 }
 
@@ -523,11 +565,11 @@ function UnitCard({ z, u }: { z: ZBattle; u: ZUnit }) {
   const kits = u.p.kits;
   return (
     <div className="zb-panel small">
-      <b>{u.name}</b> <span className="muted">· {u.points} pts · {alive(u.p).length} model{alive(u.p).length === 1 ? '' : 's'} · {woundsLeft(u)}/{maxWoundsOf(u.p)} wounds{u.shaken ? ' · Shaken' : ''}{u.tokens ? ` · ${u.tokens} spell tokens` : ''}</span>
+      <b>{u.name}</b> <span className="muted">{u.points} pts · {alive(u.p).length} model{alive(u.p).length === 1 ? '' : 's'} · {woundsLeft(u)}/{maxWoundsOf(u.p)} wounds{u.shaken ? ' · Shaken' : ''}{u.tokens ? ` · ${u.tokens} spell tokens` : ''}</span>
       {u.worn && <div><WornTag /></div>}
       {kits.map((k) => <div key={k.src + k.name} className="muted">{k.name}: Quality {k.quality}+, Defense {k.defense}+{k.tough > 1 ? `, Tough(${k.tough})` : ''}</div>)}
       <div className="muted">{[...new Set(u.p.guns.map((g) => g.label ? `${g.name} (${g.label})` : g.name))].join(' · ')}</div>
-      {u.p.notes.length > 0 && <div className="muted" data-tip={u.p.notes.join('\n')}>Not played in full: {u.p.notes.length} rule{u.p.notes.length === 1 ? '' : 's'}</div>}
+      {u.p.notes.length > 0 && <details className="muted"><summary>Not played in full: {u.p.notes.length} rule{u.p.notes.length === 1 ? '' : 's'}</summary><ul className="zb-effects">{u.p.notes.map((n) => <li key={n}>{n}</li>)}</ul></details>}
       {u.effects.length > 0 && <div>{u.effects.map((e, i) => <span key={i} className="tag">{e.from}</span>)}</div>}
       {z.phase === 'deploy' && u.sq < 0 && <div className="muted">Not deployed yet.</div>}
     </div>
@@ -542,11 +584,11 @@ function BattleLog({ lines, open, setOpen }: { lines: LogLine[]; open: Set<numbe
     <div className="zb-log small">
       {shown.map(({ l, i }) => (
         <div key={i} className={`zb-line ${l.kind}${l.side === undefined ? '' : ` s${l.side}`}`}>
-          {l.dice?.length ? <button className="ghost small zb-dice-btn" onClick={() => toggle(i)} aria-expanded={open.has(i)}>{open.has(i) ? '▾' : '▸'}</button> : <span className="zb-dice-btn" />}
+          {l.dice?.length ? <button className="ghost small tap zb-dice-btn" onClick={() => toggle(i)} aria-expanded={open.has(i)} aria-label="Dice">{open.has(i) ? '▾' : '▸'}</button> : <span className="zb-dice-btn" />}
           <span>{l.text}</span>
           {open.has(i) && l.dice && (
             <div className="zb-dice">
-              {l.dice.map((d, k) => <div key={k}>{d.label}{d.need ? ` (${d.need}+)` : ''}: {d.rolls.length ? d.rolls.map((r, j) => <span key={j} className={d.need ? (r >= d.need ? 'ok' : 'no') : ''}>{r}</span>) : '—'} → {d.ok}</div>)}
+              {l.dice.map((d, k) => <div key={k}>{d.label}{d.need ? ` (${d.need}+)` : ''}: {d.rolls.length ? d.rolls.map((r, j) => <span key={j} className={d.need ? (r >= d.need ? 'ok' : 'no') : ''}>{r}</span>) : 'none'} → {d.ok}</div>)}
             </div>
           )}
         </div>

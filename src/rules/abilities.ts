@@ -349,7 +349,7 @@ export function describe(e: Effect): string {
     case 'frenzy': return `Attacks ${e.mul}× as fast for ${e.time === 1 ? 'a round' : `${e.time} round`} ${rounds(e.every)}`;
     case 'lastStand': return `At half strength or below, hits ${e.mul}× as hard`;
     case 'field': return `Enemies within ${e.radius} tiles are ${e.status === 'slow' ? 'slowed' : 'dazed (-1 to hit)'}`;
-    case 'redeploy': return `Can move mid-wave ${e.uses === 1 ? 'once' : `${e.uses} times`} a wave; charges in round 1 of an auto-battle`;
+    case 'redeploy': return `Can move mid-wave ${e.uses === 1 ? 'once' : `${e.uses} times`} a wave; charges in round 1 of a quick battle`;
     case 'penalty': return e.stat === 'hit' ? `-${e.n} to hit` : e.stat === 'save' ? `-${e.n} to Defense` : e.stat === 'rate' ? `Attacks ${pct(e.n)} less` : `${pct(e.n)} fewer wounds`;
   }
 }

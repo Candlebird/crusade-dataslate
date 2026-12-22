@@ -5,7 +5,9 @@ import { AUTO_BATTLE, STANCES, applyAutoBattle, autoBattle, autoBattleBlock, aut
 import { loadForce, loadUnits, sidePoints, teamName, teamsOf, type TeamKey, type TrackedBattle, type TrackerSide } from '../rules/tracker';
 import { echoesBook, randomEchoes } from '../rules/echoForce';
 import { ECHOES } from '../rules/nexusData';
-import { Modal, Stepper, confirmAction, toast } from './ui';
+import { Empty, Stepper, confirmAction, toast } from './ui';
+import { GameFrame, StartBar } from './GameFrame';
+import { ResultPage } from './ResultPage';
 import { Icon } from './Icon';
 
 type Set = (fn: (d: TrackedBattle) => void) => void;
@@ -22,6 +24,8 @@ export default function AutoBattleModal({ b, set, onClose, onApply, applyNote }:
   const [result, setResult] = useState<AutoResult | null>(null);
   // How many moves have been played back so far.
   const [shown, setShown] = useState(0);
+  // Back from a run shows the setup again; the run is kept until the next one.
+  const [away, setAway] = useState(false);
   const setup = useMemo(() => autoSetup(b, state.forces, state.campaign), [b, state.forces, state.campaign]);
   const { fighters } = setup;
   const teams = teamsOf(b);
@@ -42,13 +46,13 @@ export default function AutoBattleModal({ b, set, onClose, onApply, applyNote }:
   const stories = useMemo(() => (result ? warStories(fighters, result, (t) => teamName(b, t)) : []), [result]);
   const done = !!result && shown >= result.moves.length;
 
-  const close = () => {
-    if (result && !confirmAction('Leave the auto-battle? This run is discarded and the battle stays as it was.')) return;
-    onClose();
-  };
+  /** The run on screen, played back move by move. */
+  const playing = result && !away ? result : null;
+  const close = () => (playing ? setAway(true) : onClose());
   const fight = () => {
     setResult(autoBattle(fighters, Math.random, AUTO_BATTLE.rounds, opts));
     setShown(0);
+    setAway(false);
   };
   const apply = () => {
     if (!result) return;
@@ -56,15 +60,14 @@ export default function AutoBattleModal({ b, set, onClose, onApply, applyNote }:
       onApply(result, stories);
       return onClose();
     }
-    set((d) => applyAutoBattle(d, result, stories));
-    toast(result.winner === 'draw' ? 'Auto-battle: a draw.' : `Auto-battle: ${teamName(b, result.winner)} wins.`);
+    set((d) => applyAutoBattle(d, result, stories, setup.manips));
+    toast(result.winner === 'draw' ? 'Quick battle: a draw.' : `Quick battle: ${teamName(b, result.winner)} wins.`);
     onClose();
   };
 
-  let body;
-  let footer;
-  if (!result) {
-    body = (
+  const title = <><Icon name="g:power-lightning" /> Quick battle</>;
+  if (!playing) {
+    const body = (
       <>
         <p className="small">
           {crusade.length ? 'Pick how your side fights, check the forecast, then press Fight.' : 'Pick each side\'s force below, then press Fight.'}{' '}
@@ -105,70 +108,71 @@ export default function AutoBattleModal({ b, set, onClose, onApply, applyNote }:
         </div>
       </>
     );
-    footer = (
-      <>
-        {block && <span className="tag red">{block}</span>}
-        <span className="spacer" />
-        <button onClick={close}>Cancel</button>
-        <button className="primary" disabled={!!block} onClick={fight}><Icon name="g:crossed-swords" /> Fight</button>
-      </>
-    );
-  } else {
-    const moves = result.moves.slice(0, shown);
-    const hp = hpAfter(fighters, moves);
-    const pulled = new Set(moves.flatMap((m) => m.withdrew ?? []));
-    const round = moves.length ? moves[moves.length - 1].round : 1;
-    const byKey = new Map(fighters.map((f) => [f.key, f]));
-    const nextRoundAt = result.moves.findIndex((m, i) => i >= shown && m.round > (result.moves[shown]?.round ?? 0));
-    body = (
-      <>
-        <div className="auto-teams">
-          {teams.map((t) => (
-            <div key={t} className={`auto-team team-${t}`}>
-              <h3>{teamName(b, t)}</h3>
-              {fighters.filter((f) => f.team === t).map((f) => <HpBar key={f.key} f={f} hp={hp.get(f.key)!} withdrawn={pulled.has(f.key)} />)}
-            </div>
-          ))}
-        </div>
-        <h3>Round {round} of {AUTO_BATTLE.rounds} <span className="muted small">· move {shown} of {result.moves.length}</span></h3>
-        <ol className="auto-log small" reversed>
-          {[...moves].reverse().map((m, i) => <li key={moves.length - i}><MoveText m={m} byKey={byKey} b={b} /></li>)}
-        </ol>
-        {done && (
-          <p className="auto-result">
-            <b>{result.winner === 'draw' ? 'A draw.' : `${teamName(b, result.winner)} wins.`}</b>{' '}
-            <span className="muted">
-              Army lost: {teams.map((t) => `${teamName(b, t)} ${Math.round((result.lost[t] ?? 0) * 100)}%`).join(', ')}.
-              The side that lost the smaller share wins. Within {AUTO_BATTLE.drawMargin * 100} points is a draw.
-              {pulled.size > 0 && ` A unit that pulled back counts ${AUTO_BATTLE.withdrawCost * 100}% of what it had left as lost.`}
-            </span>
-          </p>
-        )}
-        {done && stories.length > 0 && (
-          <div className="small">
-            <b><Icon name="g:quill-ink" /> War stories</b>
-            <ul style={{ margin: '0.25rem 0', paddingLeft: '1.2rem' }}>{stories.map((x) => <li key={x}>{x}</li>)}</ul>
-          </div>
-        )}
-      </>
-    );
-    footer = done ? (
-      <>
-        <span className="muted small">{applyNote ?? 'Applying ends the battle with these losses and kill XP. Record it for each force as usual.'}</span>
-        <span className="spacer" />
-        <button onClick={fight} data-tip="Discard this run and fight again"><Icon name="g:perspective-dice-six-faces-six" /> Fight again</button>
-        <button className="primary" onClick={apply}><Icon name="l:check" /> Apply result</button>
-      </>
-    ) : (
-      <>
-        <span className="spacer" />
-        <button onClick={() => setShown(shown + 1)}>Next move</button>
-        <button onClick={() => setShown(nextRoundAt < 0 ? result.moves.length : nextRoundAt)}>Finish round</button>
-        <button className="primary" onClick={() => setShown(result.moves.length)}>Skip to end</button>
-      </>
+    return (
+      <GameFrame title={title} onBack={close} backTip="Nothing changes until you apply a result" start={body}
+        bar={<StartBar label={<><Icon name="g:crossed-swords" /> Fight</>} onStart={fight} disabled={!!block} why={block ?? undefined}>
+          {result && <button type="button" onClick={() => setAway(false)}>Back to the last fight</button>}
+        </StartBar>} />
     );
   }
-  return <Modal title={<><Icon name="g:power-lightning" /> Auto-battle</>} onClose={close} footer={footer} wide>{body}</Modal>;
+  const moves = playing.moves.slice(0, shown);
+  const hp = hpAfter(fighters, moves);
+  const pulled = new Set(moves.flatMap((m) => m.withdrew ?? []));
+  const round = moves.length ? moves[moves.length - 1].round : 1;
+  const byKey = new Map(fighters.map((f) => [f.key, f]));
+  const nextRoundAt = playing.moves.findIndex((m, i) => i >= shown && m.round > (playing.moves[shown]?.round ?? 0));
+  const armies = (
+      <div className="auto-teams">
+        {teams.map((t) => (
+          <div key={t} className={`auto-team team-${t}`}>
+            <h3>{teamName(b, t)}</h3>
+            {fighters.filter((f) => f.team === t).map((f) => <HpBar key={f.key} f={f} hp={hp.get(f.key)!} withdrawn={pulled.has(f.key)} />)}
+          </div>
+        ))}
+      </div>
+  );
+  const log = (
+      <ol className="auto-log small" reversed>
+        {[...moves].reverse().map((m, i) => <li key={moves.length - i}><MoveText m={m} byKey={byKey} b={b} /></li>)}
+      </ol>
+  );
+  if (done) {
+    const ours = playing.winner === 'draw' || crusadeTeams.length !== 1 ? undefined : playing.winner === crusadeTeams[0];
+    return (
+      <GameFrame title={title} onBack={close} backTip="Back to the setup; this fight is kept" result={
+        <ResultPage
+          title={playing.winner === 'draw' ? 'A draw' : ours === undefined ? `${teamName(b, playing.winner)} wins` : ours ? 'Victory' : 'Defeat'}
+          tone={playing.winner === 'draw' ? 'draw' : ours === undefined ? 'plain' : ours ? 'win' : 'loss'}
+          outcome={`The side that lost the smaller share of its army wins. Within ${AUTO_BATTLE.drawMargin * 100}% of each other, it is a draw.${pulled.size > 0 ? ` A unit that pulled back counts ${AUTO_BATTLE.withdrawCost * 100}% of what it had left as lost.` : ''}`}
+          facts={teams.map((t) => ({ label: `${teamName(b, t)}: army lost`, value: `${Math.round((playing.lost[t] ?? 0) * 100)}%` }))}
+          details={[
+            ...(stories.length ? [{ title: 'War stories', body: <ul>{stories.map((x) => <li key={x}>{x}</li>)}</ul> }] : []),
+            { title: 'Units at the end', body: armies },
+            { title: 'Battle log', body: log },
+          ]}
+          actions={<>
+            <button onClick={fight} data-tip="Discard this run and fight again"><Icon name="g:perspective-dice-six-faces-six" /> Fight again</button>
+            <button className="primary" onClick={apply}><Icon name="l:check" /> Apply result</button>
+          </>}
+        >
+          <p>{applyNote ?? 'Applying ends the battle with these losses and kill XP. Record it for each force as usual.'}</p>
+        </ResultPage>
+      } />
+    );
+  }
+  return (
+    <GameFrame title={title} onBack={close} backTip="Back to the setup; this fight is kept" bar={
+      <>
+        <button onClick={() => setShown(shown + 1)}>Next move</button>
+        <button onClick={() => setShown(nextRoundAt < 0 ? playing.moves.length : nextRoundAt)}>Finish round</button>
+        <button className="primary" onClick={() => setShown(playing.moves.length)}>Skip to end</button>
+      </>
+    }>
+      {armies}
+      <h3>Round {round} of {AUTO_BATTLE.rounds} <span className="muted small">· move {shown} of {playing.moves.length}</span></h3>
+      {log}
+    </GameFrame>
+  );
 }
 
 const pct = (n: number) => (n > 0 && n < 0.01 ? '<1%' : `${Math.round(n * 100)}%`);
@@ -266,7 +270,7 @@ function SideSetup({ b, side, set, fixedAi }: { b: TrackedBattle; side: TrackerS
 }
 
 function FighterTable({ fighters }: { fighters: Fighter[] }) {
-  if (!fighters.length) return <p className="muted small">No units yet.</p>;
+  if (!fighters.length) return <Empty>No units yet.</Empty>;
   const total = (k: 'attack' | 'def') => Math.round(fighters.reduce((n, f) => n + f[k], 0) * 10) / 10;
   return (
     <div className="table-wrap">
@@ -280,8 +284,9 @@ function FighterTable({ fighters }: { fighters: Fighter[] }) {
               <td>
                 <details>
                   <summary>{f.name}</summary>
-                  <ul className="muted small" style={{ margin: 0, paddingLeft: '1rem' }}>{f.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+                  <ul className="muted small" style={{ margin: 0, paddingLeft: '1rem' }}>{f.notes.filter((n) => !n.startsWith('Not counted here')).map((n) => <li key={n}>{n}</li>)}</ul>
                 </details>
+                {!!f.skipped?.length && <span className="warn-text small">Not counted here: {f.skipped.join(', ')}</span>}
               </td>
               <td><b>{f.attack}</b> <span className="muted small">{f.shoot} / {f.melee}</span></td>
               <td><b>{f.def}</b></td>
@@ -322,7 +327,8 @@ function MoveText({ m, byKey, b }: { m: Move; byKey: Map<string, Fighter>; b: Tr
   if (m.kind === 'stunned') return <>R{m.round}: {who(a)}{side(a.team)} is <b>stunned</b>, and loses its turn.{notes}</>;
   if (m.kind === 'return') return <>R{m.round}: {who(a)}{side(a.team)} <b>returns at full strength</b> (Endless Tide)!</>;
   if (m.kind === 'heal' && t) return <>R{m.round}: {who(a)}{side(a.team)} heals {who(t)} for <b>{m.dmg}</b>.{notes}</>;
-  if (m.kind === 'advance' || !t) return <>R{m.round}: {who(a)}{side(a.team)} advances{t && m.targetHp <= 0 ? <>; {who(t)} <b>destroyed!</b></> : null}.{notes}</>;
+  if (m.kind === 'bombard' && t) return <>R{m.round}: the <b>Bombardment</b> hits {who(t)}{side(t.team)}: {m.dmg ? <b>{m.dmg} wound{m.dmg === 1 ? '' : 's'}</b> : 'no damage'}{m.targetHp <= 0 && <>, <b>destroyed!</b></>}{m.shaken?.length ? <>. <b>It is Shaken.</b></> : null}</>;
+  if (m.kind === 'advance' || !t) return <>R{m.round}: {who(a)}{side(a.team)} {a.immobile ? 'holds its ground' : 'advances'}{t && m.targetHp <= 0 ? <>; {who(t)} <b>destroyed!</b></> : null}.{notes}</>;
   const shaken = (m.shaken ?? []).map((k) => byKey.get(k)?.name).filter(Boolean);
   const pulled = (m.withdrew ?? []).map((k) => byKey.get(k)?.name).filter(Boolean);
   return (
@@ -330,9 +336,9 @@ function MoveText({ m, byKey, b }: { m: Move; byKey: Map<string, Fighter>; b: Tr
       R{m.round}: {who(a)}{side(a.team)} {m.kind === 'charge' ? 'charges' : 'shoots'} {who(t)}{side(t.team)}:{' '}
       {m.hazard ? <>loses <b>{m.hazard}</b> to the minefield on the way in; </> : null}
       {m.dmg ? <b>{m.dmg} wound{m.dmg === 1 ? '' : 's'}</b> : 'no damage'}
-      {m.targetHp <= 0 && <> — <b>destroyed!</b></>}
+      {m.targetHp <= 0 && <>, <b>destroyed!</b></>}
       {m.kind === 'charge' && m.targetHp > 0 && (m.cowed ? '; too Shaken to strike back'
-        : <>; strikes back for {m.back ? <b>{m.back}</b> : 'nothing'}{m.attackerHp <= 0 && <> — <b>{a.name} destroyed!</b></>}</>)}
+        : <>; strikes back for {m.back ? <b>{m.back}</b> : 'nothing'}{m.attackerHp <= 0 && <>, and <b>{a.name} destroyed!</b></>}</>)}
       {shaken.length > 0 && <>. <b>{shaken.join(' and ')} {shaken.length > 1 ? 'are' : 'is'} Shaken.</b></>}
       {pulled.length > 0 && <>{shaken.length ? ' ' : '. '}<b>{pulled.join(' and ')} pull{pulled.length > 1 ? '' : 's'} back</b> from the fight</>}
       {notes}
