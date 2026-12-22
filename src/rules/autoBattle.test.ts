@@ -284,3 +284,55 @@ describe('auto-battle stances and war stories', () => {
     expect(b.auto?.stories).toEqual(['A tale.']);
   });
 });
+
+describe('quick battle: rules it used to skip', () => {
+  const only = (w: object[], over: Partial<Unit> = {}) => squad({ weapons: w as Unit['weapons'], ...over });
+  const trait = (name: string) => ({ id: name, name });
+  const first = (u: Unit, change?: (t: ReturnType<typeof battle>) => void) => {
+    const t = battle([u], [squad()]);
+    change?.(t);
+    return fightersOf(t, [])[0];
+  };
+
+  it('counts Momentum on a weapon: Impact(1) for each model carrying it', () => {
+    expect(first(only([blade])).impact).toBe(0);
+    expect(first(only([{ ...blade, traits: [trait('Momentum')] }])).impact).toBe(5);
+    // Two of the five carry it, and it adds to Impact the unit already has.
+    expect(first(only([{ ...blade, count: 2, traits: [trait('Momentum')] }], { rules: ['Impact(3)'] })).impact).toBe(5);
+  });
+
+  it('fires a Limited weapon once in the whole fight', () => {
+    const shots = (rules: string[]) => {
+      const t = battle([only([{ ...rifle, attacks: 2, rules }])], [squad({ size: 20, tough: 6, weapons: [{ ...blade, count: 1, attacks: 1 }] })]);
+      const s = autoSetup(t, []);
+      const me = s.fighters[0].key;
+      return Array.from({ length: 20 }, (_, i) => autoBattle(s.fighters, seeded(i + 1)).moves.filter((m) => m.attacker === me && m.kind === 'shoot').length);
+    };
+    expect(Math.max(...shots([]))).toBeGreaterThan(1);
+    expect(Math.max(...shots(['Limited']))).toBe(1);
+  });
+
+  it('never lets an Immobile unit charge', () => {
+    const charges = (rules: string[]) => {
+      const s = autoSetup(battle([squad({ rules, weapons: [blade] })], [squad({ size: 10 })]), []);
+      const me = s.fighters[0].key;
+      return Array.from({ length: 20 }, (_, i) => autoBattle(s.fighters, seeded(i + 1)).moves.filter((m) => m.attacker === me && m.kind === 'charge').length).reduce((a, b) => a + b, 0);
+    };
+    expect(charges([])).toBeGreaterThan(0);
+    expect(charges(['Immobile'])).toBe(0);
+  });
+
+  it('has a Battle-Worn unit fight at -1 Quality and -1 Defense', () => {
+    const fresh = first(squad());
+    const worn = first(squad(), (t) => { t.sides[0].units[0].worn = true; });
+    expect([worn.quality, worn.defense]).toEqual([fresh.quality + 1, fresh.defense + 1]);
+    expect(worn.attack).toBeLessThan(fresh.attack);
+    expect(worn.def).toBeLessThan(fresh.def);
+  });
+
+  it('lists the rules it leaves out', () => {
+    const f = first(squad({ rules: ['Tough(3)', 'Entrenched', 'Fearless'], weapons: [{ ...rifle, rules: ['AP(1)', 'Shred'] }] }));
+    expect(f.skipped).toEqual(['Entrenched', 'Shred']);
+    expect(f.notes).toContain('Not counted here: Entrenched, Shred');
+  });
+});
