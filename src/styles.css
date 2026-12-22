@@ -2212,3 +2212,7 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
   .stepper button:first-child::after { left: auto; right: 0; transform: translateY(-50%); }
   .stepper button:last-child::after { left: 0; transform: translateY(-50%); }
 }
+
+/* H: Play page and duels */
+.sk-unused { padding-left: 2rem; }
+.sk-unused summary { cursor: pointer; padding: .5rem 0; }

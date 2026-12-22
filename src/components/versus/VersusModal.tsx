@@ -20,6 +20,7 @@ import { roleOfUnit } from '../../rules/archetype/filing';
 import { firebase, useSkirmishes } from '../skirmish/useSkirmishes';
 import { BastionPlay } from './BastionPlay';
 import { MusterPlay } from './MusterPlay';
+import { UnusedNote } from '../skirmish/UnusedNote';
 
 // A wave mode's lobby, from the Play page: challenge another player, answer challenges, and give your orders
 // in any number of games at once. Or practise on this device against the bot, or passing the phone.
@@ -62,13 +63,16 @@ function RosterPicker({ force, picked, onChange }: { force: Force; picked: strin
     <div className="sk-pick">
       <div className="small"><b className={picked.length > ROSTER ? 'bad' : ''}>{picked.length}</b> / {ROSTER} units</div>
       {units.map((u) => (
-        <label key={u.id} className="list-item small">
-          <input type="checkbox" checked={picked.includes(u.id)} onChange={(e) => onChange(e.target.checked ? [...picked, u.id] : picked.filter((x) => x !== u.id))} />
-          <Portrait unit={u} size={22} />
-          <RoleBadge role={roleOfUnit(u)} bare />
-          <span className="grow">{unitName(u)} <span className="muted">{u.size > 1 ? `${u.size} models, ` : ''}Q{u.quality}+ D{u.defense}+{u.tough > 1 ? ` Tough(${u.tough})` : ''}</span></span>
-          <span>{u.points} pts</span>
-        </label>
+        <div key={u.id}>
+          <label className="list-item small">
+            <input type="checkbox" checked={picked.includes(u.id)} onChange={(e) => onChange(e.target.checked ? [...picked, u.id] : picked.filter((x) => x !== u.id))} />
+            <Portrait unit={u} size={22} />
+            <RoleBadge role={roleOfUnit(u)} bare />
+            <span className="grow">{unitName(u)} <span className="muted">{u.size > 1 ? `${u.size} models, ` : ''}Q{u.quality}+ D{u.defense}+{u.tough > 1 ? ` Tough(${u.tough})` : ''}</span></span>
+            <span>{u.points} pts</span>
+          </label>
+          <UnusedNote unit={u} force={force} wave />
+        </div>
       ))}
       {!units.length && <p className="muted small">This force has no units to bring.</p>}
     </div>

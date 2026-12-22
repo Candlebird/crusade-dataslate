@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newForce, newUnit } from '../../model/factory';
 import type { Unit, Weapon } from '../../model/types';
-import { armyOf, listProblem, skUnit } from './army';
+import { armyOf, listProblem, skUnit, unusedInGames } from './army';
 import { botSetup, botTurn } from './bot';
 import { DEPLOY, SKIRMISH } from './data';
 import { moverIn, moverOf, newMatch, outcome, pendingSetup, replay, restProblem, playTurn, setupSteps, toMove, turnProblem, type Match } from './game';
@@ -617,5 +617,14 @@ describe('skirmish duels in the cloud', () => {
     expect(after.next).toBe(m.first === 'a' ? 'b@x' : 'a@x');
     expect(() => turnDoc(after, { u: 0, aims: [[7, 450, 30]] })).toThrow(/weapon/);
     expect(resignDoc(after, 'a@x')).toMatchObject({ status: 'done', winner: 'b@x', turns: 1 });
+  });
+});
+
+describe('what a game leaves out', () => {
+  const trait = (name: string) => ({ id: name, name, unique: false });
+  it('names the traits that change nothing and keeps the ones that do', () => {
+    const u = unit({ upgrades: [trait('Resilient'), trait('Rallying Cry')], weapons: [gun('Rifle', 24, 1)] });
+    expect(unusedInGames(u, newForce('Alpha'), false)).toEqual(['Rallying Cry']);
+    expect(unusedInGames(u, undefined, true)).toEqual(['Rallying Cry']);
   });
 });
