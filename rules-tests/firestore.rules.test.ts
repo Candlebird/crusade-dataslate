@@ -245,8 +245,9 @@ describe.each(['zone-1', 'blueprint-1', 'trainingrun-f1', 'warpathrun-f1'])('sav
 });
 
 it('a run goes along with a force that was handed over', async () => {
-  await seed({ 'forces/f1': force(BOB), 'shared/trainingrun-f1': { data: '{}', owner: ANN }, 'shared/warpathrun-f1': { data: '{}', owner: ANN } });
+  await seed({ 'forces/f1': force(BOB), 'shared/trainingrun-f1': { data: '{}', owner: ANN }, 'shared/warpathrun-f1': { data: '{}', owner: ANN }, 'shared/trainingrun-f1~siege': { data: '{}', owner: ANN } });
   await ok(put(as(BOB), 'shared/trainingrun-f1', { data: '{}', owner: BOB }));
+  await ok(put(as(BOB), 'shared/trainingrun-f1~siege', { data: '{}', owner: BOB }));
   await ok(del(as(BOB), 'shared/warpathrun-f1'));
 });
 

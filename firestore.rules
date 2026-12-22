@@ -209,7 +209,7 @@ service cloud.firestore {
     // Training and Warpath runs are kept per force, so they go along when a force is handed over.
     function ownsRunForce(id) {
       return id.matches('(trainingrun|warpathrun)-.+')
-        && forceOwner({'forceId': id.replace('^(trainingrun|warpathrun)-', '')});
+        && forceOwner({'forceId': id.replace('^(trainingrun|warpathrun)-', '').replace('~siege$', '')});
     }
     match /shared/{id} {
       allow read: if player();
