@@ -52,14 +52,16 @@ export function GameFrame({ title, onBack, backTip = 'Your progress is saved', e
         {!result && bar && <div className="game-bar">{bar}</div>}
       </div>
       {playing && end && ending && (
-        <Modal title={`${endLabel}?`} onClose={() => setEnding(false)} footer={
-          <>
-            <button type="button" onClick={() => setEnding(false)}>Keep playing</button>
-            <button type="button" className="primary" onClick={() => { setEnding(false); end.onEnd(); }}>{endLabel}</button>
-          </>
-        }>
-          {typeof end.banks === 'string' ? <p>{end.banks}</p> : end.banks}
-        </Modal>
+        <div className="game-ask">
+          <Modal title={`${endLabel}?`} onClose={() => setEnding(false)} footer={
+            <>
+              <button type="button" onClick={() => setEnding(false)}>Keep playing</button>
+              <button type="button" className="primary" onClick={() => { setEnding(false); end.onEnd(); }}>{endLabel}</button>
+            </>
+          }>
+            {typeof end.banks === 'string' ? <p>{end.banks}</p> : end.banks}
+          </Modal>
+        </div>
       )}
     </div>
   );

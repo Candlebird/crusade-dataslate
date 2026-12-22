@@ -842,7 +842,7 @@ fieldset.fields:disabled { opacity: 0.6; }
 /* Training sim: the modal fills the window but for a small margin; the map (with its HUD) is the stage and takes all the
    room the side panels leave, a box of any shape (the map fits its short side; zoomed in, the long side shows more).
    On a phone it changes shape (below). */
-.modal-back:has(> .modal > .modal-body > .training-game) { padding: 8px; align-items: stretch; }
+.modal-back:has(> .modal > .modal-body > .training-game) { padding: 0 8px; align-items: stretch; }
 .modal:has(> .modal-body > .training-game) {
   width: calc(100vw - 16px); max-width: 100% !important; height: calc(100vh - 16px); height: calc(100dvh - 16px);
   display: flex; flex-direction: column;
@@ -1427,7 +1427,7 @@ table.ledger td:first-child { white-space: nowrap; }
 /* Zone battle (ZoneBattleModal.tsx): the board in 6" squares, zones of 2x2 drawn bold, the orders and log beside it. */
 .zb { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; }
 /* The battle fills the window but for a small margin (a phone already gets the whole screen). */
-.modal-back:has(> .modal > .modal-body > .zb) { padding: 8px; }
+.modal-back:has(> .modal > .modal-body > .zb) { padding: 0 8px; }
 .modal:has(> .modal-body > .zb) { max-width: none !important; min-height: calc(100vh - 16px); min-height: calc(100dvh - 16px); }
 .zb-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .zb-side { min-width: 0; display: flex; flex-direction: column; gap: 8px; border-left: 1px solid var(--line); padding-left: 10px; }
@@ -2108,14 +2108,22 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 /* === Kit: windows. The buttons at the foot stay in reach at every size; small screens get the whole window === */
 .modal:focus, .game-frame:focus, .result-head h3:focus { outline: none; }
 .modal-foot { position: sticky; bottom: 0; z-index: 2; background: var(--panel); border-radius: 0 0 10px 10px; }
-.modal-back { overscroll-behavior: contain; }
+/* The gap around the window is its own margin, so the buttons stick to the very bottom and nothing shows below them. */
+.modal-back { overscroll-behavior: contain; padding-top: 0; padding-bottom: 0; }
+.modal { margin: 4vh 0; }
+.modal-back:has(> .modal > .modal-body > :is(.training-game, .zb)) > .modal { margin: 8px 0; }
 @media (pointer: coarse) { body:has(.modal-back, .game-back) { overflow: hidden; } }
 @media (max-width: 640px), (max-height: 560px) {
   .modal-back { padding: 0; }
+  .modal-back > .modal { margin: 0; }
   .modal { min-height: 100%; border: 0; border-radius: 0; display: flex; flex-direction: column; }
   .modal > .modal-body { flex: 1 0 auto; }
   .modal-foot { border-radius: 0; padding-bottom: max(0.7rem, env(safe-area-inset-bottom, 0px)); }
 }
+/* A one-line question stays a small card. */
+.game-ask .modal-back { align-items: center; padding: 12px; }
+.game-ask .modal-back > .modal { min-height: 0; margin: auto; max-width: 28rem; border: 1px solid var(--line-2); border-radius: 10px; }
+.game-ask .modal-foot { border-radius: 0 0 10px 10px; }
 @media (max-height: 560px) { .modal-head, .modal-foot { padding-top: 0.35rem; padding-bottom: 0.35rem; } }
 
 /* === Kit: the game window (GameFrame). Title bar, one part that scrolls or fills, one bar at the bottom === */
@@ -2188,13 +2196,19 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
 .tabs button.on, .tabs a.on, .tabs button.on:hover:not(:disabled) { color: var(--text); border-bottom-color: var(--text); }
 
 /* === Kit: running text stops at about 70 characters a line === */
-:is(.content, .modal-body, .game-scroll) :is(p, .issues li, .game-intro li, .guide-step li):not(.panel) { max-width: 65ch; }
-.sheet :is(p, li) { max-width: none; }
+:where(.content, .modal-body, .game-scroll) :where(p, .game-intro li, .guide-step li):where(:not(.panel, .sheet *)) { max-width: 65ch; }
 
 /* === Kit: fingers. Small buttons keep their look but answer to a 44px area around them === */
 @media (pointer: coarse) {
   :is(button.icon, button.tap, .stepper button) { position: relative; }
   :is(button.icon, button.tap, .stepper button)::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  /* Neighbours stand far enough apart that no area reaches into the next button. */
+  button.icon + button.icon { min-width: 2.25rem; margin-left: 0.6rem; }
+  .map-zoom { gap: 15px; }
+  .stepper:not(:last-child) { margin-right: 8px; }
+  .map-zoom button.icon + button.icon { margin-left: 0; }
+  td:has(> button.icon) { height: 44px; }
+  li:has(> button.icon) { min-height: 44px; }
   .stepper button:first-child::after { left: auto; right: 0; transform: translateY(-50%); }
   .stepper button:last-child::after { left: 0; transform: translateY(-50%); }
 }
