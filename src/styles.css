@@ -2261,3 +2261,20 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
 }
 /* G: Training and Siege result page */
 .training-late { margin: 0 0 1rem; color: var(--gold); }
+/* G: Warpath in the game window. The run fills the window under its title bar. */
+.game-frame .game-fill:has(> .warpath-screen) { position: relative; overflow: hidden; padding: 0; }
+.game-frame .warpath-screen { position: absolute; z-index: 0; }
+/* The level-up cards and the build stay under the title bar, so Back is always in reach. */
+.game-frame .warpath-screen :is(.warpath-cards, .warpath-build) { position: absolute; }
+.game-frame .warpath-hud { padding-top: 8px; }
+/* A short screen scrolls the pause menu instead of cutting its top off. */
+.game-frame .warpath-menu { justify-content: safe center; overflow-y: auto; }
+.game-frame .warpath-menu > * { flex: none; }
+.game-frame .game-col:has(.wt-tree) { max-width: 64rem; }
+.game-frame :is(.warpath-heroes, .warpath-log) { max-height: none; overflow: visible; }
+.warpath-records > h3 { margin: 1rem 0 0.4rem; }
+.warpath-records > h3:first-child { margin-top: 0; }
+.warpath-start .warpath-roster { margin-top: 0; border-top: 0; padding-top: 0; }
+@media (max-width: 700px) {
+  .game-frame .warpath-pause { top: 28px; }
+}

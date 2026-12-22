@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import { buildOf, clock, type WarpathRun } from '../../rules/warpath';
 import { Icon } from '../Icon';
+import { useDialog } from '../useDialog';
 import { RoleBadge } from './RoleBadge';
 
 // The run's build, open from the pause menu, the level-up cards or the B key: pairs first, then doctrines, units and
@@ -30,8 +32,10 @@ export function DoctrineSlots({ run }: { run: WarpathRun }) {
 export function WarpathBuild({ run, onClose }: { run: WarpathRun; onClose: () => void }) {
   const b = buildOf(run);
   const taken = b.pairs.filter((p) => p.status === 'active').length;
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose);
   return (
-    <div className="warpath-build" role="dialog" aria-label="Your build">
+    <div ref={box} tabIndex={-1} className="warpath-build" role="dialog" aria-label="Your build">
       <div className="warpath-build-pane">
         <h2>Your build</h2>
         <p className="muted small">{b.doctrines.length}/{b.slots} doctrines · {taken} {taken === 1 ? 'stratagem' : 'stratagems'}</p>

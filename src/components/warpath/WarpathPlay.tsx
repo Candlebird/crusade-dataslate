@@ -53,11 +53,11 @@ export interface PlayProps {
   onOver: (run: WarpathRun) => void;
   /** Leave and keep the run saved. */
   onLeave: (run: WarpathRun) => void;
-  /** Give up the run (it ends as if the hero fell). */
-  onQuit: (run: WarpathRun) => void;
+  /** The window offers "End run" while paused. */
+  onPaused: (paused: boolean) => void;
 }
 
-export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeave, onQuit }: PlayProps) {
+export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeave, onPaused }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const keys = useRef(new Set<string>());
   const actRef = useRef(false);
@@ -75,15 +75,17 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
   const [phase, setPhase] = useState(run.phase);
   const [, bump] = useState(0);
   const [peek, setPeek] = useState(false);
-  const [quitting, setQuitting] = useState(false);
   const zoom = useRef(readZoom());
   const cbs = useRef({ onSave, onOver });
   cbs.current = { onSave, onOver };
+  useEffect(() => onPaused(paused && !build), [paused, build, onPaused]);
 
   // Keys: WASD and arrows move, Space is the hero's button, P or Escape pauses, B shows the build.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
+      // A question or the rules are up over the run: the keys are theirs.
+      if (document.querySelector('.modal-back')) return;
       if (k === 'b' && run.phase !== 'over') {
         e.preventDefault();
         setBuild((b) => !b);
@@ -375,13 +377,10 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
         <div className="warpath-menu" role="dialog" aria-label="Paused">
           <h2>Paused</h2>
           <p className="muted small">{clock(run.t)} · level {run.level} · {run.kills.toLocaleString()} kills · {bossesOf(run)} bosses</p>
-          <button className="primary" onClick={() => { setQuitting(false); setPaused(false); }}><Icon name="l:play" /> Resume</button>
+          <button className="primary" onClick={() => setPaused(false)}><Icon name="l:play" /> Resume</button>
           <button onClick={() => setBuild(true)}><Icon name="l:file-text" /> Your build</button>
           <button onClick={() => onLeave(run)}><Icon name="l:save" /> Save and leave</button>
           {onAuto && <button onClick={() => { onAuto(); setPaused(false); }}>{auto ? 'Stop auto' : 'Auto (debug: banks nothing)'}</button>}
-          {quitting
-            ? <button className="danger" onClick={() => onQuit(run)}><Icon name="l:flag" /> Yes, end it here (banks what it earned)</button>
-            : <button className="ghost danger" onClick={() => setQuitting(true)}><Icon name="l:flag" /> Give up the run</button>}
           <p className="muted small">Move with WASD, the arrow keys or by dragging anywhere. Scroll to zoom. P or Esc pauses, B shows your build.{` Space or the round button: ${HERO_POWERS[hud.power.power].name}.`}</p>
         </div>
       )}

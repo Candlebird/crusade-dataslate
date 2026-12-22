@@ -273,5 +273,5 @@ export function endRun(run: TrainingRun, why: string): void {
 
 /** Give up the run where it stands. */
 export function quitRun(run: TrainingRun): void {
-  endRun(run, 'Training called off.');
+  endRun(run, run.siege ? 'Siege called off.' : 'Training called off.');
 }
