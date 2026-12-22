@@ -405,20 +405,21 @@ export function applySortie(force: Force, run: SortieRun, date: string, newId: (
       bits.push(`${u.name || u.unitType}: ${scar.name}${r === 'removed' ? ' (removed)' : ''}`);
     } else {
       u.status = 'comatose';
-      bits.push(`${u.name || u.unitType}: Lost, sits out the next battle`);
+      bits.push(`${u.name || u.unitType}: Comatose, sits out the next battle`);
     }
   }
   // What the force carries from run to run: grudges, deep regions and relics (rules/sortieStory.ts).
   const story = (force.sortie ??= {});
   // Counts for boon unlocks, seeded from the recaps for a force that ran before they were kept.
   const stats = (story.stats ??= {
-    runs: story.recaps?.length ?? 0,
+    runs: story.recaps?.filter((r) => r.won > 0).length ?? 0,
     wins: story.recaps?.filter((r) => r.over === 'won').length ?? 0,
     flawless: 0,
     deepest: Math.max(0, ...(story.recaps ?? []).map((r) => r.depth)),
   });
   const boonsBefore = unlockedBoons(story);
-  stats.runs++;
+  // A run with no fight won doesn't count toward unlocks, so setting out and turning straight back earns nothing.
+  if (run.won > 0) stats.runs++;
   if (run.over === 'won') stats.wins++;
   if (run.over === 'won' && run.party.every(memberUp)) stats.flawless++;
   stats.deepest = Math.max(stats.deepest, run.depth);

@@ -1097,8 +1097,12 @@ describe('sortie rematches, boon unlocks and last stands', () => {
     let n = 0;
     const id = () => `id${n++}`;
     applySortie(f, Object.assign(createRun(party, 2), { over: 'quit' as const }), '2026-10-22', id, () => 0.99);
+    // Turning back with no fight won counts for nothing.
+    expect(f.sortie!.stats).toMatchObject({ runs: 0, wins: 0 });
+    applySortie(f, Object.assign(createRun(party, 2), { over: 'quit' as const, won: 1 }), '2026-10-22', id, () => 0.99);
     expect(f.sortie!.stats).toMatchObject({ runs: 1, wins: 0 });
     const run = won(createRun(party, 3));
+    run.won = 2;
     run.depth = 3;
     const s = applySortie(f, run, '2026-10-22', id, () => 0.99);
     expect(f.sortie!.stats).toMatchObject({ runs: 2, wins: 1, flawless: 1, deepest: 3 });

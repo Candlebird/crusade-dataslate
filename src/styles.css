@@ -2259,3 +2259,19 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
 .play-xp ul { margin: 0; padding-left: 1.2rem; }
 .play-xp { margin-top: 1.25rem; }
 .sk-chips.two { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; flex-shrink: 0; }
+
+/* G: Sortie in the game window. Lists don't scroll inside the page, and the fight's orders stay on screen. */
+.game-frame .sortie-pick, .game-frame .sortie-bestiary, .game-frame .sortie-log { max-height: none; overflow: visible; }
+.sortie-orders { position: sticky; bottom: -1rem; z-index: 6; padding: 2px 0 8px; background: var(--panel); border-top: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .game-frame .sortie { grid-template-columns: minmax(0, 1fr); }
+  .game-frame .sortie-side { border-left: 0; border-top: 1px solid var(--line); padding: 8px 0 0; }
+  .game-frame .game-col:has(.sortie-fight) { padding-top: 0; }
+  .sortie-fight .sortie-init { margin: 4px 0; padding: 2px 6px; }
+  .sortie-fight .sortie-init-label, .sortie-fight .sortie-init-name { display: none; }
+  .sortie-fight .sortie-field { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  .sortie-fight .sortie-slot.vacant .sortie-band-none, .sortie-fight .sortie-band.vacant .sortie-band-none, .sortie-fight .sortie-party > .muted:last-child, .sortie-fight .sortie-meter-row, .sortie-fight .sortie-next { display: none; }
+  .sortie-orders .sortie-skillset-head { display: none; }
+  .sortie-orders .sortie-skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
+  .sortie-orders .sortie-skill { min-width: 0; padding: 4px 6px; }
+}
