@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../model/store';
 import { uid } from '../model/factory';
 import type { Campaign, DuelSide, DuelWager, Force, NexusDuel } from '../model/types';
@@ -6,10 +6,11 @@ import { useCloud } from '../cloud/CloudSync';
 import {
   FACTION_STAKES, agreeDuel, cancelDuel, duelReady, duelsOwed, loserOf, newDuel, payDuel, relicCarriers, roleOf, setWagers, settleDuel,
   wagerIssues, wagerText, type DuelRole,
+  undoBlocker, undoSettle, unpayDuel,
 } from '../rules/duels';
 import { factionName } from '../rules/nexus';
 import { href } from '../route';
-import { Modal, Panel, Stepper, confirmAction, toast } from './ui';
+import { Empty, Modal, Panel, Stepper, confirmAction, toast, toastUndo } from './ui';
 import { localDate } from '../model/date';
 import { Icon } from './Icon';
 
@@ -42,27 +43,47 @@ export default function DuelsPanel({ c, setC, me, gm }: { c: Campaign; setC: Set
     }
   }, [dueKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The result can be taken back until what was won is spent. The message's Undo runs later, so it reads the latest.
+  const mayChange = (f: Force) => !f.owner || f.owner === cloud.email;
+  const undo = (id: string) => {
+    const d = c.duels?.find((x) => x.id === id);
+    if (!d) return;
+    const why = undoBlocker(c, d, state.forces, mayChange);
+    if (why) return toast(why, 'error');
+    const paid = state.forces.filter((f) => f.nexus?.duelsPaid?.includes(id));
+    const was = structuredClone(d);
+    let ok = false;
+    setC((x) => void (ok = undoSettle(x, id)));
+    if (!ok) return;
+    for (const f of paid) updateForce(f.id, (fd) => unpayDuel(was, fd));
+    toast('Result undone. The duel is open again.');
+  };
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
+  const recorded = (id: string) => toastUndo('Duel recorded.', () => undoRef.current(id));
+  const canUndo = (d: NexusDuel) => (gm || !!roleOf(d, me)) && !undoBlocker(c, d, state.forces, mayChange);
+
   const canChallenge = gm || !!me;
   return (
     <Panel id="campaign.duels" title="Nexus Duels" lead={open.length > 0 && (
       <span className="muted small">{open.length} duel{open.length === 1 ? '' : 's'} being arranged.</span>
     )}>
       <p className="muted small">
-        Challenge another faction to a duel away from the map, and set what each side puts up.
+        Challenge another faction to a table battle away from the war map, and set what each side puts up.
         Either side can change the wagers before the result, but both must agree again. Play it as usual
         on <a href={href.tracker()}>Battle</a> for XP and rewards, then record the result here.
         The loser's stakes go to the winner. A draw moves nothing.
       </p>
       {canChallenge && <Challenge c={c} setC={setC} me={me} gm={gm} own={own} />}
       {!duels.length && c.factions.length >= 2 && (
-        <p className="muted small">No duels yet.{canChallenge ? ' Pick a faction above, then set the wagers.' : ''}</p>
+        <Empty>No duels yet.{canChallenge ? ' Pick a faction above, then set the wagers.' : ''}</Empty>
       )}
-      {open.map((d) => <DuelCard key={d.id} c={c} setC={setC} d={d} me={me} gm={gm} />)}
+      {open.map((d) => <DuelCard key={d.id} c={c} setC={setC} d={d} me={me} gm={gm} onRecorded={recorded} />)}
       {settled.length > 0 && (
         <>
           <h3 style={{ marginTop: '0.9rem' }}>Recent duels</h3>
           <ul className="small">
-            {settled.map((d) => <Settled key={d.id} c={c} d={d} own={own} />)}
+            {settled.map((d) => <Settled key={d.id} c={c} d={d} own={own} onUndo={canUndo(d) ? () => undo(d.id) : undefined} />)}
           </ul>
         </>
       )}
@@ -130,7 +151,7 @@ function Challenge({ c, setC, me, gm, own }: { c: Campaign; setC: SetC; me?: str
   );
 }
 
-function DuelCard({ c, setC, d, me, gm }: { c: Campaign; setC: SetC; d: NexusDuel; me?: string; gm?: boolean }) {
+function DuelCard({ c, setC, d, me, gm, onRecorded }: { c: Campaign; setC: SetC; d: NexusDuel; me?: string; gm?: boolean; onRecorded: (id: string) => void }) {
   const { state } = useStore();
   const [editing, setEditing] = useState(false);
   const mine = roleOf(d, me);
@@ -158,7 +179,8 @@ function DuelCard({ c, setC, d, me, gm }: { c: Campaign; setC: SetC; d: NexusDue
     if (!confirmAction(loser ? `${factionName(c, winner)} won the duel? ${sideName(loser)} hands over ${wagerText(loser.wager)}.` : 'The duel was a draw? Nothing changes hands.')) return;
     let ok = false;
     setC((x) => void (ok = settleDuel(x, d.id, winner, today())));
-    toast(ok ? 'Duel recorded.' : 'Both sides must agree to the wagers first.', ok ? 'ok' : 'error');
+    if (ok) onRecorded(d.id);
+    else toast('Both sides must agree to the wagers first.', 'error');
   };
 
   return (
@@ -276,7 +298,7 @@ function WagerModal({ c, setC, d, me, onClose }: { c: Campaign; setC: SetC; d: N
   );
 }
 
-function Settled({ c, d, own }: { c: Campaign; d: NexusDuel; own: Force[] }) {
+function Settled({ c, d, own, onUndo }: { c: Campaign; d: NexusDuel; own: Force[]; onUndo?: () => void }) {
   const { updateForce } = useStore();
   const loser = loserOf(d);
   // A won relic waits here for the winner to pick who carries it.
@@ -294,6 +316,7 @@ function Settled({ c, d, own }: { c: Campaign; d: NexusDuel; own: Force[] }) {
     <li>
       {d.settledOn}: {factionName(c, d.challenger.factionId)} vs {factionName(c, d.challenged.factionId)} —{' '}
       {loser ? <><b>{factionName(c, d.winner!)}</b> won {wagerText(loser.wager)}</> : 'a draw'}.
+      {onUndo && <button className="ghost small tap" onClick={() => { if (confirmAction('Undo this result? The stakes go back and the duel reopens.')) onUndo(); }}>Undo this</button>}
       {collector && (
         <span className="row" style={{ display: 'inline-flex', marginLeft: '0.5rem', maxWidth: '100%' }}>
           <select style={{ maxWidth: '100%' }} value={unitId || carriers[0]?.id || ''} onChange={(e) => setUnitId(e.target.value)} aria-label="Relic carrier">

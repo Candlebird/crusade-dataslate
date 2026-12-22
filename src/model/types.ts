@@ -973,6 +973,8 @@ export interface NexusDuel {
   /** Once settled: the winning faction, or '' for a draw. */
   winner?: string;
   settledOn?: string;
+  /** What changed hands between the factions, so the result can be undone. `got`: the Materials the winner's banks took. */
+  moved?: DuelWager & { got?: number };
 }
 
 /** Where a detachment stands on the Nexus map. */
