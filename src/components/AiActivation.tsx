@@ -4,7 +4,7 @@ import type { TrackerSide, TrackerUnit } from '../rules/tracker';
 import { Icon } from './Icon';
 
 /**
- * Runs one AI activation: pick a unit (at random, or the one chosen in the table), then answer its decision
+ * Runs one AI activation: pick a unit (at random, or the one chosen in the list), then answer its decision
  * tree's questions until it reaches an order. Done marks the unit activated.
  */
 export default function AiActivation({ side, unitId, onPick, setUnit }: {
@@ -33,8 +33,8 @@ export default function AiActivation({ side, unitId, onPick, setUnit }: {
     return (
       <div className="ai-activation">
         <div className="row">
-          <button className="primary" disabled={!ready.length} onClick={roll}><Icon name="g:perspective-dice-six-faces-six" /> Activate a random unit</button>
-          <span className="muted small">{ready.length ? `${ready.length} unit${ready.length > 1 ? 's' : ''} still to activate this round. Roll to let the AI pick which goes next, or press Decide on a unit below.` : 'Every unit has activated this round. Press Next round once every side is done.'}</span>
+          <button disabled={!ready.length} onClick={roll}><Icon name="g:perspective-dice-six-faces-six" /> Activate a random unit</button>
+          <span className="muted small">{ready.length ? `${ready.length} unit${ready.length > 1 ? 's' : ''} still to activate this round. Or tap a unit below and press Decide its move.` : 'Every unit has activated this round. Press Next round when every side is done.'}</span>
         </div>
       </div>
     );
@@ -62,7 +62,7 @@ export default function AiActivation({ side, unitId, onPick, setUnit }: {
         <>
           <p className="ai-order">Shaken: stay idle this activation to recover.</p>
           <div className="row">
-            <button className="primary" onClick={() => finish((u) => void (u.shaken = false))}>Done: recovered, mark activated</button>
+            <button onClick={() => finish((u) => void (u.shaken = false))}>Done: recovered, mark activated</button>
             <button className="ghost small" onClick={() => setIgnoreShaken(true)}>Use the tree anyway</button>
           </div>
         </>
@@ -88,7 +88,7 @@ export default function AiActivation({ side, unitId, onPick, setUnit }: {
             <>
               <p className="ai-order">{order}</p>
               <div className="row">
-                <button className="primary" onClick={() => finish()}>Done: mark activated</button>
+                <button onClick={() => finish()}>Done: mark activated</button>
                 <button className="ghost small" onClick={() => setPath((p) => p.slice(0, -1))}><Icon name="l:arrow-left" /> Back</button>
               </div>
             </>

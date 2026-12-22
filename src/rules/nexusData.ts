@@ -199,12 +199,12 @@ export const NEXUS_MOVE = {
 };
 
 export const STRATEGIC_ASSETS: { key: string; name: string; desc: string }[] = [
-  { key: 'mission', name: 'Change of plans', desc: 'Re-roll the mission or the deployment of your Battle.' },
-  { key: 'manipulation', name: 'Covert support', desc: '+1 Combat Manipulation in your Battle (pick it as if you had bought it).' },
-  { key: 'reserve', name: 'Held in reserve', desc: 'One of your units gains Ambush for your Battle.' },
-  { key: 'rerolls', name: 'Fortune favours', desc: '+2 re-rolls in your Battle: each re-rolls one die.' },
+  { key: 'mission', name: 'Change of plans', desc: 'Re-roll the mission or the deployment of your Battle. Apply this at the table.' },
+  { key: 'manipulation', name: 'Covert support', desc: '+1 Combat Manipulation in your Battle (pick it as if you had bought it). The battle tracker adds it.' },
+  { key: 'reserve', name: 'Held in reserve', desc: 'One of your units gains Ambush for your Battle. Pick it in the battle tracker.' },
+  { key: 'rerolls', name: 'Fortune favours', desc: '+2 re-rolls in your Battle: each re-rolls one die. Tick them off in the battle tracker.' },
   { key: 'forcedMarch', name: 'Forced March', desc: `One of your detachments moves ${NEXUS_MOVE.forcedMarch} hex further this round.` },
-  { key: 'tie', name: 'Right of way', desc: 'Win the tie when another faction attacks the same sector: you fight for it and their attack lapses. If both spend one, play a multiplayer battle.' },
+  { key: 'tie', name: 'Right of way', desc: 'Win the tie when another faction attacks the same sector: you fight for it and their attack lapses. If both spend one, play a multiplayer battle. Apply this at the table: the app does not settle it.' },
 ];
 
 export const ORGANIZED_STRIKE = 'Organized Strike';

@@ -91,7 +91,7 @@ export default function App() {
           {route.page === 'battle' && <BattleWizard key={`${route.forceId}/${route.battleId}/${route.sideId}`} forceId={route.forceId} battleId={route.battleId} sideId={route.sideId} />}
           {route.page === 'list' && <ListPage forceId={route.forceId} listId={route.listId} />}
           {route.page === 'ledger' && <LedgerPage forceId={route.forceId} />}
-          {route.page === 'tracker' && <BattleTracker key={`${route.sectorId}/${route.attacker}/${route.forceId}/${route.raid}/${route.crisis}/${route.past}`} crisis={route.crisis} past={route.past} sectorId={route.sectorId} attacker={route.attacker} forceId={route.forceId} raid={route.raid} />}
+          {route.page === 'tracker' && <BattleTracker key={`${route.sectorId}/${route.attacker}/${route.forceId}/${route.raid}/${route.crisis}/${route.night}/${route.past}`} crisis={route.crisis} night={route.night} past={route.past} sectorId={route.sectorId} attacker={route.attacker} forceId={route.forceId} raid={route.raid} />}
           {route.page === 'sideSheet' && <SideSheet sideId={route.sideId} />}
           {route.page === 'missions' && <MissionLibrary />}
           {route.page === 'campaign' && <CampaignPage key={route.gm ? 'gm' : 'war'} gm={!!route.gm} tab={route.tab} at={route.at} visit={route} />}

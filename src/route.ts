@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** Hash routes: #/ (Home) , #/forces , #/play[/:forceId[/:mode]] , #/more , #/force/:id , #/force/:id/unit/:uid , #/force/:id/battle[/:battleId/:sideId] , #/force/:id/list/:lid , #/force/:id/ledger , #/force/:id/games (old link, opens Play) , #/battle[/sector/:sectorId[/:attacker[/:forceId[+:forceId…][/raid]]]] , #/battle/crisis , #/battle/past , #/battle/sheet/:sideId , #/missions , #/campaign[/gm] , #/campaign/:tab[/:at] , #/books , #/settings , #/rules[/nexus|traits|relics] , #/guide , #/review/games[/:forceId] , #/review/sandbox[/:forceId] , #/playtest[/:forceId] */
+/** Hash routes: #/ (Home) , #/forces , #/play[/:forceId[/:mode]] , #/more , #/force/:id , #/force/:id/unit/:uid , #/force/:id/battle[/:battleId/:sideId] , #/force/:id/list/:lid , #/force/:id/ledger , #/force/:id/games (old link, opens Play) , #/battle[/sector/:sectorId[/:attacker[/:forceId[+:forceId…][/raid]]]] , #/battle/crisis , #/battle/night , #/battle/past , #/battle/sheet/:sideId , #/missions , #/campaign[/gm] , #/campaign/:tab[/:at] , #/books , #/settings , #/rules[/nexus|traits|relics] , #/guide , #/review/games[/:forceId] , #/review/sandbox[/:forceId] , #/playtest[/:forceId] */
 export type Route =
   /** What needs you now, the war at a glance and your forces. */
   | { page: 'home' }
@@ -15,7 +15,7 @@ export type Route =
   | { page: 'battle'; forceId: string; battleId?: string; sideId?: string }
   | { page: 'list'; forceId: string; listId: string }
   | { page: 'ledger'; forceId: string }
-  | { page: 'tracker'; sectorId?: string; attacker?: string; forceId?: string; raid?: boolean; crisis?: boolean; past?: boolean }
+  | { page: 'tracker'; sectorId?: string; attacker?: string; forceId?: string; raid?: boolean; crisis?: boolean; night?: boolean; past?: boolean }
   | { page: 'sideSheet'; sideId: string }
   | { page: 'missions' }
   | { page: 'campaign'; gm?: boolean; tab?: string; at?: string }
@@ -51,6 +51,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'more') return { page: 'more' };
   if (parts[0] === 'battle' && parts[1] === 'sheet' && parts[2]) return { page: 'sideSheet', sideId: parts[2] };
   if (parts[0] === 'battle' && parts[1] === 'crisis') return { page: 'tracker', crisis: true };
+  if (parts[0] === 'battle' && parts[1] === 'night') return { page: 'tracker', night: true };
   if (parts[0] === 'battle' && parts[1] === 'past') return { page: 'tracker', past: true };
   if (parts[0] === 'battle') return parts[1] === 'sector' ? { page: 'tracker', sectorId: parts[2], attacker: parts[3], forceId: parts[4], ...(parts[5] === 'raid' ? { raid: true } : {}) } : { page: 'tracker' };
   if (parts[0] === 'missions') return { page: 'missions' };
@@ -87,6 +88,8 @@ export const href = {
   pastBattles: () => '#/battle/past',
   /** The battle tracker, setting a new battle up as this round's Nexus Crisis. */
   crisis: () => '#/battle/crisis',
+  /** The battle tracker, setting up the game night table picked last (components/nightTable.ts). */
+  night: () => '#/battle/night',
   /** The printable army sheet of a generated side in the current battle. */
   sideSheet: (sideId: string) => `#/battle/sheet/${sideId}`,
   missions: () => '#/missions',

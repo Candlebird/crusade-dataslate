@@ -24,7 +24,7 @@ const TABLES: { key: string; label: string; entries: string[] }[] = [
     label: REWARD_TABLES[k].label,
     entries: REWARD_TABLES[k].entries.map((e) => e.text),
   })),
-  { key: 'scar', label: 'Battle scars (d10)', entries: SCAR_TABLE.map((e) => `${e.name} — ${e.desc}`) },
+  { key: 'scar', label: 'Battle scars (d10)', entries: SCAR_TABLE.map((e) => `${e.name}: ${e.desc}`) },
 ];
 
 let nextId = 1;
@@ -87,7 +87,7 @@ function DiceModal({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             <select value={target} onChange={(e) => setTarget(Number(e.target.value))}>
-              <option value={0}>— just roll —</option>
+              <option value={0}>Just roll</option>
               {Array.from({ length: sides - 1 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n}+</option>)}
             </select>
           )}
@@ -99,7 +99,7 @@ function DiceModal({ onClose }: { onClose: () => void }) {
         <div className="panel" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
           <div className="row">
             <b>{last.label}</b>
-            {last.hits != null && <span className="tag gold">{last.hits} success{last.hits === 1 ? '' : 'es'}</span>}
+            {last.hits != null && <span className="tag next">{last.hits} success{last.hits === 1 ? '' : 'es'}</span>}
             {last.dice.length > 1 && <span className="muted small">total {last.dice.reduce((a, b) => a + b, 0)}</span>}
           </div>
           <div className="dice-tray">
@@ -128,7 +128,7 @@ function DiceModal({ onClose }: { onClose: () => void }) {
               <span className="grow">
                 {h.result ? `${h.dice[0]} → ${h.result}` : h.dice.join(' ')}
               </span>
-              {h.hits != null && <span className="tag gold">{h.hits}</span>}
+              {h.hits != null && <span className="tag">{h.hits}</span>}
             </div>
           ))}
         </div>
