@@ -2101,7 +2101,8 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .game-intro ul { margin: 0.25rem 0 0; padding-left: 1.2rem; color: var(--text); }
 .game-intro li + li { margin-top: 0.4rem; }
 
-/* =====================================================================================================
+/* ==============================================================================================}
+
    The shared kit (components/ui.tsx, GameFrame.tsx, ResultPage.tsx). What to use for what: build/KIT.md.
    ===================================================================================================== */
 
@@ -2228,4 +2229,16 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
   .review-forces td[data-label]::before { content: attr(data-label) ' '; color: var(--muted); }
   .review-forces td div { display: inline; margin-left: 0.3rem; }
   .review-forces td.acts .row { display: flex; }
+=======
+/* d: battle report, and short screens (a phone on its side) */
+.report-score { font-size: 1.1rem; margin: 0 0 0.75rem; }
+@media (max-height: 500px) {
+  /* The bars scroll away with the page, so they never cover a form. */
+  .topbar, .start-bar, .wizard-nav { position: static; }
+  .topbar { min-height: 3rem; }
+}
+@media (max-height: 500px) and (max-width: 760px) {
+  :root { --bar: calc(2.75rem + env(safe-area-inset-bottom, 0px)); }
+  .places a { flex-direction: row; gap: 0.3rem; }
+  .places a svg.icon { width: 1.2rem; height: 1.2rem; }
 }

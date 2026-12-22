@@ -34,6 +34,7 @@ import { localDate } from '../model/date';
 import { EmblemButton } from './Emblem';
 import { defaultEmblem, emblemLayers } from '../model/emblem';
 import { Icon } from './Icon';
+import UndoReport from './UndoReport';
 import { capFor, fieldCap, heldOver, isLean } from '../rules/fieldCap';
 import { FIELD_CAP } from '../rules/nexusData';
 
@@ -361,6 +362,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
                   </summary>
                   <ul className="small">{b.summary.map((line, i) => <li key={i}>{line}</li>)}</ul>
                   {b.notes && <p className="small muted">{b.notes}</p>}
+                  {!theirs && <UndoReport force={f} recordId={b.id} />}
                 </details>
               ))
             )}
