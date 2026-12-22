@@ -183,7 +183,7 @@ export default function GuidePage() {
           In a war, no one detachment's Supply limit goes above {FIELD_CAP.base} + {FIELD_CAP.perRound} a round, up to {FIELD_CAP.max}.
           The force page shows your Supply and that limit under its name. Sector garrisons are sized to the limit too, not to your faction's total.
         </p>
-        <Step n={1} title="Supply past the Supply limit goes to the bank" where="War page, your faction's box">
+        <Step n={1} title="Supply over the limit goes to the bank" where="War page, your faction's box">
           <p>
             Increase Supply, feats and reorganising still pay in full; what's over the limit lands in your faction's bank. Any of your
             faction's players can <b>Give</b> it to a detachment with room, or <b>Found</b> a new detachment with it
