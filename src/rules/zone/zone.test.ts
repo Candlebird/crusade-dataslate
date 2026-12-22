@@ -14,7 +14,7 @@ import { handOver, onTable, playerSide } from './state';
 import { aiTurn } from './ai';
 import type { ZBattle, ZUnit } from './state';
 import type { Campaign } from '../../model/types';
-import { applyZoneBattle, startZoneBattle, zoneKey, ZONE_REWARDS } from './setup';
+import { applyZoneBattle, notCounted, notCountedIn, startZoneBattle, zoneKey, ZONE_REWARDS } from './setup';
 import { newBattle, trackerUnit } from '../tracker';
 
 const load = (f: string) => normalizeBook(JSON.parse(readFileSync(f, 'utf8')));
@@ -205,8 +205,13 @@ describe('campaign hookup', () => {
     t.sides[1].units[0].wounds = t.sides[1].units[0].maxWounds - 1;
     // Battle-Worn from the round's tasks doesn't carry into a zone battle: the unit fights at its own Quality and Defense.
     t.sides[0].units[0].worn = true;
+    // The list before the start says so, then says the same as the list in the battle.
+    const before = notCountedIn(t, [], books);
+    expect(before[0]).toMatch(/^Battle-Worn: /);
+    expect(before[0]).toContain(t.sides[0].units[0].name);
     const { battle } = startZoneBattle(t, [], books, 'quick', undefined, 9);
     expect(battle.units.length).toBe(armies[0].length + armies[1].length);
+    expect(before.slice(1)).toEqual(notCounted(battle.units));
     const worn = battle.units.find((u) => u.id === zoneKey(t.sides[0].id, t.sides[0].units[0].id))!;
     expect(worn.worn).toBeUndefined();
     expect(worn.p.kits[0].quality).toBe(armies[0][0].quality);

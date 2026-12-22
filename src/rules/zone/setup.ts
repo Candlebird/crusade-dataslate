@@ -51,17 +51,13 @@ const unitOf = (b: TrackedBattle, forces: Force[], sideId: string, unitId?: stri
   return (side?.roster ?? []).find((x) => x.id === unitId) ?? force?.units.find((x) => x.id === unitId);
 };
 
-/**
- * A zone battle for a tracked battle. `mode` says who plays: in Command every side with a person on it is theirs to
- * play (the rest is the AI's); in Quick the AI plays everyone.
- */
-export function startZoneBattle(b: TrackedBattle, forces: Force[], books: CatalogBook[], mode: ZoneMode, c?: Campaign, seed: number | string = `${b.id}:${Date.now()}`): ZoneStart {
-  const teams = zoneTeams(b)!;
-  const sideOf = (team: TeamKey): SideIx => (team === teams[0] ? 0 : 1);
+/** Both sides' units still standing on the tracker, as the board plays them. */
+function zoneUnits(b: TrackedBattle, forces: Force[], books: CatalogBook[]): ZSetupUnit[] {
+  const teams = zoneTeams(b);
   const rules = bookRules(books);
   const units: ZSetupUnit[] = [];
   for (const side of b.sides) {
-    const s = sideOf(side.team);
+    const s = side.team === teams?.[0] ? 0 : 1;
     for (const t of side.units) {
       if (t.destroyed || t.wounds <= 0) continue;
       const u = unitOf(b, forces, side.id, t.unitId);
@@ -77,6 +73,30 @@ export function startZoneBattle(b: TrackedBattle, forces: Force[], books: Catalo
       units.push({ ...pre, name: t.name || pre.name, points: t.points ?? u.points, ...(t.aiStyle ? { ai: t.aiStyle } : {}) });
     }
   }
+  return units;
+}
+
+/** Rules the units have that a zone battle doesn't play, or only in part, each with the units it is on. */
+export function notCounted(units: { name: string; p: { notes: string[] } }[]): string[] {
+  const on = new Map<string, Set<string>>();
+  for (const u of units) for (const n of u.p.notes) on.set(n, (on.get(n) ?? new Set()).add(u.name));
+  return [...on].map(([n, names]) => `${n.replace(/\.$/, '')} (${[...names].join(', ')})`);
+}
+
+/** The same for a battle not started yet, with the Battle-Worn units: that only counts at the table. */
+export function notCountedIn(b: TrackedBattle, forces: Force[], books: CatalogBook[]): string[] {
+  const worn = b.sides.flatMap((s) => s.units).filter((u) => u.worn && !u.destroyed && u.wounds > 0).map((u) => u.name);
+  return [...(worn.length ? [`Battle-Worn: these fight at their own Quality and Defense (${[...new Set(worn)].join(', ')})`] : []), ...notCounted(zoneUnits(b, forces, books))];
+}
+
+/**
+ * A zone battle for a tracked battle. `mode` says who plays: in Command every side with a person on it is theirs to
+ * play (the rest is the AI's); in Quick the AI plays everyone.
+ */
+export function startZoneBattle(b: TrackedBattle, forces: Force[], books: CatalogBook[], mode: ZoneMode, c?: Campaign, seed: number | string = `${b.id}:${Date.now()}`): ZoneStart {
+  const teams = zoneTeams(b)!;
+  const sideOf = (team: TeamKey): SideIx => (team === teams[0] ? 0 : 1);
+  const units = zoneUnits(b, forces, books);
   const points = Math.max(...[0, 1].map((s) => units.filter((u) => u.side === s).reduce((n, u) => n + u.points, 0)));
   const sector = c?.sectors.find((s) => s.id === b.sectorId);
   const setup: ZSetup = {
