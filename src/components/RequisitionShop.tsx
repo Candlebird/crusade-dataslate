@@ -13,11 +13,52 @@ import { Modal, RelicOption, toast } from './ui';
 import { localDate } from '../model/date';
 import { Icon } from './Icon';
 
-export default function RequisitionShop({ force, onClose }: { force: Force; onClose: () => void }) {
+/** What the list and the form both need: prices, free relics and how much Supply the next buy gives. */
+function useRequisition(force: Force) {
   const { state, updateForce } = useStore();
   const s = state.settings;
   const rp = forceTotals(force, s).rp;
-  const [sel, setSel] = useState<Requisition | null>(null);
+  // A relic forged by a finished Project is free: it uses up one credit of its tier instead of RP.
+  const forged = force.nexus?.forged ?? [];
+  const credits = (t: string | undefined) => forged.filter((x) => x === t).length;
+  // A faction far ahead pays more RP for Supply (rules/runaway.ts).
+  const priceOf = (r: Requisition) => (r.name === 'Increase Supply' ? supplyRpCost(state.campaign, force.nexus?.factionId, r.cost) : r.cost);
+  const dearer = isRunaway(state.campaign, force.nexus?.factionId);
+  // Increase Supply gives less for each buy the faction has already made this round (rules/data.ts SUPPLY_BUY).
+  const supplyBuys = supplyBuysThisRound(state.campaign, state.forces, force);
+  const nextSupply = supplyGain(s.supplyPerRp, supplyBuys);
+  // Past the Supply limit, Increase Supply still buys Supply, but what's over goes to the faction bank.
+  const room = capped(state.campaign, force) ? roomFor(state.campaign, force) : Infinity;
+  const capNote = room >= nextSupply ? '' : room <= 0
+    ? ' At the Supply limit: all of it goes to the faction bank.'
+    : ` Only ${room} fits under the Supply limit; the rest goes to the faction bank.`;
+  const describe = (r: Requisition) => (r.name === 'Increase Supply'
+    ? `+${nextSupply} Supply${supplyBuys ? ` (buy ${supplyBuys + 1} this round; each gives ${SUPPLY_BUY.step} less, at least ${SUPPLY_BUY.min})` : ''}.${dearer ? ' Your faction is far ahead, so it costs more.' : ''}${capNote}`
+    : r.desc);
+  return { state, updateForce, rp, credits, priceOf, nextSupply, describe };
+}
+
+/** The requisitions, as rows of the Spend window. */
+export function RequisitionList({ force, onPick }: { force: Force; onPick: (r: Requisition) => void }) {
+  const { rp, credits, priceOf, describe } = useRequisition(force);
+  return (
+    <>
+      {REQUISITIONS.map((r) => (
+        <button type="button" key={r.name} className={`shop-item${priceOf(r) > rp && !credits(RELIC_TIER[r.name]) ? ' disabled' : ''}`} onClick={() => onPick(r)}>
+          <span className="cost">{credits(RELIC_TIER[r.name]) ? `${credits(RELIC_TIER[r.name])} forged` : `${priceOf(r)} RP`}</span>
+          <span className="grow">
+            <b>{r.name}</b>
+            <span className="muted small">{describe(r)}</span>
+          </span>
+        </button>
+      ))}
+    </>
+  );
+}
+
+/** One requisition: what you get, who gets it, and Buy. */
+export default function RequisitionForm({ force, req: sel, onBack, onClose }: { force: Force; req: Requisition; onBack: () => void; onClose: () => void }) {
+  const { state, updateForce, rp, credits, priceOf, nextSupply, describe } = useRequisition(force);
   const [unitId, setUnitId] = useState('');
   const [choice, setChoice] = useState('');
   const [note, setNote] = useState('');
@@ -26,40 +67,18 @@ export default function RequisitionShop({ force, onClose }: { force: Force; onCl
   const held = relicHolders(state.forces, state.campaign);
   const units = force.units.filter((u) => u.status !== 'removed');
   const unit = units.find((u) => u.id === unitId);
-  const tier = sel ? RELIC_TIER[sel.name] : undefined;
-  // A relic forged by a finished Project is free: it uses up one credit of its tier instead of RP.
-  const forged = force.nexus?.forged ?? [];
-  const credits = (t: string | undefined) => forged.filter((x) => x === t).length;
+  const tier = RELIC_TIER[sel.name];
   const free = !!tier && credits(tier) > 0;
-  // A faction far ahead pays more RP for Supply (rules/runaway.ts).
-  const priceOf = (r: Requisition) => (r.name === 'Increase Supply' ? supplyRpCost(state.campaign, force.nexus?.factionId, r.cost) : r.cost);
-  const dearer = isRunaway(state.campaign, force.nexus?.factionId);
-  const cost = free ? 0 : sel ? priceOf(sel) : 0;
-  // Increase Supply gives less for each buy the faction has already made this round (rules/data.ts SUPPLY_BUY).
-  const supplyBuys = supplyBuysThisRound(state.campaign, state.forces, force);
-  const nextSupply = supplyGain(s.supplyPerRp, supplyBuys);
-  // Past the field cap, Increase Supply still buys Supply, but what's over goes to the faction bank.
-  const room = capped(state.campaign, force) ? roomFor(state.campaign, force) : Infinity;
-  const capNote = room >= nextSupply ? '' : room <= 0
-    ? ' At the field cap: all of it goes to the faction bank.'
-    : ` Only ${room} fits under the field cap; the rest goes to the faction bank.`;
+  const cost = free ? 0 : priceOf(sel);
+  const reasonFor = (u: Unit) => requisitionReason(sel.name, u);
+  const why = requisitionProblem({ ...sel, cost }, rp, unit, choice, held);
+  // Heroic Rise is written for Tough(1) infantry; other choices are the players' call.
+  const warning = unit && sel.name === 'Heroic Rise' && (unit.category !== 'Infantry' || unit.tough > 1) ? 'Heroic Rise is for Tough(1) infantry.' : null;
+  const forUnit = NEEDS_UNIT.has(sel.name);
+  const who = sel.name === 'Increase Supply' ? `${force.name}.` : unit ? `${unitName(unit)}.` : forUnit ? 'Choose a unit below.' : `${force.name} (name a unit if it is for one).`;
 
-  const pick = (r: Requisition) => {
-    setSel(r);
-    setUnitId('');
-    setChoice('');
-    setNote('');
-    setResult(null);
-  };
-
-  const reasonFor = (u: Unit) => (sel ? requisitionReason(sel.name, u) : undefined);
-
-  const why = requisitionProblem(sel && { ...sel, cost }, rp, unit, choice, held);
-
-  let warning: string | null = null;
-  if (unit && sel?.name === 'Heroic Rise' && (unit.category !== 'Infantry' || unit.tough > 1)) warning = 'Heroic Rise is for Tough(1) infantry.';
   const buy = () => {
-    if (!sel || why) return;
+    if (why) return;
     const today = localDate();
     let label = sel.name + (unit ? ` — ${unitName(unit)}` : '') + (note ? ` (${note})` : '');
     let supply = 0;
@@ -69,7 +88,7 @@ export default function RequisitionShop({ force, onClose }: { force: Force; onCl
     switch (sel.name) {
       case 'Increase Supply':
         supply = nextSupply;
-        outcome = `Supply Limit +${supply}.`;
+        outcome = `Supply +${supply}.`;
         break;
       case 'Remove a Scar': {
         const scar = unit!.scars.find((x) => x.id === choice);
@@ -126,64 +145,46 @@ export default function RequisitionShop({ force, onClose }: { force: Force; onCl
   };
 
   return (
-    <Modal title={`Requisition — ${rp} RP available`} onClose={onClose} wide
-      footer={<><span className="muted small grow">{why ?? warning}</span><button onClick={onClose}>Close</button><button className="primary" disabled={!!why} onClick={buy}>{free ? 'Pick your free relic' : `Buy${sel ? ` (${cost} RP)` : ''}`}</button></>}>
-      <div className="cols-2">
-        <div>
-          {REQUISITIONS.map((r) => (
-            <div key={r.name} className={`shop-item${sel === r ? ' selected' : ''}${priceOf(r) > rp && !credits(RELIC_TIER[r.name]) ? ' disabled' : ''}`} onClick={() => pick(r)}>
-              <span className="cost">{credits(RELIC_TIER[r.name]) ? `${credits(RELIC_TIER[r.name])} forged` : `${priceOf(r)} RP`}</span>
-              <div className="grow">
-                <b>{r.name}</b>
-                <div className="muted small">{r.name === 'Increase Supply' ? `+${nextSupply} Supply Limit${supplyBuys ? ` (buy ${supplyBuys + 1} this round; each gives ${SUPPLY_BUY.step} less, at least ${SUPPLY_BUY.min})` : ''}.${dearer ? ' Your faction is far ahead, so it costs more.' : ''}${capNote}` : r.desc}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div>
-          {!sel && <p className="muted">Choose a requisition.</p>}
-          {sel && (
-            <div className="fields">
-              <h3 className="span-all" style={{ margin: 0 }}>{sel.name}</h3>
-              <p className="span-all muted small" style={{ margin: 0 }}>
-                {NEEDS_UNIT.has(sel.name) || sel.name === 'Increase Supply'
-                  ? 'Applied to the force automatically.'
-                  : 'Recorded in the ledger. Make the change on the unit sheet yourself.'}
-              </p>
-              {sel.name !== 'Increase Supply' && (
-                <label className="field span-all">
-                  Unit{NEEDS_UNIT.has(sel.name) ? '' : ' (optional)'}
-                  <select value={unitId} onChange={(e) => { setUnitId(e.target.value); setChoice(''); }}>
-                    <option value="">— choose —</option>
-                    {units.map((u) => { const no = reasonFor(u); return <option key={u.id} value={u.id} disabled={!!no}>{unitName(u)} ({xpShown(u.xp)} XP){no ? `: ${no}` : ''}</option>; })}
-                  </select>
-                </label>
-              )}
-              {sel.name === 'Remove a Scar' && unit && (
-                <label className="field span-all">
-                  Scar
-                  <select value={choice} onChange={(e) => setChoice(e.target.value)}>
-                    <option value="">— choose —</option>
-                    {unit.scars.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </select>
-                </label>
-              )}
-              {tier && (
-                <label className="field span-all">
-                  {tier} relic
-                  <select value={choice} onChange={(e) => setChoice(e.target.value)}>
-                    <option value="">— choose —</option>
-                    {RELICS.filter((r) => r.tier === tier && !r.nexus && !r.sortie && !r.training).map((r) => <RelicOption key={r.name} name={r.name} taken={relicTaken(held, r.name)} />)}
-                  </select>
-                </label>
-              )}
-              {!NEEDS_UNIT.has(sel.name) && sel.name !== 'Increase Supply' && (
-                <label className="field span-all">Note<input value={note} placeholder="What changed" onChange={(e) => setNote(e.target.value)} /></label>
-              )}
-              {result && <div className="span-all panel" style={{ margin: 0 }}><Icon name="l:check" /> {result}</div>}
-            </div>
+    <Modal title={sel.name} onClose={onClose}
+      footer={<><span className="muted small grow">{why ?? warning}</span><button onClick={onBack}>Back</button><button className="primary" disabled={!!why} onClick={buy}>{free ? 'Pick your free relic' : `Buy (${cost} RP)`}</button></>}>
+      <div className="fields">
+        <dl className="spend-get span-all">
+          <dt>You get</dt><dd>{describe(sel)}</dd>
+          <dt>Who gets it</dt><dd>{who}</dd>
+          <dt>You pay</dt><dd>{free ? 'Nothing: a forged relic.' : `${cost} of your ${rp} RP.`}</dd>
+        </dl>
+        {!forUnit && sel.name !== 'Increase Supply' && <p className="span-all muted small" style={{ margin: 0 }}>Recorded in the ledger. Make the change on the unit sheet yourself.</p>}
+        {sel.name !== 'Increase Supply' && (
+            <label className="field span-all">
+              Unit{NEEDS_UNIT.has(sel.name) ? '' : ' (optional)'}
+              <select value={unitId} onChange={(e) => { setUnitId(e.target.value); setChoice(''); }}>
+                <option value="">choose…</option>
+                {units.map((u) => { const no = reasonFor(u); return <option key={u.id} value={u.id} disabled={!!no}>{unitName(u)} ({xpShown(u.xp)} XP){no ? `: ${no}` : ''}</option>; })}
+              </select>
+            </label>
           )}
-        </div>
+          {sel.name === 'Remove a Scar' && unit && (
+            <label className="field span-all">
+              Scar
+              <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+                <option value="">choose…</option>
+                {unit.scars.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+          )}
+          {tier && (
+            <label className="field span-all">
+              {tier} relic
+              <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+                <option value="">choose…</option>
+                {RELICS.filter((r) => r.tier === tier && !r.nexus && !r.sortie && !r.training).map((r) => <RelicOption key={r.name} name={r.name} taken={relicTaken(held, r.name)} />)}
+              </select>
+            </label>
+          )}
+          {!NEEDS_UNIT.has(sel.name) && sel.name !== 'Increase Supply' && (
+            <label className="field span-all">Note<input value={note} placeholder="What changed" onChange={(e) => setNote(e.target.value)} /></label>
+          )}
+          {result && <div className="span-all panel" style={{ margin: 0 }}><Icon name="l:check" /> {result}</div>}
       </div>
     </Modal>
   );

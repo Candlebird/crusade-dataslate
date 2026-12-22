@@ -10,8 +10,7 @@ import { carryProblem, equipRelic, sendRelic, vaultOf } from '../rules/relicVaul
 import { forceArmyUrl } from '../armyforge/book';
 import { go, href } from '../route';
 import AddUnitModal from './AddUnitModal';
-import RequisitionShop from './RequisitionShop';
-import UmbraShop from './UmbraShop';
+import SpendShop from './SpendShop';
 import RoundIncome, { ClaimAll } from './RoundIncome';
 import DowntimePanel from './DowntimePanel';
 import ZoneFight, { useZoneBattles, useZoneSave } from './ZoneFight';
@@ -78,7 +77,6 @@ export default function ForceView({ forceId }: { forceId: string }) {
   const [adding, setAdding] = useState(false);
   const [showRemoved, setShowRemoved] = useState(false);
   const [shopping, setShopping] = useState(false);
-  const [umbra, setUmbra] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [practice, setPractice] = useState<TrackedBattle | null>(null);
@@ -324,7 +322,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             title="Requisition ledger"
             extra={!theirs && (
               <div className="row">
-                <button onClick={() => setShopping(true)}>Requisition…</button>
+                <button onClick={() => setShopping(true)}>Spend…</button>
                 {edit && <button onClick={() => addLedger('Battle reward', 1, 0)}>+1 RP</button>}
                 {edit && <button onClick={() => addLedger('Adjustment', 0, 0)}>+ Entry</button>}
               </div>
@@ -408,7 +406,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             </div>
           </Panel>
           <RelicVault f={f} readOnly={theirs} />
-          <NexusPanel f={f} onShop={() => setUmbra(true)} />
+          <NexusPanel f={f} onShop={() => setShopping(true)} />
           {other ? <div className="panel"><button onClick={() => exportForce(f)}>Export force file</button></div> : <div className="panel">
             <div className="panel-title"><h3>Manage force</h3></div>
             <div className="row" style={{ marginBottom: '0.5rem' }}>
@@ -431,12 +429,11 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
       </div>
 
       {claiming && c && <RoundIncome force={f} c={c} onClose={() => setClaiming(false)} />}
-      {umbra && <UmbraShop force={f} onClose={() => setUmbra(false)} />}
       {practice && (
         <ZoneFight id={practiceId(f.id)} title={`${f.name}: practice`} tracked={practice} ctx={{ kind: 'practice', forceId: f.id }} modes={['command', 'quick']} practice
           onApply={() => undefined} onClose={() => setPractice(null)} />
       )}
-      {shopping && <RequisitionShop force={f} onClose={() => setShopping(false)} />}
+      {shopping && <SpendShop force={f} onClose={() => setShopping(false)} />}
       {adding && (
         <AddUnitModal
           budget={t.supplyLimit - t.pointsUsed}
@@ -552,7 +549,7 @@ function NexusPanel({ f, onShop }: { f: Force; onShop: () => void }) {
   const researchHome = home?.benefit === 'researchStation';
 
   return (
-    <Panel id="force.nexus" title="Nexus Wars" h={3} className="nexus-box" style={{ '--fc': faction?.color } as CSSProperties} extra={!theirs && <button onClick={onShop}>Spend Umbra Shards</button>}>
+    <Panel id="force.nexus" title="Nexus Wars" h={3} className="nexus-box" style={{ '--fc': faction?.color } as CSSProperties} extra={!theirs && <button onClick={onShop}>Spend</button>}>
       {!c ? (
         <>
           <p className="muted small">No campaign loaded. <a href={href.campaign()}>Import or start one</a> to link a faction.</p>

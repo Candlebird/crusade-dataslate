@@ -2259,3 +2259,10 @@ body:has(.modal-foot, .game-bar) .toasts { bottom: 4.75rem; }
 .play-xp ul { margin: 0; padding-left: 1.2rem; }
 .play-xp { margin-top: 1.25rem; }
 .sk-chips.two { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; flex-shrink: 0; }
+
+/* E: forces, spending and sending units out */
+button.shop-item { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; font: inherit; color: inherit; text-transform: none; letter-spacing: normal; }
+button.shop-item .grow { display: flex; flex-direction: column; }
+.spend-get { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.3rem 0.8rem; margin: 0; }
+.spend-get dt { color: var(--muted); }
+.spend-get dd { margin: 0; }

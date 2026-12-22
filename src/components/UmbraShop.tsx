@@ -7,6 +7,7 @@ import { carryProblem } from '../rules/relicVault';
 import { forceTotals, relicCost as relicRp, relicHolders, relicTaken, xpShown } from '../rules/engine';
 import { unitName } from '../rules/battle';
 import { COMBAT_MANIPULATIONS, EXPANSION_US, MANIPULATION_PREFIX, NEXUS_RELIC_US, NEXUS_ROUNDS, SECTOR_TYPES, UMBRA_SHOP, homeOf, ownedSectors, type UmbraBuy } from '../rules/nexus';
+import type { SectorType } from '../model/types';
 import { isReinforced } from '../rules/production';
 import { attackTargets } from '../rules/orders';
 import { expansionCost, isRunaway } from '../rules/runaway';
@@ -17,32 +18,47 @@ import { Icon } from './Icon';
 const TIERS: RelicTier[] = ['Common', 'Rare', 'Legendary'];
 const NEEDS_UNIT = new Set<UmbraBuy>(['knowledge', 'revive', 'relic', 'evolution']);
 
-export default function UmbraShop({ force, onClose }: { force: Force; onClose: () => void }) {
+/** What the list and the form both need: the force's shards and what each item costs. */
+function useUmbra(force: Force) {
   const { state, update } = useStore();
   const c = state.campaign;
   const fid = force.nexus?.factionId;
   const us = force.umbraShards;
   const rp = forceTotals(force, state.settings).rp;
-  const [sel, setSel] = useState<UmbraBuy | null>(null);
+  // A Relic Collector home world makes Nexus relics cheaper.
+  const collector = !!c && !!fid && homeOf(c, fid)?.benefit === 'relicCollector';
+  const relicUs = (t: RelicTier) => Math.max(0, NEXUS_RELIC_US[t] - (collector ? NEXUS_ROUNDS.relicCollectorDiscount : 0));
+  /** A relic's price is its tier's, a Forced Expansion's its sector's; with neither picked, the cheapest. */
+  const costOf = (x: (typeof UMBRA_SHOP)[number], tier: RelicTier = 'Common', sector?: SectorType) =>
+    x.key === 'relic' ? relicUs(tier) : x.key === 'expansion' ? expansionCost(c, fid, sector ?? 'empty') ?? x.cost : x.cost;
+  return { state, update, c, fid, us, rp, collector, relicUs, costOf };
+}
+
+/** The Umbra Shard items, as rows of the Spend window. */
+export function UmbraList({ force, onPick }: { force: Force; onPick: (k: UmbraBuy) => void }) {
+  const { us, collector, costOf } = useUmbra(force);
+  return (
+    <>
+      {UMBRA_SHOP.map((x) => (
+        <button type="button" key={x.key} className={`shop-item${costOf(x) > us ? ' disabled' : ''}`} onClick={() => onPick(x.key)}>
+          <span className="cost" data-tip={x.key === 'relic' && collector ? 'Relic Collector discount' : undefined}>{costOf(x)}{x.key === 'relic' || x.key === 'expansion' ? '+' : ''} <UsAbbr /></span>
+          <span className="grow"><b>{x.name}</b><span className="muted small">{x.desc}</span></span>
+        </button>
+      ))}
+    </>
+  );
+}
+
+/** One Umbra Shard item: what you get, who gets it, and Buy. */
+export default function UmbraForm({ force, buyKey: sel, onBack, onClose }: { force: Force; buyKey: UmbraBuy; onBack: () => void; onClose: () => void }) {
+  const { state, update, c, fid, us, rp, relicUs, costOf } = useUmbra(force);
   const [unitId, setUnitId] = useState('');
   const [choice, setChoice] = useState('');
   const [tier, setTier] = useState<RelicTier>('Common');
   const [result, setResult] = useState<string | null>(null);
 
-  // A Relic Collector home world makes Nexus relics cheaper.
-  const collector = !!c && !!fid && homeOf(c, fid)?.benefit === 'relicCollector';
-  const relicUs = (t: RelicTier) => Math.max(0, NEXUS_RELIC_US[t] - (collector ? NEXUS_ROUNDS.relicCollectorDiscount : 0));
-  // A relic's price is its tier's, a Forced Expansion's its sector's; the list shows the cheapest.
-  const picked = c?.sectors.find((s) => s.id === choice);
-  const costOf = (x: (typeof UMBRA_SHOP)[number]) =>
-    x.key === 'relic' ? relicUs(x.key === sel ? tier : 'Common')
-      : x.key === 'expansion' && x.key === sel && picked ? expansionCost(c, fid, picked.type) ?? x.cost
-        : x.key === 'expansion' ? expansionCost(c, fid, 'empty') ?? x.cost
-        : x.cost;
-  // A price that is only the cheapest so far ("9+"): a relic not picked, an expansion with no sector chosen.
-  const from = (x: (typeof UMBRA_SHOP)[number]) => (x.key === 'relic' && x.key !== sel) || (x.key === 'expansion' && !(x.key === sel && picked));
-  const item = UMBRA_SHOP.find((x) => x.key === sel);
-  const cost = item ? costOf(item) : 0;
+  const item = UMBRA_SHOP.find((x) => x.key === sel)!;
+  const cost = costOf(item, tier, c?.sectors.find((s) => s.id === choice)?.type);
   const held = relicHolders(state.forces, state.campaign);
   const units = force.units.filter((u) => (sel === 'revive' ? u.status === 'comatose' : u.status !== 'removed'));
   const unit = units.find((u) => u.id === unitId);
@@ -55,15 +71,7 @@ export default function UmbraShop({ force, onClose }: { force: Force; onClose: (
     !c || !fid ? [] : sel === 'reinforce' ? ownedSectors(c, fid).filter((s) => !isReinforced(s))
       : sel === 'expansion' ? c.sectors.filter((s) => !s.owner && !s.guardian && EXPANSION_US[s.type] !== undefined && expansionFront.has(s.id)) : [];
 
-  const pick = (k: UmbraBuy) => {
-    setSel(k);
-    setUnitId('');
-    setChoice('');
-    setResult(null);
-  };
-
   const problem = (): string | null => {
-    if (!item) return 'Choose something to buy.';
     if (cost > us) return `Needs ${cost} Umbra Shards (you have ${us}).`;
     if (rpCost > rp) return `Also needs ${rpCost} RP for the relic (you have ${rp}).`;
     if (item.key === 'revive' && !units.length) return 'No unit is comatose.';
@@ -80,7 +88,7 @@ export default function UmbraShop({ force, onClose }: { force: Force; onClose: (
   const why = problem();
 
   const buy = () => {
-    if (!item || why) return;
+    if (why) return;
     const today = localDate();
     let label = `Umbra: ${item.name}`;
     let rpDelta = 0;
@@ -111,7 +119,7 @@ export default function UmbraShop({ force, onClose }: { force: Force; onClose: (
         break;
       case 'strike':
         mutate = (f) => void f.nexus?.pending.push('Organized Strike (+200 Supply Limit when attacking)');
-        outcome = 'Organized Strike ready: +200 Supply Limit for 1 sector attack. Clear it from Pending once used.';
+        outcome = 'Organized Strike ready: +200 Supply limit for 1 sector attack. Clear it from Pending once used.';
         break;
       case 'reinforce':
         label += `: ${sector?.name}`;
@@ -159,85 +167,76 @@ export default function UmbraShop({ force, onClose }: { force: Force; onClose: (
     toast(outcome);
   };
 
+  const who = NEEDS_UNIT.has(item.key) ? (unit ? `${unitName(unit)}.` : 'Choose a unit below.')
+    : item.key === 'reinforce' || item.key === 'expansion' ? 'Your faction, on the war map.'
+    : `${force.name}.`;
+
   return (
-    <Modal title={`Umbra Shards — ${us} available`} onClose={onClose} wide
-      footer={<><span className="muted small grow">{why}</span><button onClick={onClose}>Close</button><button className="primary" disabled={!!why} onClick={buy}>Buy{item ? ` (${umbraShards(cost)}${rpCost ? ` + ${rpCost} RP` : ''})` : ''}</button></>}>
-      <div className="cols-2">
-        <div>
-          {UMBRA_SHOP.map((x) => (
-            <div key={x.key} className={`shop-item${sel === x.key ? ' selected' : ''}${costOf(x) > us ? ' disabled' : ''}`} onClick={() => pick(x.key)}
-              data-tip={costOf(x) > us ? `Needs ${costOf(x)} Umbra Shards (this force has ${us})` : undefined}>
-              <span className="cost" data-tip={x.key === 'relic' && collector ? 'Relic Collector discount' : undefined}>{costOf(x)}{from(x) ? '+' : ''} <UsAbbr /></span>
-              <div className="grow"><b>{x.name}</b><div className="muted small">{x.desc}</div></div>
-            </div>
-          ))}
-        </div>
-        <div>
-          {!item && <p className="muted">Umbra Shards are this force's campaign currency. Pick an item on the left, make its choices here, then <b>Buy</b>. Greyed items cost more shards than the force has.</p>}
-          {item && (
-            <div className="fields">
-              <h3 className="span-all" style={{ margin: 0 }}>{item.name}</h3>
-              <p className="span-all muted small" style={{ margin: 0 }}>{item.desc}</p>
-              {item.key === 'expansion' && isRunaway(c, fid) && (
-                <p className="span-all small" style={{ margin: 0, color: 'var(--warn)' }}>Your faction is far ahead: Forced Expansion costs {NEXUS_ROUNDS.runaway.expansion}× as much.</p>
-              )}
-              {NEEDS_UNIT.has(item.key) && (
-                <label className="field span-all">
-                  Unit
-                  <select value={unitId} onChange={(e) => { setUnitId(e.target.value); if (item.key === 'evolution') setChoice(''); }}>
-                    <option value="">— choose —</option>
-                    {units.map((u) => { const no = item.key === 'relic' ? carryProblem(u, { tier }) : undefined; return <option key={u.id} value={u.id} disabled={!!no}>{unitName(u)} ({xpShown(u.xp)} XP){no ? `: ${no}` : ''}</option>; })}
-                  </select>
-                </label>
-              )}
-              {item.key === 'manipulation' && (
-                <label className="field span-all">
-                  Manipulation
-                  <select value={choice} onChange={(e) => setChoice(e.target.value)}>
-                    <option value="">— choose —</option>
-                    {COMBAT_MANIPULATIONS.map((m) => <option key={m.name} value={m.name} title={m.desc}>{m.name} — {m.desc}</option>)}
-                  </select>
-                </label>
-              )}
-              {item.key === 'relic' && (
-                <>
-                  <label className="field">
-                    Tier
-                    <select value={tier} onChange={(e) => { setTier(e.target.value as RelicTier); setChoice(''); }}>
-                      {TIERS.map((t) => <option key={t} value={t}>{t} ({umbraShards(relicUs(t))} + {relicRp(t)} RP)</option>)}
-                    </select>
-                  </label>
-                  <label className="field">
-                    Nexus relic
-                    <select value={choice} onChange={(e) => setChoice(e.target.value)}>
-                      <option value="">— choose —</option>
-                      {RELICS.filter((r) => r.nexus && r.tier === tier).map((r) => <RelicOption key={r.name} name={r.name} taken={relicTaken(held, r.name)} />)}
-                    </select>
-                  </label>
-                </>
-              )}
-              {item.key === 'evolution' && unit && (
-                <label className="field span-all">
-                  {unit.category} Nexus trait
-                  <select value={choice} onChange={(e) => setChoice(e.target.value)}>
-                    <option value="">— choose —</option>
-                    {(NEXUS_TRAITS[unit.category] ?? []).map((t) => t.name).filter((n) => !unit.upgrades.some((x) => x.name === n)).map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </label>
-              )}
-              {(item.key === 'reinforce' || item.key === 'expansion') && (
-                <label className="field span-all">
-                  Sector
-                  <select value={choice} onChange={(e) => setChoice(e.target.value)} disabled={!c || !fid}>
-                    <option value="">— choose —</option>
-                    {sectorChoices.map((s) => <option key={s.id} value={s.id}>{s.name}{item.key === 'expansion' ? ` (${SECTOR_TYPES[s.type].label}, ${umbraShards(expansionCost(c, fid, s.type)!)})` : ''}</option>)}
-                  </select>
-                </label>
-              )}
-              {result && <div className="span-all panel" style={{ margin: 0 }}><Icon name="l:check" /> {result}</div>}
-            </div>
-          )}
-        </div>
+    <Modal title={item.name} onClose={onClose}
+      footer={<><span className="muted small grow">{why}</span><button onClick={onBack}>Back</button><button className="primary" disabled={!!why} onClick={buy}>Buy ({umbraShards(cost)}{rpCost ? ` + ${rpCost} RP` : ''})</button></>}>
+      <div className="fields">
+        <dl className="spend-get span-all">
+          <dt>You get</dt><dd>{item.desc}</dd>
+          <dt>Who gets it</dt><dd>{who}</dd>
+          <dt>You pay</dt><dd>{umbraShards(cost)} of your {us}{rpCost ? `, and ${rpCost} of your ${rp} RP` : ''}.</dd>
+        </dl>
+        {item.key === 'expansion' && isRunaway(c, fid) && (
+          <p className="span-all small" style={{ margin: 0, color: 'var(--warn)' }}>Your faction is far ahead: Forced Expansion costs {NEXUS_ROUNDS.runaway.expansion}× as much.</p>
+        )}
+        {NEEDS_UNIT.has(item.key) && (
+          <label className="field span-all">
+            Unit
+            <select value={unitId} onChange={(e) => { setUnitId(e.target.value); if (item.key === 'evolution') setChoice(''); }}>
+              <option value="">choose…</option>
+              {units.map((u) => { const no = item.key === 'relic' ? carryProblem(u, { tier }) : undefined; return <option key={u.id} value={u.id} disabled={!!no}>{unitName(u)} ({xpShown(u.xp)} XP){no ? `: ${no}` : ''}</option>; })}
+            </select>
+          </label>
+        )}
+        {item.key === 'manipulation' && (
+          <label className="field span-all">
+            Manipulation
+            <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+              <option value="">choose…</option>
+              {COMBAT_MANIPULATIONS.map((m) => <option key={m.name} value={m.name} title={m.desc}>{m.name} — {m.desc}</option>)}
+            </select>
+          </label>
+        )}
+        {item.key === 'relic' && (
+          <>
+            <label className="field">
+              Tier
+              <select value={tier} onChange={(e) => { setTier(e.target.value as RelicTier); setChoice(''); }}>
+                {TIERS.map((t) => <option key={t} value={t}>{t} ({umbraShards(relicUs(t))} + {relicRp(t)} RP)</option>)}
+              </select>
+            </label>
+            <label className="field">
+              Nexus relic
+              <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+                <option value="">choose…</option>
+                {RELICS.filter((r) => r.nexus && r.tier === tier).map((r) => <RelicOption key={r.name} name={r.name} taken={relicTaken(held, r.name)} />)}
+              </select>
+            </label>
+          </>
+        )}
+        {item.key === 'evolution' && unit && (
+          <label className="field span-all">
+            {unit.category} Nexus trait
+            <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+              <option value="">choose…</option>
+              {(NEXUS_TRAITS[unit.category] ?? []).map((t) => t.name).filter((n) => !unit.upgrades.some((x) => x.name === n)).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
+        {(item.key === 'reinforce' || item.key === 'expansion') && (
+          <label className="field span-all">
+            Sector
+            <select value={choice} onChange={(e) => setChoice(e.target.value)} disabled={!c || !fid}>
+              <option value="">choose…</option>
+              {sectorChoices.map((s) => <option key={s.id} value={s.id}>{s.name}{item.key === 'expansion' ? ` (${SECTOR_TYPES[s.type].label}, ${umbraShards(expansionCost(c, fid, s.type)!)})` : ''}</option>)}
+            </select>
+          </label>
+        )}
+        {result && <div className="span-all panel" style={{ margin: 0 }}><Icon name="l:check" /> {result}</div>}
       </div>
     </Modal>
   );
