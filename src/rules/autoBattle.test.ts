@@ -144,6 +144,15 @@ describe('auto-battle morale and sector effects', () => {
     expect(kept()).toBeUndefined();
   });
 
+  it('keeps the manipulations of a side attacking under a Signal Jammer, not the defender\'s', () => {
+    const b = battle([squad()], [squad()]);
+    Object.assign(b, { sectorId: 's', attacker: 'A' });
+    for (const s of b.sides) s.manipulations = [{ text: 'Combat Manipulation: Bombardment', used: false }];
+    const s = autoSetup(b, [], { id: 'c', name: '', updatedAt: '', round: 1, factions: [], log: [], sectors: [{ id: 's', name: 'Sector', type: 'planet', owner: 'B', notes: '', q: 0, r: 0, buildings: ['jammer'] }] } as unknown as Campaign);
+    expect(s.manips?.map((m) => m.side)).toEqual([b.sides[1].id]);
+    expect(s.effects.join(' ')).toMatch(/blocked by a Signal Jammer/);
+  });
+
   it('keeps manipulations given for the battle, frees an unplayed pick again, and leaves out a ticked one', () => {
     const b = battle([squad(), squad()], [squad(), squad()]);
     b.sides[0].manipulations = [

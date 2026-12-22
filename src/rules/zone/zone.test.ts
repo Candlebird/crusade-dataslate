@@ -261,6 +261,15 @@ describe('campaign hookup', () => {
     expect(t.sides[0].manipulations.map((m) => m.used)).toEqual([true, true, true, false, false]);
   });
 
+  it('blocks the manipulations of a side attacking under a Signal Jammer', () => {
+    const { t, books } = tracked();
+    Object.assign(t, { sectorId: 's', attacker: t.sides[0].team });
+    t.sides[0].manipulations = [{ text: 'Combat Manipulation: Bombardment', used: false }];
+    const { battle, effects } = startZoneBattle(t, [], books, 'quick', { id: 'c', name: '', updatedAt: '', round: 1, factions: [], log: [], sectors: [{ id: 's', name: 'Sector', type: 'planet', owner: 'B', notes: '', q: 0, r: 0, buildings: ['jammer'] }] } as unknown as Campaign, 9);
+    expect(battle.bombard ?? []).toEqual([]);
+    expect(effects.join(' ')).toMatch(/blocked by a Signal Jammer/);
+  });
+
   it('gives the Echo Lord its power in a Crisis, and marks the unit', () => {
     const start = (lord: string) => {
       const { t, books } = tracked();

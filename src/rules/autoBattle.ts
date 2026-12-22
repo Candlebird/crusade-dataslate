@@ -586,7 +586,7 @@ export function autoSetup(b: TrackedBattle, forces: Force[], c?: Campaign): Auto
   }
   // Combat Manipulations: each side's own, on the units they suit best.
   const bombard: TeamKey[] = [];
-  const manips = playManipulations(b, setup.effects, (name, sideId) => {
+  const manips = playManipulations(b, setup.effects, c, (name, sideId) => {
     const ours = fighters.filter((f) => f.sideId === sideId && f.hp > 0);
     if (!ours.length) return undefined;
     switch (name) {

@@ -2,7 +2,7 @@ import type { Hook } from './oprRules';
 import type { Fighter } from './autoBattle';
 import { COMBAT_MANIPULATIONS, MANIPULATION_PREFIX } from './nexusData';
 import { lordById } from './nexus';
-import type { TrackedBattle } from './tracker';
+import { jammed, type TrackedBattle } from './tracker';
 import type { Campaign } from '../model/types';
 
 // What a zone battle and a quick battle do with the things a table battle leaves to its players: Combat Manipulations,
@@ -19,15 +19,17 @@ export function manipulationName(text: string): string | undefined {
 
 /**
  * Runs each side's unspent manipulations through `play`, which returns what one did, or nothing if it has no use here.
- * Those are kept for a later battle, and `effects` says so.
+ * Those are kept for a later battle, and `effects` says so. A side attacking under a Signal Jammer keeps all of its own.
  */
-export function playManipulations(b: TrackedBattle, effects: string[], play: (name: string, side: string) => string | undefined): PlayedManipulation[] {
+export function playManipulations(b: TrackedBattle, effects: string[], c: Campaign | undefined, play: (name: string, side: string) => string | undefined): PlayedManipulation[] {
   const played: PlayedManipulation[] = [];
   for (const side of b.sides) for (const m of side.manipulations ?? []) {
     const name = m.used ? undefined : manipulationName(m.text);
     if (name === undefined) continue;
-    const did = name ? play(name, side.id) : undefined;
+    const blocked = jammed(b, side, c);
+    const did = name && !blocked ? play(name, side.id) : undefined;
     if (did) played.push({ side: side.id, text: m.text });
+    if (blocked) { effects.push(`${name || 'Free Combat Manipulation'} (${side.name}): blocked by a Signal Jammer, so it is kept for a later battle.`); continue; }
     effects.push(did ? `${name} (${side.name}): ${did}` : `${name || 'Free Combat Manipulation'} (${side.name}): not used here, so it is kept for a later battle.`);
   }
   return played;

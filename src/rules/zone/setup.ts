@@ -173,7 +173,7 @@ export function startZoneBattle(b: TrackedBattle, forces: Force[], books: Catalo
   // Combat Manipulations: each side's own, on the units they suit best.
   const bombard: SideIx[] = [];
   const heroLast = (u: ZSetupUnit) => (u.p.kits.some((k) => k.hero) ? 0 : 1e6);
-  const manips = playManipulations(b, effects, (name, sideId) => {
+  const manips = playManipulations(b, effects, c, (name, sideId) => {
     const ours = units.filter((u) => u.owner === sideId);
     if (!ours.length) return undefined;
     switch (name) {
