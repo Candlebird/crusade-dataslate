@@ -82,7 +82,7 @@ export function startZoneBattle(b: TrackedBattle, forces: Force[], books: Catalo
   const setup: ZSetup = {
     id: b.id, mission: b.mission, points, sector: sector?.type, seed, ...(c && b.sectorId ? { cap: fieldCap(c) } : {}),
     members: b.sides.filter((s) => s.team === teams[0] || s.team === teams[1])
-      .map((s) => ({ id: s.id, name: s.name, side: sideOf(s.team), ai: mode === 'quick' || !!s.ai, team: s.team })),
+      .map((s) => ({ id: s.id, name: s.name, side: sideOf(s.team), ai: mode === 'quick' || !!s.ai, team: s.team, ...(mode === 'quick' && !s.ai ? { handedOver: true } : {}) })),
     teams, units, smart: [true, true],
   };
   const effects: string[] = [];

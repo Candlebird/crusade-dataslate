@@ -9,7 +9,7 @@ import {
   atHalf, attack, canShoot, defendRaw, has, heal, holds, inches, morale, rulesOf, settle, shootable, sum, woundsLeft, type Ctx,
 } from './combat';
 import { d6, hashSeed, resume, roll } from './dice';
-import { alive, join, maxWoundsOf, modelHooks, toughOf, unitHooks, woundsOf, type ZProfile } from './profile';
+import { alive, isAttackHook, join, maxWoundsOf, modelHooks, toughOf, unitHooks, woundsOf, type ZProfile } from './profile';
 import {
   fighting, onTable, other, sideName, unitById, type Effect, type LogDice, type LogLine, type SideIx, type ZBattle, type ZHolder, type ZMember, type ZUnit,
 } from './state';
@@ -155,6 +155,21 @@ export function joinTargets(b: ZBattle, hero: ZUnit): ZUnit[] {
 }
 export const isHeroUnit = (u: ZUnit) => u.p.kits.length === 1 && u.p.kits[0].hero && u.p.models.length === 1;
 
+/**
+ * A joining hero keeps the gifts it was given before the battle. A lasting bonus to its own attacks stays the hero's
+ * alone; anything else covers the unit it is now part of. One the unit already has doesn't count twice.
+ */
+function bringGifts(unit: ZUnit, hero: ZUnit) {
+  const same = (e: Effect, f: Effect) => e.from === f.from && e.mark === f.mark && JSON.stringify(e.give) === JSON.stringify(f.give);
+  const kit = unit.p.kits.length - 1; // join() puts the hero's one kit last
+  for (const e of hero.effects) {
+    if (unit.effects.some((f) => same(e, f))) continue;
+    if (e.mark === undefined && e.until === 'game' && e.give.length && e.give.every(isAttackHook)) {
+      unit.p = { ...unit.p, kits: unit.p.kits.map((k, i) => (i === kit ? { ...k, hooks: [...k.hooks, ...e.give] } : k)) };
+    } else unit.effects.push({ ...e });
+  }
+}
+
 export function joinHero(b: ZBattle, heroId: string, unitId: string) {
   const hero = unitById(b, heroId)!;
   const unit = unitById(b, unitId)!;
@@ -163,6 +178,7 @@ export function joinHero(b: ZBattle, heroId: string, unitId: string) {
   unit.startModels = alive(unit.p).length;
   unit.startWounds = woundsLeft0(unit.p);
   unit.spells = [...unit.spells, ...hero.spells];
+  bringGifts(unit, hero);
   hero.joinedTo = unit.id;
   if (hero.scout && !unit.scout) delete hero.scout;
   b.log.push({ round: 0, side: unit.side, unit: unit.id, kind: 'info', text: `${hero.name} joins ${unit.name}.` });

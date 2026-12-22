@@ -9,8 +9,8 @@ import { mulberry32 } from './dice';
 import { join, maxWoundsOf, profileOf, unitHooks, woundsOf } from './profile';
 import { rulesOf, woundsLeft } from './combat';
 import { playOut, quickBattle, randomArmy, simSetup } from './sim';
-import { act, actions, arriveSquares, attackNow, autoDeploy, chargeTargets, createBattle, speed, deploySquares, isHeroUnit, onActivation, ready, deploy, pickDeploy, startDeploy, toDeploy } from './engine';
-import { onTable } from './state';
+import { act, actions, arriveSquares, attackNow, autoDeploy, chargeTargets, createBattle, speed, deploySquares, isHeroUnit, onActivation, ready, joinHero, joinTargets, deploy, pickDeploy, startDeploy, toDeploy } from './engine';
+import { handOver, onTable, playerSide } from './state';
 import { aiTurn } from './ai';
 import type { ZBattle, ZUnit } from './state';
 import type { Campaign } from '../../model/types';
@@ -155,6 +155,41 @@ describe('battle', () => {
   });
 });
 
+
+describe('a hero that joins a unit', () => {
+  const set = () => {
+    const rng = mulberry32(7);
+    const army = (b: typeof ECHOES, k: string) => ({ book: b, units: randomArmy(b, 2000, rng, k) });
+    const b = createBattle(simSetup(STANDARD_MISSION, army(DOTHEA, 'd'), army(ECHOES, 'e'), 7));
+    const hero = b.units.find((u) => isHeroUnit(u) && !u.joinedTo && joinTargets(b, u).length)!;
+    return { b, hero, unit: joinTargets(b, hero)[0] };
+  };
+  const kits = (u: ZUnit) => u.p.kits.map((k) => k.hooks.filter((h) => h.k === 'hit').length);
+  it('keeps its own attack bonus, and brings the rest to the unit once', () => {
+    const { b, hero, unit } = set();
+    const lord = 'Warlord (Onslaught)';
+    hero.effects = [
+      { from: lord, until: 'game', round: 0, give: [{ k: 'hit', n: 1 }] },
+      { from: lord, until: 'game', round: 0, give: [{ k: 'morale', n: 1 }] },
+      { from: 'Dark Shroud', until: 'game', round: 0, give: [{ k: 'soak', n: 3, once: true }] },
+    ];
+    unit.effects = [{ from: lord, until: 'game', round: 0, give: [{ k: 'morale', n: 1 }] }];
+    const before = kits(unit);
+    const own = kits(hero)[0];
+    joinHero(b, hero.id, unit.id);
+    expect(kits(unit)).toEqual([...before, own + 1]);
+    expect(kits(hero)[0]).toBe(own);
+    expect(unit.effects.map((e) => e.give[0].k)).toEqual(['morale', 'soak']);
+  });
+});
+
+it('a side the AI takes over is still its player\'s to win', () => {
+  const m = (side: 0 | 1, ai: boolean) => ({ id: `m${side}`, name: '', side, ai, team: 'a' as never });
+  const z = { members: [m(0, false), m(1, true)] };
+  handOver(z);
+  expect(z.members.every((x) => x.ai)).toBe(true);
+  expect([playerSide(z, 0), playerSide(z, 1)]).toEqual([true, false]);
+});
 
 describe('campaign hookup', () => {
   it('fights a tracked battle and writes it back', () => {

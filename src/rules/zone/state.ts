@@ -100,7 +100,19 @@ export interface LogLine {
 
 export type ZHolder = '' | SideIx | 'x';
 
-export interface ZMember { id: string; name: string; side: SideIx; ai: boolean; team: TeamKey }
+export interface ZMember {
+  id: string; name: string; side: SideIx; ai: boolean; team: TeamKey;
+  /** A person's side that the AI plays for them (a quick battle, or one they let the AI finish). */
+  handedOver?: boolean;
+}
+
+/** Is this a person's side, whoever gives the orders now? The result is theirs to win or lose. */
+export const playerSide = (z: { members: ZMember[] }, s: SideIx) => z.members.some((m) => m.side === s && (!m.ai || !!m.handedOver));
+
+/** The AI takes over every side. */
+export function handOver(z: { members: ZMember[] }) {
+  for (const m of z.members) if (!m.ai) { m.ai = true; m.handedOver = true; }
+}
 
 export interface ZBattle {
   v: 1;

@@ -8,7 +8,7 @@ import { forecastSims, type ZForecast } from '../rules/zone/forecast';
 import { alive, maxWoundsOf } from '../rules/zone/profile';
 import { playOut } from '../rules/zone/sim';
 import { ZONE_REWARDS, type ZoneMode } from '../rules/zone/setup';
-import { onTable, unitById, type LogLine, type SideIx, type ZBattle, type ZUnit } from '../rules/zone/state';
+import { handOver, onTable, playerSide, unitById, type LogLine, type SideIx, type ZBattle, type ZUnit } from '../rules/zone/state';
 import { confirmAction } from './ui';
 import { GameFrame } from './GameFrame';
 import { ResultPage } from './ResultPage';
@@ -82,8 +82,11 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
 
   const mine = (s: SideIx) => z.members.some((m) => m.side === s && !m.ai);
   const anyMine = mine(0) || mine(1);
+  // Whose battle it is doesn't change when the AI takes over: colors, names and the result stay the player's.
+  const ours = (s: SideIx) => playerSide(z, s);
+  const anyOurs = ours(0) || ours(1);
   const sideName = (s: SideIx) => z.members.filter((m) => m.side === s).map((m) => m.name).join(' & ') || `Side ${s + 1}`;
-  const tone = (s: SideIx) => (anyMine ? (mine(s) ? 'mine' : 'foe') : s === 0 ? 'mine' : 'foe');
+  const tone = (s: SideIx) => (anyOurs ? (ours(s) ? 'mine' : 'foe') : s === 0 ? 'mine' : 'foe');
 
   /** Plays a step on a copy, shows it and saves it. */
   const step = (fn: (b: ZBattle) => void) => {
@@ -233,11 +236,11 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
     if (!confirmAction(`Let the AI finish the battle for both sides?${earns ? ` Rewards drop to Quick: ${rewardText('quick')}.` : ''}`)) return;
     setMode('quick');
     const next = structuredClone(z);
-    for (const m of next.members) m.ai = true;
+    handOver(next);
     setZ(next);
     onSave(next, 'quick');
   };
-  const skip = () => step((b) => { for (const m of b.members) m.ai = true; playOut(b); });
+  const skip = () => step((b) => { handOver(b); playOut(b); });
 
   // ---- The pop-ups over the board: a unit's orders, the shooting step, and what a picked order waits for ----
   let pop = null;
@@ -473,13 +476,13 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   );
 
   const [gold, red] = tone(0) === 'mine' ? [sideName(0), sideName(1)] : [sideName(1), sideName(0)];
-  const key = <ZoneKey z={z} names={anyMine ? ['you', 'the enemy'] : [gold, red]} />;
+  const key = <ZoneKey z={z} names={anyOurs ? ['you', 'the enemy'] : [gold, red]} />;
 
   let result;
   if (z.phase === 'ended' && showEnd) {
     const r = z.result!;
-    // Victory or defeat only for a player with a side in it; anyone else reads who won.
-    const won = r.winner !== 'draw' && anyMine ? mine(r.winner) : undefined;
+    // Victory or defeat only when players hold one side; with players on both, or none, it names who won.
+    const won = r.winner !== 'draw' && ours(0) !== ours(1) ? ours(r.winner) : undefined;
     result = (
       <ResultPage
         title={r.winner === 'draw' ? 'A draw' : won === undefined ? `${sideName(r.winner)} wins` : won ? 'Victory' : 'Defeat'}
