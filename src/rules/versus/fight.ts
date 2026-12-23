@@ -82,6 +82,10 @@ export interface Agent {
   struct?: boolean;
   /** Can't be attacked. */
   safe?: boolean;
+  /** Fires only at units, never at towers or castles. */
+  guard?: boolean;
+  /** Units walk straight through it: it blocks no one's way. */
+  open?: boolean;
   /** Goes where it's sent, fighting whatever it meets: the point it heads for when nothing is in sight. */
   goal?: { x: number; y: number };
   /** Holds a post: fights what comes within `leash` of it, then goes back. */
@@ -387,7 +391,7 @@ export function stepFight(f: Fight, bounds: { w: number; h: number }) {
       a.daze = tick(a.daze);
       continue;
     }
-    const list = foes[a.side];
+    const list = a.guard ? foes[a.side].filter((o) => !o.struct) : foes[a.side];
     const reachG = range(a.u);
     // Its target: a Bulwark close by first, then (a Hunter) the toughest in reach, else the nearest.
     const far = Math.max(FIGHT.reach, reachG, a.home ? 0 : a.sight);
@@ -490,10 +494,10 @@ export function stepFight(f: Fight, bounds: { w: number; h: number }) {
   const ags = f.agents;
   for (let i = 0; i < ags.length; i++) {
     const a = ags[i];
-    if (!live(a) || a.fly) continue;
+    if (!live(a) || a.fly || a.open) continue;
     for (let j = i + 1; j < ags.length; j++) {
       const b = ags[j];
-      if (!live(b) || b.fly) continue;
+      if (!live(b) || b.fly || b.open) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const min = a.r + b.r;

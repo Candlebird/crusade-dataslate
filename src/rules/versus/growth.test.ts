@@ -7,7 +7,7 @@ import { vStale } from './cloud';
 import { addAgent, FIGHT, newFight, stepFight } from './fight';
 import { newVMatch, OLDER_RULES, orderProblem, replayWith, VERSUS_V, type VMatch } from './game';
 import { CARDS, GROWTH, drawOffer, levelCap, levelCost, levelPower, perked } from './growth';
-import { MUSTER, MUSTER_RULES, castleOf, incomeOf, plannedIncome, postCost, treasuryCost, upCostOf, type MOrder } from './muster';
+import { MUSTER, MUSTER_RULES, castleOf, closesIn, frontOf, incomeOf, plannedGold, plannedIncome, postCost, repairCost, towersOf, treasuryCost, upCostOf, type MOrder } from './muster';
 
 const gun = (name: string, range: number, attacks: number, rules: string[] = [], count = 1): Weapon => ({ id: name, name, count, range, attacks, rules, traits: [] });
 const unit = (o: Partial<Unit>): Unit => newUnit({ status: 'active', quality: 4, defense: 4, size: 5, tough: 1, points: 100, ...o });
@@ -235,7 +235,7 @@ describe('Muster: the battle line', () => {
     MUSTER_RULES.apply(s, m, 'b', { b: [[0, 4, 4]] });
     const run = MUSTER_RULES.run(s, m);
     for (let k = 0; k < 25; k++) run.step();
-    const mine = s.fight.agents.find((x) => x.side === 'a' && !x.struct)!;
+    const mine = s.fight.agents.find((x) => x.side === 'a' && !x.struct && x.u.name === 'Rifles')!;
     expect(Math.abs(mine.x - (MUSTER.w / 2 - MUSTER.form.gap))).toBeLessThan(2);
     run.finish();
     expect(s.fight.agents.some((x) => !x.struct && !x.out)).toBe(false);
@@ -250,8 +250,14 @@ describe('Muster: the battle line', () => {
     MUSTER_RULES.run(s, m).finish();
     expect(s.line).toBeCloseTo(MUSTER.w / 2 + MUSTER.line.step, 6);
     expect(s.last!.moved).toBeCloseTo(MUSTER.line.step, 6);
-    // It stops at the yard.
-    s.line = MUSTER.w - MUSTER.line.stop;
+    // It stops short of a standing tower, and with them all down, at the yard.
+    s.line = MUSTER.w / 2 + 5;
+    towersOf(s, 'b')[0].hp = towersOf(s, 'b')[0].max = 1e6;
+    MUSTER_RULES.run(s, m).finish();
+    expect(s.line).toBe(MUSTER.w - MUSTER.towers[0].at - MUSTER.line.short);
+    for (const t of towersOf(s, 'b')) t.out = true;
+    castleOf(s, 'b').hp = castleOf(s, 'b').max = 1e6;
+    s.line = MUSTER.w - MUSTER.line.stop - 1;
     MUSTER_RULES.run(s, m).finish();
     expect(s.line).toBe(MUSTER.w - MUSTER.line.stop);
   });
@@ -265,7 +271,7 @@ describe('Muster: the battle line', () => {
     s.line = MUSTER.w / 2 - 10;
     const run = MUSTER_RULES.run(s, m);
     for (let k = 0; k < 25; k++) run.step();
-    const at = (side: 'a' | 'b') => s.fight.dead.concat(s.fight.agents).find((x) => x.side === side && !x.struct)!;
+    const at = (side: 'a' | 'b') => s.fight.dead.concat(s.fight.agents).find((x) => x.side === side && !x.struct && x.u.name === 'Rifles')!;
     expect(at('a').power).toBeCloseTo(1 + MUSTER.line.home * 10, 6);
     expect(at('b').power).toBeCloseTo(1, 6);
   });
@@ -278,18 +284,21 @@ describe('Muster: the battle line', () => {
     MUSTER_RULES.apply(s, m, 'b', { b: [[-1, 0, 0], [1, 4, 4]] });
     for (let k = 0; k < 4; k++) MUSTER_RULES.run(s, m).finish();
     expect(s.buildings.filter((b) => b.side === 'b')).toHaveLength(2);
-    expect(castleOf(s, 'b').hp).toBeLessThan(MUSTER.castle.hp);
+    expect(towersOf(s, 'b')[0].hp).toBeLessThan(MUSTER.towers[0].hp);
   });
 });
 
 describe('Muster: holding at home, and what levels pay', () => {
-  it("the castle's wall guns hit harder every round", () => {
+  it("the towers' guns hit harder every round, and harder the nearer the castle; the castle has none", () => {
     const m = match<MOrder>('muster');
     const s = MUSTER_RULES.start(m);
     for (let k = 0; k < 3; k++) {
       MUSTER_RULES.run(s, m).finish();
-      expect(castleOf(s, 'a').power).toBeCloseTo(1 + MUSTER.castle.grow * k, 6);
+      towersOf(s, 'a').forEach((t, i) => expect(t.power).toBeCloseTo(MUSTER.towers[i].power * (1 + MUSTER.gun.grow * k), 6));
     }
+    expect(MUSTER.towers[0].power).toBeLessThan(MUSTER.towers[1].power);
+    expect(MUSTER.towers[1].power).toBeLessThan(MUSTER.towers[2].power);
+    expect(castleOf(s, 'a').u.guns).toHaveLength(0);
   });
 
   it("a post's income is a share of all the gold spent on it, its levels too", () => {
@@ -306,6 +315,13 @@ describe('Muster: holding at home, and what levels pay', () => {
 });
 
 describe('Muster: melee units', () => {
+  it('a unit with short guns and real melee goes in, firing on the way; long guns hold back', () => {
+    const talons = sk(unit({ id: 'w', name: 'Warriors', size: 3, tough: 3, weapons: [gun('Bio rifle', 18, 3, ['AP(2)'], 3), gun('Talons', 0, 3, ['AP(1)'], 3)] }));
+    const line = sk(unit({ id: 'l', name: 'Line', size: 5, weapons: [gun('Heavy rifle', 30, 4, ['AP(1)'], 5), gun('CCW', 0, 2, [], 5)] }));
+    expect(closesIn(talons)).toBe(true);
+    expect(closesIn(line)).toBe(false);
+  });
+
   it("a melee class's unit takes the field with MUSTER.melee times its wounds; a shooter (with a CCW) with its own", () => {
     const m = match<MOrder>('muster');
     const s = MUSTER_RULES.start(m);
@@ -322,7 +338,85 @@ describe('Muster: melee units', () => {
 });
 
 describe('Muster: towers', () => {
-  it('a tower levels up where it stands: harder hits and more wounds', () => {
+  it('fall in order, pay whoever destroys them, and open the ground behind; the castle is safe until they are down', () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = 20000;
+    MUSTER_RULES.apply(s, m, 'a', { b: [[2, 4, 3], [2, 4, 4], [2, 4, 5], [2, 4, 6], [0, 3, 4], [0, 3, 5]] });
+    const [outer, middle, inner] = towersOf(s, 'b');
+    expect([outer, middle, inner, castleOf(s, 'b')].map((t) => !!t.safe)).toEqual([false, true, true, true]);
+    outer.hp = 1;
+    const earned = s.fight.earned.a;
+    const run = MUSTER_RULES.run(s, m);
+    while (!outer.out && run.step());
+    expect(outer.out).toBe(true);
+    expect(s.fight.earned.a - earned).toBeGreaterThanOrEqual(MUSTER.towers[0].gold);
+    expect(frontOf(s, 'b')).toBe(1);
+    expect([middle, inner, castleOf(s, 'b')].map((t) => !!t.safe)).toEqual([false, true, true]);
+    run.finish();
+    expect(s.last!.fell.b[0]).toBe(0);
+    for (const t of [middle, inner]) t.hp = 0.01;
+    for (let k = 0; k < 6 && frontOf(s, 'b') < 3; k++) MUSTER_RULES.run(s, m).finish();
+    expect(frontOf(s, 'b')).toBe(3);
+    expect(castleOf(s, 'b').safe).toBe(false);
+  });
+
+  it('only Immobile units go beside a tower, while it stands; they fire at units, not at towers', () => {
+    const battery = unit({ id: 'gl', name: 'Battery', size: 1, tough: 3, rules: ['Immobile'], points: 100, weapons: [gun('Cannon', 48, 2, ['Blast(3)'])] });
+    const m = newVMatch<MOrder>('muster', armyOf(newForce('A'), [battery, rifles], 'a@x', 'A', '#fff'), 3);
+    m.b = armyOf(newForce('B'), [battery], 'b@x', 'B', '#000');
+    const s = MUSTER_RULES.start(m);
+    s.gold.a = 5000;
+    expect(MUSTER_RULES.problem(s, m, 'a', { b: [[1, MUSTER.cols, 0]] })).toMatch(/Immobile/);
+    expect(MUSTER_RULES.problem(s, m, 'a', { b: [[-1, MUSTER.cols, 0]] })).toMatch(/Immobile/);
+    expect(MUSTER_RULES.problem(s, m, 'a', { b: [[0, MUSTER.cols, 2]] })).toMatch(/yard/);
+    MUSTER_RULES.apply(s, m, 'a', { b: [[0, MUSTER.cols, 0]] });
+    const b = s.fight.agents.find((x) => x.u.name === 'Battery')!;
+    expect(b.x).toBe(MUSTER.towers[0].at);
+    s.fight.agents = s.fight.agents.filter((x) => x.struct);
+    for (let k = 0; k < 100; k++) stepFight(s.fight, { w: MUSTER.w, h: MUSTER.h });
+    expect(towersOf(s, 'b')[0].hp).toBe(MUSTER.towers[0].hp);
+    towersOf(s, 'a')[0].out = true;
+    expect(MUSTER_RULES.problem(s, m, 'a', { b: [[0, MUSTER.cols, 1]] })).toMatch(/fallen/);
+  });
+
+  it('a full yard of posts walls nothing off: a melee unit still reaches the castle', () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    s.gold.b = 50000;
+    MUSTER_RULES.apply(s, m, 'b', { b: Array.from({ length: MUSTER.rows * 2 }, (_, i) => [-1, 3 + (i % 2), i >> 1] as [number, number, number]) });
+    for (const t of towersOf(s, 'b')) t.out = true;
+    const castle = castleOf(s, 'b');
+    castle.safe = false;
+    addAgent(s.fight, { side: 'a', u: m.a.units[2], x: MUSTER.w - 25, y: MUSTER.h / 2, goal: { x: castle.x, y: castle.y }, sight: 9, brawler: true });
+    for (let k = 0; k < 300; k++) stepFight(s.fight, { w: MUSTER.w, h: MUSTER.h });
+    expect(castle.hp).toBeLessThan(castle.max);
+  });
+
+  it('the front tower can be repaired, dearer each time', () => {
+    const m = match<MOrder>('muster');
+    const s = MUSTER_RULES.start(m);
+    expect(MUSTER_RULES.problem(s, m, 'a', { fix: true })).toMatch(/not damaged/);
+    const t = towersOf(s, 'a')[0];
+    t.hp = 10;
+    const cost = repairCost(s, 'a');
+    expect(plannedGold(s, m, 'a', { fix: true })).toBe(MUSTER.gold - cost);
+    MUSTER_RULES.apply(s, m, 'a', { fix: true });
+    expect(t.hp).toBeCloseTo(10 + t.max * MUSTER.repair.heal, 6);
+    expect(repairCost(s, 'a')).toBeGreaterThan(cost);
+  });
+
+  it("all of a unit's levels cost the same share of its price, however many it has", () => {
+    const m = match<MOrder>('muster');
+    for (const kind of [0, 1, 2]) {
+      const u = m.a.units[kind];
+      let all = 0;
+      for (let lvl = 0; lvl < levelCap(u); lvl++) all += upCostOf(m, { side: 'a', kind, lvl });
+      expect(all / postCost(u)).toBeCloseTo(MUSTER.ladder, 1);
+    }
+  });
+
+  it('a gun levels up where it stands: harder hits and more wounds', () => {
     const battery = unit({ id: 'gl', name: 'Battery', size: 1, tough: 3, rules: ['Immobile'], points: 100, weapons: [gun('Cannon', 36, 2, ['Blast(3)'])] });
     const m = newVMatch<MOrder>('muster', armyOf(newForce('A'), [battery], 'a@x', 'A', '#fff'), 3);
     m.b = armyOf(newForce('B'), [battery], 'b@x', 'B', '#000');
@@ -350,14 +444,17 @@ describe('Muster: the round limit', () => {
     expect(MUSTER_RULES.outcome(s)).toBe('draw');
     castleOf(s, 'a').hp -= 1;
     expect(MUSTER_RULES.outcome(s)).toBe('b');
+    // Towers standing come before walls.
+    towersOf(s, 'b')[0].out = true;
+    expect(MUSTER_RULES.outcome(s)).toBe('a');
   });
 });
 
 describe('the core: matches that no longer fit the rules', () => {
   it('a match made under another rules version shows as ended, and takes no orders', () => {
     const m = match<BOrder>('bastion');
-    expect(m.v).toBe(VERSUS_V);
-    const old = { ...m, v: VERSUS_V - 1 };
+    expect(m.v).toBe(VERSUS_V.bastion);
+    const old = { ...m, v: VERSUS_V.bastion - 1 };
     expect(replayWith(BASTION_RULES, old).broken).toBe(OLDER_RULES);
     expect(orderProblem(BASTION_RULES, old, old.first, {})).toBe(OLDER_RULES);
     expect(vStale({ mode: 'bastion', data: JSON.stringify(old) })).toBe(true);

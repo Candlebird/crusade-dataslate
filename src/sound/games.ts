@@ -137,8 +137,9 @@ export function fieldEar(old: readonly FieldFx[]) {
 /* ---------- Bastion and Castle War ---------- */
 
 /**
- * What to play for a Bastion or Castle War round. A hit on a castle (Castle War) sounds the alarm; so does a creep that
- * leaves the field alive if `creeps` get through that way (Bastion).
+ * What to play for a Bastion or Castle War round. In Castle War a hit on a castle sounds the alarm, one on a tower rings,
+ * and a tower that falls crashes. A creep that leaves the field alive sounds the alarm too, if `creeps` get through that
+ * way (Bastion).
  */
 export function fightEar(creeps = false) {
   const heard = new WeakSet<object>();
@@ -153,9 +154,12 @@ export function fightEar(creeps = false) {
       dead.set(f, n);
       if (creeps && unheard(f.agents.filter((a) => a.out && a.hp > 0 && !a.struct), heard).length) cue(['leak']);
       for (const a of f.agents) {
-        if (!a.struct || a.tag !== -1) continue;
-        if (a.hp < (walls.get(a) ?? a.hp)) cue(['leak', 0.7]);
+        if (!a.struct || (a.tag ?? 0) >= 0) continue;
+        const was = walls.get(a) ?? a.hp;
         walls.set(a, a.hp);
+        if (a.hp >= was) continue;
+        if (a.tag === -1) cue(['leak', 0.7]);
+        else cue(a.out ? ['bigboom'] : ['ricochet', 0.6]);
       }
     }
   };

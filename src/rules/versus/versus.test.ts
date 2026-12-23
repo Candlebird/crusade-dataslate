@@ -134,7 +134,7 @@ describe('Muster', () => {
     const m = match<MOrder>('muster');
     const s = MUSTER_RULES.start(m);
     expect(MUSTER_RULES.problem(s, m, 'a', { b: [[0, 0, 0]] })).toBeUndefined();
-    expect(MUSTER_RULES.problem(s, m, 'a', { b: [[0, 5, 0]] })).toMatch(/yard/);
+    expect(MUSTER_RULES.problem(s, m, 'a', { b: [[0, MUSTER.cols + 3, 0]] })).toMatch(/yard/);
     expect(MUSTER_RULES.problem(s, m, 'a', { b: [[0, 0, 0], [1, 0, 0]] })).toMatch(/taken/);
     expect(MUSTER_RULES.problem(s, m, 'a', { b: [[2, 0, 0], [2, 1, 0], [2, 2, 0]] })).toMatch(/gold/);
     expect(MUSTER_RULES.problem(s, m, 'a', { up: [[0, 0]] })).toMatch(/No post/);

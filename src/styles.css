@@ -1907,6 +1907,79 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .vs-tug { display: inline-block; flex: 1 1 60px; min-width: 60px; max-width: 160px; height: 6px; border-radius: 3px; overflow: hidden; }
 .vs-tug > i { display: block; height: 100%; }
 
+/* Castle War (MusterPlay): a strip with both sides' castles and towers under the top bar, and a dock with the build tiles
+   and the orders. On a phone the tiles are one row to swipe; on a PC they wrap, with the orders in a column beside them. */
+.cw-strip { order: 1; flex: 1 1 100%; display: flex; flex-direction: column; gap: 3px; }
+.cw-names { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.cw-names .sk-name { flex: 1 1 0; min-width: 0; }
+.cw-names .sk-name:last-child { text-align: right; }
+.cw-lane { display: flex; gap: 8px; }
+.cw-half { flex: 1 1 0; display: flex; gap: 3px; min-width: 0; }
+.cw-fort { position: relative; flex: 1 1 0; min-width: 0; height: 17px; border-radius: 3px; overflow: hidden; background: rgba(0, 0, 0, 0.65); border: 1px solid rgba(255, 255, 255, 0.18); display: flex; align-items: center; justify-content: center; }
+.cw-fort.castle { flex-grow: 1.35; }
+.cw-fort > i { position: absolute; left: 0; top: 0; bottom: 0; opacity: 0.55; }
+.cw-half.foe .cw-fort > i { left: auto; right: 0; }
+.cw-fort > b { position: relative; font-size: 0.68rem; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 1px 2px #000; }
+.cw-fort.safe > i { opacity: 0.28; }
+.cw-fort.open { border-color: #ffe08a; }
+.cw-fort.down { opacity: 0.5; }
+.cw-dock { display: flex; flex-direction: column; gap: 6px; }
+.cw-build { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cw-tiles { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.cw-tile { position: relative; flex: 0 0 84px; height: auto; min-height: 88px; padding: 5px 4px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; white-space: normal; text-align: center; }
+.cw-tile.on { border-color: #ffe08a; background: rgba(255, 224, 138, 0.14); }
+.cw-tile.dear { opacity: 0.55; }
+.cw-face { position: relative; display: inline-flex; width: 46px; justify-content: center; }
+.cw-face .warpath-role { position: absolute; left: -8px; top: -2px; }
+.cw-face > i { position: absolute; right: -12px; top: -2px; font-style: normal; font-size: 0.72rem; font-weight: 700; color: #ffe08a; }
+.cw-coin { width: 34px; height: 34px; line-height: 32px; border-radius: 50%; border: 1px solid var(--gold); color: var(--gold); font-weight: 700; }
+.cw-name { font-size: 0.72rem; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cw-cost { font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #ffe08a; }
+.cw-tile kbd { display: none; }
+.cw-orders { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cw-gold > b { font-size: 1.15rem; color: #ffe08a; font-variant-numeric: tabular-nums; }
+.cw-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 38px; line-height: 1.3; }
+.cw-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.cw-fix { text-align: left; white-space: normal; height: auto; }
+.cw-fix.on { border-color: #ffe08a; color: #ffe08a; }
+.cw-go { display: flex; gap: 8px; }
+.cw-go .grow { flex: 1; min-height: 42px; }
+@media (max-width: 899px) {
+  .cw-build, .cw-orders { display: contents; }
+  .cw-dock > * > * { order: 5; }
+  .cw-dock .cw-gold { order: 0; }
+  .cw-dock .vs-cards, .cw-build > .sk-row:first-child { order: 1; }
+  .cw-dock .vs-cards { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .cw-dock .vs-card { flex: 1 0 128px; min-width: 0; }
+  /* Once one is picked the others step aside; tapping it again brings them back. */
+  .cw-dock .vs-cards:has(.on) .vs-card:not(.on) { display: none; }
+  .cw-dock .cw-info { order: 2; }
+  .cw-dock .cw-tiles { order: 3; }
+  .cw-dock .cw-fix { order: 4; }
+  .cw-dock .cw-go { order: 6; }
+}
+/* A phone held sideways: the dock stands down the right side, so the field keeps its height. */
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  .cw-planning .sk-top { right: 290px; }
+  .cw-planning .sk-bottom { left: auto; top: 0; width: 290px; max-height: none; background: rgba(10, 12, 18, 0.92); border-left: 1px solid rgba(255, 255, 255, 0.14); }
+  .cw-planning .cw-tiles { flex-wrap: wrap; overflow: visible; }
+  .cw-planning .cw-tile { flex: 1 0 80px; max-width: 92px; }
+  .cw-planning .cw-dock { flex-direction: column; gap: 6px; }
+  .cw-planning .cw-orders { flex: none; }
+  .cw-planning .vs-cards { flex-wrap: wrap; }
+}
+@media (min-width: 900px) {
+  .cw-screen .sk-top > .grow { display: none; }
+  .cw-strip { order: 0; flex: 1 1 500px; max-width: 900px; margin: 0 auto; }
+  .cw-dock { flex-direction: row; gap: 18px; max-width: 1500px; width: 100%; margin: 0 auto; }
+  .cw-build { flex: 1 1 auto; }
+  .cw-tiles { flex-wrap: wrap; overflow: visible; }
+  .cw-tile { flex: 0 0 108px; min-height: 100px; }
+  .cw-tile kbd { display: block; position: absolute; right: 4px; bottom: 3px; font-size: 0.62rem; opacity: 0.55; background: none; border: 0; padding: 0; }
+  .cw-orders { flex: 0 0 360px; }
+  .cw-info { min-height: 62px; align-content: flex-start; }
+}
+
 /* The tower card (PieceInfo): what it's for on top, weapons with their own rules, then abilities as tags that explain
    themselves on a tap (one at a time), or all written out with Explain all. */
 .training-info-role { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }

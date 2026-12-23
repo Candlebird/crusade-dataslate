@@ -22,7 +22,7 @@ export const vMatchOf = (d: Pick<SkirmishDoc, 'data' | 'mode'>): VMatch | null =
 export const vStale = (d: Pick<SkirmishDoc, 'data' | 'mode'>): boolean => {
   if (!d.mode) return false;
   const m = vMatchOf(d);
-  return !m || m.v !== VERSUS_V;
+  return !m || m.v !== VERSUS_V[m.mode];
 };
 
 const emailOf = (d: Pick<SkirmishDoc, 'a' | 'b'>, s: Side) => (s === 'a' ? d.a : d.b);

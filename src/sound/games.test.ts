@@ -130,6 +130,20 @@ it('Castle War: shots, deaths and hits on the castle', () => {
   expect(heard()).toEqual(['gun', 'leak']);
 });
 
+it('Castle War: a tower rings when hit and crashes when it falls, once', () => {
+  const tower = { struct: true, tag: -2, hp: 50, out: false };
+  const f = { shots: [], dead: [], agents: [tower] } as unknown as Fight;
+  const listen = fightEar();
+  listen([f]);
+  tower.hp = 20;
+  listen([f]);
+  tower.hp = 0;
+  tower.out = true;
+  listen([f]);
+  listen([f]);
+  expect(heard()).toEqual(['ricochet', 'bigboom']);
+});
+
 it('Bastion: a creep that gets through sounds once, a dead one and Castle War units do not', () => {
   const creep = { hp: 3, tag: 1, out: false };
   const f = { shots: [], dead: [], agents: [creep, { hp: 0, tag: 1, out: true }] } as unknown as Fight;

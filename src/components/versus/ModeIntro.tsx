@@ -33,15 +33,18 @@ export function ModeIntro({ mode, open }: { mode: VersusMode; open?: boolean }) 
   return (
     <GameIntro
       open={open}
-      what={<>Build posts that send out your units, push the battle line back and bring down the enemy castle. After round {MUSTER.rounds}, the castle with more of its walls left wins.</>}
+      what={<>Build posts that send out your units, push the battle line up the lane, bring down the enemy's three towers and then their castle.</>}
       how={[
         ...shared,
-        <><b>Posts.</b> Each sends out one of your units twice a round: first at the line, formed up as your yard is laid out (front plots in front), then again from the post as reserves. Immobile units go up as towers instead.</>,
-        <><b>The line</b> moves up to {MUSTER.line.step}" towards whoever came out of the clash with less, and what is left of the winner raids the castle. Then both armies stand down. The further it is pushed into your half, the harder your army fights ({Math.round(MUSTER.line.home * 100)}% an inch) and the nearer your castle's guns are, so lost ground can be won back.</>,
-        <><b>Gold.</b> Every post and tower adds {Math.round(MUSTER.perPost * 100)}% of what you've spent on it (levels too) to your income each round, and kills pay too. A treasury adds more, but each one costs more than the last.</>,
+        <><b>Towers.</b> Each side has {MUSTER.towers.length}, and they fall in order: {MUSTER.towers.map((t) => `${t.name} (${t.hp} walls)`).join(', ')}. The nearer the castle, the harder they hit, and all of them hit harder every round. A tower that falls is gone for good and pays whoever destroyed it: {MUSTER.towers.map((t) => t.gold).join(', ')} gold. Between rounds you can pay to repair your front tower, for more each time.</>,
+        <><b>Castles</b> have no guns, and can't be hurt until all three towers are down. Bring its walls down and you win.</>,
+        <><b>Posts.</b> Each sends out one of your units {MUSTER.roundTime / MUSTER.every} times a round: first at the line, formed up as your yard is laid out (front plots in front), then as reserves from your front tower. A few militia march with every wave. Units walk through buildings, so nothing you build can block the way.</>,
+        <><b>Immobile units</b> don't march. Build them in your yard, or on the two plots beside a tower that still stands. They fire at units only, and can be attacked once they are at the front or their tower is gone.</>,
+        <><b>The line</b> moves up to {MUSTER.line.step}" a round towards whoever came out of the clash with less, but never past a standing tower. The further it is pushed into your half, the harder your army fights ({Math.round(MUSTER.line.home * 100)}% an inch), so lost ground can be won back.</>,
+        <><b>Melee units</b> charge in, firing whatever guns they have on the way. Melee classes (Charger, Reaver, Phantom, Bulwark) have {Math.round((MUSTER.melee - 1) * 100)}% more wounds. Artillery hits towers and castles twice as hard.</>,
+        <><b>Gold.</b> Every building adds {Math.round(MUSTER.perPost * 100)}% of what you've spent on it (levels too) to your income each round, and kills pay too. A treasury adds more, but each one costs more than the last.</>,
         <><b>Cards.</b> Every {MUSTER.cardsEvery} rounds, pick one of three that makes one of your units better.</>,
-        <><b>Castles.</b> Only towers and the castle can be attacked. The castle's guns hit harder every round, and Artillery hits towers and castles twice as hard. Melee classes (Charger, Reaver, Phantom, Bulwark) have {Math.round((MUSTER.melee - 1) * 100)}% more wounds.</>,
-        <>From round {MUSTER.fury.from}, every hit lands harder. If the walls are level at the end, whoever has won more in kills wins.</>,
+        <><b>The end.</b> From round {MUSTER.fury.from}, every hit lands harder. After round {MUSTER.rounds}, whoever has more towers standing wins, then more walls, then more kills.</>,
       ]}
     />
   );

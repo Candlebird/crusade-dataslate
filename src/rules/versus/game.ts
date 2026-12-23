@@ -11,11 +11,12 @@ import type { Fight } from './fight';
 export type VersusMode = 'bastion' | 'muster';
 
 /**
- * The rules version new matches are made under. A match is only its orders, replayed by today's rules, so a change to
- * how a round plays (or what an order may do) changes every match in progress: raise this with any such change, and a
- * match made under another version shows as made under older rules, ended, rather than quietly playing out otherwise.
+ * The rules version each mode's new matches are made under. A match is only its orders, replayed by today's rules, so a
+ * change to how a round plays (or what an order may do) changes every match in progress: raise the mode's number with
+ * any such change (both, for one to what they share), and a match made under another version shows as made under older
+ * rules, ended, rather than quietly playing out otherwise.
  */
-export const VERSUS_V = 4;
+export const VERSUS_V: Record<VersusMode, number> = { bastion: 4, muster: 5 };
 
 export interface VMatch<O = unknown> {
   v: number;
@@ -78,7 +79,7 @@ export const OLDER_RULES = 'This game was made under older rules and can\'t go o
 
 export function replayWith<O, S>(r: ModeRules<O, S>, m: VMatch<O>, live = false): Replay<S> {
   const s = r.start(m);
-  if (m.v !== VERSUS_V) return { s, broken: OLDER_RULES };
+  if (m.v !== VERSUS_V[m.mode]) return { s, broken: OLDER_RULES };
   const full = m.orders.length >> 1;
   for (let k = 0; k < full; k++) {
     if (r.outcome(s)) break;
@@ -107,7 +108,7 @@ export function orderProblem<O, S>(r: ModeRules<O, S>, m: VMatch<O>, side: Side,
 }
 
 export function newVMatch<O>(mode: VersusMode, a: Army, seed = (Math.random() * 2 ** 31) >>> 0): VMatch<O> {
-  return { v: VERSUS_V, mode, seed, first: rng(mix(seed, 1))() < 0.5 ? 'a' : 'b', a, orders: [] };
+  return { v: VERSUS_V[mode], mode, seed, first: rng(mix(seed, 1))() < 0.5 ? 'a' : 'b', a, orders: [] };
 }
 
 /** A stat line for a unit the mode makes itself (creeps, buildings), with everything a list unit has. */

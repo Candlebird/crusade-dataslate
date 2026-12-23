@@ -25,7 +25,12 @@ export interface Frame<S> {
   top: number;
   bottom: number;
   frame: number;
+  /** The camera, for a mode that draws through it itself (`camera`): text and outlines then keep their size zoomed in. */
+  cam: Cam;
 }
+
+/** The field as the mode lays it out, zoomed `k` times about the canvas's corner and moved by (x, y) CSS pixels. */
+export interface Cam { k: number; x: number; y: number }
 
 /** Field ticks a second at each speed. */
 const SPEEDS = { '1×': 10, '2×': 20, '4×': 40 } as const;
@@ -49,6 +54,12 @@ export interface ShellProps<O, S> {
   onClose: () => void;
   /** What the top bar shows for this mode (after the names). */
   top: (s: S) => ReactNode;
+  /** A line of its own under the top bar; the top bar then leaves the names to it. */
+  hud?: (s: S, up: Side | undefined) => ReactNode;
+  /** Where the camera looks on its own, until the player moves it. A mode that gives this draws through `Frame.cam`. */
+  camera?: (f: Omit<Frame<S>, 'cam' | 'frame'>) => Cam;
+  /** The pointer over the field while planning, in CSS pixels as for `onTap` (null: gone). */
+  onHover?: (at: [number, number] | null, s: S, box: Pick<Frame<S>, 'w' | 'h' | 'top' | 'bottom'>) => void;
   draw: (ctx: CanvasRenderingContext2D, f: Frame<S>) => void;
   /** A tap on the field, in CSS pixels of the canvas (only while planning). */
   onTap?: (x: number, y: number, s: S, box: Pick<Frame<S>, 'w' | 'h' | 'top' | 'bottom'>) => void;
@@ -81,7 +92,10 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const bottomBar = useRef<HTMLDivElement>(null);
   // The camera: the field as the mode draws it, zoomed `k` times and moved by (x, y) CSS pixels. Pinch or wheel zooms
   // about the fingers or the cursor; a drag moves it; a tap is still a tap.
-  const cam = useRef({ k: 1, x: 0, y: 0 });
+  const cam = useRef<Cam>({ k: 1, x: 0, y: 0 });
+  // Who holds the camera: the mode (`auto`), the player (`free`, until the round starts or ends), or nobody (`fit`).
+  const [hold, setHold] = useState<'auto' | 'free' | 'fit'>('auto');
+  const auto = !!p.camera;
   const touch = useRef<{ at: Map<number, { x: number; y: number }>; moved: boolean; span: number }>({ at: new Map(), moved: false, span: 0 });
   const [zoomed, setZoomed] = useState(false);
   const clampCam = (w: number, h: number) => {
@@ -90,6 +104,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
     c.x = Math.min(0, Math.max(w * (1 - c.k), c.x));
     c.y = Math.min(0, Math.max(h * (1 - c.k), c.y));
     setZoomed(c.k > 1.01);
+    if (auto) setHold('free');
   };
   const zoomAt = (px: number, py: number, by: number, w: number, h: number) => {
     const c = cam.current;
@@ -126,10 +141,19 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
     return () => { document.body.style.overflow = was; };
   }, []);
 
+  /** The part of the canvas the bars leave clear. A dock down the right side (a phone held sideways) narrows it instead. */
+  const clear = (w: number, h: number) => {
+    const dock = bottomBar.current;
+    const beside = !!dock && dock.offsetWidth < w * 0.7;
+    return { w: beside ? w - dock.offsetWidth : w, h, top: topBar.current?.offsetHeight ?? 0, bottom: beside ? 0 : dock?.offsetHeight ?? 0 };
+  };
+
   // The loop: step the round playing (if one is), and draw.
   const creeps = !!p.leaked;
-  const latest = useRef({ settled, live, speed, draw: p.draw });
-  latest.current = { settled, live, speed, draw: p.draw };
+  const latest = useRef({ settled, live, speed, draw: p.draw, camera: p.camera, hold });
+  latest.current = { settled, live, speed, draw: p.draw, camera: p.camera, hold };
+  const playing = !!live;
+  useEffect(() => setHold((h) => (h === 'free' ? 'auto' : h)), [playing]);
   useEffect(() => {
     let raf = 0;
     let frame = 0;
@@ -160,9 +184,19 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
       }
       fit.ctx.clearRect(0, 0, fit.w, fit.h);
       fit.ctx.save();
-      fit.ctx.translate(cam.current.x, cam.current.y);
-      fit.ctx.scale(cam.current.k, cam.current.k);
-      L.draw(fit.ctx, { s: L.live ? L.live.s : L.settled, run: L.live?.run ?? null, w: fit.w, h: fit.h, top: topBar.current?.offsetHeight ?? 0, bottom: bottomBar.current?.offsetHeight ?? 0, frame });
+      const view = { s: L.live ? L.live.s : L.settled, run: L.live?.run ?? null, ...clear(fit.w, fit.h) };
+      if (L.camera && L.hold !== 'free') {
+        // Glide to where it should look.
+        const to = L.hold === 'fit' ? { k: 1, x: 0, y: 0 } : L.camera(view);
+        const by = frame < 3 ? 1 : 1 - 0.002 ** dt;
+        const c0 = cam.current;
+        cam.current = { k: c0.k + (to.k - c0.k) * by, x: c0.x + (to.x - c0.x) * by, y: c0.y + (to.y - c0.y) * by };
+      }
+      if (!L.camera) {
+        fit.ctx.translate(cam.current.x, cam.current.y);
+        fit.ctx.scale(cam.current.k, cam.current.k);
+      }
+      L.draw(fit.ctx, { ...view, frame, cam: cam.current });
       fit.ctx.restore();
     };
     raf = requestAnimationFrame(loop);
@@ -196,8 +230,11 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const t = touch.current;
     const was = t.at.get(e.pointerId);
-    if (!was) return;
     const r = e.currentTarget.getBoundingClientRect();
+    if (!was) {
+      if (p.onHover && myOrders && e.pointerType === 'mouse') p.onHover(...point(e, r));
+      return;
+    }
     if (t.at.size === 1) {
       const dx = e.clientX - was.x;
       const dy = e.clientY - was.y;
@@ -214,13 +251,17 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
       t.span = now.d;
     }
   };
+  /** Where on the field (as the mode lays it out) a pointer is, the match, and the box. */
+  const point = (e: { clientX: number; clientY: number }, r: DOMRect): [[number, number], S, Pick<Frame<S>, 'w' | 'h' | 'top' | 'bottom'>] => {
+    const c = cam.current;
+    return [[(e.clientX - r.left - c.x) / c.k, (e.clientY - r.top - c.y) / c.k], settled, clear(r.width, r.height)];
+  };
   const up = (e: React.PointerEvent<HTMLCanvasElement>, tapped: boolean) => {
     const t = touch.current;
     if (!t.at.delete(e.pointerId)) return;
     if (!tapped || t.moved || t.at.size || !myOrders || !p.onTap) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const c = cam.current;
-    p.onTap((e.clientX - r.left - c.x) / c.k, (e.clientY - r.top - c.y) / c.k, settled, { w: r.width, h: r.height, top: topBar.current?.offsetHeight ?? 0, bottom: bottomBar.current?.offsetHeight ?? 0 });
+    const [[x, y], s, box] = point(e, e.currentTarget.getBoundingClientRect());
+    p.onTap(x, y, s, box);
   };
   const wheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -236,16 +277,19 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const summary = !live && p.summary?.(settled);
 
   return (
-    <div className="warpath-screen sk-screen vs-screen">
-      <canvas ref={canvas} className="warpath-canvas" style={{ touchAction: 'none' }} onPointerDown={down} onPointerMove={move} onPointerUp={(e) => up(e, true)} onPointerCancel={(e) => up(e, false)} onWheel={wheel} />
+    <div className={`warpath-screen sk-screen vs-screen${p.hud ? ` cw-screen${live || !myOrders ? '' : ' cw-planning'}` : ''}`}>
+      <canvas ref={canvas} className="warpath-canvas" style={{ touchAction: 'none' }} onPointerDown={down} onPointerMove={move} onPointerUp={(e) => up(e, true)} onPointerCancel={(e) => up(e, false)} onPointerLeave={() => p.onHover?.(null, settled, { w: 0, h: 0, top: 0, bottom: 0 })} onWheel={wheel} />
       <div className="sk-top" ref={topBar}>
         <button className="ghost sk-icon tap" onClick={p.onClose} aria-label="Back"><Icon name="l:arrow-left" /></button>
-        {(['a', 'b'] as Side[]).map((s) => (
+        {!p.hud && (['a', 'b'] as Side[]).map((s) => (
           <span key={s} className={`sk-name${!live && !over && side === s ? ' vs-up' : ''}`} style={{ color: (s === 'a' ? match.a : match.b ?? match.a).color }}>{names[s]}</span>
         ))}
         {p.top(shown)}
+        {p.hud?.(shown, !live && !over && !broken ? side : undefined)}
         <SoundButton className="ghost sk-icon tap" />
-        {zoomed && <button className="ghost sk-icon tap" onClick={() => { cam.current = { k: 1, x: 0, y: 0 }; setZoomed(false); }} aria-label="Fit the field">Fit</button>}
+        {auto
+          ? <button className="ghost sk-icon tap" onClick={() => setHold(hold === 'auto' ? 'fit' : 'auto')}>{hold === 'auto' ? 'Whole map' : live ? 'Follow' : 'My yard'}</button>
+          : zoomed && <button className="ghost sk-icon tap" onClick={() => { cam.current = { k: 1, x: 0, y: 0 }; setZoomed(false); }} aria-label="Fit the field">Fit</button>}
       </div>
       <div className="sk-bottom" ref={bottomBar}>
         {live && (

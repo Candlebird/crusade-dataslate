@@ -19,7 +19,7 @@ export function readPractice(mode: VersusMode | undefined, forceId: string): Pra
     if (!p?.match?.b) return null;
     // A game made under older rules can't go on: it's dropped (there's no one to tell).
     const m = p.match;
-    return ('mode' in m ? m.v === VERSUS_V && m.mode === mode : !mode && m.v === 2) ? p : null;
+    return ('mode' in m ? m.mode === mode && m.v === VERSUS_V[m.mode] : !mode && m.v === 2) ? p : null;
   } catch {
     return null;
   }
