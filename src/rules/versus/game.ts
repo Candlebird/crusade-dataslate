@@ -16,7 +16,7 @@ export type VersusMode = 'bastion' | 'muster';
  * any such change (both, for one to what they share), and a match made under another version shows as made under older
  * rules, ended, rather than quietly playing out otherwise.
  */
-export const VERSUS_V: Record<VersusMode, number> = { bastion: 4, muster: 5 };
+export const VERSUS_V: Record<VersusMode, number> = { bastion: 5, muster: 5 };
 
 export interface VMatch<O = unknown> {
   v: number;

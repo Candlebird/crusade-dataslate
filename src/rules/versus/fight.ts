@@ -152,6 +152,9 @@ export interface Fight {
   dead: Agent[];
   /** Every hit is worth this much more (a mode's late-game ramp). */
   fury?: number;
+  /** A volley with more hits than its target can take puts the rest on other foes within this many inches of it, so a
+   *  strong unit isn't wasted on a swarm (Bastion). Left out: the rest is lost. */
+  spill?: number;
 }
 
 export const newFight = (): Fight => ({ agents: [], t: 0, next: 1, shots: [], earned: { a: 0, b: 0 }, dead: [] });
@@ -208,23 +211,25 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => root(
 /** Inches between two agents' edges. */
 export const gap = (a: Agent, b: Agent) => dist(a, b) - a.r - b.r;
 
-/** Deal `hits` of `gun` (from `by`) to `to`; true if it was destroyed. */
-function harm(f: Fight, by: Agent, to: Agent, hits: number, gun: SkGun, mul = 1) {
-  if (to.out || hits <= 0) return false;
-  if (!(hits * mul > 0)) return false; // nothing (or a stray NaN) lands
+/** Deal `hits` of `gun` (from `by`) to `to`: the share of them left over once it was destroyed (0: it stands). */
+function harm(f: Fight, by: Agent, to: Agent, hits: number, gun: SkGun, mul = 1): number {
+  if (to.out || hits <= 0) return 0;
+  if (!(hits * mul > 0)) return 0; // nothing (or a stray NaN) lands
   const siege = to.struct && by.u.role === 'artillery' ? R.siege : 1;
-  to.hp -= hits * perHit(by.u, to.u, gun) * by.power * mul * siege * FIGHT.dmg * (f.fury ?? 1);
+  const dealt = hits * perHit(by.u, to.u, gun) * by.power * mul * siege * FIGHT.dmg * (f.fury ?? 1);
+  to.hp -= dealt;
   mark(by, to, gun);
   if (to.goal && !to.still && !to.struct && !by.struct && gap(to, by) > to.sight) {
     to.foe = by.id;
     to.foeT = FIGHT.provoke.secs;
   }
-  if (to.hp > 1e-6) return false;
+  if (to.hp > 1e-6) return 0;
+  const over = clamp(-to.hp / dealt, 0, 1);
   to.hp = 0;
   to.out = true;
   f.earned[by.side] += to.bounty;
   f.dead.push(to);
-  return true;
+  return over;
 }
 
 /** Seconds of control a hit leaves: a weapon's marks (Suppressing Fire, Shock, Quake), on anything but a building. */
@@ -250,12 +255,41 @@ function fire(f: Fight, a: Agent, gun: SkGun, target: Agent, mul = 1, whole = fa
   let hits = shots * hitChance(a.u.quality, gun.melee ? a.u.hitMelee : a.u.hitShoot);
   // Furious: each unmodified 6 in melee is one more hit.
   if (gun.melee && a.u.extras?.furious) hits += shots / 6;
+  let left = land(f, a, gun, target, hits, mul);
+  if (!f.spill) return;
+  for (let n = 0; n < SPILLS && left > 1e-6; n++) {
+    const next = spillTo(f, a, target, gun);
+    if (!next) return;
+    left = land(f, a, gun, next, left, mul);
+  }
+}
+
+/** The most further foes one volley's spare hits go on to (Fight.spill). */
+const SPILLS = 8;
+
+/** Who a volley's spare hits go on to: the living foe nearest its first target, within `spill` of it and in the gun's
+ *  reach of whoever fired. */
+function spillTo(f: Fight, a: Agent, from: Agent, gun: SkGun): Agent | undefined {
+  let best: Agent | undefined;
+  let bd = 0;
+  for (const o of f.agents) {
+    if (o.side === a.side || o.struct || o.safe || !live(o)) continue;
+    const d = gap(from, o);
+    if (d > f.spill! || (best && d >= bd) || gap(a, o) > (gun.melee ? FIGHT.reach + f.spill! : gun.range)) continue;
+    best = o;
+    bd = d;
+  }
+  return best;
+}
+
+/** `hits` of `gun` land on `target` (and, with Blast, around it): how many are left over once it was destroyed. */
+function land(f: Fight, a: Agent, gun: SkGun, target: Agent, hits: number, mul: number): number {
   f.shots.push({ x0: a.x, y0: a.y, x1: target.x, y1: target.y, t: f.t, melee: gun.melee, side: a.side });
   if (gun.blast > 1) {
     // Blast(X): up to X models of the target, and what's left over on enemies packed in around it.
     const n = Math.min(gun.blast, modelsLeft(target));
     let spare = gun.blast - n;
-    harm(f, a, target, hits * n, gun, mul);
+    const over = harm(f, a, target, hits * n, gun, mul);
     for (const o of f.agents) {
       if (spare <= 0) break;
       if (o === target || o.side === a.side || !live(o) || o.struct) continue;
@@ -267,7 +301,9 @@ function fire(f: Fight, a: Agent, gun: SkGun, target: Agent, mul = 1, whole = fa
       harm(f, a, o, hits * k, gun, mul);
       spare -= k;
     }
-  } else harm(f, a, target, hits, gun, mul);
+    return hits * over;
+  }
+  return hits * harm(f, a, target, hits, gun, mul);
 }
 
 /** How many of `foes` are within `r` inches (centre to edge) of `at`. */
