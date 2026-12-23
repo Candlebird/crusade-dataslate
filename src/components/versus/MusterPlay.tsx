@@ -248,7 +248,7 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
         </div>
       )}
       <PerkLine perks={s.perks[side]} units={units} />
-      <div className="sk-row">
+      <div className="sk-row vs-go">
         <span className="grow" />
         {anything && <button className="ghost" onClick={() => { setPlan({}); setPlot(null); }}>Reset</button>}
         <button className="primary" disabled={sending || (!!offer?.length && plan.card === undefined)} onClick={send}>Lock in orders</button>

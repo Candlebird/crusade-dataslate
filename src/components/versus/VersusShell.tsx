@@ -68,6 +68,9 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const [speed, setSpeed] = useState<Speed>('2×');
   const [sending, setSending] = useState(false);
   const [confirmResign, setConfirmResign] = useState(false);
+  const resign = p.onResign && (confirmResign
+    ? <button className="danger" onClick={p.onResign}>Resign: they win</button>
+    : <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>);
   const canvas = useRef<HTMLCanvasElement>(null);
   const topBar = useRef<HTMLDivElement>(null);
   const bottomBar = useRef<HTMLDivElement>(null);
@@ -245,8 +248,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
         {broken && (
           <div className="sk-row small">
             <span className="grow">{broken}</span>
-            {p.onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}
-            {p.onResign && confirmResign && <button className="danger" onClick={p.onResign}>Resign: they win</button>}
+            {resign}
           </div>
         )}
         {!live && !broken && summary && <div className="sk-row small muted">{summary}</div>}
@@ -260,8 +262,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
           <div className="sk-row">
             <span className="grow">{p.ended ?? (bot === side ? `${names[side]} is planning…` : `Waiting for ${names[side]}'s orders.`)}</span>
             {p.claim}
-            {!p.ended && p.onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}
-            {!p.ended && p.onResign && confirmResign && <button className="danger" onClick={p.onResign}>Resign: they win</button>}
+            {!p.ended && resign}
             {p.ended && <button className="primary" onClick={p.onClose}>Done</button>}
           </div>
         )}
@@ -269,7 +270,13 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
           <>
             {mine.length > 1 && <div className="sk-row small"><b>{names[side]}</b>&nbsp;to give orders. Pass the phone.</div>}
             {p.planner(settled, side, send, sending)}
-            {full > 0 && <div className="sk-row small"><span className="grow" /><button className="ghost" onClick={() => setLive(replayWith(rules, match, true) as { s: S; run: RoundRun })}>Watch the last round</button></div>}
+            {(full > 0 || resign) && (
+              <div className="sk-row small">
+                <span className="grow" />
+                {full > 0 && <button className="ghost" onClick={() => setLive(replayWith(rules, match, true) as { s: S; run: RoundRun })}>Watch the last round</button>}
+                {resign}
+              </div>
+            )}
           </>
         )}
       </div>

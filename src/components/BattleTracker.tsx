@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../model/store';
 import { nowIso, uid } from '../model/factory';
 import { localDate } from '../model/date';
@@ -29,7 +29,7 @@ import ZoneFight, { useZoneBattles, useZoneSave } from './ZoneFight';
 import { GameFrame } from './GameFrame';
 import { GameRules } from './GameRules';
 import { ResultPage } from './ResultPage';
-import { Modal, Panel, Stepper, TextArea, confirmAction, toast, toastUndo, umbraShards } from './ui';
+import { Modal, Panel, Stepper, TextArea, confirmAction, dropToast, toast, toastUndo, umbraShards } from './ui';
 import { Icon } from './Icon';
 import { WarWord } from './WarWord';
 
@@ -138,11 +138,15 @@ function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: st
   const c = state.campaign;
   const set: SetBattle = (fn) => update((s) => void (s.battle?.id === b.id && fn(s.battle)));
   /** Do something to the battle that a slip of the thumb could cost a lot by, and offer it back. */
+  // Its Undo messages go when the battle ends or is left, so they don't cover the result or the report.
+  const undos = useRef<number[]>([]);
+  const dropUndos = () => undos.current.splice(0).forEach(dropToast);
+  useEffect(() => dropUndos, []);
   const undoable: Undoable = (text, fn, back) => {
     const before = structuredClone(b);
     set(fn);
     // Only what this did goes back: whatever has been marked since stays.
-    toastUndo(text, () => set((d) => back(d, before)));
+    undos.current.push(toastUndo(text, () => set((d) => back(d, before))));
   };
   const advance = () => undoable(`Round ${b.round + 1}. Every unit can activate again.`, nextRound, undoNextRound);
   const sc = score(b);
@@ -164,6 +168,7 @@ function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: st
   const end = () => {
     if (!last && !confirmAction(`Only round ${b.round} of ${b.mission.rounds} played. End the battle anyway?`)) return;
     setMore(undefined);
+    dropUndos();
     set((d) => void (d.ended = true));
   };
   const finish = () => {

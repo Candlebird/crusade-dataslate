@@ -236,7 +236,7 @@ function BastionPlanner({ s, match, side, plan, setPlan, pick, setPick, cell, se
         })}
         {sends.length > 0 && <button className="sk-chip ghost" onClick={() => setPlan({ ...plan, send: [] })}>Clear sends</button>}
       </div>
-      <div className="sk-row">
+      <div className="sk-row vs-go">
         <span className="grow small muted">{s.wave === 0 && "Sends join the other lane's next wave and raise your income for good; they cost more as the waves grow."}</span>
         {anything && <button className="ghost" onClick={() => { setPlan({}); setCell(null); }}>Reset</button>}
         <button className="primary" disabled={sending || (!!me.offer?.length && plan.card === undefined)} onClick={send}>Lock in orders</button>

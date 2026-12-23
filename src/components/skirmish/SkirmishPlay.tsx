@@ -95,6 +95,9 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
   /** Each ranged weapon's aim, by weapon index (unset: the side's default). */
   const [aims, setAims] = useState<Record<number, GunAim>>({});
   const [confirmResign, setConfirmResign] = useState(false);
+  const resign = !ended && onResign && (confirmResign
+    ? <button className="danger" onClick={onResign}>Resign: they win</button>
+    : <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>);
 
   const w = world.current;
   const over = outcome(w);
@@ -606,6 +609,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
             <div className="sk-row">
               <span className="grow small">{placeWhy ? <b className="sk-strike">{placeWhy}</b> : setupHint}</span>
               {placed.length > 0 && <button className="ghost" onClick={() => { setPlaced([]); setPlaceWhy(''); }}>Reset</button>}
+              {resign}
               <button className="primary" disabled={sending} onClick={sendSetup}>Done</button>
             </div>
           </>
@@ -614,8 +618,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
           <div className="sk-row">
             <span className="grow">{ended ?? (bot === side ? `${names[side]} is thinking…` : step ? `Waiting for ${names[side]} to deploy.` : `Waiting for ${names[side]} to take their turn.`)}</span>
             {claim}
-            {!ended && onResign && !confirmResign && <button className="ghost" onClick={() => setConfirmResign(true)}>Resign</button>}
-            {!ended && onResign && confirmResign && <button className="danger" onClick={onResign}>Resign: they win</button>}
+            {resign}
             {ended && <button className="primary" onClick={onClose}>Done</button>}
           </div>
         )}
@@ -679,14 +682,15 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
               )}
               <button className="primary" disabled={sending} onClick={fire}>{goLabel}</button>
             </div>
-            <div className="sk-row muted small">
-              {mode === 'move'
+            <div className="sk-row muted small sk-help">
+              <span className="grow">{mode === 'move'
                 ? `Tap where ${selUnit.name} should walk (up to ${selUnit.move * SKIRMISH.moveMul}"). Now ${moveText}. Drag to look around.`
                 : mode === 'jump' && selUnit.flying
                   ? `Tap where ${selUnit.name} should fly (up to ${selUnit.move * SKIRMISH.moveMul}"). Now ${moveText}. Drag to look around.`
                   : mode === 'jump'
                     ? `Drag the handle to aim ${selUnit.name}'s leap, like a shot (no wind; up to ${selUnit.move * SKIRMISH.leap.mul}" on the flat). Land on an enemy to strike it. Drag elsewhere to look around.`
-                    : 'Drag the handle to aim this weapon: its direction is the angle, its length the power. Drag elsewhere to look around. Pick each weapon above to aim it; all fire together.'}
+                    : 'Drag the handle to aim this weapon: its direction is the angle, its length the power. Drag elsewhere to look around. Pick each weapon above to aim it; all fire together.'}</span>
+              {resign}
             </div>
           </>
         )}

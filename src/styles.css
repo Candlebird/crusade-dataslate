@@ -747,6 +747,8 @@ fieldset.fields:disabled { opacity: 0.6; }
   table.stack .s-tail { grid-column: 1 / -1; justify-self: end; }
   table.stack td > input:not([type='checkbox']):not([type='radio']):not([type='color']), table.stack td select { width: 100%; }
   .table-wrap:has(> table.stack) { overflow-x: visible; }
+  .tick-hit { display: flex; align-items: center; min-height: 2.6rem; }
+  .tick-hit input { width: 1.35rem; height: 1.35rem; }
 }
 /* The printed sheet's weapon columns are sized for paper; on a phone screen, "Melee" needs more room. */
 @media screen and (max-width: 640px) {
@@ -1303,7 +1305,8 @@ button.sortie-echo:disabled { cursor: default; opacity: 1; }
 .sortie-skill.weapon.melee { border-left-color: var(--warn); }
 .sortie-skill.atwill { border-left-color: var(--muted-2); }
 .sortie-skill.charge { border-left-color: var(--red); }
-.sortie-skill.chosen { border-color: var(--edge); color: var(--text); background: var(--wash); }
+.sortie-skill > * { text-align: left; }
+.sortie-skill.chosen { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); color: var(--text); background: var(--wash); }
 .sortie-echo .sortie-pips { max-width: 120px; }
 .sortie-echo .sortie-pips i, .sortie-me .sortie-pips i { width: 8px; height: 8px; }
 .sortie-boons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
@@ -1462,6 +1465,8 @@ table.ledger td:first-child { white-space: nowrap; }
 @media (max-width: 700px) {
   .zb { grid-template-columns: minmax(0, 1fr); }
   .zb-side { border-left: none; padding-left: 0; border-top: 1px solid var(--line); padding-top: 8px; }
+  .zb-tok { width: 62%; }
+  .zb-tok ~ .zb-tok, .zb-tok:has(~ .zb-tok) { width: 44%; }
   .zb-unit { font-size: 0.5rem; border-width: 1px; }
 }
 
@@ -1889,6 +1894,8 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .vs-screen .sk-name.vs-up { text-decoration: underline; text-underline-offset: 3px; }
 .vs-screen .sk-bottom { max-height: 46vh; overflow-y: auto; }
 .vs-screen .sk-bottom > * { flex-shrink: 0; }
+/* The gold button stays in sight while the rest of the plan scrolls under it. */
+.vs-screen .vs-go { position: sticky; bottom: calc(-1 * max(8px, env(safe-area-inset-bottom))); z-index: 1; margin: 0 -8px; padding: 5px 8px 8px; background: rgb(10, 12, 18); }
 .vs-screen .sk-chip .muted { font-size: 0.72rem; }
 .vs-screen .vs-cards { flex-wrap: wrap; flex-shrink: 0; overflow: visible; }
 .vs-screen .sk-chip.vs-card { display: flex; height: auto; min-height: 0; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1 1 9.5rem; max-width: 100%; white-space: normal; text-align: left; }
@@ -2144,6 +2151,7 @@ body:has(.game-bar) .toasts { bottom: calc(4.75rem + var(--bar)); }
   /* The bars scroll away with the page, so they never cover a form. */
   .topbar, .wizard-nav { position: static; }
   .topbar { min-height: 3rem; }
+  .setup .game-bar { position: static; }
 }
 @media (max-height: 500px) and (max-width: 760px) {
   :root { --bar: calc(2.75rem + env(safe-area-inset-bottom, 0px)); }
@@ -2414,6 +2422,23 @@ button.shop-item .grow { display: flex; flex-direction: column; }
   .sortie-orders .sortie-skillset-head { display: none; }
   .sortie-orders .sortie-skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
   .sortie-orders .sortie-skill { min-width: 0; padding: 4px 6px; }
+  /* Small cards, so every target fits above the orders. The icon still tells what an Echo means to do. */
+  .sortie-fight .sortie-raider { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sortie-fight .sortie-echo:not(.boss) .sortie-intent-text { display: none; }
+}
+/* A phone on its side: the orders stand beside the fight instead of over it. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .game-frame .sortie-fight { display: grid; grid-template-columns: minmax(0, 1fr) 13.5rem; column-gap: 10px; align-content: start; }
+  .sortie-fight > * { grid-column: 1; min-width: 0; }
+  .sortie-fight > .sortie-orders { grid-column: 2; grid-row: 1 / span 30; align-self: start; top: 0; bottom: auto; max-height: calc(100dvh - 7rem); overflow-y: auto; border-top: 0; }
+  .sortie-orders .sortie-skillset-head { display: none; }
+  .sortie-orders .sortie-skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .sortie-orders .sortie-skill { min-width: 0; padding: 4px 6px; }
+  .sortie-fight .sortie-init-label, .sortie-fight .sortie-init-name { display: none; }
+  .sortie-fight .sortie-raider { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sortie-fight .sortie-init { margin: 4px 0; padding: 2px 6px; }
+  .sortie-fight .sortie-field { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  .sortie-fight .sortie-slot.vacant .sortie-band-none, .sortie-fight .sortie-band.vacant .sortie-band-none, .sortie-fight .sortie-meter-row, .sortie-fight .sortie-next { display: none; }
 }
 /* G: Training and Siege result page */
 .training-late { margin: 0 0 1rem; color: var(--gold); }
@@ -2461,4 +2486,12 @@ button.shop-item .grow { display: flex; flex-direction: column; }
   :not(.tag-editor) > .tag > button { position: relative; }
   :not(.tag-editor) > .tag > button::after { content: ''; position: absolute; inset: -0.65rem -0.85rem; }
   .person > button.ghost { min-height: 2.5rem; }
+}
+
+/* The battle tracker on a phone held sideways: the score scrolls away, so the units get the room. Last, to win over the rules above. */
+@media (max-height: 500px) {
+  .track-top { position: static; }
+  .track-score > div { display: flex; align-items: baseline; justify-content: center; gap: 0.5rem; }
+  .track-score > div > b { font-size: 1.3rem; }
+  .track-bar { padding-block: 0.25rem; }
 }

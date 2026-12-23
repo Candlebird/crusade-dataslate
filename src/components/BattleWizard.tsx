@@ -553,15 +553,15 @@ function UnitsStep({ units, input, setUnit, worn, preview }: {
               const o = preview.units.find((x) => x.unitId === u.id);
               return (
                 <tr key={u.id} className={r.in ? '' : 'removed'}>
-                  <td data-label="Fought"><input type="checkbox" checked={r.in} disabled={comatose} aria-label={`${unitName(u)} fought`} onChange={(e) => setUnit(u.id, { in: e.target.checked })} /></td>
+                  <td data-label="Fought"><label className="tick-hit"><input type="checkbox" checked={r.in} disabled={comatose} aria-label={`${unitName(u)} fought`} onChange={(e) => setUnit(u.id, { in: e.target.checked })} /></label></td>
                   <td className="s-2">
                     <b>{unitName(u)}</b>
                     <div className="muted small">{u.name && u.unitType} {comatose && <span className="tag cyan" data-tip="Sits this battle out">Comatose</span>}
                       {worn.includes(u.id) && <WornTag />}</div>
                   </td>
-                  <td data-label="Destroyed"><input type="checkbox" disabled={!r.in} checked={r.destroyed} onChange={(e) => setUnit(u.id, { destroyed: e.target.checked, death: e.target.checked ? r.death : null })} /></td>
-                  <td data-label="Marked"><input type="radio" name="marked" disabled={!r.in || input.patrol} checked={r.marked} onChange={() => setUnit(u.id, { marked: true })} onClick={() => r.marked && setUnit(u.id, { marked: false })} /></td>
-                  <td data-label="Holding"><input type="checkbox" disabled={!r.in} checked={r.holding} onChange={(e) => setUnit(u.id, { holding: e.target.checked })} /></td>
+                  <td data-label="Destroyed"><label className="tick-hit"><input type="checkbox" disabled={!r.in} checked={r.destroyed} aria-label={`${unitName(u)} was destroyed`} onChange={(e) => setUnit(u.id, { destroyed: e.target.checked, death: e.target.checked ? r.death : null })} /></label></td>
+                  <td data-label="Marked"><label className="tick-hit"><input type="radio" name="marked" disabled={!r.in || input.patrol} checked={r.marked} aria-label={`${unitName(u)} is Marked for Greatness`} onChange={() => setUnit(u.id, { marked: true })} onClick={() => r.marked && setUnit(u.id, { marked: false })} /></label></td>
+                  <td data-label="Holding"><label className="tick-hit"><input type="checkbox" disabled={!r.in} checked={r.holding} aria-label={`${unitName(u)} holds an objective`} onChange={(e) => setUnit(u.id, { holding: e.target.checked })} /></label></td>
                   <td className="num" data-label="Kills"><Stepper value={r.kills} min={0} onChange={(n) => setUnit(u.id, { kills: n })} /></td>
                   <td className="num" data-label="Kill XP"><Stepper value={r.killXp} min={0} onChange={(n) => setUnit(u.id, { killXp: n })} /></td>
                   <td className="num" data-label="Bonus XP">{input.patrol ? <span className="muted">—</span> : <Stepper value={r.bonusXp} min={0} onChange={(n) => setUnit(u.id, { bonusXp: n })} />}</td>

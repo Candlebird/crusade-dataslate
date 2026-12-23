@@ -215,6 +215,9 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
 
   const clickSquare = (sq: number) => {
     if (canDeploy && lit.has(sq)) { step((b) => deploy(b, unit!.id, sq)); return; }
+    // A square with one unit in it: the whole square stands for the unit, which is small on a phone.
+    const [only, ...more] = here.get(sq) ?? [];
+    if (only && !more.length && (attacking || !lit.has(sq))) { clickUnit(only); return; }
     if (attacking || menu) return;
     if (canAct && order === 'charge') { if (chargeAt && lit.has(sq)) go('charge', { target: chargeAt, to: sq }); return; }
     if (canAct && order) { if (lit.has(sq)) go(order, { to: sq }); return; }

@@ -370,7 +370,7 @@ function SetupSide({ b, side, state, ready, mine, enemy, hasBook, check, setSide
   return (
     <section className={`panel setup-side team-${side.team}`}>
       <div className="row">
-        <h3 className="grow">{f ? 'Units you brought' : side.ai ? 'The enemy' : 'Pick a force'}</h3>
+        <h3 className="grow">{f ? (mine.some((x) => x.id === f.id) ? 'Units you brought' : 'Units they brought') : side.ai ? 'The enemy' : 'Pick a force'}</h3>
         <span className="tag">{role}{side.ai ? ' · AI' : ''}</span>
       </div>
       <select aria-label={`Force for ${role}`} value={side.forceId ?? ''} onChange={(e) => pick(e.target.value)}>

@@ -171,12 +171,17 @@ export function Dropzone({ onFiles, accept, children }: { onFiles: (files: File[
 // ---- toasts ----
 
 const listeners = new Set<(t: ToastMsg) => void>();
+const dropListeners = new Set<(id: number) => void>();
 
-/** A short message at the bottom of the window. `toast('Saved')`, `toast('No room', 'error')`, or options for a button or a set time. */
+/** A short message at the bottom of the window. `toast('Saved')`, `toast('No room', 'error')`, or options for a button or a set time. Returns an id for `dropToast`. */
 export function toast(text: string, opts: ToastMsg['kind'] | ToastOptions = 'ok') {
   const t = makeToast(text, typeof opts === 'string' ? { kind: opts } : opts);
   listeners.forEach((l) => l(t));
+  return t.id;
 }
+
+/** Takes a message away early, once its button no longer makes sense. */
+export const dropToast = (id: number) => dropListeners.forEach((l) => l(id));
 
 /** A message with an Undo button (Ctrl+Z works too), for a removal that needn't ask first. `undo` must put back only what was removed. */
 export const toastUndo = (text: string, undo: () => void) => toast(text, { action: { label: 'Undo', run: undo } });
@@ -227,13 +232,15 @@ export function Toaster() {
   useEffect(() => {
     const on = (t: ToastMsg) => setQueue((q) => addToast(q, t));
     listeners.add(on);
+    dropListeners.add(done);
     slotListeners.add(setInto);
     setInto(slot);
     return () => {
       listeners.delete(on);
+      dropListeners.delete(done);
       slotListeners.delete(setInto);
     };
-  }, []);
+  }, [done]);
 
   useEffect(() => {
     if (!undo) return;

@@ -7,7 +7,7 @@ import { bankOffTableXp, offTableKey } from '../../rules/downtime';
 import { awardFeats, featFaction, trainingFeats, trainingRepeats } from '../../rules/feats';
 import { weekKey } from '../../rules/sortie';
 import {
-  bestAfter, bankDrill, bankFinale, checkDmg, bankHonours, bankShared, drillNews, featFacts, hasChecks, lordsSlain, modeName, mvp, payMilestones, postSiege, settleSieges, siegeDmg, siegeScore, takeXp, weekSettled, type TrainingRun,
+  bestAfter, bankDrill, bankFinale, checkDmg, bankHonours, bankShared, drillNews, featFacts, hasChecks, lordsSlain, modeName, payMilestones, postSiege, settleSieges, siegeDmg, siegeScore, takeXp, weekSettled, type TrainingRun,
 } from '../../rules/training';
 import { toast } from '../ui';
 import { siegeWinLine } from './useSiegeSettle';
@@ -75,9 +75,7 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
       return;
     }
     bankXp(run, shown);
-    const lead = mvp(run);
     let feats: string[] = [];
-    let shared: string[] = [];
     let honours: string[] = [];
     let drill: string[] = [];
     let finale: string[] = [];
@@ -94,7 +92,7 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
       honours = bankHonours(f, run, localDate(), uid, round);
       Object.assign(f, bestAfter(f, run));
       // Quirks, the bestiary and a slain nemesis go to the Sortie side with the XP.
-      shared = bankShared(f, run);
+      bankShared(f, run);
       // The Victory, Endless depth and the Final it opens, before the Drill's news (Win at N goals read it).
       if (!run.siege) finale = bankFinale(f, run, localDate());
       // Feats after the ladder: opening a Final or winning every one counts this run.
@@ -134,9 +132,10 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
     if (shown) return;
     // No result page to say it, so a late siege score is said on its own.
     if (late) toast(late, 'error');
-    const led = lead && lead.kills > 0 ? `${lead.name} led the defence with ${lead.kills} kill${lead.kills === 1 ? '' : 's'}. ` : '';
-    const xp = got.length ? `XP banked: ${got.map((g) => `${g.name} +${g.got}`).join(', ')}.` : 'No XP this time.';
-    toast(`${led}${run.cleared} wave${run.cleared === 1 ? '' : 's'} cleared. ${xp}${feats.length ? ` ${feats.join('. ')}.` : ''}${honours.length ? ` ${honours.join('. ')}.` : ''}${shared.length ? ` ${shared.join('. ')}.` : ''}${drill.length ? ` ${drill.join('. ')}.` : ''}`);
+    // Kept short: it floats over whatever game was just opened.
+    const xp = got.length > 3 ? `XP banked: +${got.reduce((n, g) => n + g.got, 0)} across ${got.length} units.`
+      : got.length ? `XP banked: ${got.map((g) => `${g.name} +${g.got}`).join(', ')}.` : 'No XP this time.';
+    toast(`Your last run is banked: ${run.cleared} wave${run.cleared === 1 ? '' : 's'} cleared. ${xp}${feats.length ? ` ${feats.length} feat${feats.length === 1 ? '' : 's'} earned.` : ''}`);
   }, [force, c, update, updateForce, bankXp, onBanked, postLog]);
 
   /** A new run: forget the last one's tally. */
