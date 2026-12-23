@@ -5,15 +5,16 @@ import type { WarpathRun } from '../rules/warpath/types';
 import type { SoundName } from './sound';
 
 const played: SoundName[] = [];
+const stopped: SoundName[] = [];
 vi.mock('./sound', async (original) => ({
   ...(await original<typeof import('./sound')>()),
-  play: (name: SoundName) => { played.push(name); },
+  play: (name: SoundName) => { played.push(name); return () => { stopped.push(name); }; },
 }));
 
 const { captured, endingCue, endingFor, fieldEar, fightEar, playBlows, trainingEar, trainingPhaseCue, warpathEar, zoneCue } = await import('./games');
 
 const heard = () => played.splice(0);
-beforeEach(() => { played.length = 0; });
+beforeEach(() => { played.length = 0; stopped.length = 0; });
 
 describe('endings', () => {
   it('sounds only for a game that ends while on screen', () => {
@@ -101,13 +102,18 @@ it('Barrage: a shell is heard leaving once its wait is over, then landing', () =
   listen([], [shell]);
   listen([], [shell]);
   expect(heard()).toEqual(['launch', 'whistle']);
+  expect(stopped).toEqual([]);
+  shell.done = true;
   listen([{ k: 'boom', x: 0, y: 0, r: 20 } as Parameters<typeof listen>[0][number]], [shell]);
   expect(heard()).toEqual(['bigboom']);
+  expect(stopped).toEqual(['whistle']);
 });
 
 it('Barrage: a gun without Blast (a blast of 1) sounds as a gun, not a launcher', () => {
   const listen = fieldEar([]);
   listen([], [{ done: true, wait: 0, gun: { melee: false, blast: 1 } }]);
+  expect(heard()).toEqual(['cannon']);
+  listen([], [{ done: false, wait: 0, gun: { melee: false, blast: 1 } }]);
   expect(heard()).toEqual(['cannon']);
 });
 

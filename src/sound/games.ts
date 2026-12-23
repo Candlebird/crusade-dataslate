@@ -15,7 +15,7 @@ import { play, unheard, type SoundName } from './sound';
 /** A sound, and how loud next to its usual level. */
 export type Cue = [SoundName, number?];
 
-const cue = (c: Cue | null, delay = 0) => { if (c) play(c[0], { vol: c[1] ?? 1, delay }); };
+const cue = (c: Cue | null, delay = 0) => (c ? play(c[0], { vol: c[1] ?? 1, delay }) : undefined);
 
 /* ---------- Warpath ---------- */
 
@@ -118,13 +118,18 @@ interface FlyingShot { done: boolean; wait: number; gun: { melee: boolean; blast
 /** What to play for Barrage while a turn runs. Give it the effects on screen when the game opens, so they stay silent. */
 export function fieldEar(old: readonly FieldFx[]) {
   const heard = new WeakSet<object>();
+  const whistles = new Map<FlyingShot, () => void>();
   unheard(old, heard);
   return (fx: readonly FieldFx[], shots: readonly FlyingShot[]) => {
     for (const s of unheard(shots.filter((x) => x.wait <= 0), heard)) {
       if (s.gun.melee) continue;
-      cue(s.gun.blast > 1 ? ['launch'] : ['cannon']);
-      if (!s.done) cue(['whistle'], 150);
+      const shell = s.gun.blast > 1;
+      cue(shell ? ['launch'] : ['cannon']);
+      const stop = shell && !s.done && cue(['whistle'], 150);
+      if (stop) whistles.set(s, stop);
     }
+    // The whistle ends where the shell does, however long it flew.
+    for (const [s, stop] of whistles) if (s.done || !shots.includes(s)) { stop(); whistles.delete(s); }
     for (const f of unheard(fx, heard)) cue(fieldCue(f));
   };
 }

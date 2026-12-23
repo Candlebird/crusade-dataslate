@@ -20,7 +20,7 @@ export const SOUNDS = {
   bigboom: { vol: 0.8, gap: 250, max: 2 },
   hurt: { vol: 0.6, gap: 220, max: 2 },
   heal: { vol: 0.35, gap: 400, max: 2 },
-  level: { vol: 0.6, gap: 300, max: 1 },
+  level: { vol: 0.5, gap: 500, max: 1 },
   pick: { vol: 0.5, gap: 60, max: 2 },
   boss: { vol: 0.8, gap: 2000, max: 1 },
   roar: { vol: 0.65, gap: 1200, max: 1 },
@@ -74,7 +74,11 @@ export class Mixer {
     // The more of it is already ringing, the quieter the next one.
     return vol / Math.sqrt(1 + same * 0.5);
   }
-  started(name: SoundName, until: number, from = -Infinity) { this.live.push({ name, from, until }); }
+  started(name: SoundName, until: number, from = -Infinity) {
+    const voice = { name, from, until };
+    this.live.push(voice);
+    return voice;
+  }
 }
 
 /* ---------- volume and mute, kept on this device ---------- */
@@ -151,8 +155,9 @@ export function warm() {
   }
 }
 
-/** Play a sound. `vol` scales it, `rate` shifts its pitch, `delay` is in ms. Safe to call as often as a game likes. */
-export function play(name: SoundName, { vol = 1, rate = 1, delay = 0 }: { vol?: number; rate?: number; delay?: number } = {}) {
+/** Play a sound. `vol` scales it, `rate` shifts its pitch, `delay` is in ms. Safe to call as often as a game likes.
+ * Returns a way to cut it short, or nothing if it didn't sound. */
+export function play(name: SoundName, { vol = 1, rate = 1, delay = 0 }: { vol?: number; rate?: number; delay?: number } = {}): (() => void) | undefined {
   if (!ctx || !master || ctx.state !== 'running' || document.hidden || loudness() === 0) return;
   const takes = TAKES[name].map((u) => buffers.get(u)).filter((b): b is AudioBuffer => !!b);
   if (!takes.length) return;
@@ -169,7 +174,13 @@ export function play(name: SoundName, { vol = 1, rate = 1, delay = 0 }: { vol?: 
   src.connect(g).connect(master);
   src.onended = () => g.disconnect();
   src.start(at / 1000);
-  mixer.started(name, at + (src.buffer.duration * 1000) / src.playbackRate.value, at);
+  const voice = mixer.started(name, at + (src.buffer.duration * 1000) / src.playbackRate.value, at);
+  const c = ctx;
+  return () => {
+    g.gain.setTargetAtTime(0, c.currentTime, 0.02); // a quick fade: a dead stop clicks
+    src.stop(c.currentTime + 0.1);
+    voice.until = Math.min(voice.until, c.currentTime * 1000);
+  };
 }
 
 /** The objects in `list` not met before. Games keep effects in a list for a while; each should sound once. */
