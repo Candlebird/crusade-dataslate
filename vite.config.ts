@@ -1,10 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import pkg from './package.json';
 
 // Relative base so the build works on GitHub Pages (any repo name) and from a local file.
 export default defineConfig({
   plugins: [react()],
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __BUILT_AT__: JSON.stringify(new Date().toISOString()) },
   build: {
     rollupOptions: {
       output: {

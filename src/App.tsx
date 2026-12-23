@@ -4,6 +4,7 @@ import HomePage from './components/HomePage';
 import ForceList from './components/ForceList';
 import DiceRoller from './components/DiceRoller';
 import { Loading, Toaster } from './components/ui';
+import VersionLine from './components/VersionLine';
 import AccountButton from './cloud/AccountButton';
 import { JoinPanel } from './cloud/Players';
 import SyncLine from './cloud/SyncLine';
@@ -103,6 +104,7 @@ export default function App() {
           {route.page === 'review' && <ReviewPage key={route.tab} tab={route.tab ?? 'games'} forceId={route.forceId} />}
         </Suspense>
         </PageBoundary>
+        {['home', 'more', 'settings'].includes(route.page) && <VersionLine />}
       </main>
       <Toaster />
     </div>

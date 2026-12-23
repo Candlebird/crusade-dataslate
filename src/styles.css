@@ -2495,3 +2495,5 @@ button.shop-item .grow { display: flex; flex-direction: column; }
   .track-score > div > b { font-size: 1.3rem; }
   .track-bar { padding-block: 0.25rem; }
 }
+
+.version-line { margin: 24px 0 0; text-align: center; }
