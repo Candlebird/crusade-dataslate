@@ -1880,8 +1880,6 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .sk-seg > button:first-child { border-radius: 6px 0 0 6px; }
 .sk-seg > button:last-child { border-radius: 0 6px 6px 0; }
 .sk-seg > button.on { border-color: #ffe08a; color: #ffe08a; }
-.sk-aim { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
-.sk-aim button { padding: 2px 7px; }
 .log-undo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .log-undo p { margin: 0; }
 .sk-pick { max-height: 40vh; overflow-y: auto; margin: 0.25rem 0 0.5rem; }
@@ -1978,6 +1976,91 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
   .cw-tile kbd { display: block; position: absolute; right: 4px; bottom: 3px; font-size: 0.62rem; opacity: 0.55; background: none; border: 0; padding: 0; }
   .cw-orders { flex: 0 0 360px; }
   .cw-info { min-height: 62px; align-content: flex-start; }
+}
+
+/* Barrage (SkirmishPlay): the top bar, and a dock with a tile for each unit and weapon beside the orders for the one
+   chosen, like Castle War's. The dock is under the field on a tall phone and a PC, and beside it on a phone held sideways. */
+.bg-top { background: rgba(10, 12, 18, 0.82); z-index: 1; }
+.bg-sides { display: flex; gap: 10px; flex: 1 1 190px; min-width: 0; }
+.bg-sides .sk-side { min-width: 0; flex: 1 1 0; max-width: 240px; }
+.bg-left { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+.bg-facts { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.bg-tools { display: flex; gap: 2px; margin-left: auto; }
+.bg-tools .sk-icon, .bg-top > .sk-icon { min-width: 38px; min-height: 36px; justify-content: center; }
+.bg-notes { top: calc(100% + 6px); display: flex; flex-direction: column; gap: 1px; width: max-content; min-width: min(300px, 90vw); }
+.bg-notes.sk-notes-pill { min-width: 0; min-height: 34px; }
+.bg-notes-acts { position: absolute; right: 4px; top: 0; display: flex; gap: 4px; }
+.bg-notes-acts button { font-size: 0.78rem; min-height: 32px; padding: 0 8px; }
+.bg-notes > b { padding-right: 130px; min-height: 26px; }
+.sk-bottom.bg-dock { background: rgba(10, 12, 18, 0.92); border-top: 1px solid rgba(255, 255, 255, 0.14); gap: 6px; max-height: 58%; overflow-y: auto; }
+.bg-main, .bg-orders { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bg-status { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.bg-status .grow, .bg-go > span.grow, .bg-go > b.grow { flex: 1; min-width: 0; }
+.bg-small { font-size: 0.8rem; min-height: 32px; padding: 0 10px; }
+.bg-tiles, .bg-guns { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.bg-tile { position: relative; flex: 0 0 148px; min-height: 52px; padding: 4px 8px; gap: 8px; text-align: left; font-size: 0.8rem; }
+.bg-tile.on, .bg-gun.on, .bg-modes button.on { border-color: #ffe08a; background: rgba(255, 224, 138, 0.14); box-shadow: none; }
+.bg-tile:disabled { opacity: 0.5; }
+.bg-face { position: relative; flex: none; display: inline-flex; }
+.bg-face .warpath-role { position: absolute; left: -6px; top: -5px; }
+.bg-tile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bg-tile-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+.bg-tile-sub { font-size: 0.7rem; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+.bg-hp { height: 4px; border-radius: 2px; background: rgba(0, 0, 0, 0.6); overflow: hidden; }
+.bg-hp > i { display: block; height: 100%; }
+.bg-tile kbd { display: none; }
+.bg-gun { flex: 0 0 auto; min-height: 52px; max-width: 230px; padding: 4px 10px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; font-size: 0.78rem; font-weight: 500; line-height: 1.2; text-align: left; border-radius: var(--radius); }
+.bg-gun > * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bg-gun .muted { font-size: 0.7rem; }
+.bg-gun-aim { color: #ffe08a; font-variant-numeric: tabular-nums; }
+.bg-gun.held .bg-gun-aim { color: var(--muted); }
+.bg-gun.melee { border: 1px dashed var(--line-2); }
+.bg-gun.melee .bg-gun-aim { color: var(--muted); }
+.bg-gun.melee.ready { border-color: #ffd27a; max-width: 300px; }
+.bg-gun.melee.ready .bg-gun-aim { color: #ffd27a; white-space: normal; }
+.bg-modes { display: flex; gap: 6px; }
+.bg-modes button { flex: 1 1 0; min-height: 44px; justify-content: center; padding: 0 8px; font-size: 0.9rem; white-space: nowrap; }
+.bg-dials { display: flex; gap: 8px; }
+.bg-dials.held output { opacity: 0.55; }
+.bg-dial { flex: 1 1 0; display: flex; align-items: center; gap: 2px; }
+.bg-dial output { flex: 1; text-align: center; font-weight: 700; font-size: 0.88rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bg-step { flex: none; width: 46px; height: 44px; padding: 0; justify-content: center; font-size: 1.15rem; touch-action: manipulation; -webkit-touch-callout: none; }
+.bg-info { min-height: 2.5em; line-height: 1.25; font-size: 0.82rem; }
+.bg-go { display: flex; align-items: center; gap: 8px; }
+.bg-go > button { min-height: 46px; flex: none; }
+.bg-go > button.grow { flex: 1; justify-content: center; min-width: 0; }
+/* Fingers pinch instead. */
+@media (pointer: coarse) { .bg-zoom { display: none; } }
+@media (max-width: 899px) and (orientation: portrait) {
+  .bg-top { gap: 4px 8px; }
+  .bg-sides { flex: 1 1 140px; }
+  .bg-facts { order: 3; flex: 1 1 auto; }
+  .bg-tools { order: 2; }
+  .bg-kind { display: none; }
+  .bg-dock .bg-go { position: sticky; bottom: -8px; background: rgb(10, 12, 18); padding: 4px 0; margin: -4px 0; }
+}
+/* A phone held sideways: the dock stands beside the field, which keeps its height and is never covered. */
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  .bg-screen .warpath-canvas { width: calc(100% - 300px); }
+  .bg-top { right: 300px; padding-bottom: 3px; }
+  .bg-sides { flex: 1 1 40%; }
+  .bg-facts { order: 3; }
+  .bg-kind, .bg-left { display: none; }
+  .sk-bottom.bg-dock { left: auto; top: 0; width: 300px; max-height: none; border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.14); padding-right: max(8px, env(safe-area-inset-right)); }
+  .bg-tile { flex-basis: 128px; }
+  .bg-dock .bg-orders .bg-go { position: sticky; bottom: -8px; background: rgb(10, 12, 18); padding: 4px 0; margin: -4px 0; }
+  .bg-step { width: 42px; }
+  .bg-dials { gap: 4px; }
+  .bg-dial output { font-size: 0.78rem; }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  .sk-bottom.bg-dock { flex-direction: row; justify-content: center; gap: 18px; padding: 8px 14px 10px; min-height: 164px; }
+  .bg-dock > .bg-go { flex: 0 1 900px; align-self: center; }
+  .bg-main { flex: 1 1 auto; max-width: 1080px; }
+  .bg-tiles, .bg-guns { flex-wrap: wrap; overflow: visible; }
+  .bg-tile { flex: 1 1 140px; max-width: 190px; }
+  .bg-tile kbd { display: block; position: absolute; right: 5px; top: 3px; font-size: 0.62rem; opacity: 0.55; background: none; border: 0; padding: 0; }
+  .bg-orders { flex: 0 0 370px; justify-content: flex-end; }
 }
 
 /* The tower card (PieceInfo): what it's for on top, weapons with their own rules, then abilities as tags that explain

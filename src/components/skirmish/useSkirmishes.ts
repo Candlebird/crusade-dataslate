@@ -8,8 +8,12 @@ type Firebase = typeof import('../../cloud/firebase');
 let fbp: Promise<Firebase> | null = null;
 export const firebase = () => (fbp ??= import('../../cloud/firebase'));
 /** Is a duel from older rules? Its games' code comes with the first list of duels, so the first screen doesn't wait for it. */
-let stale: typeof import('../../rules/versus/cloud').vStale | undefined;
-const duelRules = async () => void (stale ??= (await import('../../rules/versus/cloud')).vStale);
+let stale: ((d: SkirmishDoc) => boolean) | undefined;
+const duelRules = async () => {
+  if (stale) return;
+  const [{ vStale }, { staleDuel }] = await Promise.all([import('../../rules/versus/cloud'), import('../../rules/skirmish/cloud')]);
+  stale = (d) => (d.mode ? vStale(d) : staleDuel(d));
+};
 
 export function useSkirmishes(): { games: SkirmishDoc[]; ready: boolean; error: string | null; online: boolean } {
   const cloud = useCloud();

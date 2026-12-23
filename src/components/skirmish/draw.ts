@@ -10,6 +10,8 @@ export interface Cam { x: number; y: number; s: number }
 
 export interface Overlay {
   sel?: Body;
+  /** The enemy it would strike. */
+  foe?: { x: number; y: number; r: number };
   /** Where the selected unit ends its move, if it moves. */
   ghost?: { x: number; y: number };
   /** How far it can go: a ring for a flier, a band for a walker. */
@@ -26,6 +28,8 @@ export interface Overlay {
   /** Units that can't act this turn (resting), drawn dim. */
   dim: Set<Body>;
   frame: number;
+  /** Less motion was asked for: nothing pulses or ripples on its own. */
+  still?: boolean;
 }
 
 const hash = (x: number, y: number) => ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) & 15;
@@ -101,6 +105,8 @@ export class GroundPainter {
 }
 
 const stamps = new WeakMap<Fx, number>();
+/** Frames a damage number stays up after the last hit it counts. */
+const HURT = 130;
 
 export function drawField(ctx: CanvasRenderingContext2D, w: World, cam: Cam, vw: number, vh: number, painter: GroundPainter, o: Overlay) {
   const X = (x: number) => (x - cam.x) * cam.s;
@@ -133,7 +139,7 @@ export function drawField(ctx: CanvasRenderingContext2D, w: World, cam: Cam, vw:
   ctx.strokeStyle = 'rgba(160, 210, 255, 0.7)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  for (let sx = 0; sx <= vw; sx += 8) ctx.lineTo(sx, wy + Math.sin((sx / cam.s + cam.x) / 18 + o.frame / 20) * 2);
+  for (let sx = 0; sx <= vw; sx += 8) ctx.lineTo(sx, wy + Math.sin((sx / cam.s + cam.x) / 18 + (o.still ? 0 : o.frame / 20)) * 2);
   ctx.stroke();
 
   // Reach and the move's end.
@@ -161,7 +167,17 @@ export function drawField(ctx: CanvasRenderingContext2D, w: World, cam: Cam, vw:
     ctx.setLineDash([]);
   }
 
+  if (o.foe) {
+    ctx.strokeStyle = '#ffd27a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(X(o.foe.x), Y(o.foe.y), (o.foe.r + 4) * cam.s, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   // Units.
+  /** Labels drawn so far: the next one moves up clear of them. */
+  const labels: [number, number, number][] = [];
   for (const b of w.bodies) {
     if (b.out) continue;
     const u = unitOf(w, b);
@@ -172,7 +188,7 @@ export function drawField(ctx: CanvasRenderingContext2D, w: World, cam: Cam, vw:
     if (b === o.sel) {
       ctx.fillStyle = 'rgba(255, 235, 140, 0.25)';
       ctx.beginPath();
-      ctx.arc(x, y, r + 7 + Math.sin(o.frame / 8) * 2, 0, Math.PI * 2);
+      ctx.arc(x, y, r + 7 + (o.still ? 0 : Math.sin(o.frame / 8) * 2), 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.fillStyle = '#15161b';
@@ -193,10 +209,18 @@ export function drawField(ctx: CanvasRenderingContext2D, w: World, cam: Cam, vw:
     ctx.fillStyle = o.colors[b.side];
     ctx.fillRect(x - bw / 2, by, (bw * b.hp) / b.max, 4);
     const n = modelsLeft(w, b);
-    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.font = '600 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
-    ctx.fillText(u.size > 1 ? `${u.name.slice(0, 14)} ×${n}` : u.name.slice(0, 16), x, by - 3);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.lineWidth = 3;
+    const label = u.size > 1 ? `${u.name.slice(0, 14)} ×${n}` : u.name.slice(0, 16);
+    const half = ctx.measureText(label).width / 2;
+    let ly = by - 4;
+    for (let k = 0; k < 4 && labels.some(([lx, y0, h0]) => Math.abs(lx - x) < h0 + half + 2 && Math.abs(y0 - ly) < 12); k++) ly -= 12;
+    labels.push([x, ly, half]);
+    ctx.strokeText(label, x, ly);
+    ctx.fillText(label, x, ly);
     ctx.globalAlpha = 1;
   }
 
@@ -264,6 +288,7 @@ export function drawField(ctx: CanvasRenderingContext2D, w: World, cam: Cam, vw:
   }
 
   // Effects, aged by frames since they appeared.
+  const hurt = new Map<Body, { n: number; lost: number; age: number }>();
   for (const f of w.fx) {
     if (!stamps.has(f)) stamps.set(f, o.frame);
     const age = o.frame - stamps.get(f)!;
@@ -291,14 +316,26 @@ export function drawField(ctx: CanvasRenderingContext2D, w: World, cam: Cam, vw:
       ctx.beginPath();
       ctx.arc(x, y, 14 * cam.s, -1.2, 1.2);
       ctx.stroke();
-    } else if (f.k === 'dmg' && age < 90) {
-      ctx.font = '700 12px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = `rgba(255, 120, 100, ${1 - age / 90})`;
-      ctx.strokeStyle = `rgba(0, 0, 0, ${0.8 - (age / 90) * 0.8})`;
-      ctx.lineWidth = 3;
-      ctx.strokeText(f.text ?? '', x, y - age * 0.4);
-      ctx.fillText(f.text ?? '', x, y - age * 0.4);
+    } else if (f.k === 'dmg' && f.on) {
+      // A volley's hits add up into one number over the unit, rather than a stack of small ones.
+      const sum = hurt.get(f.on) ?? { n: 0, lost: 0, age };
+      hurt.set(f.on, { n: sum.n + (f.n ?? 0), lost: sum.lost + (f.lost ?? 0), age: Math.min(sum.age, age) });
     }
+  }
+  for (const [b, d] of hurt) {
+    if (d.age >= HURT || d.n < 0.05) continue;
+    const text = `−${d.n.toFixed(1)}${d.lost && unitOf(w, b).size > 1 ? ` (${d.lost} lost)` : ''}${b.out ? ' destroyed' : ''}`;
+    // Off the field, it still shows at its edge.
+    const x = Math.max(30, Math.min(vw - 30, X(b.x)));
+    const y = Y(b.y) - b.r * cam.s - 26 - (o.still ? 0 : Math.min(8, d.age * 0.3));
+    ctx.globalAlpha = Math.min(1, (HURT - d.age) / 30);
+    ctx.font = '700 16px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ff8f7a';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+    ctx.lineWidth = 4;
+    ctx.strokeText(text, x, y);
+    ctx.fillText(text, x, y);
+    ctx.globalAlpha = 1;
   }
 }
