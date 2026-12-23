@@ -3,7 +3,7 @@ import type { Campaign, Force, Unit } from '../model/types';
 import type { MissionDef } from './missions';
 import { declinePatrol } from './downtime';
 import { SOLO_PATROL } from './downtimeData';
-import { currentRound, markUnitsUsed, unitsUsed } from './nexus';
+import { currentRound, markUnitsUsed, roundMark, unitsUsed } from './nexus';
 
 /** What a patrol ran into, saved on the force so a reload can't reroll it. */
 export interface PatrolSighting {
@@ -39,7 +39,7 @@ export function startPatrol(f: Force, c: Campaign | undefined, found: Omit<Patro
  *  every unit is free again, so the force stands as it is now. */
 export function beforePatrol(f: Force, c: Campaign | undefined): Force {
   if (!c || !f.nexus || !f.patrolSighting || f.nexus.patrolRound !== currentRound(c)) return f;
-  return { ...f, nexus: { ...f.nexus, usedUnits: { round: currentRound(c), ids: f.patrolSighting.worn } } };
+  return { ...f, nexus: { ...f.nexus, usedUnits: { ...roundMark(c), ids: f.patrolSighting.worn } } };
 }
 
 /** The patrol goes in to fight: the sighting is spent, and its units have gone out in the round the fight is in (a later

@@ -62,6 +62,17 @@ export function sectorEffect(c: Campaign, e: Pick<CampaignEvent, 'sectorId' | 'w
 /** The round being played. */
 export const currentRound = (c: Campaign) => c.round ?? 1;
 
+/** The local date the current round began: when it was started, else when the last round ended. */
+export const roundStartDate = (c: Campaign): string | undefined => c.roundStarted ?? c.rounds?.[c.rounds.length - 1]?.date;
+
+/** Stamps something with the round being played. A campaign put back to an earlier copy plays the same round numbers
+ *  again, so the day the round began is noted too: units out the first time round are fresh the second. */
+export const roundMark = (c: Campaign): { round: number; start?: string } => {
+  const start = roundStartDate(c);
+  return { round: currentRound(c), ...(start ? { start } : {}) };
+};
+export const thisRound = (x: { round: number; start?: string }, c: Campaign) => x.round === currentRound(c) && x.start === roundStartDate(c);
+
 export const eventById = (id: string | undefined) => GALACTIC_EVENTS.find((e) => e.id === id);
 /** This round's Galactic Event, if one was drawn for it. */
 export function activeEvent(c: Campaign): (GalacticEvent & { sectorIds: string[] }) | undefined {
@@ -76,12 +87,12 @@ export const lordById = (id: string | undefined) => ECHO_LORDS.find((l) => l.id 
 /** The units of this force that already went on a Solo patrol, Expedition or task this round. Each unit gets one a round. */
 export function unitsUsed(f: Force, c: Campaign | undefined): string[] {
   const used = f.nexus?.usedUnits;
-  return c && used && used.round === currentRound(c) ? used.ids : [];
+  return c && used && thisRound(used, c) ? used.ids : [];
 }
 
 export function markUnitsUsed(f: Force, c: Campaign, ids: string[]) {
   if (!f.nexus) return;
-  f.nexus.usedUnits = { round: currentRound(c), ids: [...new Set([...unitsUsed(f, c), ...ids])] };
+  f.nexus.usedUnits = { ...roundMark(c), ids: [...new Set([...unitsUsed(f, c), ...ids])] };
 }
 
 export const activeCrisis = (c: Campaign) => {

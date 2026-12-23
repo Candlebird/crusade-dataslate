@@ -3,7 +3,7 @@ import type { AssetUse, Campaign, CatalogBook, EchoMark, Force, ForceNexus, Hero
 import { CATEGORIES } from './data';
 import { refreshSectors, type Rand } from './hexmap';
 import {
-  ECHOES, MANIPULATION_PREFIX, NEXUS_CRISIS, NEXUS_ROUNDS, PRODUCTION, STRATEGIC_ASSETS, activeCrisis, activeEvent, crisisUntil, currentRound, emptyNexusPick, eventById, nexusEntry, stormed,
+  ECHOES, roundStartDate, MANIPULATION_PREFIX, NEXUS_CRISIS, NEXUS_ROUNDS, PRODUCTION, STRATEGIC_ASSETS, activeCrisis, activeEvent, crisisUntil, currentRound, emptyNexusPick, eventById, nexusEntry, stormed,
   WARLORDS, factionName, incomeItems, lordById, type NexusItem, type NexusPick,
 } from './nexus';
 import { endSieges } from './sieges';
@@ -435,8 +435,7 @@ export function resolveRoundIncome(
   return out;
 }
 
-/** The local date the current round began: when it was started, else when the last round ended. */
-export const roundStartDate = (c: Campaign): string | undefined => c.roundStarted ?? c.rounds?.[c.rounds.length - 1]?.date;
+export { roundStartDate };
 
 /** Rounds end on their own each week, unless the GM has switched it off for the campaign. */
 export const autoRounds = (c: Campaign) => c.autoRounds !== false;

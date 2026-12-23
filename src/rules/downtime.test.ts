@@ -306,6 +306,23 @@ describe('one fight per unit per round', () => {
     markUnitsUsed(f, c, ['d']);
     expect(f.nexus.usedUnits).toEqual({ round: 3, ids: ['d'] });
   });
+
+  it('forgets the first time round when the campaign goes back and plays the same rounds again', () => {
+    const f = newForce('Test');
+    f.units.push(newUnit({ id: 'a' }), newUnit({ id: 'b' }));
+    f.nexus = { factionId: 'A', permanentTables: [], tempTables: [], traitTokens: 0, pending: [] };
+    const at = (round: number, roundStarted: string) => ({ id: 'c', name: 'C', updatedAt: '', round, roundStarted, factions: [], sectors: [], log: [] }) as unknown as Campaign;
+    markUnitsUsed(f, at(8, '2026-12-14'), ['a']);
+    expect(unitsUsed(f, at(8, '2026-12-14'))).toEqual(['a']);
+    expect(unitsUsed(f, at(8, '2026-12-28'))).toEqual([]);
+    markUnitsUsed(f, at(8, '2026-12-28'), ['b']);
+    expect(unitsUsed(f, at(8, '2026-12-28'))).toEqual(['b']);
+    // Marks and tasks from before the day was noted don't count once the round has a start.
+    f.nexus.usedUnits = { round: 7, ids: ['a'] };
+    f.nexus.tasks = { round: 7, units: { a: 'recon' } };
+    expect(unitsUsed(f, at(7, '2026-11-30'))).toEqual([]);
+    expect(freeUnits(f, at(7, '2026-11-30')).map((u) => u.id)).toEqual(['a', 'b']);
+  });
 });
 
 describe('solo patrol sightings', () => {

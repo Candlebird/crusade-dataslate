@@ -161,7 +161,7 @@ export interface ForceNexus {
   /** The campaign round this force last recorded a solo patrol in. */
   patrolRound?: number;
   /** Units that went on a Solo patrol or Expedition (or a task) this round: each unit gets one a round. Games at the table don't count. */
-  usedUnits?: { round: number; ids: string[] };
+  usedUnits?: { round: number; /** The day that round began (rules/nexus.ts roundMark). */ start?: string; ids: string[] };
   /** The Expedition site the force's last Scan found (rules/downtime.ts scanSite): locked in until an Expedition there is recorded. */
   expeditionScan?: string;
   /** An Expedition under way, saved after every step so a reload can resume it; gone once it is recorded. */
@@ -175,7 +175,7 @@ export interface ForceNexus {
   /** Crossroads Journals whose Warlord rewards (or costs) this force has taken. */
   journalsPaid?: string[];
   /** Units on a downtime task this round (rules/tasks.ts): busy, they come to any battle that round Battle-Worn. */
-  tasks?: { round: number; units: Record<string, UnitTaskKind> };
+  tasks?: { round: number; start?: string; units: Record<string, UnitTaskKind> };
   /** Relics forged by a Project, not taken yet: each makes one relic of its tier free in the Spend window. */
   forged?: ('Common' | 'Rare')[];
   /** Garrisons (`sectorId@round`) whose raid XP this force has taken. */

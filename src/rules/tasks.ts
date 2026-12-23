@@ -4,7 +4,7 @@ import { GARRISON, MENTORING, PROJECT_DIE, PROJECTS, RECON, SORTIE, type Project
 import { levelForXp } from './engine';
 import { explore, rememberedBy, visibleTo } from './fog';
 import { hexDistance, isPlaced, type Rand } from './hexmap';
-import { currentRound, markUnitsUsed, unitsUsed } from './nexus';
+import { currentRound, markUnitsUsed, roundMark, thisRound, unitsUsed } from './nexus';
 import { isReinforced, produces } from './production';
 
 // Unit tasks (Nexus Wars downtime): one unit, one task, for the whole round. Mentoring, a Project, Recon, Garrison or a
@@ -17,7 +17,7 @@ export const TASK_NAMES: Record<UnitTaskKind, string> = { mentor: 'Mentoring', p
 /** The units of this force on a task this round, and what each is doing. */
 export function tasksOf(f: Force, c: Campaign | undefined): Record<string, UnitTaskKind> {
   const t = f.nexus?.tasks;
-  return c && t && t.round === currentRound(c) ? t.units : {};
+  return c && t && thisRound(t, c) ? t.units : {};
 }
 
 /** Units on a task this round (they also count as used: in a battle they're Battle-Worn). */
@@ -46,7 +46,7 @@ function setBusy(f: Force, c: Campaign, ids: string[], task: UnitTaskKind) {
   if (!f.nexus) return;
   const units = { ...tasksOf(f, c) };
   for (const id of ids) units[id] = task;
-  f.nexus.tasks = { round: currentRound(c), units };
+  f.nexus.tasks = { ...roundMark(c), units };
   // Busy units are used, so Expeditions pass them over too (and recorded games, through unitsBusy); a patrol takes them Battle-Worn.
   markUnitsUsed(f, c, ids);
 }
