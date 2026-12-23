@@ -71,10 +71,12 @@ export interface ShellProps<O, S> {
   summary?: (s: S) => string | undefined;
   /** Creeps get through by leaving the field alive (Bastion): whether any did last round. */
   leaked?: (s: S) => boolean;
+  /** What this mode calls a round, and the button back to the player's own end of the field. */
+  words?: { round: string; home: string };
 }
 
 export function VersusShell<O, S>(p: ShellProps<O, S>) {
-  const { rules, match, mine, bot, names } = p;
+  const { rules, match, mine, bot, names, words = { round: 'round', home: 'My yard' } } = p;
   const full = match.orders.length >> 1;
   const replay = useMemo(() => replayWith(rules, match), [rules, match]);
   const settled = replay.s;
@@ -288,13 +290,13 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
         {p.hud?.(shown, !live && !over && !broken ? side : undefined)}
         <SoundButton className="ghost sk-icon tap" />
         {auto
-          ? <button className="ghost sk-icon tap" onClick={() => setHold(hold === 'auto' ? 'fit' : 'auto')}>{hold === 'auto' ? 'Whole map' : live ? 'Follow' : 'My yard'}</button>
+          ? <button className="ghost sk-icon tap" onClick={() => setHold(hold === 'auto' ? 'fit' : 'auto')}>{hold === 'auto' ? 'Whole map' : live ? 'Follow' : words.home}</button>
           : zoomed && <button className="ghost sk-icon tap" onClick={() => { cam.current = { k: 1, x: 0, y: 0 }; setZoomed(false); }} aria-label="Fit the field">Fit</button>}
       </div>
       <div className="sk-bottom" ref={bottomBar}>
         {live && (
           <div className="sk-row">
-            <span className="grow">Round {rules.rounds(live.s) + 1} playing out…</span>
+            <span className="grow">{words.round[0].toUpperCase() + words.round.slice(1)} {rules.rounds(live.s) + 1} playing out…</span>
             <span className="sk-seg">
               {(Object.keys(SPEEDS) as Speed[]).map((k) => <button key={k} className={speed === k ? 'on' : ''} onClick={() => setSpeed(k)}>{k}</button>)}
             </span>
@@ -312,7 +314,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
           <div className="sk-row"><b className="grow">{result}</b><button className="primary" onClick={p.onClose}>Done</button></div>
         )}
         {!live && !broken && full > 0 && !myOrders && (
-          <div className="sk-row small"><span className="grow" /><button className="ghost" onClick={() => setLive(replayWith(rules, match, true) as { s: S; run: RoundRun })}>Watch the last round</button></div>
+          <div className="sk-row small"><span className="grow" /><button className="ghost" onClick={() => setLive(replayWith(rules, match, true) as { s: S; run: RoundRun })}>Watch the last {words.round}</button></div>
         )}
         {!live && !broken && !over && !myOrders && match.b && (
           <div className="sk-row">
@@ -329,7 +331,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
             {(full > 0 || resign) && (
               <div className="sk-row small">
                 <span className="grow" />
-                {full > 0 && <button className="ghost" onClick={() => setLive(replayWith(rules, match, true) as { s: S; run: RoundRun })}>Watch the last round</button>}
+                {full > 0 && <button className="ghost" onClick={() => setLive(replayWith(rules, match, true) as { s: S; run: RoundRun })}>Watch the last {words.round}</button>}
                 {resign}
               </div>
             )}

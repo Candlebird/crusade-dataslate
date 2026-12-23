@@ -21,11 +21,12 @@ export function ModeIntro({ mode, open }: { mode: VersusMode; open?: boolean }) 
         what={<>Hold your lane against the same waves as the other player. Clear yours faster to take their ground: run out and you lose, and after wave {BASTION.waves} whoever holds more wins.</>}
         how={[
           ...shared,
-          <><b>Ground.</b> You each start with {BASTION.ground}, and what one loses the other takes. The lane that finishes its wave sooner takes ground, more the bigger the gap. Whatever gets through your lane gives ground up: a whole wave is worth {BASTION.stake.wave} ({BASTION.stake.boss} with a warbeast), and every wave is worth more than the last.</>,
-          <><b>Waves.</b> You see each one before it comes, and what beats it: armoured brutes want AP, swarms want Blast, the warbeast every {BASTION.cardsEvery}th wave wants Deadly.</>,
-          <><b>Gold.</b> Between waves, put your units on your grid, level up what you have and build a mix. Whoever is behind gets extra gold. Defenders are back at their posts for the next wave.</>,
+          <><b>Ground.</b> You each start with {BASTION.ground}, and what one loses the other takes. The lane that finishes its wave sooner takes ground, more the bigger the gap. Whatever gets through your lane gives ground up: a whole wave is worth {BASTION.stake.wave} ({BASTION.stake.boss} with a warbeast), {Math.round(BASTION.stake.grow * 100)}% more with each wave, and a creep that gets through half dead costs only half.</>,
+          <><b>Waves.</b> Both lanes get the same one. You see it before it comes, and what beats it: armoured brutes want AP, swarms want Blast, the warbeast every {BASTION.cardsEvery}th wave wants Deadly. A wave still in your lane after {BASTION.waveTime} seconds has got through, so walling it off doesn't help.</>,
+          <><b>Defenders.</b> Each unit's price is set by how well it holds a lane on its own, so a dear one is worth more and a cheap one less. Melee units go in to fight, up to {BASTION.leash}" from their post, firing any guns on the way; shooters stay put. Spare hits carry over to creeps close by. Everyone is back at their post for the next wave.</>,
+          <><b>Gold.</b> You start with {BASTION.gold}, earn {BASTION.income.base + BASTION.income.per} after the first wave and {BASTION.income.per} more with each one after, and are paid for kills. Put units on your grid and level them up; a unit's levels cost {BASTION.ladder} times its price in all. Selling gives back {Math.round(BASTION.refund * 100)}%. Whoever is behind gets extra gold.</>,
           <><b>Cards.</b> After every warbeast wave, pick one of three that makes one of your units better.</>,
-          <><b>Raiders</b> ({SENDS.map((s) => s.name).join(', ')}) go into the other lane's next wave to slow it and break through. They cost gold, more as the waves grow, but raise your income for good.</>,
+          <><b>Raiders</b> ({SENDS.map((s) => s.name).join(', ')}) go into the other lane's next wave to slow it and break through. They cost gold, more as the waves grow, and add {Math.round(BASTION.send.income * 100)}% of their price to your income for good, so early ones pay for themselves. Killing them pays the other player {Math.round(BASTION.send.bounty * 100)}% of the usual. None can be sent with the last orders.</>,
         ]}
       />
     );

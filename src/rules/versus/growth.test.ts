@@ -35,7 +35,13 @@ describe('wave modes: growth (levels, copies, cards)', () => {
     const m = match<BOrder>('bastion');
     const s = BASTION_RULES.start(m);
     const u = m.a.units[0];
-    expect(placeCost(u, 1)).toBe(Math.round(defCost(u) * (1 + GROWTH.copy)));
+    // A cheap unit's step is smaller in proportion: it takes many of it to be worth one dear unit.
+    const giant = sk({ ...knights, points: 900, tough: 12 });
+    expect(defCost(u)).toBeLessThan(BASTION.copyFull);
+    expect(placeCost(u, 1)).toBe(Math.round(defCost(u) * (1 + (GROWTH.copy * defCost(u)) / BASTION.copyFull)));
+    expect(defCost(giant)).toBeGreaterThan(BASTION.copyFull);
+    expect(placeCost(giant, 1)).toBe(Math.round(defCost(giant) * (1 + GROWTH.copy)));
+    expect(placeCost(u, 2)).toBeGreaterThan(placeCost(u, 1));
     BASTION_RULES.apply(s, m, 'a', { p: [[0, 0, 0], [0, 1, 0]] });
     expect(s.sides.a.gold).toBe(BASTION.gold - placeCost(u, 0) - placeCost(u, 1));
   });

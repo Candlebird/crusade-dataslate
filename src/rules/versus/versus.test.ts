@@ -5,7 +5,7 @@ import { armyOf } from '../skirmish/army';
 import { roleOfUnit } from '../archetype/filing';
 import { FIGHT, addAgent, newFight, stepFight } from './fight';
 import { matchOf } from '../skirmish/cloud';
-import { BASTION, BASTION_RULES, SENDS, defCost, laneFight, type BOrder, type BState } from './bastion';
+import { BASTION, BASTION_RULES, SENDS, defCost, isSent, laneFight, sendIncome, trial, type BOrder, type BState } from './bastion';
 import { vAcceptDoc, vChallengeDoc, vMatchOf, vOrderDoc } from './cloud';
 import { leadOf, newVMatch, orderProblem, replayWith, toOrder, type VMatch, type VersusMode } from './game';
 import { RULES, vOutcome, vReplay } from './modes';
@@ -70,11 +70,11 @@ describe('Bastion', () => {
     expect(BASTION_RULES.problem(s, m, 'a', { p: [[0, 0, 0]] })).toBeUndefined();
     expect(BASTION_RULES.problem(s, m, 'a', { p: [[0, 9, 0]] })).toMatch(/grid/);
     expect(BASTION_RULES.problem(s, m, 'a', { p: [[0, 1, 1], [1, 1, 1]] })).toMatch(/already/);
-    expect(BASTION_RULES.problem(s, m, 'a', { p: [[0, 0, 0], [2, 1, 0], [3, 2, 0]] })).toMatch(/gold/);
+    expect(BASTION_RULES.problem(s, m, 'a', { p: Array.from({ length: 8 }, (_, c) => [2, c, 0] as [number, number, number]) })).toMatch(/gold/);
     expect(BASTION_RULES.problem(s, m, 'a', { up: [[0, 0]] })).toMatch(/Nothing/);
     BASTION_RULES.apply(s, m, 'a', { p: [[0, 2, 0]], send: [0] });
     expect(s.sides.a.gold).toBe(BASTION.gold - defCost(m.a.units[0]) - SENDS[0].cost);
-    expect(s.sides.a.bonus).toBe(SENDS[0].income);
+    expect(s.sides.a.bonus).toBe(sendIncome(0, 1));
     expect(s.sides.b.ordered).toEqual([0]);
   });
 
@@ -88,6 +88,94 @@ describe('Bastion', () => {
     expect(creeps('b')).toBe(base);
     BASTION_RULES.run(s, m).finish();
     expect(creeps('b') - creeps('a')).toBe(SENDS[1].n);
+  });
+
+  it('sent creeps go by the send\'s name and pay the defender half; none can be sent with the last orders', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    s.sides.b.incoming = [0];
+    const lane = laneFight(s, m, 'b').agents.filter((x) => x.side === 'a');
+    const sent = lane.filter(isSent);
+    const own = lane.find((x) => !isSent(x))!;
+    expect(sent.map((x) => x.u.name)).toEqual(Array(SENDS[0].n).fill(SENDS[0].name));
+    expect(sent[0].bounty).toBe(Math.round(own.bounty! * BASTION.send.bounty));
+    s.sides.a.gold = 9999;
+    s.wave = BASTION.waves - 2;
+    expect(BASTION_RULES.problem(s, m, 'a', { send: [0] })).toBeUndefined();
+    s.wave = BASTION.waves - 1;
+    expect(BASTION_RULES.problem(s, m, 'a', { send: [0] })).toMatch(/last wave/);
+  });
+
+  it('both lanes get the same wave in the same places', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    for (const w of [0, 3, 4, 11]) {
+      s.wave = w;
+      const lane = (side: 'a' | 'b') => laneFight(s, m, side).agents.map((x) => [x.u.name, x.x, x.wait, x.max]);
+      expect(lane('a')).toEqual(lane('b'));
+    }
+  });
+
+  it('a unit costs what it does in a lane: a better gun at the same points costs more, and a copy of the unit the same', () => {
+    const [weak, strong] = armyOf(newForce('X'), [
+      unit({ id: 'w1', name: 'Weak', points: 150, weapons: [gun('Rifle', 24, 1, [], 5)] }),
+      unit({ id: 's1', name: 'Strong', points: 150, weapons: [gun('Rifle', 24, 3, ['AP(1)'], 5)] }),
+    ], 'x@x', 'X', '#fff').units;
+    expect(defCost(strong)).toBeGreaterThan(defCost(weak));
+    expect(defCost(JSON.parse(JSON.stringify(strong)))).toBe(defCost(strong));
+    expect(trial(strong, [], 0)).toEqual(trial(JSON.parse(JSON.stringify(strong)), [], 0));
+    // However good, it can still be the first one bought.
+    const [giant] = armyOf(newForce('X'), [unit({ id: 'g1', name: 'Giant', size: 1, tough: 24, points: 900, weapons: [gun('Cannons', 36, 12, ['AP(3)', 'Blast(3)'])] })], 'x@x', 'X', '#fff').units;
+    expect(defCost(giant)).toBeLessThanOrEqual(BASTION.gold);
+  });
+
+  it('melee units with a side arm go in to fight; gunners stay on their post', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    s.sides.a.defs = [{ u: 3, c: 3, r: 4, lvl: 0, spent: 0 }, { u: 1, c: 5, r: 4, lvl: 0, spent: 0 }];
+    const [captain, line] = laneFight(s, m, 'a').agents.filter((x) => x.side === 'a');
+    expect(captain.brawler).toBe(true);
+    expect(line.brawler).toBeFalsy();
+  });
+
+  it('a wall of Immobile units across the lane does not stop a wave: it still ends, with the wall broken through or shot clear', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    const wall = [unit({ id: 'wl', name: 'Wall', size: 1, tough: 12, defense: 2, rules: ['Immobile'], points: 100, weapons: [gun('Stub', 3, 1)] })];
+    m.a = armyOf(newForce('Alpha'), wall, 'a@x', 'Ann', '#8fc7ff');
+    s.wave = 9;
+    s.sides.a.defs = Array.from({ length: BASTION.cols }, (_, c) => ({ u: 0, c, r: 5, lvl: 0, spent: 0 }));
+    BASTION_RULES.apply(s, m, 'b', {});
+    BASTION_RULES.run(s, m).finish();
+    // Whatever stood stuck at the wall when time ran out counted as through.
+    expect(s.last!.leaked.a).toBeGreaterThan(BASTION.stake.boss * 0.4);
+  });
+
+  it('selling and building again never pays', () => {
+    const m = match<BOrder>('bastion');
+    const s = BASTION_RULES.start(m);
+    BASTION_RULES.apply(s, m, 'a', { p: [[1, 3, 3], [1, 4, 3]] });
+    const left = s.sides.a.gold;
+    const whole = s.sides.a.defs.reduce((n, d) => n + d.spent, 0);
+    BASTION_RULES.apply(s, m, 'a', { sell: [[3, 3], [4, 3]] });
+    expect(s.sides.a.gold - left).toBeLessThanOrEqual(whole * BASTION.refund);
+    BASTION_RULES.apply(s, m, 'a', { p: [[1, 3, 3], [1, 4, 3]] });
+    expect(s.sides.a.defs.length).toBe(2);
+    expect(s.sides.a.gold).toBeLessThan(left);
+  });
+
+  it('a creep that gets through half dead costs half, and the wave says what got through', () => {
+    const m = match<BOrder>('bastion');
+    const lost = (hp: number) => {
+      const s = BASTION_RULES.start(m);
+      const run = BASTION_RULES.run(s, m);
+      for (const x of run.fights.a!.agents) x.hp = x.max * hp;
+      run.finish();
+      return s.last!;
+    };
+    expect(lost(1).leaked.a).toBe(BASTION.stake.wave);
+    expect(lost(0.5).leaked.a).toBe(BASTION.stake.wave / 2);
+    expect(Object.values(lost(0.5).through.a).reduce((n, x) => n + x, 0)).toBe(laneFight(BASTION_RULES.start(m), m, 'a').agents.length);
   });
 
   it('an empty lane lets the wave through; a held one earns gold', () => {
@@ -200,6 +288,25 @@ describe('wave modes in the cloud', () => {
     expect(d.status).toBe('done');
     const end = vOutcome(vMatchOf(d)!);
     expect(d.winner).toBe(end === 'draw' ? 'draw' : email(end!));
+  });
+});
+
+describe('the core: spare hits', () => {
+  const [mob, big] = armyOf(newForce('X'), [
+    unit({ id: 'mob', name: 'Mob', size: 1, tough: 1, defense: 6, weapons: [gun('Claw', 0, 1)] }),
+    unit({ id: 'mg', name: 'Guns', size: 10, quality: 2, weapons: [gun('Rifle', 24, 3, [], 10)] }),
+  ], 'x@x', 'X', '#fff').units;
+  const hurt = (spill?: number) => {
+    const f = { ...newFight(), ...(spill ? { spill } : {}) };
+    addAgent(f, { side: 'a', u: big, x: 10, y: 2, still: true });
+    for (let i = 0; i < 6; i++) addAgent(f, { side: 'b', u: mob, x: 8 + i * 0.8, y: 14, still: true });
+    // One volley.
+    for (let k = 0; k < 80 && !f.agents.some((x) => x.out); k++) stepFight(f, { w: 20, h: 40 });
+    return f.agents.filter((x) => x.side === 'b' && x.out).length;
+  };
+  it("a volley too big for its target hits the ones beside it where the mode says so (Bastion), and is lost where it doesn't (Muster)", () => {
+    expect(hurt()).toBeLessThanOrEqual(1);
+    expect(hurt(BASTION.spill)).toBeGreaterThan(1);
   });
 });
 
