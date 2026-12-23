@@ -2,7 +2,8 @@
 // campaign (once per force outside one); a repeatable feat pays a smaller one, once a round for the faction (once a week
 // for the force outside a campaign).
 
-import type { Force } from '../model/types';
+import type { Campaign, Force } from '../model/types';
+import { cycled } from './cycle';
 
 export type FeatId =
   | 'sortieTop' | 'sortieFlawless' | 'sortieAsc4' | 'sortieAsc8' | 'sortieHeat' | 'sortieNemesis'
@@ -85,9 +86,9 @@ export const hasFeat = (force: Force, id: FeatId) => !!force.feats?.[id];
 
 /** The forces a feat is counted across: the force's faction in a campaign (`forces`: every force there is), else the
  *  force alone. */
-export const featFaction = (force: Force, forces?: Force[], inCampaign = true): Force[] =>
+export const featFaction = (force: Force, forces?: Force[], inCampaign: boolean | Campaign = true): Force[] =>
   inCampaign && force.nexus?.factionId && forces
-    ? [force, ...forces.filter((f) => f.id !== force.id && f.nexus?.factionId === force.nexus!.factionId)]
+    ? [force, ...forces.filter((f) => f.id !== force.id && f.nexus?.factionId === force.nexus!.factionId).map((f) => (inCampaign === true ? f : cycled(inCampaign, f)))]
     : [force];
 
 /** Who earned the unique feat: the force or another of its faction (`faction` from featFaction). */

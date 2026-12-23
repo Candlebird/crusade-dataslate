@@ -14,7 +14,7 @@ import { Icon } from './Icon';
 export function FeatList({ force, where, c }: { force: Force; where: Feat['where']; c?: Campaign }) {
   const { state } = useStore();
   const [open, setOpen] = useState(false);
-  const faction = featFaction(force, state.forces, !!c);
+  const faction = featFaction(force, state.forces, c ?? false);
   const key = offTableKey(c, localDate());
   const feats = FEATS.filter((f) => f.where === where && !f.repeat);
   const repeats = FEATS.filter((f) => f.where === where && f.repeat);

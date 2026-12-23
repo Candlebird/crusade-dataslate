@@ -64,14 +64,16 @@ export function paidTwice(base: unknown, mine: unknown, theirs: unknown): boolea
   }
   const claimed = ['nexus', 'claimedRound'];
   const [b, m, t] = [at(base, claimed), at(mine, claimed), at(theirs, claimed)];
-  if (m !== undefined && m !== b && t !== b) return true;
+  // (Lower than before is the GM's fresh start, rules/cycle.ts, not a claim.)
+  const paid = (x: unknown) => typeof x === 'number' && x > (typeof b === 'number' ? b : -1);
+  if (paid(m) && paid(t)) return true;
   const feats = (v: unknown) => Object.keys((at(v, ['feats']) as Obj | undefined) ?? {});
   const had = new Set(feats(base));
   const other = new Set(feats(theirs));
   if (feats(mine).some((x) => !had.has(x) && other.has(x))) return true;
   const repeats = (v: unknown) => (at(v, ['featRepeats']) ?? {}) as Record<string, { key?: string; n?: number }>;
   const [rb, rm, rt] = [repeats(base), repeats(mine), repeats(theirs)];
-  return Object.keys(rm).some((k) => rt[k] && rm[k].key === rt[k].key && !same(rm[k], rb[k]) && !same(rt[k], rb[k]));
+  return Object.keys(rm).some((k) => rt[k] && rm[k].key && rm[k].key === rt[k].key && !same(rm[k], rb[k]) && !same(rt[k], rb[k]));
 }
 
 /** What a list's items are told apart by: their id. Undefined when they have none. */

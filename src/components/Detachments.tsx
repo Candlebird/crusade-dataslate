@@ -3,6 +3,7 @@ import { useStore } from '../model/store';
 import { useCloud } from '../cloud/CloudSync';
 import { newForce, uid } from '../model/factory';
 import type { Campaign, Force } from '../model/types';
+import { cycled } from '../rules/cycle';
 import { currentRound, emptyNexus, factionName, unitsUsed } from '../rules/nexus';
 import { NEXUS_DETACHMENTS } from '../rules/nexusData';
 import {
@@ -30,7 +31,7 @@ export function DetachmentsBox({ f, c }: { f: Force; c: Campaign }) {
   const factionId = f.nexus!.factionId;
   const all = factionForces(state.forces, factionId);
   const mine = all.filter((x) => !cloud.email || !x.owner || x.owner === cloud.email);
-  const done = reorganisedThisRound(c, state.forces, factionId);
+  const done = reorganisedThisRound(c, state.forces.map((x) => cycled(c, x)), factionId);
   const total = mine.reduce((n, x) => n + x.umbraShards, 0);
   const needNew = mine.length < 2;
   const make = (name: string) => {

@@ -9,6 +9,7 @@ import {
 import { endSieges } from './sieges';
 import { crisisRound, placeCrisis, rollEvent, settleCrisis, type CrisisEnd } from './events';
 import { pickSpread, resolveMarks, type MarkEnd } from './voidspawn';
+import { cycled } from './cycle';
 import { factionClaimedRound } from './detachments';
 import { rateSectors, rateGuardians } from './difficulty';
 import { regrowCuts } from './fieldCap';
@@ -329,7 +330,7 @@ export function roundEndText(c: Campaign, r: RoundEnd) {
 export function claimableRounds(c: Campaign, n: ForceNexus, forces: Force[] = []): RoundSnapshot[] {
   const rounds = c.rounds ?? [];
   if (!rounds.length || !c.factions.some((f) => f.id === n.factionId)) return [];
-  const claimed = [n.claimedRound, factionClaimedRound(forces, n.factionId)].filter((r): r is number => r !== undefined);
+  const claimed = [n.claimedRound, factionClaimedRound(forces.map((f) => cycled(c, f)), n.factionId)].filter((r): r is number => r !== undefined);
   const from = claimed.length ? Math.max(...claimed) : rounds[rounds.length - 1].round - 1;
   return rounds.filter((r) => r.round > from);
 }

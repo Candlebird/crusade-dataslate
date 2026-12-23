@@ -7,6 +7,7 @@ import { restoreCampaign } from '../model/restore';
 import { downloadSafetyCopy, keepSafetyCopy, listSafetyCopies, safetyCopyCampaign, type SafetyCopy } from '../model/safetyCopies';
 import { useStore } from '../model/store';
 import type { Campaign } from '../model/types';
+import { freshCampaign, freshForce } from '../rules/cycle';
 import { currentRound } from '../rules/nexus';
 import { roundEndCopy, undoneRound, undoRoundCheck } from '../rules/rounds';
 import { lockedIn, useSealedOrders } from './sealedOrders';
@@ -97,10 +98,24 @@ export function UndoRoundRow({ c }: { c: Campaign }) {
 /** GM only: take back the last round end, or go back to one of the safety copies this device keeps. */
 export default function FixMistake({ c }: { c: Campaign }) {
   const cloud = useCloud();
+  const { update } = useStore();
   const kept = useClashes(cloud.email ?? null);
   const [choosing, setChoosing] = useState(false);
   const { round, copies, last, why, undo, load, keepNow, restore } = useRoundUndo(c);
   if (cloud.email && !cloud.isGm) return null;
+  const afresh = async () => {
+    if (!confirmAction(`Start round ${round} afresh for everyone?\n\n- The round's week starts again today, and new orders open. Orders given so far no longer count, but detachments stay where they are.\n- Patrols, Expeditions, tasks, match bonuses, reorganising, Warlord journals and spent Strategic Assets open again, and so do the weekly XP limit and weekly feats.\n- Income for round ${round} and later is paid again when those rounds end.\n- The map, the battle log, weekly scores and everything earned so far stay.\n\nEach player's forces follow when they next open the app. A copy of the campaign is kept on this device first.`)) return;
+    if (!(await keepNow())) return;
+    update((d) => {
+      if (!d.campaign) return;
+      const at = nowIso();
+      freshCampaign(d.campaign, at);
+      d.campaign.updatedAt = at;
+      for (const f of d.forces) if ((cloud.email ? f.owner === cloud.email : true) && freshForce(d.campaign, f)) f.updatedAt = at;
+    });
+    await load();
+    toast(`Round ${round} starts afresh. Orders are open.`);
+  };
   const own = copies?.filter((x) => !x.was || x.was.id === c.id) ?? [];
 
   return (
@@ -120,6 +135,12 @@ export default function FixMistake({ c }: { c: Campaign }) {
           )}
         </>
       )}
+      <h4 style={{ marginTop: 16 }}>Start this round afresh</h4>
+      <p className="muted small">
+        For when the war went back a round but the forces kept the marks of the rounds they had played. Everyone's round, weekly and daily limits open
+        again, so some rewards can be earned twice.
+      </p>
+      <button onClick={afresh}>Start round {round} afresh for everyone</button>
       <h4 style={{ marginTop: 16 }}>Safety copies</h4>
       <p className="muted small">This device keeps the last few, one from before each round ends. A copy puts back the campaign, not forces.</p>
       <ul className="fix-copies">

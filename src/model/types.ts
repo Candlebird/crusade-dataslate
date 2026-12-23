@@ -443,6 +443,8 @@ export interface Force {
   battleLog?: BattleRecord[];
   /** A solo patrol that has set out and not yet fought or turned back (rules/patrol.ts). */
   patrolSighting?: import('../rules/patrol').PatrolSighting;
+  /** The GM's fresh start (Campaign.cycleReset) this force's round, weekly and daily marks were last cleared for. */
+  cycleReset?: string;
   /** Patrols sent out on a day (key: the date) by a force outside a campaign: only SOLO_PATROL.paidPerDay of them pay for turning back. */
   patrolDay?: { key: string; n: number };
   lists?: ArmyList[];
@@ -883,6 +885,10 @@ export interface Campaign {
   roundStarted?: string;
   /** When the GM last put an older copy of the campaign back (ISO), so the sealed orders follow it (rules/orderRound.ts). */
   wentBack?: string;
+  /** When the GM last started the round afresh for everyone (ISO; rules/cycle.ts): each force's limits open again, once. */
+  cycleReset?: string;
+  /** The round that was started afresh: forces may only hear of it in a later one. */
+  cycleRound?: number;
   /** false: the GM ends rounds by hand; otherwise they end on their own each week (NEXUS_ROUNDS.endDay). */
   autoRounds?: boolean;
   /** Meeting engagements for one orders round (rules/meetings.ts): each side's call and each fight's winner ('' a draw), by meeting key. */
