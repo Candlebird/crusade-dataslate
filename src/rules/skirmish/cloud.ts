@@ -1,4 +1,4 @@
-import type { Army } from './army';
+import type { Army, SkUnit } from './army';
 import { DUEL_CLAIM_DAYS, other, type Side } from './data';
 import { outcome, pendingSetup, replay, setupProblem, SKIRMISH_V, toMove, turnProblem, type Match } from './game';
 import type { Placement, TurnInput } from './sim';
@@ -29,12 +29,25 @@ export interface SkirmishDoc {
   data: string;
 }
 
+const text = (x: unknown) => typeof x === 'string';
+const nums = (o: object, keys: string[]) => keys.every((k) => Number.isFinite((o as Record<string, unknown>)[k]));
+
+/** Whether a unit from the other device has everything the field reads from it, so none can stop a match opening. */
+const readableUnit = (u: SkUnit | null) => !!u && typeof u === 'object' && text(u.name) && Array.isArray(u.face)
+  && nums(u, ['points', 'size', 'tough', 'quality', 'defense', 'defMod', 'ignore', 'evasive', 'impact', 'hitShoot', 'atkBonus', 'defBonus', 'move'])
+  && u.size >= 1 && u.tough >= 1 && u.move >= 0 && u.defBonus > 0
+  && Array.isArray(u.guns) && u.guns.every((g) => !!g && typeof g === 'object' && text(g.name) && nums(g, ['range', 'attacks', 'ap', 'blast', 'deadly']));
+
+const readableArmy = (a: Army | null | undefined) => !!a && Array.isArray(a.units) && a.units.length > 0 && a.units.every(readableUnit)
+  && [a.owner, a.player, a.force, a.color].every(text);
+
 /** The Barrage match in a duel, or null if it can't be read or was made under other rules (it can't go on: see SKIRMISH_V). */
 export const matchOf = (d: Pick<SkirmishDoc, 'data' | 'mode'>): Match | null => {
   try {
     const m = JSON.parse(d.data) as Match;
-    if (!m || d.mode || m.v !== SKIRMISH_V || !Array.isArray(m.a?.units)) return null;
-    return Array.isArray(m.turns) && (!m.b || Array.isArray(m.b.units)) && (!m.deploy || Array.isArray(m.deploy)) ? m : null;
+    if (!m || d.mode || m.v !== SKIRMISH_V || !readableArmy(m.a) || (m.b !== undefined && !readableArmy(m.b))) return null;
+    if ((m.first !== 'a' && m.first !== 'b') || !Number.isInteger(m.seed)) return null;
+    return Array.isArray(m.turns) && (m.deploy === undefined || Array.isArray(m.deploy)) ? m : null;
   } catch {
     return null;
   }
@@ -56,6 +69,8 @@ export function challengeDoc(id: string, m: Match, b: string, bName: string, at 
 export function acceptDoc(d: SkirmishDoc, army: Army, at = new Date().toISOString()): SkirmishDoc {
   const m = matchOf(d);
   if (!m) throw new Error("That challenge can't be read.");
+  // A fair one is only a list and a field: moves already in it would have been made for both sides by the challenger.
+  if (m.b || m.turns.length || m.deploy?.length) throw new Error("That challenge has moves in it already, so it can't be accepted. Decline it and ask for a new one.");
   const withB: Match = { ...m, b: army };
   return { ...d, status: 'active', next: emailOf(d, toMove(withB)), names: { ...d.names, b: army.player || d.names.b }, updatedAt: at, data: JSON.stringify(withB) };
 }

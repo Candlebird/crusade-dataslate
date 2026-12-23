@@ -2,7 +2,7 @@ import { SKIRMISH, type Side } from './data';
 import { restProblem } from './game';
 import { cosDeg, mix, rng, sinDeg } from './math';
 import {
-  applySetup, blastRadius, bodyOf, cloneWorld, contactFoe, leapSpeed, modelsLeft, moveBudget, muzzle, roundsToFlood, spreadOf, stepUnits, trace, TurnRunner,
+  applySetup, blastRadius, bodyOf, cloneWorld, contactFoe, isCharge, leapSpeed, modelsLeft, moveBudget, muzzle, roundsToFlood, spreadOf, stepUnits, trace, TurnRunner,
   unitOf, volley, woundsOf, type Body, type Placement, type SetupStep, type TurnInput, type World,
 } from './sim';
 import { solidAt } from './terrain';
@@ -284,7 +284,7 @@ export function botTurn(w: World, side: Side, err = BOT.err): TurnInput {
       // A hard landing.
       loss[copy.bodies.indexOf(at)] = b.hp - at.hp;
       const foe = u.guns.some((x) => x.melee) ? contactFoe(copy, at) : undefined;
-      if (foe) loss[copy.bodies.indexOf(foe)] += blows(copy, at, foe, Math.hypot(at.x - b.x, at.y - b.y) >= SKIRMISH.inch);
+      if (foe) loss[copy.bodies.indexOf(foe)] += blows(copy, at, foe, isCharge(b.x, b.y, at));
       const place = standing(copy, at, ways, false) - now;
       spots.push({ mv, at, copy, loss, place, score: place + tally(copy, side, loss) });
     }

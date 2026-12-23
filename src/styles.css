@@ -1980,6 +1980,8 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 
 /* Barrage (SkirmishPlay): the top bar, and a dock with a tile for each unit and weapon beside the orders for the one
    chosen, like Castle War's. The dock is under the field on a tall phone and a PC, and beside it on a phone held sideways. */
+/* Read out, not seen. */
+.bg-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bg-top { background: rgba(10, 12, 18, 0.82); z-index: 1; }
 .bg-sides { display: flex; gap: 10px; flex: 1 1 190px; min-width: 0; }
 .bg-sides .sk-side { min-width: 0; flex: 1 1 0; max-width: 240px; }

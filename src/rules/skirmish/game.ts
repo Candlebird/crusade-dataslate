@@ -1,7 +1,7 @@
 import type { Army } from './army';
 import { SKIRMISH, other, type Side } from './data';
 import { rng } from './math';
-import { applySetup, bodyOf, newWorld, nextMover, sitsOut, TurnRunner, windOf, type Placement, type SetupStep, type TurnInput, type World } from './sim';
+import { applySetup, bodyOf, closeTurn, firstMover, newWorld, sitsOut, TurnRunner, type Placement, type SetupStep, type TurnInput, type World } from './sim';
 
 // A match: two lists, a seed and the turns played. That is all that is stored or sent; the field is rebuilt by
 // replaying the turns, so both devices see the same thing and neither can send a field the turns don't give.
@@ -93,6 +93,8 @@ export function turnProblem(w: World, side: Side, t: TurnInput): string | undefi
     if (!whole(a[1], -1800, 3600) || !whole(a[2], 0, 100)) return 'Bad aim.';
     seen.add(a[0]);
   }
+  // A unit walks, flies or leaps: more than one would move it twice.
+  if ([t.to, t.fly, t.leap].filter((x) => x !== undefined).length > 1) return 'Bad move.';
   if (t.leap !== undefined && !(Array.isArray(t.leap) && t.leap.length === 2 && whole(t.leap[0], -1800, 3600) && whole(t.leap[1], 0, 100))) return 'Bad move.';
   if (t.to !== undefined && !whole(t.to, -100, SKIRMISH.w + 100)) return 'Bad move.';
   if (t.fly !== undefined && !(Array.isArray(t.fly) && t.fly.length === 2 && whole(t.fly[0], -100, SKIRMISH.w + 100) && whole(t.fly[1], -400, SKIRMISH.h))) return 'Bad move.';
@@ -103,10 +105,11 @@ export function turnProblem(w: World, side: Side, t: TurnInput): string | undefi
 function pass(w: World, side: Side) {
   // It uses up a unit that may act, so the round still moves on.
   const b = w.bodies.find((x) => x.side === side && !restProblem(w, side, x.i));
-  nextMover(w, side, b?.i);
-  w.turn++;
-  w.wind = windOf(w.seed, w.turn);
+  w.tick = 0;
+  w.fx = [];
   w.notes = ['Turn passed.'];
+  // The water rises on it like any other, so passing never puts off the end.
+  closeTurn(w, side, b?.i);
 }
 
 /** The runner for the next turn, or null if this input can't be played (it then passes). */
@@ -130,6 +133,7 @@ export function replay(m: Match, n = m.turns.length): World {
   const steps = setupSteps(m);
   // Whatever the other device sent, a deployment that can't be read places no one (they stay where they stood).
   (m.deploy ?? []).forEach((list, k) => { if (steps[k]) applySetup(w, steps[k], wellPlaced(list, m[steps[k].side]!.units.length) ? list : []); });
+  if (!pendingSetup(m)) firstMover(w);
   for (let k = 0; k < n && k < m.turns.length && !outcome(w); k++) playTurn(w, m.turns[k]);
   return w;
 }
