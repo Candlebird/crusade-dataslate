@@ -3,6 +3,9 @@ import { exportBackup } from '../model/io';
 import { buildSeedState, loadStarter } from '../model/seed';
 import { DEFAULT_SETTINGS, type Settings } from '../model/types';
 import { Dropzone, Panel, Stepper, TextField, confirmAction, toast } from './ui';
+import { SoundControls } from './SoundButton';
+import soundCredits from '../sound/credits.json';
+import { warm } from '../sound/sound';
 import { useImporter } from './importer';
 import { useCloud } from '../cloud/CloudSync';
 import { PlayersPanel } from '../cloud/Players';
@@ -101,6 +104,11 @@ export default function SettingsPage() {
             </p>
           </Panel>
 
+          <Panel id="settings.sound" title="Sound" fold={false}>
+            <div onPointerEnter={warm} onFocus={warm}><SoundControls /></div>
+            <p className="muted small">For the minigames, on this device only.</p>
+          </Panel>
+
           <Panel id="settings.credits" title="Credits" fold={false}>
             <p className="muted small">
               Game icons and emblem symbols by Lorc, Delapouite, Skoll, Caro Asercion and others from{' '}
@@ -109,6 +117,15 @@ export default function SettingsPage() {
               Interface icons from <a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>, under the{' '}
               <a href="https://lucide.dev/license" target="_blank" rel="noreferrer">ISC licence</a>.
             </p>
+            <details className="small">
+              <summary>Sound recordings ({soundCredits.length})</summary>
+              <p className="muted small">
+                From <a href="https://freesound.org" target="_blank" rel="noreferrer">Freesound</a>, all given to the public domain (CC0 1.0). Shortened and mixed for the games.
+              </p>
+              <ul className="muted small">
+                {soundCredits.map((c) => <li key={c.id}><a href={c.url} target="_blank" rel="noreferrer">{c.title}</a> by {c.by}</li>)}
+              </ul>
+            </details>
           </Panel>
 
           <div className="panel">

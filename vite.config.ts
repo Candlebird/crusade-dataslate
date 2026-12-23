@@ -8,6 +8,8 @@ export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(pkg.version), __BUILT_AT__: JSON.stringify(new Date().toISOString()) },
   build: {
+    // Sounds stay files of their own: they load when a game opens, not with the page.
+    assetsInlineLimit: (file) => (file.endsWith('.mp3') ? false : undefined),
     rollupOptions: {
       output: {
         // React changes far less often than the app: a player's browser keeps it between updates.

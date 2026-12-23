@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { SoundButton } from './SoundButton';
 import { Modal } from './ui';
 import { useDialog } from './useDialog';
 
@@ -41,6 +42,7 @@ export function GameFrame({ title, onBack, backTip = 'Your progress is saved', e
           <h2 id={titleId}>{title}</h2>
           <div className="game-tools">
             {tools}
+            <SoundButton />
             {playing && end && <button type="button" onClick={() => setEnding(true)}>{endLabel}</button>}
           </div>
         </div>

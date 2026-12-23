@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Side } from '../../rules/skirmish/data';
 import { replayWith, toOrder, type ModeRules, type RoundRun, type VMatch } from '../../rules/versus/game';
 import { Icon } from '../Icon';
+import { SoundButton } from '../SoundButton';
 import { toast } from '../ui';
 import { DuelResult } from '../skirmish/DuelResult';
 import { MODE_NAMES } from '../../rules/versus/modes';
@@ -233,6 +234,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
           <span key={s} className={`sk-name${!live && !over && side === s ? ' vs-up' : ''}`} style={{ color: (s === 'a' ? match.a : match.b ?? match.a).color }}>{names[s]}</span>
         ))}
         {p.top(shown)}
+        <SoundButton className="ghost sk-icon tap" />
         {zoomed && <button className="ghost sk-icon tap" onClick={() => { cam.current = { k: 1, x: 0, y: 0 }; setZoomed(false); }} aria-label="Fit the field">Fit</button>}
       </div>
       <div className="sk-bottom" ref={bottomBar}>
