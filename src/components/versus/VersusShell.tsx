@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Side } from '../../rules/skirmish/data';
 import { replayWith, toOrder, type ModeRules, type RoundRun, type VMatch } from '../../rules/versus/game';
 import { Icon } from '../Icon';
@@ -35,6 +35,15 @@ export interface Cam { k: number; x: number; y: number }
 /** Field ticks a second at each speed. */
 const SPEEDS = { '1×': 10, '2×': 20, '4×': 40 } as const;
 type Speed = keyof typeof SPEEDS;
+
+/** Told once the orders in have decided the game, for whoever keeps it (a saved practice game). A context, as the modes'
+ *  own screens in between have no use for it. */
+export const WhenOver = createContext<(() => void) | undefined>(undefined);
+
+/** Passing one phone, a press this soon (ms) after its button appeared was meant for whatever stood there before. */
+const TOO_SOON = 500;
+/** Whether the device has to change hands before `side` can plan: two players on it, and the other one has it. */
+export const mustPass = (mine: Side[], holder: Side, side: Side) => mine.length > 1 && holder !== side;
 
 export interface ShellProps<O, S> {
   rules: ModeRules<O, S>;
@@ -127,11 +136,33 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const side = toOrder(match);
   const [seeField, setSeeField] = useState(false);
   const myOrders = !p.ended && !over && !broken && !live && !!match.b && mine.includes(side) && bot !== side;
+  // Two players on one device: whoever gave the last orders still holds it, until the other says they have it.
+  const shared = mine.length > 1;
+  const [holder, setHolder] = useState(side);
+  const passing = myOrders && mustPass(mine, holder, side);
+  const planning = myOrders && !passing;
+  // When the buttons now showing appeared, so that the second click of a double one doesn't press what took its place.
+  const stage = `${live ? 'live' : passing ? 'pass' : planning ? 'plan' : 'wait'} ${match.orders.length}`;
+  const since = useRef(0);
+  useLayoutEffect(() => { since.current = performance.now(); }, [stage]);
+  const tooSoon = () => shared && performance.now() - since.current < TOO_SOON;
 
-  // The bot's orders, a moment after the field settles.
+  const decided = !broken && !!rules.outcome(settled);
+  const whenOver = useContext(WhenOver);
+  useEffect(() => {
+    if (decided) whenOver?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [decided]);
+
+  // The bot's orders, a moment after the field settles, thought over a piece at a time where that takes long (`warm`).
   useEffect(() => {
     if (!bot || over || broken || live || side !== bot || !match.b) return;
-    const t = setTimeout(() => { void p.onOrder(rules.bot(settled, match, bot)); }, 350);
+    let t = 0;
+    const think = () => {
+      if (rules.warm?.(settled, match, bot)) t = window.setTimeout(think, 0);
+      else void p.onOrder(rules.bot(settled, match, bot));
+    };
+    t = window.setTimeout(think, 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot, over, live, side, settled]);
@@ -206,7 +237,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   }, [creeps]);
 
   const send = async () => {
-    if (sending) return;
+    if (sending || tooSoon()) return;
     setSending(true);
     try {
       await p.onOrder(p.plan());
@@ -234,7 +265,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
     const was = t.at.get(e.pointerId);
     const r = e.currentTarget.getBoundingClientRect();
     if (!was) {
-      if (p.onHover && myOrders && e.pointerType === 'mouse') p.onHover(...point(e, r));
+      if (p.onHover && planning && e.pointerType === 'mouse') p.onHover(...point(e, r));
       return;
     }
     if (t.at.size === 1) {
@@ -261,7 +292,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const up = (e: React.PointerEvent<HTMLCanvasElement>, tapped: boolean) => {
     const t = touch.current;
     if (!t.at.delete(e.pointerId)) return;
-    if (!tapped || t.moved || t.at.size || !myOrders || !p.onTap) return;
+    if (!tapped || t.moved || t.at.size || !planning || !p.onTap) return;
     const [[x, y], s, box] = point(e, e.currentTarget.getBoundingClientRect());
     p.onTap(x, y, s, box);
   };
@@ -279,7 +310,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const summary = !live && p.summary?.(settled);
 
   return (
-    <div className={`warpath-screen sk-screen vs-screen${p.hud ? ` cw-screen${live || !myOrders ? '' : ' cw-planning'}` : ''}`}>
+    <div className={`warpath-screen sk-screen vs-screen${p.hud ? ` cw-screen${planning ? ' cw-planning' : ''}` : ''}`}>
       <canvas ref={canvas} className="warpath-canvas" style={{ touchAction: 'none' }} onPointerDown={down} onPointerMove={move} onPointerUp={(e) => up(e, true)} onPointerCancel={(e) => up(e, false)} onPointerLeave={() => p.onHover?.(null, settled, { w: 0, h: 0, top: 0, bottom: 0 })} onWheel={wheel} />
       <div className="sk-top" ref={topBar}>
         <button className="ghost sk-icon tap" onClick={p.onClose} aria-label="Back"><Icon name="l:arrow-left" /></button>
@@ -293,14 +324,15 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
           ? <button className="ghost sk-icon tap" onClick={() => setHold(hold === 'auto' ? 'fit' : 'auto')}>{hold === 'auto' ? 'Whole map' : live ? 'Follow' : words.home}</button>
           : zoomed && <button className="ghost sk-icon tap" onClick={() => { cam.current = { k: 1, x: 0, y: 0 }; setZoomed(false); }} aria-label="Fit the field">Fit</button>}
       </div>
-      <div className="sk-bottom" ref={bottomBar}>
+      {/* (A key held down counts once: its repeats would press whatever comes next.) */}
+      <div className="sk-bottom" ref={bottomBar} onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}>
         {live && (
           <div className="sk-row">
             <span className="grow">{words.round[0].toUpperCase() + words.round.slice(1)} {rules.rounds(live.s) + 1} playing out…</span>
             <span className="sk-seg">
               {(Object.keys(SPEEDS) as Speed[]).map((k) => <button key={k} className={speed === k ? 'on' : ''} onClick={() => setSpeed(k)}>{k}</button>)}
             </span>
-            <button onClick={() => { live.run.finish(); setLive(null); if (p.leaked?.(settled)) play('leak'); }}>Skip</button>
+            <button onClick={() => { if (tooSoon()) return; live.run.finish(); setLive(null); if (p.leaked?.(settled)) play('leak'); }}>Skip</button>
           </div>
         )}
         {broken && (
@@ -324,9 +356,16 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
             {p.ended && <button className="primary" onClick={p.onClose}>Done</button>}
           </div>
         )}
-        {myOrders && (
+        {passing && (
+          <div className="sk-row vs-pass">
+            <span className="grow" role="status">Pass the phone to <b>{names[side]}</b>.</span>
+            <button className="primary" autoFocus onClick={() => { if (!tooSoon()) setHolder(side); }}>Ready</button>
+            {resign}
+          </div>
+        )}
+        {planning && (
           <>
-            {mine.length > 1 && <div className="sk-row small"><b>{names[side]}</b>&nbsp;to give orders. Pass the phone.</div>}
+            {shared && <div className="sk-row small"><b>{names[side]}</b>&nbsp;to give orders.</div>}
             {p.planner(settled, side, send, sending)}
             {(full > 0 || resign) && (
               <div className="sk-row small">

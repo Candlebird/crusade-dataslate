@@ -20,8 +20,9 @@ import { roleOfUnit } from '../../rules/archetype/filing';
 import { firebase, useSkirmishes } from '../skirmish/useSkirmishes';
 import { BastionPlay } from './BastionPlay';
 import { MusterPlay } from './MusterPlay';
+import { WhenOver } from './VersusShell';
 import { GameFrame, StartBar } from '../GameFrame';
-import { practiceKey, practiceOver, readPractice, type Practice } from '../duelPractice';
+import { practiceKey, readPractice, type Practice } from '../duelPractice';
 import { ClaimButtons } from '../skirmish/ClaimButtons';
 import { UnusedNote } from '../skirmish/UnusedNote';
 
@@ -142,7 +143,7 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
   };
 
   // A finished practice game has nothing to resume.
-  const live = useMemo(() => !!practice && !practiceOver(practice.match), [practice]);
+  const live = !!practice && !practice.over;
 
   // ---- Playing ----
   const playing = view.k === 'play' ? games.find((g) => g.id === view.id) : undefined;
@@ -156,6 +157,14 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
     setPractice((p) => {
       if (!p) return p;
       const next = { ...p, match: { ...p.match, orders: [...p.match.orders, o] } };
+      savePractice(mode, force.id, next);
+      return next;
+    });
+  }, [mode, force.id]);
+  const onPracticeOver = useCallback(() => {
+    setPractice((p) => {
+      if (!p || p.over) return p;
+      const next = { ...p, over: true };
       savePractice(mode, force.id, next);
       return next;
     });
@@ -179,8 +188,8 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
   if (view.k === 'practicePlay' && practice?.match.b) {
     const m = practice.match;
     return (
-      <Play match={m} mine={practice.bot ? ['a'] : ['a', 'b']} bot={practice.bot ? 'b' : undefined}
-        names={{ a: m.a.player, b: practice.bot ? 'Bot' : m.b!.player }} onOrder={onPracticeOrder} onClose={() => setView({ k: 'lobby' })} />
+      <WhenOver.Provider value={onPracticeOver}><Play match={m} mine={practice.bot ? ['a'] : ['a', 'b']} bot={practice.bot ? 'b' : undefined}
+        names={{ a: m.a.player, b: practice.bot ? 'Bot' : m.b!.player }} onOrder={onPracticeOrder} onClose={() => setView({ k: 'lobby' })} /></WhenOver.Provider>
     );
   }
 
@@ -212,7 +221,7 @@ export default function VersusModal({ mode, force, c, onClose }: { mode: VersusM
     let text: string;
     let buttons: JSX.Element;
     if (!m) {
-      text = `A game with ${them} under older rules: it can't go on.`;
+      text = `A game with ${them} that can't go on: it can't be read under today's rules.`;
       buttons = g.status === 'invited' || g.status === 'declined'
         ? <button disabled={busy} onClick={() => remove(g)}>Clear</button>
         : <button className="ghost" onClick={() => hide(g)}>Hide</button>;

@@ -50,6 +50,9 @@ export interface ModeRules<O, S> {
   bot(s: S, m: VMatch<O>, side: Side): O;
   /** Rounds played. */
   rounds(s: S): number;
+  /** One small piece of what the bot has to work out before it can give these orders; false once there is none left. For
+   *  a mode whose bot thinks long enough to be felt: done a piece at a time, the screen never stands still. */
+  warm?(s: S, m: VMatch<O>, side: Side): boolean;
 }
 
 /** Who orders first in round k (from 0). */
@@ -70,12 +73,35 @@ export function toOrder(m: Pick<VMatch, 'first' | 'orders'>): Side {
 export interface Replay<S> {
   s: S;
   run?: RoundRun;
-  /** Why the match can't go on under these rules: made under another version, or an order that doesn't fit (the
+  /** Why the match can't go on under these rules: made under another version, a list that can't be read, or an order that doesn't fit (the
    *  replay stops before it). */
   broken?: string;
 }
 
 export const OLDER_RULES = 'This game was made under older rules and can\'t go on. Resign it or hide it, and start a new one.';
+
+export const UNREADABLE = 'A list in this game can\'t be read, so it can\'t go on. Resign it or hide it, and start a new one.';
+
+const text = (x: unknown) => typeof x === 'string';
+const nums = (o: object, keys: string[]) => keys.every((k) => Number.isFinite((o as Record<string, unknown>)[k]));
+
+/** Whether a unit has everything the rules and the screen read from it. (Skirmish checks its own lists the same way:
+ *  skirmish/cloud.ts.) A list comes from the other player's device, and one odd number in it makes a price that isn't
+ *  one, which nothing is too poor to pay. */
+const readableUnit = (u: SkUnit | null) => !!u && typeof u === 'object' && text(u.name) && Array.isArray(u.face)
+  && nums(u, ['points', 'size', 'tough', 'quality', 'defense', 'defMod', 'ignore', 'evasive', 'impact', 'hitShoot', 'hitMelee', 'atkBonus', 'defBonus', 'move'])
+  && u.size >= 1 && u.tough >= 1 && u.move >= 0 && u.defBonus > 0
+  && (u.cast === undefined || Number.isFinite(u.cast)) && (u.extras?.impact === undefined || Number.isFinite(u.extras.impact))
+  && Array.isArray(u.guns) && u.guns.every((g) => !!g && typeof g === 'object' && text(g.name) && nums(g, ['range', 'attacks', 'ap', 'blast', 'deadly']));
+
+export const readableArmy = (a: Army | null | undefined) => !!a && Array.isArray(a.units) && a.units.length > 0 && a.units.every(readableUnit)
+  && [a.owner, a.player, a.force, a.color].every(text);
+
+/** Why a match can't be played at all, before anything is worked out from it. */
+export function refusal(m: Pick<VMatch, 'v' | 'mode' | 'a' | 'b'>): string | undefined {
+  if (m.v !== VERSUS_V[m.mode]) return OLDER_RULES;
+  return readableArmy(m.a) && (m.b === undefined || readableArmy(m.b)) ? undefined : UNREADABLE;
+}
 
 export const ODD_ORDER = "Those orders can't be read.";
 /** The fields an order may have that are lists of whole numbers, and how many each entry holds (0: a plain number). */
@@ -98,7 +124,8 @@ const problemWith = <O, S>(r: ModeRules<O, S>, s: S, m: VMatch<O>, side: Side, o
 
 export function replayWith<O, S>(r: ModeRules<O, S>, m: VMatch<O>, live = false): Replay<S> {
   const s = r.start(m);
-  if (m.v !== VERSUS_V[m.mode]) return { s, broken: OLDER_RULES };
+  const refused = refusal(m);
+  if (refused) return { s, broken: refused };
   const full = m.orders.length >> 1;
   for (let k = 0; k < full; k++) {
     if (r.outcome(s)) break;
