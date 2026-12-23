@@ -32,6 +32,8 @@
 * { box-sizing: border-box; }
 
 html, body { margin: 0; }
+/* The top bar stays on screen on a PC: a jump to a heading stops below it. */
+@media (min-width: 761px) { html { scroll-padding-top: 4.25rem; } }
 
 body {
   background: var(--bg);
@@ -494,7 +496,7 @@ table.compact .stepper input { width: 2.6rem; }
 .squad-target.is-attack { border-left-color: #ff6b57; }
 .order-marks { display: grid; gap: 0.5rem; margin-bottom: 0.6rem; }
 .order-marks select { width: 100%; }
-.order-ask { position: fixed; z-index: 9; left: 50%; bottom: calc(0.75rem + var(--bar)); transform: translateX(-50%); width: min(560px, calc(100vw - 1.5rem)); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7); --move: #6fb4e8; --attack: #ff6b57; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.6rem; background: rgba(20, 22, 26, 0.96); border: 1px solid var(--gold-dim); border-radius: var(--radius); }
+.order-ask { position: fixed; z-index: 9; left: 50%; bottom: calc(0.75rem + var(--bar)); transform: translateX(-50%); width: min(560px, calc(100vw - 1.5rem)); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7); --move: #6fb4e8; --attack: #ff6b57; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.6rem; background: rgb(20, 22, 26); border: 1px solid var(--gold-dim); border-radius: var(--radius); }
 .order-ask .ask-move { border-color: var(--move); }
 .order-ask .ask-attack { border-color: var(--attack); }
 .hexmap.ordering .hex { cursor: crosshair; }
@@ -2347,7 +2349,7 @@ button.link:hover:not(:disabled) { background: none; text-decoration-thickness: 
 /* B: home, round and GM tools */
 .force-new { margin: 0.75rem 0; }
 .gm-lines, .fix-copies { list-style: none; margin: 0 0 0.75rem; padding: 0; }
-.gm-lines li, .fix-copies li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--edge); }
+.gm-lines li, .fix-copies li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
 .gm-lines .grow, .fix-copies .grow { flex: 1 1 12rem; min-width: 0; }
 .gm-tick { width: 1.25rem; flex: none; color: var(--green, inherit); }
 .week-done { color: var(--green, inherit); font-weight: 600; }

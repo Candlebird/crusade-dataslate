@@ -528,7 +528,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
                 const p = toPixel(s as Hex, SIZE);
                 const n = all.slice(0, i).filter((x) => x.sectorId === m.sectorId).length;
                 return (
-                  <g key={m.id} data-q={s.q} data-r={s.r} className="hex-band" transform={`translate(${p.x + 19 - n * 9}, ${p.y + 9})`} data-tip={`${m.name}: Marauders, ${m.strength} Supply`}>
+                  <g key={m.id} data-q={s.q} data-r={s.r} className="hex-band" transform={`translate(${p.x + 21 - n * 9}, ${p.y - 3})`} data-tip={`${m.name}: Marauders, ${m.strength} Supply`}>
                     <circle r={6.5} />
                     <SvgIcon name="g:hood" x={0} y={0} size={9} />
                   </g>

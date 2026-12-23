@@ -107,14 +107,16 @@ export function useMyOrders(c: Campaign) {
     fb.saveOrders(email!, current.round, final, true).then(() => {
       // Table-only attacks open their sieges now (NexusAuto would too, a moment later).
       const mineNow = (id?: string) => !!id && state.forces.find((f) => f.id === id)?.owner === email;
-      let n = 0;
+      let n = 0, fights = 0;
       update((s) => {
         if (!s.campaign) return;
         const { attacks } = revealOrders(roundStart(s.campaign, current.round), [{ email: email!, round: current.round, picks: final, locked: true }], current.round, s.forces);
-        n = openSieges(s.campaign, attacks.filter((a) => mineNow(a.forceId)), s.forces).length;
+        const own = attacks.filter((a) => mineNow(a.forceId));
+        fights = own.length;
+        n = openSieges(s.campaign, own, s.forces).length;
         if (n) s.campaign.updatedAt = nowIso();
       });
-      toast(`Orders locked in.${n ? ` ${n} attack${n === 1 ? '' : 's'} for the table: a siege opens, pinned for up to ${SIEGE.rounds} rounds.` : ''} Your battles are ready.`);
+      toast(`Orders locked in.${n ? ` ${n} attack${n === 1 ? '' : 's'} for the table: a siege opens, pinned for up to ${SIEGE.rounds} rounds.` : ''} ${fights ? 'Your battles are ready.' : 'Any moves are on the map.'}`);
     }, fail('lock in your orders'));
   };
 

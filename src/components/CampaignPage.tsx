@@ -633,7 +633,7 @@ function RecordPanel({ c, setC, preset }: { c: Campaign; setC: SetC; preset: { s
         <label className="field span-all">Notes<input value={ev.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
       </div>
       {effect && <p className="small">{effect}</p>}
-      <div className="row">
+      <div className="row" style={{ marginTop: '0.75rem' }}>
         <span className="spacer" />
         <button className="primary" disabled={!ready} onClick={() => {
           // recordSectorGame writes what was looted onto the entry itself, so keep hold of it to name it.

@@ -114,7 +114,8 @@ export function GmChecklist({ c }: { c: Campaign }) {
     const done = own.filter(locks!.isDeclared).length;
     return <span className={`tag${done === own.length ? ' green' : ''}`}>{done === own.length ? <Icon name="l:check" /> : '…'} {done}/{own.length}</span>;
   };
-  const line = (key: string, done: boolean, text: ReactNode, action?: ReactNode) => (
+  /** done: undefined for a line that is only a way in, with nothing to tick. */
+  const line = (key: string, done: boolean | undefined, text: ReactNode, action?: ReactNode) => (
     <li key={key} className={done ? 'done' : undefined}>
       <span className="gm-tick" aria-hidden>{done ? <Icon name="l:check" /> : null}</span>
       <span className="grow">{text}</span>
@@ -137,7 +138,7 @@ export function GmChecklist({ c }: { c: Campaign }) {
           <a className="btn small tap" href={href.campaign('night')}>Game night</a>)}
         {c.reports?.some((r) => r.round === round - 1) && line('report', true, `What happened: the round ${round - 1} report.`,
           <button className="small tap" onClick={toPanel('turn-report')}>Show it</button>)}
-        {line('fix', true, 'Something went wrong?', <button className="small tap" onClick={toPanel('fix-mistake')}>Fix a mistake</button>)}
+        {line('fix', undefined, 'Something went wrong?', <button className="small tap" onClick={toPanel('fix-mistake')}>Fix a mistake</button>)}
       </ul>
       {steps.length > 0 && (<><h4>Needs you</h4><TodoList items={steps} /></>)}
       {rows.length === 0 ? <p className="muted small">No factions yet: add them on the Setup tab.</p> : (

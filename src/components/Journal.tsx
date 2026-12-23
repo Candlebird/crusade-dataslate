@@ -74,7 +74,7 @@ export default function JournalPanel({ c, setC, me, gm }: { c: Campaign; setC: S
       {!current.length && !dealable.length && <p className="muted small" style={{ margin: 0 }}>Once a round your Warlord comes to a crossroads off the battlefield: a short story with dice checks and a reward to pick.</p>}
       {factions.length > 0 && !current.length && !dealable.length && (
         <p className="muted small">
-          {factions.map((f) => f.warlord ? `${f.name}: ${journalBlock(c, f.id)}. ` : <span key={f.id}>{f.name} has no Warlord yet: name one on the <a href={href.campaign('warlord')}>Warlord</a> tab first. </span>)}
+          {factions.map((f) => f.warlord ? `${f.name}: ${journalBlock(c, f.id)}. ` : <span key={f.id}>{f.name} has no Warlord yet: name one on the <a href={href.campaign('warlord')}>{gm ? 'Warlords' : 'Our side'}</a> tab first. </span>)}
         </p>
       )}
       <details className="muted small">

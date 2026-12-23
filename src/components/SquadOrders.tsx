@@ -185,7 +185,7 @@ export function OrderLayer({ c, orders, squad, choices, size }: { c: Campaign; o
       })}
       {orders.open && orders.mine.map((f) => {
         const p = at(positionOf(c, f));
-        return p && <circle key={f.id} className={`order-mine${orders.idle.includes(f) ? ' idle' : ''}`} cx={p.x - 19} cy={p.y + 9} r={11} />;
+        return p && <circle key={f.id} className={`order-mine${orders.idle.includes(f) ? ' idle' : ''}`} cx={p.x - 21} cy={p.y - 3} r={11} />;
       })}
     </g>
   );

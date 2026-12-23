@@ -115,7 +115,7 @@ const HexTile = memo(function HexTile({ t }: { t: Tile }) {
       {t.echo && <SvgIcon name="g:hazard-sign" x={p.x + 19} y={p.y + 9} size={11} className="hex-mark hex-echo" title={MARK_TIP} />}
       {t.rating !== undefined && <text x={p.x} y={p.y + 32} className="hex-diff" data-tip={`AI garrison: ${t.rating} Supply${t.cut ? ` (raids cut it ${Math.round(t.cut * 100)}%)` : ''}`}>{t.rating}</text>}
       {t.force && (
-        <g className="hex-force" transform={`translate(${p.x - 19}, ${p.y + 9})`} data-tip={t.force}>
+        <g className="hex-force" transform={`translate(${p.x - 21}, ${p.y - 3})`} data-tip={t.force}>
           {/* The first detachment's emblem if it has one, ringed in its faction's colour; else the plain marker. */}
           {layers ? <>
             <circle r={9} fill="#07080b" stroke={t.forceCol} strokeWidth={1.6} />
