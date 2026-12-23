@@ -99,7 +99,7 @@ export function useBank(force: Force, c?: Campaign, onBanked?: (news: BankNews) 
       // Unique feats count across the faction in a campaign; the repeatable ones once a week.
       const facts = featFacts(f, run);
       const ids = [...trainingFeats(run.cleared, lordsSlain(run), facts), ...trainingRepeats(run.cleared, lordsSlain(run), facts)];
-      feats = awardFeats(f, ids, run.crafted, localDate(), uid, featFaction(f, d.forces, !!c), offTableKey(c, localDate()));
+      feats = awardFeats(f, ids, run.crafted, localDate(), uid, featFaction(f, d.forces, c ?? false), offTableKey(c, localDate()));
       drill = [...finale, ...drillNews(f, run, before)];
       // A damage-check siege's milestones, paid once a week in each mode.
       miles = payMilestones(f, run, localDate(), uid);

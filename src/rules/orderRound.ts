@@ -76,8 +76,13 @@ export function needsStep(cur: OrderRound, c: { id: string; wentBack?: string },
  * The orders brought in step with a campaign the GM put back. They go back to that round's own number, not a new one:
  * moves are noted under it (Campaign.movedFrom, lateOrders), so what was locked in then still counts and is not made twice.
  */
-export function stepOrders(cur: OrderRound, c: { id: string; wentBack?: string }, campaignRound: number, now: number): OrderRound | null {
+export function stepOrders(cur: OrderRound, c: { id: string; wentBack?: string; cycleReset?: string }, campaignRound: number, now: number): OrderRound | null {
   if (!needsStep(cur, c, now)) return null;
+  // The GM started the round afresh (rules/cycle.ts): nothing ordered before counts, so new orders open. One number is
+  // skipped, or picks never locked in for the last ones would be taken for late orders.
+  if (c.cycleReset && c.cycleReset === c.wentBack) {
+    return { campaignId: c.id, round: cur.round + 2, campaignRound, revealed: false, at: new Date(now).toISOString(), wentBack: c.wentBack };
+  }
   const round = ordersNumber(cur, campaignRound);
   return {
     campaignId: c.id, round, campaignRound, revealed: round === cur.round && cur.revealed && !cur.ending,

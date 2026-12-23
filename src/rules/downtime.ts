@@ -1,6 +1,7 @@
 // Downtime between games: Expeditions (a short dice story into the Nexus) and the bookkeeping for solo patrols.
 import { uid } from '../model/factory';
 import type { Campaign, Force, SortieBoardEntry, Unit } from '../model/types';
+import { cycled } from './cycle';
 import { SCAR_TABLE } from './data';
 import { EXPEDITION, OFF_TABLE_XP, SOLO_PATROL, SORTIE, SORTIE_BOONS, SORTIE_QUIRKS, type ExpeditionCheck, type ExpeditionReward, type ExpeditionSite, type ExpeditionVariant } from './downtimeData';
 import { EXPEDITION_SITES } from './expeditionSites';
@@ -308,6 +309,7 @@ export const broughtHome = (e: Expedition) => carried(e, e.haul);
 /** Expeditions the force's faction recorded this round, across all its forces, plus any still under way. */
 export const factionExpeditions = (force: Force, forces: Force[], c: Campaign) =>
   forces
+    .map((f) => cycled(c, f))
     .filter((f) => f.id === force.id || (!!force.nexus && f.nexus?.factionId === force.nexus.factionId))
     .reduce((n, f) => n + (f.nexus?.expeditions?.round === currentRound(c) ? f.nexus.expeditions.n : 0) + (f.nexus?.run ? 1 : 0), 0);
 

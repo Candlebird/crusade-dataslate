@@ -306,7 +306,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
     update((s) => {
       const f = s.forces.find((x) => x.id === force.id);
       if (!f) return;
-      text = applySortie(f, r, localDate(), uid, Math.random, offTableKey(c, localDate()), featFaction(f, s.forces, !!c));
+      text = applySortie(f, r, localDate(), uid, Math.random, offTableKey(c, localDate()), featFaction(f, s.forces, c ?? false));
       logged = f;
       if (r.depth > (f.sortieBest ?? 0)) f.sortieBest = r.depth;
       f.updatedAt = nowIso();

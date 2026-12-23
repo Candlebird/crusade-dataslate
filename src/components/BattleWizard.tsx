@@ -12,6 +12,7 @@ import { gmFixing } from '../model/gmFix';
 import { uid } from '../model/factory';
 import type { BattleResult, Campaign, Force, Unit } from '../model/types';
 import { AGENDAS, MAX_AGENDAS, REWARD_TABLES, SCAR_TABLE, type RewardTableKey } from '../rules/data';
+import { cycled } from '../rules/cycle';
 import { matchBonusesEarned } from '../rules/detachments';
 import { ECHOES, emptyNexusPick, nexusEntry, nexusGeneration, recordSectorGame, takeOneOff, unitsUsed, type NexusContext, type NexusPick } from '../rules/nexus';
 import { depositNearest, depositText, rewardOrigin } from '../rules/production';
@@ -164,7 +165,7 @@ function Report({ forceId, battleId, sideId }: Props) {
     // A solo patrol earns no Nexus rewards (a win still counts as a patrol, below).
     const ctx = nexusGeneration(input.patrol ? undefined : campaign, factionId, input.sectorId ?? '', input.result, !!input.vsAi, undefined,
       { battleId: source?.battle.id, forceId: f.id, ...(crisis ? { crisis, mvp: mvpForce(source.battle) } : {}), ...(input.zone ? { zone: input.zone } : {}) });
-    if (factionId && ctx.round) ctx.matchesElsewhere = matchBonusesEarned(state.forces, factionId, ctx.round, f.id);
+    if (factionId && ctx.round) ctx.matchesElsewhere = matchBonusesEarned(state.forces.map((x) => cycled(campaign, x)), factionId, ctx.round, f.id);
     return ctx;
   }, [campaign, factionId, input.sectorId, input.result, input.vsAi, input.patrol, input.zone, state.forces, f.id, source]);
   // A comatose unit can't have fought, whatever a filled-in battle says.

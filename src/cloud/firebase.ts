@@ -248,7 +248,7 @@ export const closeAgain = (ending: string) => stepRound((cur) => hideAgain(cur, 
  * GM only: the campaign was put back to an older copy, so the orders go back with it. What players saved for a round
  * that is now undone is cleared in the same step, so it can't count when the orders get to that number again.
  */
-export async function putOrdersBack(c: { id: string; wentBack?: string }, campaignRound: number): Promise<boolean> {
+export async function putOrdersBack(c: { id: string; wentBack?: string; cycleReset?: string }, campaignRound: number): Promise<boolean> {
   const people = (await getDocs(collection(db, 'declared'))).docs.map((d) => d.id);
   return runTransaction(db, async (tx) => {
     const ref = doc(db, 'orderRound', 'current');

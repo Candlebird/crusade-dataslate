@@ -133,7 +133,7 @@ export default function WarpathModal({ force, c, onClose }: { force: Force; c?: 
       out.records = bankRecords(f, r, date);
       const renown = bankRenown(f, r);
       if (renown > 0) out.records.push(renownLine(renown, f.warpath?.meta?.laurels ?? 0));
-      const fac = featFaction(f, d.forces, !!c);
+      const fac = featFaction(f, d.forces, c ?? false);
       const ids = r.squads.map((s) => s.unitId);
       out.feats = [
         ...awardFeats(f, warpathFeats(r, f.warpath?.kills?.[r.mode] ?? 0), ids, date, uid, fac),

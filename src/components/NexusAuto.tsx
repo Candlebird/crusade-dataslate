@@ -5,6 +5,7 @@ import type { Campaign, LateOrder } from '../model/types';
 import { localDate } from '../model/date';
 import { nowIso } from '../model/factory';
 import { currentRound } from '../rules/nexus';
+import { freshForce, staleCycle } from '../rules/cycle';
 import { applyLateOrders } from '../rules/lateOrders';
 import { endingLeftOpen, inStep, needsStep } from '../rules/orderRound';
 import { countingOrders, resolveMoves, revealOrders, roundStart } from '../rules/orders';
@@ -76,6 +77,17 @@ function Auto({ c }: { c: Campaign }) {
       d.campaign.updatedAt = nowIso();
     });
   }, [unstamped]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The GM started the round afresh: this player's own forces have their round, weekly and daily marks cleared, once each.
+  const stale = cloud.status === 'synced' ? state.forces.filter((f) => f.owner === cloud.email && staleCycle(c, f)).map((f) => f.id).join() : '';
+  useEffect(() => {
+    if (!stale) return;
+    update((d) => {
+      if (!d.campaign) return;
+      for (const f of d.forces) if (f.owner === cloud.email && freshForce(d.campaign, f)) f.updatedAt = nowIso();
+    });
+    toast('The GM started this round afresh: your round, weekly and daily limits are open again.');
+  }, [stale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The week turned over: end the round, once.
   const due = synced && roundDue(c, new Date(now));

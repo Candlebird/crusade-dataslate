@@ -1,5 +1,6 @@
 import type { Campaign, Force } from '../model/types';
 import { assetsOf, roundStartDate } from '../rules/rounds';
+import { cycled } from '../rules/cycle';
 import { factionClaimedRound } from '../rules/detachments';
 import { currentRound } from '../rules/nexus';
 
@@ -12,7 +13,7 @@ export function weekTicks(c: Campaign, forces: Force[], me: string, email: strin
   const round = currentRound(c);
   // Claiming the last ended round can only have happened since it ended.
   const ended = c.rounds?.[c.rounds.length - 1]?.round;
-  if (ended !== undefined && (factionClaimedRound(forces, me) ?? 0) >= ended) out.push('Round income claimed.');
+  if (ended !== undefined && (factionClaimedRound(forces.map((f) => cycled(c, f)), me) ?? 0) >= ended) out.push('Round income claimed.');
   const assets = assetsOf(c, me);
   if (assets.spent.length && !assets.left) out.push('Your Strategic Assets are spent.');
   const start = roundStartDate(c);

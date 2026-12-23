@@ -7,6 +7,7 @@ import { href } from '../route';
 import type { Campaign, Force } from '../model/types';
 import { forceTotals, levelForXp } from '../rules/engine';
 import { SECTOR_TYPES, benefitOf, currentRound, ownedSectors } from '../rules/nexus';
+import { cycled } from '../rules/cycle';
 import { factionClaimedRound, factionForces } from '../rules/detachments';
 import { isReinforced, produce, produceCost, produceDiscount, productionSites } from '../rules/production';
 import { hireBlock, hireHero, offerEnds, openOffers } from '../rules/heroes';
@@ -47,7 +48,7 @@ export default function FactionPanel({ c, me }: { c: Campaign; me: string }) {
   );
   const mine = own.length > 0;
   const toClaim = f?.nexus ? claimableRounds(c, f.nexus, state.forces) : [];
-  const claimedThrough = factionClaimedRound(state.forces, me);
+  const claimedThrough = factionClaimedRound(state.forces.map((x) => cycled(c, x)), me);
   return (
     <Panel domId="war-faction" id="campaign.faction" title={title} className="nexus-box" style={{ '--fc': faction.color } as CSSProperties}>
       <div className="fields">
