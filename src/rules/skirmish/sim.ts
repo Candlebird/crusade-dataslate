@@ -148,6 +148,30 @@ export function nextMover(w: World, side: Side, u: number | undefined): void {
   }
 }
 
+/**
+ * The first turn goes to whoever the match says, unless none of their units can act (all of them Immobile, with nothing
+ * in reach): then the other side leads, or the game would wait for ever on a player with nothing to pick.
+ */
+export function firstMover(w: World): void {
+  const r = w.rounds;
+  if (canAct(w, r.lead)) return;
+  r.lead = other(r.lead);
+  r.mover = r.lead;
+}
+
+/** Close a turn, played or passed: the water, whose turn is next, and the new wind. */
+export function closeTurn(w: World, side: Side, u: number | undefined): void {
+  // The water first: whoever it takes can't be the one to go next.
+  if (!roundsToFlood(w)) {
+    w.water -= SKIRMISH.sudden.rise;
+    w.notes.push('The water rises.');
+    for (const b of w.bodies) drown(w, b);
+  }
+  nextMover(w, side, u);
+  w.turn++;
+  w.wind = windOf(w.seed, w.turn);
+}
+
 /** Rounds left before the water starts to rise (0: it is rising). */
 export const roundsToFlood = (w: World) => Math.max(0, SKIRMISH.sudden.round - 1 - w.rounds.n);
 
@@ -161,9 +185,12 @@ export const modelsLeft = (w: World, b: Body) => (b.out ? 0 : Math.min(unitOf(w,
 
 const radiusOf = (u: SkUnit) => (u.tough >= 6 ? SKIRMISH.body.huge : u.tough >= 3 ? SKIRMISH.body.big : SKIRMISH.body.small);
 
+/** A body stands clear of the rock when this much of its radius does. */
+const FIT = 0.9;
+
 function overlaps(g: Ground, x: number, y: number, r: number): boolean {
   if (solidAt(g, x, y)) return true;
-  for (const [c, s] of OFFSETS) if (solidAt(g, x + c * r * 0.9, y + s * r * 0.9)) return true;
+  for (const [c, s] of OFFSETS) if (solidAt(g, x + c * r * FIT, y + s * r * FIT)) return true;
   return false;
 }
 
@@ -412,6 +439,9 @@ export function volley(w: World, b: Body, gun: SkGun): { n: number; per: number 
   return n > SKIRMISH.maxShots ? { n: SKIRMISH.maxShots, per: total / SKIRMISH.maxShots } : { n, per: total / n };
 }
 
+/** Whether a move that began at (x, y) was long enough to be a charge: how far the unit really got, whatever it cost it. */
+export const isCharge = (x: number, y: number, b: Body) => root((b.x - x) * (b.x - x) + (b.y - y) * (b.y - y)) >= SKIRMISH.inch;
+
 /** How far a unit may walk or fly this turn, in pixels. */
 export const moveBudget = (u: SkUnit) => u.move * SKIRMISH.moveMul * SKIRMISH.inch;
 
@@ -456,7 +486,10 @@ export class TurnRunner {
   /** The leap's path so far (for its aim line). */
   readonly path: [number, number][] = [];
   private left: number;
-  private moved = 0;
+  /** Where it began its turn. */
+  private readonly from: [number, number];
+  /** Walking: how far it has cleared the rock ahead of it by digging. */
+  private dug: number | undefined;
   private readonly body: Body;
   private readonly unit: SkUnit;
   private readonly rand: () => number;
@@ -471,6 +504,7 @@ export class TurnRunner {
     const b = bodyOf(w, side, input.u);
     if (!b || b.out) throw new Error('That unit is not on the field.');
     this.body = b;
+    this.from = [b.x, b.y];
     this.unit = unitOf(w, b);
     this.rand = rng(dice);
     this.left = moveBudget(this.unit);
@@ -551,7 +585,6 @@ export class TurnRunner {
       b.air = false;
       if (this.flyDir[0]) b.face = this.flyDir[0] > 0 ? 1 : -1;
       this.left -= step;
-      this.moved += step;
       return;
     }
     if (b.air) return;
@@ -568,19 +601,24 @@ export class TurnRunner {
     for (let k = 0; k <= SKIRMISH.hop; k++) {
       if (!overlaps(g, nx, b.y - k, b.r)) { up = k; break; }
     }
-    // A wall: it digs its way through, slowly.
-    const dig = up < 0 ? SKIRMISH.dig : 1;
-    if (up < 0) {
+    // A wall: it digs its way through, slowly. Digging clears a little more than it needs to stand in, and that little
+    // costs as much to cross as the digging itself, or a big body would have some of its tunnel for nothing.
+    const wall = up < 0;
+    const dig = wall || (this.dug !== undefined && (this.dug - b.x) * dir > 0) ? SKIRMISH.dig : 1;
+    if (dig > 1) {
       step = Math.min(step, SKIRMISH.walk / dig, this.left / dig);
       nx = b.x + dir * step;
-      up = 0;
     }
+    if (wall) up = 0;
     // An enemy in the way: the walk ends here.
     if (foeAt(this.w, b, nx, b.y - up)) {
       this.phase = 'fire';
       return;
     }
-    if (dig > 1) this.w.dirty.push(carve(g, nx, b.y, b.r));
+    if (wall) {
+      this.w.dirty.push(carve(g, nx, b.y, b.r));
+      this.dug = nx + dir * b.r * (1 - FIT);
+    }
     b.x = nx;
     b.y -= up;
     // Down a gentle slope without leaving the ground.
@@ -588,9 +626,7 @@ export class TurnRunner {
       if (overlaps(g, b.x, b.y + 1, b.r)) break;
       b.y += 1;
     }
-    const cost = step * dig + Math.max(0, up - SKIRMISH.climb);
-    this.left -= cost;
-    this.moved += cost;
+    this.left -= step * dig + Math.max(0, up - SKIRMISH.climb);
   }
 
   /** A tick of a leap: under gravity, no wind; it ends on the ground, on an enemy, or in the water. */
@@ -609,7 +645,6 @@ export class TurnRunner {
         stop = true;
         break;
       }
-      this.moved += root((nx - b.x) * (nx - b.x) + (ny - b.y) * (ny - b.y));
       b.x = nx;
       b.y = ny;
       if (b.y - b.r * 0.5 > w.water || b.x < -30 || b.x > w.ground.w + 30) stop = true;
@@ -636,7 +671,7 @@ export class TurnRunner {
     const blades = u.guns.filter((x) => x.melee);
     if (foe && blades.length) {
       const share = modelsLeft(w, b) / u.size;
-      const charged = this.moved >= SKIRMISH.inch;
+      const charged = isCharge(...this.from, b);
       b.face = foe.x >= b.x ? 1 : -1;
       w.notes.push(`${u.name} ${charged ? 'charges' : 'strikes'} ${unitOf(w, foe).name} with ${gunNames(blades)}.`);
       blades.forEach((gun, k) => wound(w, foe, gun.attacks * share + (charged && k === 0 ? u.impact * share : 0), gun, b));
@@ -740,15 +775,7 @@ export class TurnRunner {
       b.vx = 0;
       b.vy = 0;
     }
-    // The water first: whoever it takes can't be the one to go next.
-    if (!roundsToFlood(w)) {
-      w.water -= SKIRMISH.sudden.rise;
-      w.notes.push('The water rises.');
-      for (const b of w.bodies) drown(w, b);
-    }
-    nextMover(w, this.side, this.input.u);
-    w.turn++;
-    w.wind = windOf(w.seed, w.turn);
+    closeTurn(w, this.side, this.input.u);
     this.phase = 'done';
   }
 }

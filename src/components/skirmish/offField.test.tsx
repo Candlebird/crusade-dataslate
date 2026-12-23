@@ -36,6 +36,13 @@ describe('a duel ended off the field', () => {
     expect(html).toMatch(/turn…|Your turn|Waiting for/);
   });
 
+  it('names the field and tells a screen reader whose turn it is', () => {
+    const match = { ...newMatch(army('Ann'), 1), b: army('Bo'), deploy: [[], []] };
+    const html = renderToStaticMarkup(<SkirmishPlay match={match} names={names} mine={['a', 'b']} onTurn={none} onSetup={none} onClose={() => {}} />);
+    expect(html).toMatch(/<canvas[^>]*role="img"[^>]*aria-label="The field: \w+\. Ann has 1 units? left/);
+    expect(html).toMatch(/aria-live="polite"><p>(Ann|Bo) to play\./);
+  });
+
   it('keeps an aim inside what a turn may send, however far it is turned', () => {
     for (const [a, b] of [[450, 450], [2700, -900], [-905, 2695], [7200, 0], [-3600, 0]]) expect(wrapAngle(a)).toBe(b);
     expect(angleText(450)).toBe('45.0° ▶');

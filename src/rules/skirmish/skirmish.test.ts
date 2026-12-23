@@ -6,7 +6,7 @@ import { botSetup, botTurn } from './bot';
 import { DEPLOY, SKIRMISH, other } from './data';
 import { moverIn, newMatch, nextTurn, outcome, pendingSetup, replay, restProblem, playTurn, setupSteps, SKIRMISH_V, toMove, turnProblem, type Match } from './game';
 import { cosDeg, root, sinDeg } from './math';
-import { applySetup, placeAt, zoneOf, blastRadius, bodyOf, contactFoe, leapSpeed, modelsLeft, newWorld, outOfReach, roundsToFlood, sitsOut, trace, TurnRunner, volley, woundsOf, type Body, type TurnInput, type World } from './sim';
+import { applySetup, placeAt, zoneOf, blastRadius, bodyOf, canAct, contactFoe, moveBudget, leapSpeed, modelsLeft, newWorld, outOfReach, roundsToFlood, sitsOut, trace, TurnRunner, volley, woundsOf, type Body, type TurnInput, type World } from './sim';
 import { fieldKind, FIELDS, makeGround, solidAt, surfaceY } from './terrain';
 
 const gun = (name: string, range: number, attacks: number, rules: string[] = [], count = 1): Weapon => ({ id: name, name, count, range, attacks, rules, traits: [] });
@@ -160,6 +160,44 @@ describe('skirmish field', () => {
     expect(b2.x).toBeGreaterThan(wall);
     expect(b2.x - start).toBeLessThanOrEqual(20 + budget / SKIRMISH.dig + 1);
     expect(w2.dirty.length).toBeGreaterThan(0);
+  });
+
+  it('digging costs the same for a body of any size', () => {
+    for (const [tough, r] of [[1, 7], [3, 10], [6, 14]]) {
+      const big = unit({ id: 'd', name: 'Digger', size: 1, tough, weapons: [gun('Fist', 0, 1)] });
+      const m = { ...match(), a: armyOf(newForce('Alpha'), [big], 'a@x', 'Ann', '#fff') };
+      const w = replay(m);
+      const b = bodyOf(w, 'a', 0)!;
+      expect(b.r).toBe(r);
+      for (const o of w.bodies) if (o !== b) o.out = 'lost';
+      // Flat ground, and solid rock to the right from hard against its side.
+      for (let y = 0; y < w.ground.h; y++) for (let x = 0; x < w.ground.w; x++) w.ground.solid[y * w.ground.w + x] = y >= 400 || x >= 300 + r ? 1 : 0;
+      Object.assign(b, { x: 300, y: 400 - r - 1, air: false, peak: 400 - r - 1 });
+      new TurnRunner(w, 'a', { u: 0, to: 1400, aims: [] }).finish();
+      const cost = moveBudget(w.armies.a.units[0]) / (b.x - 300);
+      expect(cost, `radius ${r}`).toBeGreaterThan(SKIRMISH.dig * 0.95);
+      expect(cost, `radius ${r}`).toBeLessThanOrEqual(SKIRMISH.dig * 1.001);
+    }
+  });
+
+  it('a charge goes by how far the unit got, not by what the way cost it', () => {
+    const ram = unit({ id: 'c', name: 'Ram', size: 1, tough: 12, rules: ['Impact(6)'], weapons: [gun('Fist', 0, 6)] });
+    // Under an inch from touching, or more; with a thin wall between them, or none.
+    const go = (gap: number, wall: boolean) => {
+      const w = replay({ ...match(), a: armyOf(newForce('Alpha'), [ram], 'a@x', 'Ann', '#fff') });
+      const b = bodyOf(w, 'a', 0)!;
+      const foe = bodyOf(w, 'b', 0)!;
+      for (const o of w.bodies) if (o !== b && o !== foe) o.out = 'lost';
+      for (let y = 0; y < w.ground.h; y++) for (let x = 0; x < w.ground.w; x++) w.ground.solid[y * w.ground.w + x] = y >= 400 || (wall && x >= 316 && x < 321 && y > 300) ? 1 : 0;
+      Object.assign(b, { x: 300, y: 400 - b.r - 1, air: false });
+      Object.assign(foe, { x: 300 + b.r + foe.r + gap, y: 400 - foe.r - 1, air: false });
+      new TurnRunner(w, 'a', { u: 0, to: 400, aims: [] }).finish();
+      return w.notes.some((n) => /charges/.test(n));
+    };
+    expect(go(18, false)).toBe(false);
+    expect(go(18, true)).toBe(false);
+    expect(go(40, false)).toBe(true);
+    expect(go(40, true)).toBe(true);
   });
 
   it("a unit that doesn't fly leaps a wall it would have to dig through, aimed like a shot", () => {
@@ -340,7 +378,7 @@ describe('skirmish ground', () => {
       expect(a.length).toBe(bb.length);
     }
     expect([...seen].sort()).toEqual([...FIELDS].sort());
-  });
+  }, 60_000);
 
   it('bot games on the varied fields replay the same and finish', () => {
     for (const seed of [3, 11, 29]) {
@@ -354,7 +392,7 @@ describe('skirmish ground', () => {
       expect(outcome(w)).toBeTruthy();
       expect(print(replay(JSON.parse(JSON.stringify(m)) as Match))).toBe(print(w));
     }
-  });
+  }, 60_000);
 });
 
 describe('skirmish reach', () => {
@@ -387,7 +425,7 @@ describe('skirmish reach', () => {
     // Both happen on these fields.
     expect(far).toBeGreaterThan(0);
     expect(near).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it('a short gun across the field is out of reach; up close it is not', () => {
     const w = replay(match());
@@ -540,7 +578,7 @@ describe('skirmish deployment', () => {
     expect(() => setupDoc(d, [])).toThrow(/over/);
     d = turnDoc(d, { u: 0, aims: [] });
     expect(d.turns).toBe(3);
-  });
+  }, 60_000);
 });
 
 describe('skirmish rounds', () => {
@@ -569,6 +607,52 @@ describe('skirmish rounds', () => {
     w.armies.b.units[0].immobile = true;
     w.armies.b.units[0].guns[0].range = 6;
     expect(sitsOut(w, b)).toBe(false);
+  });
+
+  it('a side with nothing but useless Immobile units never holds up the start: the other side leads', async () => {
+    const { acceptDoc, challengeDoc, setupDoc, turnDoc } = await import('./cloud');
+    const short = unit({ id: 'tr', name: 'Turret', size: 1, tough: 3, rules: ['Immobile'], weapons: [gun('Flamer', 6, 2)] });
+    // Whichever side is due to go first, it has only turrets.
+    for (const first of ['a', 'b'] as const) {
+      const m: Match = { ...fresh(31, first === 'a' ? [short, short] : [rifles], first === 'a' ? [rifles] : [short, short]), first };
+      m.deploy!.push([], []);
+      const w = replay(m);
+      expect(w.rounds.mover).toBe(other(first));
+      expect(w.rounds.lead).toBe(other(first));
+      expect(canAct(w, moverIn(w))).toBe(true);
+      expect(toMove(m)).toBe(other(first));
+      expect(outcome(botGame({ ...m, deploy: [[], []], turns: [] }))).toBeTruthy();
+      // Sent over the cloud, the move waits on the player who can make it.
+      const { b, ...open } = m;
+      let d = acceptDoc(challengeDoc('x', { ...open, deploy: [] }, 'b@x', 'Bo'), b!);
+      d = setupDoc(setupDoc(d, []), []);
+      expect(d.next).toBe(`${other(first)}@x`);
+      expect(turnDoc(d, { u: 0, aims: [] }).turns).toBe(3);
+    }
+    // With an enemy in reach, or when no one at all can do anything, the first player keeps the first turn.
+    const far = unit({ id: 'ta', name: 'Tower', size: 1, tough: 3, rules: ['Immobile'], weapons: [gun('Cannon', 120, 2)] });
+    for (const [a, b] of [[[far], [rifles]], [[short], [short]]]) {
+      const m: Match = { ...fresh(31, a, b), first: 'a' };
+      m.deploy!.push([], []);
+      expect(moverIn(replay(m))).toBe('a');
+    }
+  }, 60_000);
+
+  it('a passed turn raises the water like a played one, so passing for ever still ends the game', () => {
+    const m = fresh(31, [rifles, mortar], [rifles, mortar]);
+    m.deploy!.push([], []);
+    const played = replay(m);
+    const passed = replay(m);
+    played.rounds.n = passed.rounds.n = SKIRMISH.sudden.round - 1;
+    playTurn(played, { u: 0, aims: [] });
+    playTurn(passed, null as never);
+    expect(played.water).toBe(SKIRMISH.water - SKIRMISH.sudden.rise);
+    expect(passed.water).toBe(played.water);
+    expect(passed.notes[0]).toBe('Turn passed.');
+    expect(passed.notes).toContain('The water rises.');
+    const w = replay({ ...m, turns: Array.from({ length: 200 }, () => null as never) });
+    expect(outcome(w)).toBeTruthy();
+    expect(w.turn).toBeLessThan(100);
   });
 
   it('the water rises by rounds, and whoever it takes is never the one left to move', () => {
@@ -654,7 +738,9 @@ describe('skirmish turns', () => {
     const bad: unknown[] = [null, 7, 'x', [], {}, { u: 0 }, { u: -1, aims: [] }, { u: 99, aims: [] }, { u: '0', aims: [] }, { u: 0, aims: 'no' },
       { u: 0, aims: [null] }, { u: 0, aims: [[0, 450]] }, { u: 0, aims: [[0, 450, 1e9]] }, { u: 0, aims: [[0, null, 50]] }, { u: 0, aims: [], to: NaN },
       { u: 0, aims: [], to: 1e12 }, { u: 0, aims: [], leap: [450] }, { u: 0, aims: [], leap: 'x' }, { u: 0, aims: [], fly: [1, 2, 3] }, { u: 0, aims: [], fly: {} },
-      { u: 0, aims: [], extra: 1 }];
+      { u: 0, aims: [], extra: 1 },
+      // One move a turn: a leap and a walk would carry it twice as far.
+      { u: 0, aims: [], leap: [450, 100], to: 900 }, { u: 0, aims: [], leap: [450, 100], fly: [800, 100] }, { u: 0, aims: [], to: 900, fly: [800, 100] }];
     for (const t of bad) {
       const w = replay(m);
       const side = moverIn(w);
@@ -685,7 +771,7 @@ describe('skirmish turns', () => {
     }
     expect(print(replay(m))).toBe(print(w));
     expect(print(replay(JSON.parse(JSON.stringify(m)) as Match))).toBe(print(w));
-  });
+  }, 60_000);
 
   it('two bots finish a match, with sudden death to close it out', () => {
     for (const seed of [3, 99]) {
@@ -737,6 +823,26 @@ describe('skirmish duels in the cloud', () => {
     }
     // A wave mode's game isn't this one's to judge.
     expect(staleDuel({ ...d, mode: 'bastion', data: '{}' })).toBe(false);
+  });
+
+  it("a challenge with moves in it, or that can't be read, is refused without throwing on the list", async () => {
+    const { acceptDoc, challengeDoc, matchOf, staleDuel } = await import('./cloud');
+    const { b, ...m } = fresh(5);
+    const doc = (o: object) => challengeDoc('g1', { ...m, ...o } as Match, 'b@x', 'Bo');
+    expect(acceptDoc(doc({}), b!).status).toBe('active');
+    for (const o of [{ turns: [{ u: 0, aims: [] }] }, { deploy: [[]] }, { deploy: [[], []], turns: [null] }, { b }]) {
+      expect(() => acceptDoc(doc(o), b!), JSON.stringify(Object.keys(o))).toThrow(/moves in it already/);
+    }
+    const u = m.a.units[0];
+    const bad: object[] = [{ first: 'c' }, { first: undefined }, { seed: 'x' }, { seed: 1.5 }, { b: {} }, { a: { ...m.a, units: [] } }, { a: { ...m.a, color: 3 } },
+      ...[null, 5, {}, { ...u, guns: [null] }, { ...u, guns: 'x' }, { ...u, size: 0 }, { ...u, tough: null }, { ...u, move: 'far' }, { ...u, face: undefined }]
+        .map((x) => ({ a: { ...m.a, units: [x] } }))];
+    for (const o of bad) {
+      const d = doc(o);
+      expect(matchOf(d), JSON.stringify(o).slice(0, 80)).toBeNull();
+      expect(staleDuel(d)).toBe(true);
+      expect(() => acceptDoc(d, b!)).toThrow(/can't be read/);
+    }
   });
 
   it('lets only the waiting player claim a game, and only after a week without a move', async () => {

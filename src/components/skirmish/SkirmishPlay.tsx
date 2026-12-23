@@ -6,7 +6,7 @@ import { moverIn, nextTurn, outcome, pendingSetup, playTurn, replay, restProblem
 import { botSetup, botTurn } from '../../rules/skirmish/bot';
 import { fieldKind } from '../../rules/skirmish/terrain';
 import { applySetup, canAct, roundsToFlood, stepUnits, woundsOf, zoneOf, type Placement } from '../../rules/skirmish/sim';
-import { bodyOf, cloneWorld, contactFoe, modelsLeft, outOfReach, moveBudget, trace, TurnRunner, unitOf, type Body, type TurnInput, type World } from '../../rules/skirmish/sim';
+import { bodyOf, cloneWorld, contactFoe, isCharge, placeAt, modelsLeft, outOfReach, moveBudget, trace, TurnRunner, unitOf, type Body, type TurnInput, type World } from '../../rules/skirmish/sim';
 import { Icon } from '../Icon';
 import { SoundButton } from '../SoundButton';
 import { toast } from '../ui';
@@ -46,8 +46,11 @@ export interface PlayProps {
 /** Walk along the ground, leap (a drag) or fly (a tap, for a flier), or aim the guns. */
 type Mode = 'move' | 'jump' | 'aim';
 
-/** What the player has planned for the unit chosen: how it moves, and each ranged weapon's aim (unset: its default). */
-interface Plan { to?: number; fly?: [number, number]; leap?: [number, number]; aims: Record<number, GunAim> }
+/**
+ * What the player has planned for the unit chosen: how it moves, and what they chose for each ranged weapon. Its aim and
+ * whether it holds are chosen apart: what's left out keeps its default (see aimOf).
+ */
+interface Plan { to?: number; fly?: [number, number]; leap?: [number, number]; aims: Record<number, Partial<GunAim>> }
 const NO_PLAN: Plan = { aims: {} };
 /** One press of an aim button: tenths of a degree, and percent of power. Shift with the arrow keys takes the fine step. */
 const STEP = { ang: 5, fine: 1, pow: 1 };
@@ -214,11 +217,20 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
   // Weapons that can't reach any enemy from where the unit ends up start held; the player can still fire them.
   const far = new Set(preview && selUnit ? ranged.filter((i) => outOfReach(preview.w, preview.b, selUnit.guns[i])) : []);
   const aimKey = (i: number) => `${side}:${selBody?.i}:${i}`;
-  const aimOf = (i: number, p = plan): GunAim => p.aims[i] ?? { ...(lastAim.current.get(aimKey(i)) ?? { ang: side === 'a' ? 450 : 1350, pow: 60 }), hold: far.has(i) };
+  const aimOf = (i: number, p = plan): GunAim => ({ ...(lastAim.current.get(aimKey(i)) ?? { ang: side === 'a' ? 450 : 1350, pow: 60 }), hold: far.has(i), ...p.aims[i] });
+  /** Whether the player has aimed it this turn (turning it on or off is no aim). */
+  const aimed = (i: number, p = plan) => p.aims[i]?.ang !== undefined;
   const cur = aimOf(g);
-  const setCur = (o: Partial<GunAim>, tag?: string) => edit({ aims: { ...planNow.current.aims, [g]: { ...aimOf(g, planNow.current), ...o } } }, tag && `${tag}:${g}`);
-  /** Hold every ranged weapon, or (all held already) fire them all. */
-  const holdAll = (hold: boolean) => edit({ aims: Object.fromEntries(ranged.map((i) => [i, { ...aimOf(i, planNow.current), hold }])) });
+  const setCur = (o: Partial<GunAim>, tag?: string) => edit({ aims: { ...planNow.current.aims, [g]: { ...planNow.current.aims[g], ...o } } }, tag && `${tag}:${g}`);
+  /** Hold every ranged weapon, or (all held already) fire them all: those in reach, and any the player has aimed anyway. */
+  const holdAll = (hold: boolean) => edit({
+    aims: Object.fromEntries(ranged.map((i) => {
+      const { hold: _was, ...kept } = planNow.current.aims[i] ?? {};
+      return [i, hold ? { ...kept, hold } : aimed(i, planNow.current) ? { ...kept, hold } : kept];
+    })),
+  });
+  /** Weapons that Fire all would turn on. */
+  const ready = ranged.filter((i) => !far.has(i) || aimed(i));
   /** Turn the weapon or the leap by tenths of a degree, or change its power. */
   const turnBy = (ang: number, pow: number) => {
     const tag = ang ? 'turn' : 'power';
@@ -332,8 +344,9 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
         runner.current = nextTurn(ww, m.turns[applied.current]);
         if (!runner.current) {
           // One that can't be played passes, just as it does in a replay.
-          setNotes([`${whose(namesRef.current[moverIn(ww)])} turn can't be read, so it passed.`]);
+          const who = whose(namesRef.current[moverIn(ww)]);
           playTurn(ww, m.turns[applied.current++]);
+          setNotes([`${who} turn can't be read, so it passed.`, ...ww.notes.slice(1)]);
           redraw();
         }
       }
@@ -579,14 +592,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
       const hit = setupW.bodies.find((b) => b.side === step.side && !b.out && toPlace.includes(b.i) && (b.x - p.x) ** 2 + (b.y - p.y) ** 2 <= (b.r + 6) ** 2);
       if (hit && hit.i !== placingNow) { setPlacing(hit.i); setPlaceWhy(''); return; }
       if (placingNow === null) return;
-      const list: Placement[] = [...placed.filter((q) => q[0] !== placingNow), [placingNow, Math.round(p.x), Math.round(p.y)]];
-      const res = applySetup(cloneWorld(w), step, list);
-      const last = res[res.length - 1];
-      if (typeof last === 'string') { setPlaceWhy(last); return; }
-      setPlaceWhy('');
-      // Keep only what still goes (moving one unit can block another's spot).
-      setPlaced(list.filter((_, k) => typeof res[k] !== 'string'));
-      play('build');
+      putAt(p.x, p.y);
       return;
     }
     if (!d || d.moved || d.aiming || !myTurn || !selBody || !selUnit) return;
@@ -596,16 +602,48 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
     const other = pickable.filter((b) => b !== selBody && near(b)).sort((x, y) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0];
     if (other) return pickUnit(other.i);
     if (mode === 'jump' && selUnit.flying) {
-      // Fly there; no further than its move.
-      const r = moveBudget(selUnit);
-      const dx = p.x - selBody.x;
-      const dy = p.y - selBody.y;
-      const k = Math.min(1, r / Math.max(1, Math.hypot(dx, dy)));
-      const at = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
-      edit({ fly: [at(selBody.x + dx * k, 0, SKIRMISH.w), at(selBody.y + dy * k, -300, SKIRMISH.h)] });
+      flyTo(p.x, p.y);
     } else if (mode === 'move') walkTo(p.x);
     // Aiming (a weapon or a leap): the handle goes where it's tapped.
     else aimAt(local(e).x, local(e).y);
+  };
+
+  /** Put the unit being deployed here, or say why it can't go. */
+  const putAt = (x: number, y: number, quiet = false) => {
+    if (!step || placingNow === null) return;
+    const list: Placement[] = [...placed.filter((q) => q[0] !== placingNow), [placingNow, Math.round(x), Math.round(y)]];
+    const res = applySetup(cloneWorld(w), step, list);
+    const last = res[res.length - 1];
+    if (typeof last === 'string') { setPlaceWhy(last); return; }
+    setPlaceWhy('');
+    // Keep only what still goes (moving one unit can block another's spot).
+    setPlaced(list.filter((_, k) => typeof res[k] !== 'string'));
+    if (!quiet) play('build');
+  };
+  /**
+   * Deploying by the arrow keys: along the ground to the next spot it may stand on, past whatever is in the way, or up
+   * or down to the next ledge.
+   */
+  const nudge = (dx: number, dy: number, by: number) => {
+    if (!step || placingNow === null || !placeBody) return;
+    // The field with everyone else placed: a Scout's reach is measured from where it stood, not from where it is now.
+    const others = cloneWorld(w);
+    applySetup(others, step, placed.filter((q) => q[0] !== placingNow));
+    const why: string[] = [];
+    for (let d = by; d <= SKIRMISH.w; d += by) {
+      const x = Math.round(placeBody.x + dx * d);
+      const y = Math.round(placeBody.y + dy * d);
+      if (x < 0 || x > SKIRMISH.w || y < -placeBody.r || y > SKIRMISH.h) break;
+      const at = placeAt(others, step, placingNow, x, y);
+      if (typeof at === 'string') why.push(at);
+      // Up or down, only another ledge counts: the ground it's on is where it is already.
+      else if (dx || (at.y - placeBody.y) * dy > 4) {
+        follow.current = at;
+        return putAt(x, y, true);
+      }
+    }
+    // A rule (its zone, the enemy's rings) says more than a drop or a unit it would have gone past.
+    setPlaceWhy(why.find((x) => !/already|stand there/.test(x)) ?? why[0] ?? "It can't go further that way.");
   };
 
   /** Walk towards this x, as far as its move goes; a leap planned before is off. */
@@ -616,7 +654,19 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
     edit({ to: Math.round(Math.max(lo, Math.min(SKIRMISH.w, selBody.x + r, x))), leap: undefined }, tag);
   };
 
+  /** Fly towards this point, as far as its move goes. */
+  const flyTo = (x: number, y: number, tag?: string) => {
+    if (!selBody || !selUnit) return;
+    const dx = x - selBody.x;
+    const dy = y - selBody.y;
+    const k = Math.min(1, moveBudget(selUnit) / Math.max(1, Math.hypot(dx, dy)));
+    const at = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
+    edit({ fly: [at(selBody.x + dx * k, 0, SKIRMISH.w), at(selBody.y + dy * k, -300, SKIRMISH.h)] }, tag);
+  };
+
   const pickUnit = (i: number) => {
+    // The one already up keeps its plan.
+    if (i === selBody?.i) return;
     setSel(i);
     setGun(-1);
     clearPlan();
@@ -626,7 +676,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
   // Weapons shown to the player for aiming this turn. One that would fire on an aim nobody chose comes first: the main
   // button leads to it, and only then fires.
   if (mode === 'aim' && g >= 0) looked.current.add(g);
-  const unaimed = firing.find((i) => !plan.aims[i] && !lastAim.current.has(aimKey(i)) && !looked.current.has(i));
+  const unaimed = firing.find((i) => !aimed(i) && !lastAim.current.has(aimKey(i)) && !looked.current.has(i));
   const fire = async () => {
     if (!selBody || !selUnit || sending) return;
     if (unaimed !== undefined) {
@@ -684,8 +734,8 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
   // What the melee weapons would do to the enemy it ends its move touching.
   const strikeText = strikes && preview && selBody && selUnit ? (() => {
     const share = modelsLeft(w, selBody) / selUnit.size;
-    const far = Math.hypot(preview.b.x - selBody.x, preview.b.y - selBody.y) >= SKIRMISH.inch;
-    const n = blades.reduce((sum, x, k) => sum + woundsOf(selUnit, unitOf(preview.w, foe), x, x.attacks * share + (far && k === 0 ? selUnit.impact * share : 0)), 0);
+    const charge = isCharge(selBody.x, selBody.y, preview.b);
+    const n = blades.reduce((sum, x, k) => sum + woundsOf(selUnit, unitOf(preview.w, foe), x, x.attacks * share + (charge && k === 0 ? selUnit.impact * share : 0)), 0);
     return `Strikes ${unitOf(preview.w, foe).name}: about ${Math.min(n, foe.hp).toFixed(1)} of its ${foe.hp.toFixed(foe.hp % 1 ? 1 : 0)} wounds`;
   })() : undefined;
   const lostMove = moved && preview?.b.out ? 'That move ends in the water or off the field: the unit would be lost.' : undefined;
@@ -717,6 +767,8 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
     const t = e.target as HTMLElement | null;
     if (e.ctrlKey || e.metaKey || e.altKey || t?.closest('input, textarea, select, [role=dialog]')) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // Held down, these would run on through what comes next: a turn played or a weapon switched by accident.
+    if (e.repeat && ['Enter', 'm', 'h', 'a'].includes(k)) return e.preventDefault();
     const units = mySetup ? toPlace : mySide;
     const n = Number(k) - 1;
     if (k === 'f') wholeField();
@@ -724,7 +776,14 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
     else if (k === '-') zoomBy(1 / ZOOM.step);
     else if (n >= 0 && n < units.length) {
       if (mySetup) { setPlacing(units[n]); setPlaceWhy(''); } else if (!restProblem(w, side, units[n])) pickUnit(units[n]);
-    } else if (mySetup && k === 'u') unplace();
+    } else if (mySetup) {
+      const by = e.shiftKey ? 2 : 12;
+      if (k === 'u') unplace();
+      else if (k === 'Enter' && !t?.closest('button, a, summary')) void sendSetup();
+      else if (k === 'ArrowLeft' || k === 'ArrowRight') nudge(k === 'ArrowLeft' ? -1 : 1, 0, by);
+      else if (k === 'ArrowUp' || k === 'ArrowDown') nudge(0, k === 'ArrowUp' ? -1 : 1, 8);
+      else return;
+    }
     else if (myTurn && selBody && selUnit) {
       const fine = e.shiftKey;
       if (k === 'u') undo();
@@ -732,7 +791,11 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
       else if (k === 'a') nextGun(1);
       else if (k === 'h' && mode === 'aim' && g >= 0) setCur({ hold: !cur.hold });
       else if (k === 'Enter' && !t?.closest('button, a, summary')) void fire();
-      else if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      else if (k.startsWith('Arrow') && mode === 'jump' && selUnit.flying) {
+        const [x, y] = planNow.current.fly ?? [selBody.x, selBody.y];
+        const by = fine ? 2 : 12;
+        flyTo(x + (k === 'ArrowLeft' ? -by : k === 'ArrowRight' ? by : 0), y + (k === 'ArrowUp' ? -by : k === 'ArrowDown' ? by : 0), 'fly');
+      } else if (k === 'ArrowLeft' || k === 'ArrowRight') {
         const d = k === 'ArrowLeft' ? 1 : -1;
         if (mode === 'move') walkTo((planNow.current.to ?? selBody.x) - d * (fine ? 2 : 12), 'walk');
         else turnBy(d * (fine ? STEP.fine : STEP.ang), 0);
@@ -747,6 +810,21 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
     return () => window.removeEventListener('keydown', on);
   }, []);
 
+  /**
+   * A button clicked with the mouse lets go of the keys, so Enter plays the turn instead of pressing it again. One
+   * reached with Tab keeps them (its clicks come from the keyboard, and count no presses).
+   */
+  const letGo = (e: React.MouseEvent) => {
+    const at = document.activeElement;
+    if (e.detail > 0 && at instanceof HTMLElement && e.currentTarget.contains(at)) at.blur();
+  };
+  // What a screen reader is told as it changes: whose turn it is, and what can't be done. The notes are read out as they come.
+  const turnText = moving ? `${whose(names[side])} turn.` : result ?? ended
+    ?? (mySetup && step ? `${mine.length > 1 ? `${names[step.side]}: ` : ''}${step.kind === 'deploy' ? 'Deploy your units.' : 'Place Ambushers and move Scouts.'}`
+      : myTurn ? (mine.length > 1 ? `${names[side]} to play.` : 'Your turn.')
+      : step ? `Waiting for ${names[side]} to deploy.` : `Waiting for ${names[side]}.`);
+  const fieldText = `The field${match.ground === 2 ? `: ${fieldKind(match.seed)}` : ''}. ${(['a', 'b'] as Side[]).map((s) => `${names[s]} has ${w.bodies.filter((b) => b.side === s && b.out !== 'slain' && b.out !== 'drowned' && b.out !== 'lost').length} units left, ${Math.round(strength(w, s) * 100)}% strength`).join('; ')}.`;
+
   const dial = mode === 'aim' && g >= 0 ? cur : mode === 'jump' && selUnit && !selUnit.flying ? { ang: (leap ?? leapStart)[0], pow: (leap ?? leapStart)[1], hold: !leap } : undefined;
   const hint = !selUnit ? '' : lostMove ? <b className="sk-strike">{lostMove}</b>
     : strikeText && mode !== 'aim' ? <b className="sk-strike">{strikeText}.</b>
@@ -758,10 +836,17 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
     : 'It has no weapon to aim.';
 
   return (
-    <div className="warpath-screen sk-screen bg-screen">
-      <canvas ref={canvas} className="warpath-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}
+    <div className="warpath-screen sk-screen bg-screen"
+      // A press anywhere else takes back the first tap on Resign (with the mouse it has no focus to lose).
+      onPointerDownCapture={(e) => { if (confirmResign && !(e.target as Element).closest('.danger')) setConfirmResign(false); }}>
+      <div className="bg-said" aria-live="polite">
+        <p>{turnText}</p>
+        <p>{moving ? '' : notes.map((n) => (n.endsWith('.') ? n : `${n}:`)).join(' ')}</p>
+        <p>{placeWhy || lostMove}</p>
+      </div>
+      <canvas ref={canvas} className="warpath-canvas" role="img" aria-label={fieldText} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}
         onPointerCancel={(e) => { drag.current = null; touches.current.delete(e.pointerId); if (!touches.current.size) pinch.current = null; }} />
-      <div className="sk-top bg-top" ref={topBar}>
+      <div className="sk-top bg-top" ref={topBar} onClick={letGo}>
         <button className="ghost sk-icon tap" onClick={onClose} aria-label="Back"><Icon name="l:arrow-left" /></button>
         <div className="bg-sides">
           {(['a', 'b'] as Side[]).map((s) => (
@@ -800,7 +885,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
         )}
       </div>
 
-      <div className="sk-bottom bg-dock" ref={bottomBar}>
+      <div className="sk-bottom bg-dock" ref={bottomBar} onClick={letGo}>
         {moving && (
           <div className="bg-go">
             <span className="grow">{whose(names[side])} turn…</span>
@@ -836,6 +921,13 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
             {claim}
             {resign}
             {ended && <button className="primary" onClick={onClose}>Done</button>}
+          </div>
+        )}
+        {myTurn && !selBody && (
+          // Shouldn't happen (a side with nothing to play is passed over), but no one may be left without a way out.
+          <div className="bg-go">
+            <span className="grow">None of your units can act.</span>
+            {resign}
           </div>
         )}
         {myTurn && selBody && selUnit && (
@@ -876,7 +968,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
               <div className="bg-info">{hint}</div>
               <div className="bg-go">
                 <button className="ghost" disabled={!past.current.length} onClick={undo} aria-label="Undo"><Icon name="l:rotate-ccw" /> Undo</button>
-                {ranged.length > 1 && <button className="ghost" onClick={() => holdAll(firing.length > 0)}>{firing.length > 0 ? 'Hold all' : 'Fire all'}</button>}
+                {ranged.length > 1 && <button className="ghost" disabled={!firing.length && !ready.length} onClick={() => holdAll(firing.length > 0)}>{firing.length > 0 ? 'Hold all' : 'Fire all'}</button>}
                 <button className="primary grow" disabled={sending} onClick={fire}>{goLabel}</button>
               </div>
             </div>
