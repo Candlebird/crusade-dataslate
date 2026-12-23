@@ -37,6 +37,8 @@ import { ResultPage } from './ResultPage';
 import { GameRules } from './GameRules';
 import { clearSortie, loadSortie, saveSortie, sortieId, sortieTaken, storedSortieId, type SavedRun } from '../rules/sortieSave';
 import { onceSaved } from '../model/saveHealth';
+import { playBlows, useEnding } from '../sound/games';
+import { play } from '../sound/sound';
 
 const NODE_ICON: Record<SortieNodeKind, IconName> = {
   fight: 'g:crossed-swords', elite: 'g:crowned-skull', camp: 'g:camping-tent', shrine: 'g:sparkles', cache: 'g:locked-chest', shop: 'g:scales', boss: 'g:warlord-helmet',
@@ -105,6 +107,7 @@ function Blows({ fx, field }: { fx?: SortieFx[]; field: React.RefObject<HTMLDivE
     const fresh = (fx ?? []).filter((f) => f.n > seen.current);
     if (!fresh.length) return;
     seen.current = fresh[fresh.length - 1].n;
+    playBlows(fresh, BLOW_GAP);
     const add: Blow[] = [];
     // Numbers landing on the same squad stack up rather than overlap.
     const onto = new Map<string, number>();
@@ -456,6 +459,8 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
     const box = page.current?.closest('.game-scroll');
     if (box) box.scrollTop = 0;
   }, [screen]);
+  const over = run?.over;
+  useEnding(!run ? undefined : !over ? 'playing' : over === 'won' ? 'win' : over === 'fell' || over === 'broke' ? 'loss' : 'draw');
 
   if (!book) {
     return (
@@ -778,7 +783,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
         {buildOpen && <SortieBuild run={run} onClose={() => setBuildOpen(false)} />}
         <div className="sortie-main">
           {due !== undefined && (run.screen === 'map' || run.screen === 'reward') && (
-            <SpecPicker run={run} i={due} onPick={(id) => doit(() => pickSpec(run, due, id))} />
+            <SpecPicker run={run} i={due} onPick={(id) => doit(() => { pickSpec(run, due, id); play('pick'); })} />
           )}
           {run.screen === 'map' && (
             <>
@@ -809,7 +814,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
               <p className="muted small">Take a boon for the rest of the run{run.offer.patch ? ', or patch the party up instead' : ''}.</p>
               <div className="sortie-boons">
                 {run.offer.boons.map((d, i) => (
-                  <button key={d.id} className={`sortie-boon ${d.tier.toLowerCase()}${isSpecial(d.id) ? ' special' : ''}`} onClick={() => doit(() => pickBoon(run, i))}>
+                  <button key={d.id} className={`sortie-boon ${d.tier.toLowerCase()}${isSpecial(d.id) ? ' special' : ''}`} onClick={() => doit(() => { pickBoon(run, i); play('pick'); })}>
                     <BoonHead run={run} d={d} />
                     <span className="small">{boonDrawText(run, d)}</span>
                     <PairBox run={run} id={d.id} />

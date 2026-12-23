@@ -3,6 +3,7 @@ import { buyLuck, buyMend, luckCap, luckCost, luckProblem, mendCost, mendProblem
 import { Icon } from '../Icon';
 import { act } from './act';
 import { creditsWhy } from './creditsWhy';
+import { play } from '../../sound/sound';
 
 export interface ShopPanelProps {
   run: TrainingRun;
@@ -34,7 +35,7 @@ export function ShopPanel({ run, onChange }: ShopPanelProps) {
           {nextOdds && <span className="training-shop-sub muted">Next level: {oddsText(nextOdds)}</span>}
           <Why why={build ? luckWhy : null} />
         </span>
-        <BuyButton cost={luck} why={luckWhy} label="Luck" onBuy={() => act(() => buyLuck(run), onChange)} />
+        <BuyButton cost={luck} why={luckWhy} label="Luck" onBuy={() => { if (act(() => buyLuck(run), onChange)) play('coin'); }} />
       </div>
       <div className="training-shop-row">
         <Icon name="g:castle" />
@@ -42,7 +43,7 @@ export function ShopPanel({ run, onChange }: ShopPanelProps) {
           Mend base <span className="muted">· +{TRAINING.mend.hp} HP ({run.baseHp}/{TRAINING.baseHp})</span>
           <Why why={build ? mendWhy : null} />
         </span>
-        <BuyButton cost={mend} why={mendWhy} label="Mend" onBuy={() => act(() => buyMend(run), onChange)} />
+        <BuyButton cost={mend} why={mendWhy} label="Mend" onBuy={() => { if (act(() => buyMend(run), onChange)) play('coin'); }} />
       </div>
       <div className="muted">Level up a unit, or upgrade a built defence once, from its card: tap it on the map.</div>
     </div>

@@ -13,6 +13,8 @@ import { toast } from '../ui';
 import { RulesButton } from '../GameRules';
 import { BarrageIntro } from './BarrageIntro';
 import { drawField, GroundPainter, type Cam } from './draw';
+import { endingFor, fieldEar, useEnding } from '../../sound/games';
+import { play } from '../../sound/sound';
 
 // A Skirmish match on screen. Every turn, the player's own and the other side's, arrives as a new turn on `match` and is
 // played out tick by tick on this device's copy of the field. On this device's turn: pick a unit; walk (tap), leap
@@ -103,6 +105,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
   const w = world.current;
   const over = outcome(w);
   const moving = runner.current !== null || applied.current < match.turns.length;
+  useEnding(moving ? 'playing' : endingFor(over ?? endedAs, mine));
   // Deployment first (newer matches), then turns.
   const step = pendingSetup(match);
   const side = step ? step.side : moverIn(w, match);
@@ -240,6 +243,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
   useEffect(() => {
     let raf = 0;
     let frame = 0;
+    const listen = fieldEar(world.current.fx);
     const loop = () => {
       raf = requestAnimationFrame(loop);
       frame++;
@@ -267,6 +271,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
         // Whole ticks, carrying the fraction over to the next frame.
         ticks.current += speed.current;
         for (; ticks.current >= 1 && !r.done; ticks.current--) r.step();
+        listen(ww.fx, r.shots);
         const live = r.shots.find((s) => !s.done && s.wait <= 0);
         const actor = bodyOf(ww, r.side, r.input.u);
         follow.current = live ? { x: live.x, y: live.y } : actor && !actor.out ? { x: actor.x, y: actor.y } : null;
@@ -425,6 +430,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
         oy = h.y - p.y;
       } else if (Math.hypot(p.x - h.x0, p.y - h.y0) <= GRAB * 0.75) aiming = true;
     }
+    if (aiming) play('click');
     drag.current = { x: p.x, y: p.y, cx: cam.current.x, cy: cam.current.y, moved: false, aiming, ox, oy };
     follow.current = null;
   };
@@ -470,6 +476,7 @@ export function SkirmishPlay({ match, mine, bot, names, onTurn, onSetup, onResig
       setPlaceWhy('');
       // Keep only what still goes (moving one unit can block another's spot).
       setPlaced(list.filter((_, k) => typeof res[k] !== 'string'));
+      play('build');
       return;
     }
     if (!d || d.moved || d.aiming || !myTurn || !selBody || !selUnit) return;

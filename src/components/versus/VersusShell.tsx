@@ -7,6 +7,8 @@ import { toast } from '../ui';
 import { DuelResult } from '../skirmish/DuelResult';
 import { MODE_NAMES } from '../../rules/versus/modes';
 import { fitCanvas } from './drawFight';
+import { endingFor, fightEar, useEnding } from '../../sound/games';
+import { play } from '../../sound/sound';
 
 // The screen both wave modes play on: the field fills it, a bar along the top, the controls along the bottom. Between
 // rounds the player whose orders the match waits on plans (the mode's own controls); once both players' orders are in,
@@ -56,6 +58,8 @@ export interface ShellProps<O, S> {
   plan: () => O;
   /** A line on how the last round went. */
   summary?: (s: S) => string | undefined;
+  /** A round has just finished playing, leaving the field like this. */
+  onRoundEnd?: (s: S) => void;
 }
 
 export function VersusShell<O, S>(p: ShellProps<O, S>) {
@@ -123,12 +127,13 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   }, []);
 
   // The loop: step the round playing (if one is), and draw.
-  const latest = useRef({ settled, live, speed, draw: p.draw });
-  latest.current = { settled, live, speed, draw: p.draw };
+  const latest = useRef({ settled, live, speed, draw: p.draw, onRoundEnd: p.onRoundEnd });
+  latest.current = { settled, live, speed, draw: p.draw, onRoundEnd: p.onRoundEnd };
   useEffect(() => {
     let raf = 0;
     let frame = 0;
     let carry = 0;
+    const listen = fightEar();
     let last = performance.now();
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
@@ -147,9 +152,11 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
         while (n-- > 0) {
           if (!L.live.run.step()) {
             setLive(null);
+            L.onRoundEnd?.(L.settled);
             break;
           }
         }
+        listen(Object.values(L.live.run.fights));
       }
       fit.ctx.clearRect(0, 0, fit.w, fit.h);
       fit.ctx.save();
@@ -167,6 +174,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
     setSending(true);
     try {
       await p.onOrder(p.plan());
+      play('march');
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), 'error');
     } finally {
@@ -222,6 +230,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const result = over ? (over === 'draw' ? 'A draw.' : `${names[over]}${mine.length === 1 && mine[0] === over ? ' (you)' : ''} won.`) : null;
   // A game ended on the field or off it gets the same result card.
   const end = over ?? p.endedAs;
+  useEnding(live ? 'playing' : endingFor(end, mine));
   const shown = live ? live.s : settled;
   const summary = !live && p.summary?.(settled);
 

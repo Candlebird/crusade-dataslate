@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { gameSeconds, step, type Phase, type TrainingRun } from '../../rules/training';
 import { setAlpha, snapshot } from './smooth';
+import { trainingEar } from '../../sound/games';
 
 // The game loop: fixed steps of STEP sim seconds (real time by the speed and TRAINING.timeScale, clock.ts) while a
 // wave runs, shots fading the rest of the time. Each step is snapshotted so the map can draw enemies between the
@@ -30,6 +31,7 @@ export function useRunLoop(run: TrainingRun | null, opts: LoopOpts): void {
     let acc = 0;
     let ui = 0;
     let phase = run.phase;
+    const listen = trainingEar(run);
     const frame = (now: number) => {
       const o = live.current;
       const dt = Math.min(0.25, (now - last) / 1000);
@@ -48,6 +50,7 @@ export function useRunLoop(run: TrainingRun | null, opts: LoopOpts): void {
         setAlpha(run, 1);
         step(run, gameSeconds(dt, 1)); // let the last shots fade
       }
+      listen();
       ui += dt;
       if (run.phase !== phase) {
         const was = phase;

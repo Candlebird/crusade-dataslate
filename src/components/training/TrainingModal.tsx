@@ -35,6 +35,7 @@ import { useCloud } from '../../cloud/CloudSync';
 import { myBlueprints, newerSave } from '../../rules/training';
 import { useBlueprintHidden, useBlueprintPick } from './blueprintPick';
 import { useCloudRun } from './useCloudRun';
+import { play } from '../../sound/sound';
 
 /**
  * The Training sim: draft Shards into a maze, craft units from them and hold the base against endless waves. The run
@@ -279,6 +280,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     if (craftNow) {
       if (p && craftNow.uses.includes(p.id)) {
         if (finishCraft(run, force.units, craftNow, p.id, refresh)) {
+          play('merge');
           setCrafting(null);
           setSel(p.id);
         }
@@ -290,7 +292,10 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
       return;
     }
     if (placing && pick !== null) {
-      if (act(() => placeDraft(run, pick, place.x, place.y), refresh)) setPick(run.draft.hand.length ? Math.min(pick, run.draft.hand.length - 1) : null);
+      if (act(() => placeDraft(run, pick, place.x, place.y), refresh)) {
+        play('build');
+        setPick(run.draft.hand.length ? Math.min(pick, run.draft.hand.length - 1) : null);
+      }
       return;
     }
     setSel(null);
@@ -313,7 +318,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     refresh();
   };
   const take = (i: number) => {
-    act(() => pickCard(run, i), refresh);
+    if (act(() => pickCard(run, i), refresh)) play('pick');
     setPeek(false);
   };
   const again = () => begin(freshRun(force, c, !!run.siege, run.mode));

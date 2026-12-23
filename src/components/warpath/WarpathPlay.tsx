@@ -6,6 +6,8 @@ import { Icon } from '../Icon';
 import { RoleBadge, roleTint } from './RoleBadge';
 import { DoctrineSlots, WarpathBuild } from './WarpathBuild';
 import { checkSprites, drawWarpath, resetSprites, type Palette, type View } from './draw';
+import { warpathEar } from '../../sound/games';
+import { play } from '../../sound/sound';
 
 // The run on screen: a full-screen canvas, the HUD, the level-up cards and the pause menu. The sim steps at a fixed 60 a
 // second from a requestAnimationFrame loop; the canvas redraws every frame and the HUD ten times a second.
@@ -142,6 +144,7 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
     let acc = 0;
     let hudAt = 0;
     let saveAt = run.t + WARPATH.cloudEvery;
+    const listen = warpathEar(run);
     const cam = { x: run.hx, y: run.hy };
     const input = (): Input => {
       if (autoRef.current) return botInput(run);
@@ -172,6 +175,7 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
           n++;
         }
         if (n >= MAX_STEPS) acc = 0;
+        listen();
         const ph = run.phase as WarpathRun['phase'];
         if (ph === 'card') {
           setPhase('card');
@@ -260,6 +264,7 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
 
   const act = (f: () => void) => () => {
     f();
+    play('pick');
     bump((n) => n + 1);
     setPhase(run.phase);
   };

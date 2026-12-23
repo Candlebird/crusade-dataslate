@@ -16,6 +16,7 @@ import { GameRules } from './GameRules';
 import { ResultPage, type Reward } from './ResultPage';
 import SendOutModal, { type Job } from './SendOutModal';
 import { Modal, toast } from './ui';
+import { play } from '../sound/sound';
 
 /**
  * Sending units out. With no Expedition under way it is the one job window (SendOutModal); with one, it is that run: a
@@ -61,7 +62,7 @@ export default function ExpeditionModal({ force, c, job = 'expedition', onClose 
 
   // Recording takes the saved run off the force in the same change, so it pays once.
   const record = () => {
-    let out: ReturnType<typeof bringHome> = null;
+    let out = null as ReturnType<typeof bringHome>;
     update((st) => {
       const f = st.forces.find((x) => x.id === force.id);
       if (!f || !st.campaign) return;
@@ -71,6 +72,7 @@ export default function ExpeditionModal({ force, c, job = 'expedition', onClose 
     // 'paid': the window says so by itself, as the run is gone and known as paid.
     if (!out || out === 'paid') return;
     setHome(out);
+    play(out.run.finished ? 'win' : 'goodend');
     toast('Expedition recorded.');
   };
 

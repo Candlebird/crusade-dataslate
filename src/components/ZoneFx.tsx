@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FX_COLOR } from '../rules/training/harm';
 import type { ZBattle } from '../rules/zone/state';
+import { playZone } from '../sound/games';
 
 // The zone board's fx, as in Training: a shot's line with a spark where it lands, a melee blow's slash with sparks,
 // the wounds floating over the target, and a burst where a unit is destroyed. Moved units glide to their new square.
@@ -78,6 +79,7 @@ export function ZoneFx({ z, field, mine }: { z: ZBattle; field: React.RefObject<
       if (p) add.push({ n: ++count.current, kind: 'burst', a: p, b: p, r: p.r, miss: false, mine: mine(u.side), delay: lag + add.length * FX_GAP, stack: 0 });
     }
     if (!add.length) return;
+    playZone(add);
     setShown((xs) => [...xs, ...add]);
     const done = new Set(add.map((f) => f.n));
     timers.current.push(window.setTimeout(() => setShown((xs) => xs.filter((f) => !done.has(f.n))), FX_MS + add[add.length - 1].delay + 50));

@@ -13,6 +13,7 @@ import { drawAgent, drawGround, drawShots, fieldRect, fitView, type View } from 
 import { VersusShell, type Frame } from './VersusShell';
 import { RulesButton } from '../GameRules';
 import { ModeIntro } from './ModeIntro';
+import { play } from '../../sound/sound';
 
 // Bastion on screen: both lanes side by side (yours on the left), creeps coming down from the top. Between waves:
 // pick one of your list's units and tap a cell of your grid to put it there; tap a defender to upgrade or sell it;
@@ -136,11 +137,13 @@ export function BastionPlay(props: Props) {
     else {
       setPlan(next);
       setCell(null);
+      play('build');
     }
   };
 
   return (
     <VersusShell<BOrder, BState>
+      onRoundEnd={(s) => { if (s.last && s.last.leaked.a + s.last.leaked.b > 0) play('leak'); }}
       rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} endedAs={props.endedAs} onClose={props.onClose}
       top={(s) => (
         <>
@@ -177,7 +180,10 @@ function BastionPlanner({ s, match, side, plan, setPlan, pick, setPick, cell, se
   const tryPlan = (next: BOrder) => {
     const r = planned(s, match, side, next);
     if (typeof r === 'string') toast(r, 'error');
-    else setPlan(next);
+    else {
+      setPlan(next);
+      play('coin');
+    }
   };
   const def = cell && after.defs.find((d) => d.c === cell[0] && d.r === cell[1]);
   const was = def && me.defs.find((d) => d.c === def.c && d.r === def.r);

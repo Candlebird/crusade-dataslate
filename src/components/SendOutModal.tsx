@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../model/store';
 import { nowIso, uid } from '../model/factory';
 import { localDate } from '../model/date';
@@ -19,6 +19,7 @@ import { CarryNote } from './CarryNote';
 import { StartBar } from './GameFrame';
 import { GameRules } from './GameRules';
 import { Modal, toast } from './ui';
+import { play, warm } from '../sound/sound';
 
 type TaskKind = Exclude<UnitTaskKind, 'sortie'>;
 export type Job = 'expedition' | TaskKind;
@@ -40,6 +41,7 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
   const { state, update, updateForce } = useStore();
   const factionId = force.nexus?.factionId ?? '';
   const [job, setJob] = useState<Job>(first);
+  useEffect(() => { warm(); }, []);
   const [picks, setPicks] = useState<string[]>([]);
   const [sectorId, setSectorId] = useState('');
   const [projectId, setProjectId] = useState(PROJECTS[0].id);
@@ -113,6 +115,7 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
       const squad = picked.map((u) => u.id);
       const run = startExpedition(site.id, squad, Math.random, expeditionNames(force, c, squad));
       updateForce(force.id, (d) => setOut(d, c, run));
+      play('march');
       return;
     }
     // The "Busy all round" warning is on screen next to the button, so there's no second confirm.

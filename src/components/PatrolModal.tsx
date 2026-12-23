@@ -19,6 +19,7 @@ import { GameRules } from './GameRules';
 import { ResultPage } from './ResultPage';
 import { Empty, confirmAction } from './ui';
 import { localDate } from '../model/date';
+import { play } from '../sound/sound';
 
 /**
  * Send up to 500 pts of one force out on a Solo patrol. It meets a 400–700 pts enemy, and the player fights it or turns
@@ -52,6 +53,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
     const enemy = rollPatrolEnemy();
     const met = { points: enemy, mission: mission ?? rollAdvancedMission(), echoes: book ? randomEchoes(book, enemy) : undefined, unitIds: picked, date: localDate() };
     updateForce(force.id, (d) => startPatrol(d, linked ? c : undefined, met));
+    play('march');
   };
 
   const fight = () => {
@@ -71,6 +73,7 @@ export default function PatrolModal({ force, mission, onClose }: { force: Force;
     if (!met) return;
     updateForce(force.id, (d) => void turnBackPatrol(d, localDate(), uid));
     setBack({ names, from: met });
+    play('goodend');
   };
 
   const theirs = (s: PatrolSighting) => s.echoes && (

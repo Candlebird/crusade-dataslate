@@ -6,6 +6,7 @@ import {
 import { Icon } from '../Icon';
 import { act } from './act';
 import { creditsWhy } from './creditsWhy';
+import { play } from '../../sound/sound';
 
 /** A Scout move (to an open spot), an Ambush swap or a tower swap (with another piece), picked on the map. */
 export type MoveRule = 'scout' | 'ambush' | 'swap';
@@ -39,7 +40,7 @@ export function PieceActions({ run, piece, onChange, onMove }: PieceActionsProps
     const why = creditsWhy(defaultUpgradeProblem(run, piece.id), defaultUpgradeCost(piece), run.credits);
     return (
       <div className="training-info-actions">
-        <button disabled={!!why} data-tip={why ?? UPGRADE_TEXT} onClick={() => act(() => upgradeDefault(run, piece.id), onChange)}>
+        <button disabled={!!why} data-tip={why ?? UPGRADE_TEXT} onClick={() => { if (act(() => upgradeDefault(run, piece.id), onChange)) play('merge'); }}>
           <Icon name="g:upgrade" /> Upgrade · <Icon name="g:two-coins" /> {defaultUpgradeCost(piece)}
         </button>
         <SwapButton run={run} piece={piece} onMove={onMove} />
@@ -56,7 +57,7 @@ export function PieceActions({ run, piece, onChange, onMove }: PieceActionsProps
   return (
     <div className="training-info-actions">
       {capped ? <span className="muted">Max level ({piece.cap})</span> : (
-        <button className={why ? '' : 'primary'} disabled={!!why} data-tip={why ?? LEVEL_TEXT} onClick={() => act(() => buyLevel(run, piece.id), onChange)}>
+        <button className={why ? '' : 'primary'} disabled={!!why} data-tip={why ?? LEVEL_TEXT} onClick={() => { if (act(() => buyLevel(run, piece.id), onChange)) play('level'); }}>
           <Icon name="g:upgrade" /> Level up · <Icon name="g:two-coins" /> {levelCost(piece)}
         </button>
       )}

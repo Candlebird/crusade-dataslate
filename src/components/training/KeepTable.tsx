@@ -5,6 +5,7 @@ import {
 import { act } from './act';
 import { defaultProgress, recipeProgress } from './recipeView';
 import { ShardBadge } from './ShardBadge';
+import { play } from '../../sound/sound';
 
 // The keep step as a table: a row for each Shard placed this draft (numbered as on the map), and a column each for
 // keeping it as it is, combining alike ones into it, or keeping it a grade down. An option it doesn't have is greyed.
@@ -47,7 +48,7 @@ export function KeepTable({ run, sel, onFocus, onChange }: KeepTableProps) {
   const num = (id: number) => run.draft.placed.indexOf(id) + 1;
   const take = (o: KeepOption) => {
     onFocus?.(null);
-    act(() => keep(run, o), onChange);
+    if (act(() => keep(run, o), onChange)) play('merge');
   };
   return (
     <>

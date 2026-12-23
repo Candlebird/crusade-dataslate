@@ -20,6 +20,7 @@ import { ZoneFx } from './ZoneFx';
 import { useStore } from '../model/store';
 import { echoPortrait } from '../model/emblem';
 import type { Unit } from '../model/types';
+import { endingFor, useCaptures, useEnding } from '../sound/games';
 
 // The zone battle on screen: the board in 6" squares (zones of 2×2 drawn bold), each side's units on it, and the
 // orders for whoever is up. The AI's moves play one at a time with a short pause; every step is saved as it goes.
@@ -86,6 +87,8 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   // Whose battle it is doesn't change when the AI takes over: colors, names and the result stay the player's.
   const ours = (s: SideIx) => playerSide(z, s);
   const anyOurs = ours(0) || ours(1);
+  useCaptures(z.control);
+  useEnding(z.phase === 'ended' ? endingFor(z.result?.winner ?? 'draw', ([0, 1] as SideIx[]).filter(ours)) : 'playing');
   const sideName = (s: SideIx) => z.members.filter((m) => m.side === s).map((m) => m.name).join(' & ') || `Side ${s + 1}`;
   const tone = (s: SideIx) => (anyOurs ? (ours(s) ? 'mine' : 'foe') : s === 0 ? 'mine' : 'foe');
 

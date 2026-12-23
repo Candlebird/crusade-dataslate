@@ -12,6 +12,7 @@ import { drawAgent, drawGround, drawShots, fieldRect, fitView, type View } from 
 import { VersusShell, type Frame } from './VersusShell';
 import { RulesButton } from '../GameRules';
 import { ModeIntro } from './ModeIntro';
+import { play } from '../../sound/sound';
 
 // Muster on screen: the field with your castle on the left (or, on a tall phone, at the bottom). Between rounds: pick
 // what to build (a treasury, or a post for one of your list's units) and tap a plot of your yard; tap a building to
@@ -149,6 +150,7 @@ export function MusterPlay(props: Props) {
     else {
       setPlan(next);
       setPlot(null);
+      play('build');
     }
   };
 
@@ -192,7 +194,10 @@ function MusterPlanner({ s, match, side, plan, setPlan, pick, setPick, plot, set
   const tryPlan = (next: MOrder) => {
     const r = plannedGold(s, match, side, next);
     if (typeof r === 'string') toast(r, 'error');
-    else setPlan(next);
+    else {
+      setPlan(next);
+      play('coin');
+    }
   };
   const at = (c: number, r: number) => s.buildings.find((b) => b.side === side && b.c === c && b.r === r);
   const b = plot && at(plot[0], plot[1]);
