@@ -230,7 +230,8 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   const result = over ? (over === 'draw' ? 'A draw.' : `${names[over]}${mine.length === 1 && mine[0] === over ? ' (you)' : ''} won.`) : null;
   // A game ended on the field or off it gets the same result card.
   const end = over ?? p.endedAs;
-  useEnding(live ? 'playing' : endingFor(end, mine));
+  // The last round's orders are in before it has played out: still playing, or the ending sounds early and again after.
+  useEnding(live || (full > seen.current && !broken) ? 'playing' : endingFor(end, mine));
   const shown = live ? live.s : settled;
   const summary = !live && p.summary?.(settled);
 

@@ -89,6 +89,12 @@ it('Barrage: a shell is heard leaving once its wait is over, then landing', () =
   expect(heard()).toEqual(['bigboom']);
 });
 
+it('Barrage: a gun without Blast (a blast of 1) sounds as a gun, not a launcher', () => {
+  const listen = fieldEar([]);
+  listen([], [{ done: true, wait: 0, gun: { melee: false, blast: 1 } }]);
+  expect(heard()).toEqual(['cannon']);
+});
+
 it('Castle War: shots, deaths and hits on the castle', () => {
   const castle = { struct: true, tag: -1, hp: 50 };
   const f = { shots: [], dead: [], agents: [castle] } as unknown as Fight;

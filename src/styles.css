@@ -2048,7 +2048,7 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .game-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-tools { display: flex; align-items: center; gap: 0.5rem; }
 .sound-btn { display: inline-flex; flex: none; }
-.sound-pop { position: fixed; z-index: 60; padding: 0.6rem 0.75rem; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+.sound-pop { position: fixed; max-width: calc(100% - 16px); z-index: 60; padding: 0.6rem 0.75rem; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
 .sound-set { display: flex; align-items: center; gap: 0.6rem; }
 .sound-set input { width: 8rem; flex: 0 1 12rem; min-width: 5rem; }
 .sound-num { min-width: 2.75rem; text-align: right; font-variant-numeric: tabular-nums; }

@@ -117,7 +117,7 @@ export function fieldEar(old: readonly FieldFx[]) {
   return (fx: readonly FieldFx[], shots: readonly FlyingShot[]) => {
     for (const s of unheard(shots.filter((x) => x.wait <= 0), heard)) {
       if (s.gun.melee) continue;
-      cue(s.gun.blast > 0 ? ['launch'] : ['cannon']);
+      cue(s.gun.blast > 1 ? ['launch'] : ['cannon']);
       if (!s.done) cue(['whistle'], 150);
     }
     for (const f of unheard(fx, heard)) cue(fieldCue(f));

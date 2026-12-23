@@ -44,11 +44,13 @@ export function SoundButton({ className = 'ghost' }: { className?: string }) {
   const toggle = () => {
     if (open || !box.current) return setAt(null);
     const r = box.current.getBoundingClientRect();
-    setAt({ top: r.bottom + 6, right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - 290)) });
+    // Measured without the scrollbar, as `right` is; a narrow screen keeps the whole panel in view.
+    const wide = document.documentElement.clientWidth;
+    setAt({ top: r.bottom + 6, right: Math.max(8, Math.min(wide - r.right, wide - 332)) });
   };
   return (
     <span className="sound-btn" ref={box}>
-      <button type="button" className={className} onClick={toggle} aria-label="Sound" aria-expanded={open} data-tip="Sound">
+      <button type="button" className={className} onClick={toggle} aria-label="Sound" aria-expanded={open} data-tip={open ? undefined : 'Sound'}>
         <Icon name={muted || volume === 0 ? 'l:volume-x' : 'l:volume-2'} />
       </button>
       {at && <div className="sound-pop" style={at}><SoundControls /></div>}
