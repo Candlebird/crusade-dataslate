@@ -8,7 +8,7 @@ import {
 import { levelCap } from '../../rules/versus/growth';
 import { closesIn } from '../../rules/versus/muster';
 import { addAgent, newFight, type Agent } from '../../rules/versus/fight';
-import { toOrder } from '../../rules/versus/game';
+import { refusal, toOrder } from '../../rules/versus/game';
 import { play } from '../../sound/sound';
 import { EmblemBadge } from '../Emblem';
 import { RulesButton } from '../GameRules';
@@ -151,10 +151,12 @@ function TugStrip({ s, me, names, colors, up }: { s: BState; me: Side; names: Re
 }
 
 /** Every unit's price is fought out before the screen opens, one unit at a time, so a phone shows that it is busy instead
- *  of standing still. Once known they are kept, so this is seen once for a list. A game that is over needs none. */
+ *  of standing still. Once known they are kept, so this is seen once for a list. A match that is refused needs none, nor
+ *  one that ended before anything was built. */
 export function BastionPlay(props: Props) {
   const units = [...props.match.a.units, ...(props.match.b?.units ?? [])];
-  const next = props.ended ? undefined : units.find((u) => !isPriced(u));
+  const none = !!refusal(props.match) || (!!props.ended && props.match.orders.length < 2);
+  const next = none ? undefined : units.find((u) => !isPriced(u));
   const [, again] = useState(0);
   useEffect(() => {
     if (!next) return;
@@ -367,7 +369,7 @@ function Lanes(props: Props) {
       onHover={(at, _s, box) => { hover.current = at && cellUnder(at[0], at[1], box); }}
       summary={summary}
       planner={(s, side, send, sending) => (
-        <Planner s={s} match={match} side={side} foe={mine.length === 1 ? 'them' : props.names[other(side)]} foeColor={colors[other(side)]} plan={plan} setPlan={setPlan}
+        <Planner key={side} s={s} match={match} side={side} foe={mine.length === 1 ? 'them' : props.names[other(side)]} foeColor={colors[other(side)]} plan={plan} setPlan={setPlan}
           undo={past.length ? () => { setPlanNow(past[past.length - 1]); setPast(past.slice(0, -1)); setCell(null); } : undefined}
           pick={pick} setPick={(k) => { setPick(k); setCell(null); }} cell={cell} setCell={setCell} place={(u, at) => place(s, u, at)} send={send} sending={sending} />
       )}
@@ -381,13 +383,19 @@ const gunOf = (u: SkUnit) => u.guns.reduce((n, g) => (g.melee ? n : Math.max(n, 
 /** How far from its post a unit fights: its guns, or how far it goes in after creeps. */
 const reachOf = (u: SkUnit) => (closesIn(u) && !u.immobile ? BASTION.leash : gunOf(u));
 
+/** The classes that back away from brawlers (fight.ts `kite`, `shy`). */
+const FALLS_BACK = new Set<string>(['skirmisher', 'artillery']);
+/** A shooter whose guns don't cover the ground it guards steps up until they do, and so does one made to brawl. */
+const shoots = (u: SkUnit, reach: number) => (closesIn(u) || reach * (u.role === 'gunline' || u.role === 'artillery' ? 1 : 0.9) < BASTION.leash ? `Steps forward to shoot (${reach}")` : `Shoots from its post (${reach}")`);
+
 const KINDS: Record<string, string> = { grunt: 'plain waves', swarm: 'swarms', brute: 'armoured brutes', flyer: 'flyers', boss: 'warbeasts' };
 /** What a unit is for in a lane: how it fights, and what it did well and badly against in its trial, set beside the rest of
  *  the list for the same gold. */
-function styleOf(units: SkUnit[], i: number): string {
+export function styleOf(units: SkUnit[], i: number): string {
   const u = units[i];
   const reach = gunOf(u);
-  const how = u.immobile ? `Never leaves its post${reach ? ` (${reach}")` : ''}.` : closesIn(u) ? `Goes in to fight by hand, up to ${BASTION.leash}" from its post${reach ? ', shooting on the way' : ''}.` : `Holds its post and shoots (${reach}").`;
+  const fallsBack = !!reach && FALLS_BACK.has(u.role ?? '');
+  const how = u.immobile ? `Never leaves its post${reach ? ` (${reach}")` : ''}.` : closesIn(u) && !fallsBack ? `Goes in to fight by hand, up to ${BASTION.leash}" from its post${reach ? ', shooting on the way' : ''}.` : `${shoots(u, reach)}${fallsBack ? ', and falls back from what closes in' : ''}.`;
   const all = units.map((x) => trial(x, [], 0));
   const kinds = Object.keys(KINDS);
   const worth = (n: number, k: string) => all[n][k] / kinds.reduce((t, x) => t + all[n][x], 1e-9);
@@ -432,6 +440,11 @@ function Planner({ s, match, side, foe, foeColor, plan, setPlan, undo, pick, set
     const n = e.key === '0' ? 9 : Number(e.key) - 1;
     if (Number.isInteger(n) && n >= 0 && n < units.length) setPick(pick === n ? null : n);
     else if (e.key === 'u' && undo) undo();
+    else if (e.key === 'd' && after.defs.length) {
+      // The next defender along: the keyboard's way to level or sell one.
+      const d = after.defs[(after.defs.findIndex((x) => same(cell, x.c, x.r)) + 1) % after.defs.length];
+      setCell([d.c, d.r]);
+    }
   };
   useEffect(() => {
     const on = (e: KeyboardEvent) => keys.current(e);
@@ -484,11 +497,15 @@ function Planner({ s, match, side, foe, foeColor, plan, setPlan, undo, pick, set
       </>
     );
   } else {
-    info = <span className="muted">Pick a unit, then tap a green cell. Tap a defender to level it up or sell it.</span>;
+    info = <span className="muted">Pick a unit, then tap a green cell. Tap a defender to level it up or sell it.<span className="bn-keys"> Keys: 1 to 9 pick a unit, D steps through your defenders, U undoes.</span></span>;
   }
 
   return (
-    <div className={`cw-dock bn-dock${tray === 'send' ? ' sends' : ''}`}>
+    // A button clicked with the mouse gives up the focus, or Enter, meant for the orders, would buy the same again.
+    <div className={`cw-dock bn-dock${tray === 'send' ? ' sends' : ''}`} onClick={(e) => {
+      const at = document.activeElement;
+      if (e.detail > 0 && at instanceof HTMLElement && e.currentTarget.contains(at)) at.blur();
+    }}>
       <div className="cw-build">
         {me.offer?.length ? <CardPick offer={me.offer} units={units} picked={plan.card} onPick={(card) => setPlan({ ...plan, card })} /> : null}
         <div className="bn-wave">
@@ -522,7 +539,7 @@ function Planner({ s, match, side, foe, foeColor, plan, setPlan, undo, pick, set
               <button key={k} className={`cw-tile${n ? ' on' : ''}${cost > gold ? ' dear' : ''}`} disabled={!canSend} onClick={() => { setPick(null); tryPlan({ ...plan, send: [...sends, k] }); }}>
                 <span className="cw-face"><CreepMark kind={x.kind} color={(side === 'a' ? match.a : match.b!).color} size={30} />{n > 0 && <i>×{n}</i>}</span>
                 <span className="cw-name">{many(x.n, x.name)}</span>
-                <span className="cw-cost">{cost}g <span className="bn-inc">+{sendIncome(k, w)}</span></span>
+                <span className="cw-cost">{cost}g <span className="bn-inc">+{sendIncome(k, w)}<span className="bn-sr"> income a wave</span></span></span>
               </button>
             );
           })}
@@ -537,7 +554,7 @@ function Planner({ s, match, side, foe, foeColor, plan, setPlan, undo, pick, set
             <button className={tray === 'send' ? 'on' : ''} aria-pressed={tray === 'send'} onClick={() => { setTray('send'); setPick(null); }}>Raiders{sends.length ? ` ×${sends.length}` : ''}</button>
           </span>
         </div>
-        <div className="cw-info">{info}</div>
+        <div className="cw-info" aria-live="polite">{info}</div>
         <div className="cw-go vs-go">
           <button className="ghost" disabled={!undo} onClick={undo} aria-label="Undo"><Icon name="l:rotate-ccw" /> Undo</button>
           <button className="primary grow" disabled={sending || needCard} onClick={send}>{needCard ? 'Pick a card first' : 'Lock in orders'}</button>

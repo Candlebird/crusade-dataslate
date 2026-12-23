@@ -448,6 +448,16 @@ export const BASTION_RULES: ModeRules<BOrder, BState> = {
   },
   rounds: (s) => s.wave,
   bot: (s, m, side) => bastionBot(s, m, side),
+  // Every trial the bot will look at: its units with their cards, and each card on offer.
+  warm: (s, m, side) => {
+    const units = armyOf(m, side).units;
+    const { perks, offer } = s.sides[side];
+    const all: [number, Perk[]][] = units.map((_, i) => [i, perks]);
+    for (const p of offer ?? []) all.push([p.u, [...perks, p]]);
+    const next = all.find(([i, with_]) => !tried.has(trialKey(units[i], with_, i)));
+    if (next) trial(units[next[0]], next[1], next[0]);
+    return !!next;
+  },
 };
 
 /** Trials already run, by what the unit is and its cards. By content, as a match read again from the cloud brings new
@@ -460,17 +470,18 @@ function textOf(u: SkUnit): string {
   return t;
 }
 
+const trialKey = (u: SkUnit, perks: Perk[], index: number) => textOf(u) + JSON.stringify(perks.filter((p) => p.u === index));
+
 /** Whether a unit's price is known already. Working one out takes a moment on a phone. */
-export const isPriced = (u: SkUnit) => tried.has(textOf(u) + '[]');
+export const isPriced = (u: SkUnit) => tried.has(trialKey(u, [], 0));
 
 /** How a unit does against each kind of creep, for its price: the share of a wave that so much gold of it (`trial.gold`) brings
  *  down by itself, fought out in a lane of its own. Better than any sum over its weapons: reach, class and speed all count. */
 export function trial(base: SkUnit, perks: Perk[], index: number): Record<string, number> {
-  const mine = perks.filter((p) => p.u === index);
-  const key = textOf(base) + JSON.stringify(mine);
+  const key = trialKey(base, perks, index);
   const was = tried.get(key);
   if (was) return was;
-  const { u, hp } = perked(base, mine, index);
+  const { u, hp } = perked(base, perks.filter((p) => p.u === index), index);
   const price = Math.max(20, byPoints(u));
   const row = closesIn(u) ? 2 : 5;
   const out: Record<string, number> = {};

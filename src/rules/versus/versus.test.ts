@@ -6,8 +6,8 @@ import { roleOfUnit } from '../archetype/filing';
 import { FIGHT, addAgent, newFight, stepFight } from './fight';
 import { matchOf } from '../skirmish/cloud';
 import { BASTION, BASTION_RULES, SENDS, defCost, isSent, laneFight, sendIncome, trial, type BOrder, type BState } from './bastion';
-import { vAcceptDoc, vChallengeDoc, vMatchOf, vOrderDoc } from './cloud';
-import { leadOf, newVMatch, orderProblem, replayWith, toOrder, type VMatch, type VersusMode } from './game';
+import { vAcceptDoc, vChallengeDoc, vMatchOf, vOrderDoc, vStale } from './cloud';
+import { leadOf, newVMatch, orderProblem, replayWith, toOrder, UNREADABLE, type VMatch, type VersusMode } from './game';
 import { RULES, vOutcome, vReplay } from './modes';
 import { MUSTER, MUSTER_RULES, castleOf, incomeOf, postCost, postIncome, type MOrder, type MState } from './muster';
 
@@ -64,6 +64,22 @@ describe('wave modes: taking turns', () => {
 });
 
 describe('Bastion', () => {
+  it('the bot can think its cards over a piece at a time, and then picks just as it would have at once', () => {
+    const m = match<BOrder>('bastion', 11);
+    while (replayWith(BASTION_RULES, m).s.wave < BASTION.cardsEvery) m.orders.push(BASTION_RULES.bot(replayWith(BASTION_RULES, m).s, m, toOrder(m)));
+    const { s } = replayWith(BASTION_RULES, m);
+    const side = toOrder(m);
+    expect(s.sides[side].offer).toHaveLength(3);
+    // The same game with every unit under another name: nothing of it is known yet.
+    const renamed: VMatch<BOrder> = { ...m, a: { ...m.a, units: m.a.units.map((x) => ({ ...x, name: `${x.name} 2` })) }, b: { ...m.b!, units: m.b!.units.map((x) => ({ ...x, name: `${x.name} 2` })) } };
+    let pieces = 0;
+    while (BASTION_RULES.warm!(s, renamed, side)) pieces++;
+    // Its units, and one for each card on offer.
+    expect(pieces).toBe(m.a.units.length + 3);
+    expect(BASTION_RULES.bot(s, renamed, side)).toEqual(BASTION_RULES.bot(s, m, side));
+    expect(BASTION_RULES.warm!(s, renamed, side)).toBe(false);
+  });
+
   it('defenders cost gold, need a free cell on the grid, and sends cost gold and raise income', () => {
     const m = match<BOrder>('bastion');
     const s = BASTION_RULES.start(m);
@@ -288,6 +304,28 @@ describe('wave modes in the cloud', () => {
     expect(d.status).toBe('done');
     const end = vOutcome(vMatchOf(d)!);
     expect(d.winner).toBe(end === 'draw' ? 'draw' : email(end!));
+  });
+});
+
+describe('wave modes: lists that cannot be read', () => {
+  const u = match('bastion').a.units[0];
+  const bad: [string, unknown][] = [
+    ['nothing', null], ['no guns', { ...u, guns: null }], ['an empty gun', { ...u, guns: [null] }], ['points that are text', { ...u, points: 'cheap' }], ['no points', { ...u, points: undefined }],
+    ['no size', { ...u, size: 0 }], ['no Tough', { ...u, tough: null }], ['an odd Impact', { ...u, extras: { impact: 'x' } }], ['no portrait', { ...u, face: undefined }],
+  ];
+  it.each(bad)('%s: refused in both modes, on either side, before a price is asked for', (_, x) => {
+    for (const mode of ['bastion', 'muster'] as const) for (const side of ['a', 'b'] as const) {
+      const m = match(mode);
+      m[side] = { ...m[side]!, units: [x] as typeof m.a.units };
+      expect(replayWith(RULES[mode], m).broken).toBe(UNREADABLE);
+      expect(orderProblem(RULES[mode], m, m.first, {})).toBe(UNREADABLE);
+      const d = { mode, data: JSON.stringify(m) };
+      expect(vMatchOf(d)).toBeNull();
+      expect(vStale(d)).toBe(true);
+    }
+  });
+  it('a list from the app is always one that can', () => {
+    for (const mode of ['bastion', 'muster'] as const) expect(vMatchOf({ mode, data: JSON.stringify(match(mode)) })).not.toBeNull();
   });
 });
 
