@@ -150,11 +150,13 @@ function LaneStrip({ s, me, names, colors, up }: { s: MState; me: Side; names: R
     const labels = ['Castle', ...MUSTER.towers.map((t) => t.name).reverse()];
     const cells = forts.map((a, i) => {
       const hp = a.out ? 0 : Math.max(1, Math.ceil(a.hp));
+      const says = `${names[side]}: ${labels[i]}${i ? ' tower' : ''}, ${a.out ? 'down' : `${hp} of ${a.max}${a.safe ? ', safe behind a standing tower' : ', can be attacked'}`}`;
       return (
         <span key={i} className={`cw-fort${i ? '' : ' castle'}${a.out ? ' down' : a.safe ? ' safe' : ' open'}`}
-          title={`${names[side]}: ${labels[i]}${i ? ' tower' : ''}, ${a.out ? 'down' : `${hp} of ${a.max}${a.safe ? ', safe behind a standing tower' : ', can be attacked'}`}`}>
+          title={says}>
           <i style={{ width: `${(100 * hp) / a.max}%`, background: colors[side] }} />
-          <b>{a.out ? '✕' : hp}</b>
+          <b aria-hidden="true">{a.out ? '✕' : hp}</b>
+          <span className="hidden-text">{says}</span>
         </span>
       );
     });
@@ -182,13 +184,17 @@ export function MusterPlay(props: Props) {
     setPlanNow(o);
   };
   const now = useRef({ plan, plot, pick, fort });
-  now.current = { plan, plot, pick, fort };
-  useEffect(() => {
+  // Orders are in: a clean sheet, set before anything draws, as the next to plan may be the other player with a shorter list.
+  const [planned, setPlanned] = useState(match.orders.length);
+  if (planned !== match.orders.length) {
+    setPlanned(match.orders.length);
     setPlanNow({});
     setPast([]);
+    setPick(null);
     setPlot(null);
     setFort(null);
-  }, [match.orders.length]);
+  }
+  now.current = { plan, plot, pick, fort };
   const planner = toOrder(match);
   const me: Side = mine.length === 1 ? mine[0] : planner;
   const army = (s: Side) => (s === 'a' ? match.a : match.b ?? match.a);
@@ -254,6 +260,20 @@ export function MusterPlay(props: Props) {
       const b = a.struct ? f.s.buildings.find((x) => x.id === a.id) : undefined;
       const lvl = b && b.kind !== 'treasury' ? b.lvl + (lines.up ?? []).filter(([c, r]) => b.side === planner && b.c === c && b.r === r).length : 0;
       drawAgent(ctx, v, a, colors[a.side], { ghost: sold.has(a.id), sel: a.id === sel, label: b?.kind === 'treasury' ? '$' : b ? '' : undefined });
+      if (!a.struct && !a.u.face.length && a.r * v.s >= 6) {
+        // Militia have no emblem: a chevron in their side's colour.
+        const [x, y] = v.to(a.x, a.y);
+        const d = a.r * v.s * 0.45;
+        ctx.strokeStyle = colors[a.side];
+        ctx.lineWidth = 2;
+        for (const dy of [-0.35, 0.45]) {
+          ctx.beginPath();
+          ctx.moveTo(x - d, y + d * (dy + 0.5));
+          ctx.lineTo(x, y + d * (dy - 0.4));
+          ctx.lineTo(x + d, y + d * (dy + 0.5));
+          ctx.stroke();
+        }
+      }
       if (lvl && v.s >= 7) marks.push([a, '★'.repeat(lvl)]);
     }
     // Levels go on last, along the foot of each building, or the one below would cover them.
@@ -309,7 +329,8 @@ export function MusterPlay(props: Props) {
 
   const place = (s: MState, kind: BuildKind, [c, r]: Plot) => {
     const next: MOrder = { ...plan, b: [...(plan.b ?? []), [kind === 'treasury' ? -1 : kind, c, r]] };
-    const why = plannedGold(s, match, planner, next);
+    // (A card still to pick doesn't stop you planning; the orders can't go until it is.)
+    const why = plannedGold(s, match, planner, s.offer[planner]?.length ? { ...next, card: next.card ?? 0 } : next);
     if (typeof why === 'string') toast(why, 'error');
     else {
       setPlan(next);
@@ -336,7 +357,8 @@ export function MusterPlay(props: Props) {
       return;
     }
     const [c, r] = at;
-    const built = s.buildings.some((b) => b.side === planner && b.c === c && b.r === r) || (plan.b ?? []).some(([, bc, br]) => bc === c && br === r);
+    const going = pick !== null && (plan.sell ?? []).some(([x, y]) => x === c && y === r);
+    const built = (!going && s.buildings.some((b) => b.side === planner && b.c === c && b.r === r)) || (plan.b ?? []).some(([, bc, br]) => bc === c && br === r);
     if (built) setPlot(at);
     else if (pick === null) setPlot(null);
     else place(s, pick, at);

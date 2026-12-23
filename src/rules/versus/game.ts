@@ -77,6 +77,25 @@ export interface Replay<S> {
 
 export const OLDER_RULES = 'This game was made under older rules and can\'t go on. Resign it or hide it, and start a new one.';
 
+export const ODD_ORDER = "Those orders can't be read.";
+/** The fields an order may have that are lists of whole numbers, and how many each entry holds (0: a plain number). */
+const LISTS: Record<string, number> = { b: 3, p: 3, up: 2, sell: 2, send: 0 };
+const whole = (v: unknown) => Number.isSafeInteger(v);
+
+/** Orders come from the other player's device: anything but lists of whole numbers would confuse the rules, or stop them. */
+export function wellFormed(o: unknown): boolean {
+  if (typeof o !== 'object' || o === null || Array.isArray(o)) return false;
+  return Object.entries(o).every(([k, v]) => {
+    if (v === undefined) return true;
+    if (k === 'card') return whole(v);
+    if (k === 'fix') return typeof v === 'boolean';
+    const n = Object.prototype.hasOwnProperty.call(LISTS, k) ? LISTS[k] : undefined;
+    if (n === undefined || !Array.isArray(v)) return false;
+    return v.every((x: unknown) => (n ? Array.isArray(x) && x.length === n && x.every(whole) : whole(x)));
+  });
+}
+const problemWith = <O, S>(r: ModeRules<O, S>, s: S, m: VMatch<O>, side: Side, o: O) => (wellFormed(o) ? r.problem(s, m, side, o) : ODD_ORDER);
+
 export function replayWith<O, S>(r: ModeRules<O, S>, m: VMatch<O>, live = false): Replay<S> {
   const s = r.start(m);
   if (m.v !== VERSUS_V[m.mode]) return { s, broken: OLDER_RULES };
@@ -87,7 +106,7 @@ export function replayWith<O, S>(r: ModeRules<O, S>, m: VMatch<O>, live = false)
     const o1 = m.orders[2 * k];
     const o2 = m.orders[2 * k + 1];
     // Both checked against the round as it stood (as each player's device checked them before sending).
-    if (r.problem(s, m, lead, o1) || r.problem(s, m, other(lead), o2)) return { s, broken: OLDER_RULES };
+    if (problemWith(r, s, m, lead, o1) || problemWith(r, s, m, other(lead), o2)) return { s, broken: OLDER_RULES };
     r.apply(s, m, lead, o1);
     r.apply(s, m, other(lead), o2);
     const run = r.run(s, m);
@@ -104,7 +123,7 @@ export function orderProblem<O, S>(r: ModeRules<O, S>, m: VMatch<O>, side: Side,
   const { s, broken } = replayWith(r, m);
   if (broken) return broken;
   if (r.outcome(s)) return 'The game is over.';
-  return r.problem(s, m, side, o);
+  return problemWith(r, s, m, side, o);
 }
 
 export function newVMatch<O>(mode: VersusMode, a: Army, seed = (Math.random() * 2 ** 31) >>> 0): VMatch<O> {

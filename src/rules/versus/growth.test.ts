@@ -5,7 +5,7 @@ import { armyOf } from '../skirmish/army';
 import { BASTION, BASTION_RULES, SENDS, defCost, laneFight, placeCost, sendCost, upCost, waveOf, wavePreview, type BOrder } from './bastion';
 import { vStale } from './cloud';
 import { addAgent, FIGHT, newFight, stepFight } from './fight';
-import { newVMatch, OLDER_RULES, orderProblem, replayWith, VERSUS_V, type VMatch } from './game';
+import { newVMatch, ODD_ORDER, OLDER_RULES, orderProblem, replayWith, VERSUS_V, type ModeRules, type VMatch } from './game';
 import { CARDS, GROWTH, drawOffer, levelCap, levelCost, levelPower, perked } from './growth';
 import { MUSTER, MUSTER_RULES, castleOf, closesIn, frontOf, incomeOf, plannedGold, plannedIncome, postCost, repairCost, towersOf, treasuryCost, upCostOf, type MOrder } from './muster';
 
@@ -451,6 +451,15 @@ describe('Muster: the round limit', () => {
 });
 
 describe('the core: matches that no longer fit the rules', () => {
+  it('turns down orders that are not whole numbers in the right places', () => {
+    for (const mode of ['bastion', 'muster'] as const) {
+      const rules = (mode === 'bastion' ? BASTION_RULES : MUSTER_RULES) as ModeRules<unknown, unknown>;
+      const m = match<unknown>(mode);
+      expect(orderProblem(rules, m, m.first, {})).toBeUndefined();
+      const odd: unknown[] = [null, [], 5, 'x', { b: 5 }, { p: 5 }, { b: null }, { b: [[0, 5.5, 0]] }, { b: [['0', 5, 0]] }, { p: [['length', 0, 0]] }, { b: [[0, 1]] }, { up: [['1', 0]] }, { send: ['0'] }, { card: 'x' }, { toString: [] }];
+      for (const o of odd) expect(orderProblem(rules, m, m.first, o), JSON.stringify(o)).toBe(ODD_ORDER);
+    }
+  });
   it('a match made under another rules version shows as ended, and takes no orders', () => {
     const m = match<BOrder>('bastion');
     expect(m.v).toBe(VERSUS_V.bastion);
