@@ -10,9 +10,12 @@ export function BarrageIntro({ open }: { open?: boolean }) {
       how={[
         <><b>Deploying.</b> First both sides deploy in their own zone. Ambushers then go anywhere outside the enemy zone, at least {DEPLOY.gap}" from every enemy, and Scouts move up to {DEPLOY.scout}". Immobile units deploy like Ambushers but never move.</>,
         <><b>Rounds.</b> The sides take turns, and each unit acts once a round. A side with no unit left to act waits until the other side has used all of its units.</>,
-        <><b>A turn.</b> One of your units walks, flies, or leaps (aimed like a shot), then every ranged weapon fires on its own aim. Melee weapons strike whatever enemy it lands on or walks into.</>,
+        <><b>A turn.</b> One of your units moves, then its melee weapons strike whatever enemy it's touching, then each ranged weapon fires on its own aim. It can do all three in one turn, even at the same enemy.</>,
+        <><b>Moving.</b> Walk or fly up to {SKIRMISH.moveMul}× the unit's Move, or leap up to {SKIRMISH.leap.mul}× on the flat, aimed like a shot. A walker digs through rock at {SKIRMISH.dig}× the cost.</>,
+        <><b>Immobile units.</b> One with no enemy in its reach sits the round out, so it never costs you a turn.</>,
         <><b>Losses.</b> All its models fight, and it loses models as it takes wounds.</>,
-        <><b>The field.</b> Wind pushes every shot except Indirect ones. Long falls hurt, the water drowns, and from turn {SKIRMISH.sudden.turn} the water rises.</>,
+        <><b>The field.</b> Wind pushes every shot except Indirect ones. Long falls hurt and the water drowns. From round {SKIRMISH.sudden.round} the water rises after every turn.</>,
+        <><b>Keys on a PC.</b> 1 to 9 pick a unit, M moves, A goes through its weapons, the arrows aim (with Shift, finely), H holds fire, U undoes, Enter plays the turn, F shows the whole field.</>,
         <><b>Waiting.</b> After {DUEL_CLAIM_DAYS} days without a move from the other player, you may claim the win or call a draw.</>,
       ]}
     />

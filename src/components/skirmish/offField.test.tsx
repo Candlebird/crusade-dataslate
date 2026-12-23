@@ -8,6 +8,7 @@ import { BastionPlay } from '../versus/BastionPlay';
 import { MusterPlay } from '../versus/MusterPlay';
 import type { BMatch } from '../../rules/versus/bastion';
 import type { MMatch } from '../../rules/versus/muster';
+import { angleText, wrapAngle } from './BarrageDock';
 import { SkirmishPlay } from './SkirmishPlay';
 
 // The skirmish screen remembers its notes pill on the device.
@@ -26,6 +27,19 @@ describe('a duel ended off the field', () => {
     expect(html).toContain('Victory');
     expect(html).toContain('earn no XP');
     expect(renderToStaticMarkup(<SkirmishPlay match={match} names={names} mine={['a']} onTurn={none} onSetup={none} onClose={() => {}} />)).not.toContain('earn no XP');
+  });
+
+  it("opens a match with a turn that can't be read, and says whose move it is", () => {
+    const match = { ...newMatch(army('Ann'), 1), b: army('Bo'), deploy: [[], []], turns: [null as never] };
+    const html = renderToStaticMarkup(<SkirmishPlay match={match} names={names} mine={['a']} onTurn={none} onSetup={none} onClose={() => {}} />);
+    expect(html).toContain('Round 1');
+    expect(html).toMatch(/turn…|Your turn|Waiting for/);
+  });
+
+  it('keeps an aim inside what a turn may send, however far it is turned', () => {
+    for (const [a, b] of [[450, 450], [2700, -900], [-905, 2695], [7200, 0], [-3600, 0]]) expect(wrapAngle(a)).toBe(b);
+    expect(angleText(450)).toBe('45.0° ▶');
+    expect(angleText(1350)).toBe('◀ 45.0°');
   });
 
   it('shows the card in the versus modes', () => {

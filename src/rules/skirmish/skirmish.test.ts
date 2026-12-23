@@ -3,10 +3,10 @@ import { newForce, newUnit } from '../../model/factory';
 import type { Unit, Weapon } from '../../model/types';
 import { armyOf, listProblem, skUnit, unusedInGames } from './army';
 import { botSetup, botTurn } from './bot';
-import { DEPLOY, SKIRMISH } from './data';
-import { moverIn, moverOf, newMatch, outcome, pendingSetup, replay, restProblem, playTurn, setupSteps, toMove, turnProblem, type Match } from './game';
+import { DEPLOY, SKIRMISH, other } from './data';
+import { moverIn, newMatch, nextTurn, outcome, pendingSetup, replay, restProblem, playTurn, setupSteps, SKIRMISH_V, toMove, turnProblem, type Match } from './game';
 import { cosDeg, root, sinDeg } from './math';
-import { applySetup, placeAt, zoneOf, blastRadius, bodyOf, contactFoe, leapSpeed, modelsLeft, newWorld, outOfReach, trace, TurnRunner, volley, type Body, type World } from './sim';
+import { applySetup, placeAt, zoneOf, blastRadius, bodyOf, contactFoe, leapSpeed, modelsLeft, newWorld, outOfReach, roundsToFlood, sitsOut, trace, TurnRunner, volley, woundsOf, type Body, type TurnInput, type World } from './sim';
 import { fieldKind, FIELDS, makeGround, solidAt, surfaceY } from './terrain';
 
 const gun = (name: string, range: number, attacks: number, rules: string[] = [], count = 1): Weapon => ({ id: name, name, count, range, attacks, rules, traits: [] });
@@ -24,9 +24,8 @@ function match(seed = 42, ground: 1 | 2 = 1): Match {
   const m = newMatch(armyOf(fa, [rifles, mortar, brutes, flyer], 'a@x', 'Ann', '#8fc7ff'), seed);
   m.b = armyOf(fb, [rifles, mortar, brutes, flyer], 'b@x', 'Bo', '#ff8a6a');
   if (ground === 1) delete m.ground;
-  // The older tests play without deployment or rounds (the sides alternating); those have tests of their own below.
+  // The older tests play without deployment, which has tests of its own below.
   delete m.deploy;
-  delete m.rounds;
   return m;
 }
 
@@ -46,9 +45,10 @@ function botGame(m: Match, cap = 300) {
   }
   const w = replay(m);
   while (!outcome(w) && m.turns.length < cap) {
-    const t = botTurn(w, moverIn(w, m));
+    const t = botTurn(w, moverIn(w));
+    expect(turnProblem(w, moverIn(w), t)).toBeUndefined();
     m.turns.push(t);
-    playTurn(w, m, t);
+    playTurn(w, t);
   }
   return w;
 }
@@ -141,26 +141,28 @@ describe('skirmish field', () => {
     expect(target.hp).toBeLessThan(before);
   });
 
-  it('walking stops at a wall too high to climb, and goes no further than the unit moves', () => {
+  it('a walk goes no further than the unit moves, and through a wall only by digging, slowly', () => {
     const m = match();
     const w = replay(m);
     const b = bodyOf(w, 'a', 0)!;
     const x0 = b.x;
-    new TurnRunner(w, 'a', { u: 0, to: Math.round(x0 + 400), aims: [] }).finish();
-    expect(b.x - x0).toBeLessThanOrEqual(SKIRMISH.move.normal * SKIRMISH.moveMul * SKIRMISH.inch + 1);
-    // A wall: fill a column in front of it.
+    const budget = SKIRMISH.move.normal * SKIRMISH.moveMul * SKIRMISH.inch;
+    new TurnRunner(w, 'a', { u: 0, to: Math.round(x0 + budget * 2), aims: [] }).finish();
+    expect(b.x - x0).toBeLessThanOrEqual(budget + 1);
+    // Sealed in rock on both sides: it tunnels out, never further than its move divided by what digging costs.
     const w2 = replay(m);
     const b2 = bodyOf(w2, 'a', 0)!;
     const start = b2.x;
     const wall = Math.round(start + 20);
-    for (let y = 0; y < w2.ground.h; y++) for (let x = wall; x < wall + 6; x++) w2.ground.solid[y * w2.ground.w + x] = 1;
-    expect(surfaceY(w2.ground, wall + 2)).toBe(0);
-    new TurnRunner(w2, 'a', { u: 0, to: Math.round(start + 100), aims: [] }).finish();
-    expect(b2.x).toBeGreaterThan(start);
-    expect(b2.x + b2.r).toBeLessThanOrEqual(wall + 1);
+    for (let y = 0; y < w2.ground.h; y++) for (let x = wall; x < w2.ground.w; x++) w2.ground.solid[y * w2.ground.w + x] = 1;
+    const run = new TurnRunner(w2, 'a', { u: 0, to: Math.round(start + budget * 2), aims: [] });
+    run.finish();
+    expect(b2.x).toBeGreaterThan(wall);
+    expect(b2.x - start).toBeLessThanOrEqual(20 + budget / SKIRMISH.dig + 1);
+    expect(w2.dirty.length).toBeGreaterThan(0);
   });
 
-  it("a unit that doesn't fly leaps a wall it can't walk through, aimed like a shot", () => {
+  it("a unit that doesn't fly leaps a wall it would have to dig through, aimed like a shot", () => {
     const setUp = () => {
       const w = replay(match());
       const b = bodyOf(w, 'a', 0)!;
@@ -172,7 +174,6 @@ describe('skirmish field', () => {
     };
     const walk = setUp();
     new TurnRunner(walk.w, 'a', { u: 0, to: Math.round(walk.b.x + 300), aims: [] }).moveOnly();
-    expect(walk.b.x).toBeLessThan(walk.wall);
     // Some leap clears it, and lands unhurt.
     let cleared = false;
     for (let ang = 450; ang <= 850 && !cleared; ang += 50) for (let pow = 40; pow <= 100 && !cleared; pow += 10) {
@@ -187,7 +188,7 @@ describe('skirmish field', () => {
       }
     }
     expect(cleared).toBe(true);
-    // Full power carries twice its Move on the flat at 45°.
+    // Full power carries leap.mul times its Move on the flat at 45°.
     const u = walk.w.armies.a.units[0];
     expect(leapSpeed(u) ** 2 / SKIRMISH.gravity).toBeCloseTo(u.move * SKIRMISH.leap.mul * SKIRMISH.inch, 3);
   });
@@ -266,6 +267,28 @@ describe('skirmish field', () => {
     expect(Math.min(...byGun('Pistol').map((x) => x.wait))).toBeGreaterThan(Math.max(...byGun('Rifle').map((x) => x.wait)));
   });
 
+  it('a unit strikes and fires at the same enemy, which is thrown back only after', () => {
+    const w = replay(match());
+    for (let y = 40; y < 200; y++) for (let x = 500; x < 1100; x++) w.ground.solid[y * w.ground.w + x] = y >= 160 && y < 170 ? 1 : 0;
+    const me = bodyOf(w, 'a', 0)!;
+    const foe = bodyOf(w, 'b', 2)!;
+    for (const o of w.bodies) if (o !== me && o !== foe) o.out = 'lost';
+    Object.assign(me, { x: 700, y: 160 - me.r - 1 });
+    Object.assign(foe, { x: 700 + me.r + foe.r + 4, y: 160 - foe.r - 1 });
+    const u = w.armies.a.units[0];
+    const blow = woundsOf(u, w.armies.b.units[2], u.guns[1], 10);
+    const x0 = foe.x;
+    const run = new TurnRunner(w, 'a', { u: 0, aims: [[0, 0, 100]] });
+    while (run.phase !== 'fly' && !run.done) run.step();
+    // The blow, and at most the first shot.
+    expect(foe.max - foe.hp).toBeGreaterThanOrEqual(blow - 1e-9);
+    expect(foe.x).toBe(x0);
+    run.finish();
+    // Point-blank shots land too, and then it flies.
+    expect(foe.max - foe.hp).toBeGreaterThan(blow * 1.5);
+    expect(foe.x).toBeGreaterThan(x0 + 5);
+  });
+
   it('a flier goes where it is sent, over the ground', () => {
     const m = match();
     const w = replay(m);
@@ -303,7 +326,9 @@ describe('skirmish ground', () => {
     for (let seed = 1; seed <= 60; seed++) {
       seen.add(fieldKind(seed));
       const g = makeGround(seed, 2);
-      for (let y = 0; y < g.h; y += 3) for (let x = 0; x < g.w; x += 5) expect(g.solid[y * g.w + x]).toBe(g.solid[y * g.w + (g.w - 1 - x)]);
+      let odd = 0;
+      for (let y = 0; y < g.h; y += 3) for (let x = 0; x < g.w; x += 5) if (g.solid[y * g.w + x] !== g.solid[y * g.w + (g.w - 1 - x)]) odd++;
+      expect(odd).toBe(0);
       const w = replay(match(seed, 2));
       for (const b of w.bodies) {
         expect(b.y).toBeLessThan(SKIRMISH.water - 20);
@@ -322,9 +347,9 @@ describe('skirmish ground', () => {
       const m = match(seed, 2);
       const w = replay(m);
       while (!outcome(w) && m.turns.length < 200) {
-        const t = botTurn(w, moverOf(m, w.turn));
+        const t = botTurn(w, moverIn(w));
         m.turns.push(t);
-        playTurn(w, m, t);
+        playTurn(w, t);
       }
       expect(outcome(w)).toBeTruthy();
       expect(print(replay(JSON.parse(JSON.stringify(m)) as Match))).toBe(print(w));
@@ -479,12 +504,14 @@ describe('skirmish deployment', () => {
     for (const st of setupSteps(m)) { void st; m.deploy!.push([]); }
     const w = replay(m);
     const side = 'a';
+    // Reaching right across the field, so it has something to shoot at.
+    w.armies.a.units[0].guns[0].range = 90;
     expect(turnProblem(w, side, { u: 0, to: 300, aims: [] })).toMatch(/can't move/);
     expect(turnProblem(w, side, { u: 0, leap: [450, 80], aims: [] })).toMatch(/can't move/);
     expect(turnProblem(w, side, { u: 0, aims: [[0, 450, 60]] })).toBeUndefined();
     // The bot never tries to move it.
     const b = bodyOf(w, 'a', 0)!;
-    w.rounds!.mover = 'a';
+    w.rounds.mover = 'a';
     const t = botTurn(w, 'a');
     if (t.u === 0) expect(t.to === undefined && t.leap === undefined && t.fly === undefined).toBe(true);
     void b;
@@ -517,20 +544,71 @@ describe('skirmish deployment', () => {
 });
 
 describe('skirmish rounds', () => {
+  it('an Immobile unit with nothing in reach sits the round out, and no turn is spent on it', () => {
+    const short = unit({ id: 'tr', name: 'Turret', size: 1, tough: 3, rules: ['Immobile'], weapons: [gun('Flamer', 6, 2)] });
+    const m = fresh(31, [short, rifles], [rifles, mortar]);
+    m.deploy!.push([], []);
+    const w = replay(m);
+    const b = bodyOf(w, 'a', 0)!;
+    expect(sitsOut(w, b)).toBe(true);
+    expect(restProblem(w, 'a', 0)).toMatch(/sits the round out/);
+    expect(turnProblem(w, 'a', { u: 0, aims: [] })).toMatch(/sits the round out/);
+    for (let k = 0; k < 3; k++) {
+      const s = moverIn(w);
+      playTurn(w, { u: w.bodies.find((x) => x.side === s && !restProblem(w, s, x.i))!.i, aims: [] });
+    }
+    // One unit of a's and two of b's have acted: that was the round.
+    expect(w.rounds.n).toBe(1);
+    // With an enemy in its reach it may act again, and so it may if no one else on the field could do anything.
+    const foe = bodyOf(w, 'b', 0)!;
+    foe.x = b.x + 60;
+    foe.y = b.y;
+    expect(sitsOut(w, b)).toBe(false);
+    foe.x = b.x + 900;
+    for (const o of w.bodies) if (o !== b && o !== foe) o.out = 'slain';
+    w.armies.b.units[0].immobile = true;
+    w.armies.b.units[0].guns[0].range = 6;
+    expect(sitsOut(w, b)).toBe(false);
+  });
+
+  it('the water rises by rounds, and whoever it takes is never the one left to move', () => {
+    const m = fresh(31, [rifles, mortar], [rifles, mortar]);
+    m.deploy!.push([], []);
+    const w = replay(m);
+    expect(roundsToFlood(w)).toBe(SKIRMISH.sudden.round - 1);
+    playTurn(w, { u: 0, aims: [] });
+    expect(w.water).toBe(SKIRMISH.water);
+    w.rounds.n = SKIRMISH.sudden.round - 1;
+    expect(roundsToFlood(w)).toBe(0);
+    // The side to come has one unit fresh, about to go under: the other side goes on instead of the game standing still.
+    const side = moverIn(w);
+    const o = other(side);
+    w.rounds.done = { a: [], b: [] };
+    w.rounds.done[o] = [1];
+    const low = bodyOf(w, o, 0)!;
+    low.y = w.water + low.r * 0.5 - 2;
+    for (let y = 0; y < w.ground.h; y++) for (let x = Math.round(low.x) - 20; x < low.x + 20; x++) w.ground.solid[y * w.ground.w + x] = y > low.y + low.r ? 1 : 0;
+    playTurn(w, { u: 0, aims: [] });
+    expect(w.water).toBe(SKIRMISH.water - SKIRMISH.sudden.rise);
+    expect(low.out).toBe('drowned');
+    const s = moverIn(w);
+    expect(w.bodies.some((x) => x.side === s && !x.out && !restProblem(w, s, x.i))).toBe(true);
+  });
+
   it('every unit acts once a round; a side that runs out waits, and leads the next round', () => {
     const m = fresh(31, [rifles, mortar, brutes], [rifles]);
     for (const st of setupSteps(m)) { void st; m.deploy!.push([]); }
     const w = replay(m);
-    const r = w.rounds!;
+    const r = w.rounds;
     const order: string[] = [];
     // Each turn, the side up uses its first unit that may still act, and does nothing else.
     const go = () => {
-      const s = moverIn(w, m);
+      const s = moverIn(w);
       const u = w.bodies.find((b) => b.side === s && !b.out && !restProblem(w, s, b.i))!;
       order.push(s);
       const t = { u: u.i, aims: [] };
       m.turns.push(t);
-      playTurn(w, m, t);
+      playTurn(w, t);
     };
     for (let k = 0; k < 4; k++) go();
     // Round one: four turns, a's three units and b's one; b ran out after its one turn and waited.
@@ -539,12 +617,12 @@ describe('skirmish rounds', () => {
     expect(r.n).toBe(1);
     // b ran out first, so b leads round two.
     expect(r.lead).toBe('b');
-    expect(moverIn(w, m)).toBe('b');
+    expect(moverIn(w)).toBe('b');
     expect(r.done.a).toEqual([]);
     // A unit that has acted can't act again this round.
     go();
     expect(restProblem(w, 'b', 0)).toMatch(/this round/);
-    expect(moverIn(w, m)).toBe('a');
+    expect(moverIn(w)).toBe('a');
     expect(print(replay(m))).toBe(print(w));
   });
 });
@@ -555,31 +633,55 @@ function standSpotY(w: World, x: number, r: number) {
 }
 
 describe('skirmish turns', () => {
-  it('turns alternate, and a unit rests a turn unless it is its side last', () => {
+  it('turns alternate, and a turn is checked before it is played', () => {
     const m = match();
-    expect(moverOf(m, 1)).not.toBe(moverOf(m, 0));
-    const w = newWorld(m.seed, m.a, m.b!);
-    const side = moverOf(m, 0);
-    playTurn(w, m, { u: 0, aims: [[0, 450, 5]] });
-    w.last[side] = 0;
-    expect(restProblem(w, side, 0)).toMatch(/last turn/);
-    for (const b of w.bodies) if (b.side === side && b.i !== 0) b.out = 'slain';
-    expect(restProblem(w, side, 0)).toBeUndefined();
-    expect(turnProblem(w, side, { u: 0, aims: [[9, 0, 50]] })).toMatch(/weapon/);
+    const w = newWorld(m.seed, m.a, m.b!, 1, false, m.first);
+    const side = m.first;
+    playTurn(w, { u: 0, aims: [[0, 450, 5]] });
+    expect(moverIn(w)).toBe(other(side));
+    expect(restProblem(w, side, 0)).toMatch(/this round/);
+    expect(turnProblem(w, side, { u: 1, aims: [[9, 0, 50]] })).toMatch(/weapon/);
+    const w2 = replay(m);
     // A melee weapon isn't aimed, and one weapon is aimed once.
-    expect(turnProblem(w, side, { u: 0, aims: [[1, 0, 50]] })).toMatch(/weapon/);
-    expect(turnProblem(w, side, { u: 0, aims: [[0, 0, 50], [0, 900, 50]] })).toMatch(/weapon/);
-    expect(turnProblem(w, side, { u: 0, aims: [[0, 0.5, 50]] })).toMatch(/aim/);
-    expect(turnProblem(w, side, { u: 0, aims: [], leap: [450, 101] })).toMatch(/move/);
+    expect(turnProblem(w2, side, { u: 0, aims: [[1, 0, 50]] })).toMatch(/weapon/);
+    expect(turnProblem(w2, side, { u: 0, aims: [[0, 0, 50], [0, 900, 50]] })).toMatch(/weapon/);
+    expect(turnProblem(w2, side, { u: 0, aims: [[0, 0.5, 50]] })).toMatch(/aim/);
+    expect(turnProblem(w2, side, { u: 0, aims: [], leap: [450, 101] })).toMatch(/move/);
+  });
+
+  it('a turn or deployment of the wrong shape passes: it never throws, and never gains anything', () => {
+    const m = match(77);
+    const bad: unknown[] = [null, 7, 'x', [], {}, { u: 0 }, { u: -1, aims: [] }, { u: 99, aims: [] }, { u: '0', aims: [] }, { u: 0, aims: 'no' },
+      { u: 0, aims: [null] }, { u: 0, aims: [[0, 450]] }, { u: 0, aims: [[0, 450, 1e9]] }, { u: 0, aims: [[0, null, 50]] }, { u: 0, aims: [], to: NaN },
+      { u: 0, aims: [], to: 1e12 }, { u: 0, aims: [], leap: [450] }, { u: 0, aims: [], leap: 'x' }, { u: 0, aims: [], fly: [1, 2, 3] }, { u: 0, aims: [], fly: {} },
+      { u: 0, aims: [], extra: 1 }];
+    for (const t of bad) {
+      const w = replay(m);
+      const side = moverIn(w);
+      const was = w.bodies.map((b) => [b.x, b.y, b.hp]);
+      expect(turnProblem(w, side, t as TurnInput), JSON.stringify(t)).toBeTruthy();
+      expect(nextTurn(w, t as TurnInput)).toBeNull();
+      playTurn(w, t as TurnInput);
+      expect(w.bodies.map((b) => [b.x, b.y, b.hp])).toEqual(was);
+      // It costs the turn, and a unit's go.
+      expect(w.rounds.done[side].length).toBe(1);
+      expect(moverIn(w)).toBe(other(side));
+      expect(print(replay({ ...m, turns: [t as TurnInput] }))).toBe(print(w));
+    }
+    const f = fresh(9);
+    const plain = print(replay({ ...f, deploy: [[], []] }));
+    for (const list of [null, 'x', [[0, 1]], [[99, 1, 1]], [[0, 'a', 2]], [[0, 0.5, 2]], Array.from({ length: 50 }, () => [0, 1, 1])]) {
+      expect(print(replay({ ...f, deploy: [list as never, []] }))).toBe(plain);
+    }
   });
 
   it('replaying the same turns gives the same field, turn after turn', () => {
     const m = match(1234);
     const w = replay(m);
     for (let k = 0; k < 16 && !outcome(w); k++) {
-      const t = botTurn(w, moverOf(m, w.turn));
+      const t = botTurn(w, moverIn(w));
       m.turns.push(t);
-      playTurn(w, m, t);
+      playTurn(w, t);
     }
     expect(print(replay(m))).toBe(print(w));
     expect(print(replay(JSON.parse(JSON.stringify(m)) as Match))).toBe(print(w));
@@ -591,9 +693,9 @@ describe('skirmish turns', () => {
       const w = replay(m);
       let n = 0;
       while (!outcome(w) && n < 140) {
-        const t = botTurn(w, moverOf(m, w.turn));
+        const t = botTurn(w, moverIn(w));
         m.turns.push(t);
-        playTurn(w, m, t);
+        playTurn(w, t);
         n++;
       }
       expect(outcome(w), `seed ${seed} after ${n} turns`).toBeDefined();
@@ -617,6 +719,24 @@ describe('skirmish duels in the cloud', () => {
     expect(after.next).toBe(m.first === 'a' ? 'b@x' : 'a@x');
     expect(() => turnDoc(after, { u: 0, aims: [[7, 450, 30]] })).toThrow(/weapon/);
     expect(resignDoc(after, 'a@x')).toMatchObject({ status: 'done', winner: 'b@x', turns: 1 });
+  });
+
+  it('a game made under other rules is refused, waits on no one, and can still be resigned', async () => {
+    const { challengeDoc, matchOf, resignDoc, staleDuel, turnDoc } = await import('./cloud');
+    const m = match(5);
+    const d = { ...challengeDoc('g1', m, 'b@x', 'Bo'), status: 'active' as const, next: 'b@x' };
+    expect(m.v).toBe(SKIRMISH_V);
+    expect(matchOf(d)).not.toBeNull();
+    expect(staleDuel(d)).toBe(false);
+    for (const data of [JSON.stringify({ ...m, v: 2 }), JSON.stringify({ ...m, v: SKIRMISH_V + 1 }), JSON.stringify({ ...m, turns: 'x' }), JSON.stringify({ ...m, a: null }), 'null', '{']) {
+      const old = { ...d, data };
+      expect(matchOf(old)).toBeNull();
+      expect(staleDuel(old)).toBe(true);
+      expect(() => turnDoc(old, { u: 0, aims: [] })).toThrow(/can't be read/);
+      expect(resignDoc(old, 'b@x')).toMatchObject({ status: 'done', winner: 'a@x', next: '' });
+    }
+    // A wave mode's game isn't this one's to judge.
+    expect(staleDuel({ ...d, mode: 'bastion', data: '{}' })).toBe(false);
   });
 
   it('lets only the waiting player claim a game, and only after a week without a move', async () => {

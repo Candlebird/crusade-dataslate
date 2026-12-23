@@ -1,7 +1,7 @@
 import { BASTION_RULES } from '../rules/versus/bastion';
 import { replayWith, VERSUS_V, type ModeRules, type VMatch, type VersusMode } from '../rules/versus/game';
 import { MUSTER_RULES } from '../rules/versus/muster';
-import { outcome, replay, type Match } from '../rules/skirmish/game';
+import { outcome, replay, SKIRMISH_V, type Match } from '../rules/skirmish/game';
 
 // A duel's practice game, kept on this device: where it is saved, reading it back, and whether it has finished.
 
@@ -19,7 +19,7 @@ export function readPractice(mode: VersusMode | undefined, forceId: string): Pra
     if (!p?.match?.b) return null;
     // A game made under older rules can't go on: it's dropped (there's no one to tell).
     const m = p.match;
-    return ('mode' in m ? m.mode === mode && m.v === VERSUS_V[m.mode] : !mode && m.v === 2) ? p : null;
+    return ('mode' in m ? m.mode === mode && m.v === VERSUS_V[m.mode] : !mode && m.v === SKIRMISH_V) ? p : null;
   } catch {
     return null;
   }

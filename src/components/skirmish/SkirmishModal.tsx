@@ -138,6 +138,11 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     await fb.updateSkirmish(d.id, d.turns, (cur) => declineDoc(cur));
   });
   const remove = (d: SkirmishDoc) => act(async () => { await (await firebase()).deleteSkirmish(d.id); });
+  // It ends a game under older rules too, which can't be played on.
+  const resign = (d: SkirmishDoc) => act(async () => {
+    const fb = await firebase();
+    await fb.updateSkirmish(d.id, d.turns, (cur) => resignDoc(cur, me!));
+  }, 'You resigned.');
   const hide = (d: SkirmishDoc) => {
     const next = [...hidden, d.id];
     setHidden(next);
@@ -182,10 +187,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     const mySide = sideOf(playing, me)!;
     return (
       <SkirmishPlay match={playMatch} mine={[mySide]} names={{ a: playing.names.a, b: playing.names.b }} onTurn={onCloudTurn} onSetup={onCloudSetup}
-        onResign={playing.status === 'active' ? () => act(async () => {
-          const fb = await firebase();
-          await fb.updateSkirmish(playing.id, playing.turns, (cur) => resignDoc(cur, me));
-        }, 'You resigned.') : undefined}
+        onResign={playing.status === 'active' ? () => resign(playing) : undefined}
         claim={claimOf(playing)}
         ended={playing.status !== 'done' ? undefined : playing.winner === 'draw' ? 'The game ended as a draw.' : playing.winner === me ? 'The game is over: you won.' : 'The game is over: you lost.'}
         endedAs={playing.status !== 'done' ? undefined : playing.winner === 'draw' ? 'draw' : playing.winner === me ? mySide : other(mySide)}
@@ -228,10 +230,13 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
     let buttons: JSX.Element;
     if (!matchOf(g)) {
       // Started before a change to the rules: it can't be replayed under the new ones.
-      text = `A game with ${them} under older rules: it can't go on.`;
+      text = `Barrage's rules changed since this game with ${them} began, so it can't go on${g.status === 'active' ? ': resign it, or hide it and start a new one' : ''}.`;
       buttons = g.status === 'invited' || g.status === 'declined'
         ? <button disabled={busy} onClick={() => remove(g)}>Clear</button>
-        : <button className="ghost" onClick={() => hide(g)}>Hide</button>;
+        : <>
+          {g.status === 'active' && <button disabled={busy} onClick={() => resign(g)}>Resign</button>}
+          <button className="ghost" onClick={() => hide(g)}>Hide</button>
+        </>;
     } else if (g.status === 'invited' && g.b === me) {
       text = `${them} challenges you (${matchOf(g)?.a.force ?? 'a force'}).`;
       buttons = <><button className="primary" disabled={busy} onClick={() => { setPicked(autoPick(force)); setView({ k: 'accept', id: g.id }); }}>Accept…</button><button disabled={busy} onClick={() => decline(g)}>Decline</button></>;
@@ -242,7 +247,7 @@ export default function SkirmishModal({ force, c, onClose }: { force: Force; c?:
       text = `${them} declined.`;
       buttons = <button disabled={busy} onClick={() => remove(g)}>Clear</button>;
     } else if (g.status === 'active') {
-      text = g.next === me ? `Your turn against ${them} (turn ${g.turns + 1}).` : `${them}'s turn (turn ${g.turns + 1}).`;
+      text = g.next === me ? `Your move against ${them}.` : `Waiting for ${them} to move.`;
       buttons = <button className={g.next === me ? 'primary' : ''} onClick={() => setView({ k: 'play', id: g.id })}>{g.next === me ? 'Play' : 'Watch'}</button>;
     } else {
       text = g.winner === 'draw' ? `Drew with ${them}.` : g.winner === me ? `Beat ${them}.` : `Lost to ${them}.`;

@@ -14,18 +14,20 @@ export const SKIRMISH = {
   wind: 0.012,
   /** Inches a unit moves on its turn (Advance), by its rules; on the field it goes `moveMul` times that. */
   move: { slow: 4, normal: 6, fast: 9, flying: 12 },
-  moveMul: 1.5,
+  moveMul: 2,
   /**
    * A leap (any unit that doesn't fly): launched like a shot, angle and power, no wind. At full power it carries
    * `mul` times the unit's Move on the flat at 45°. It stops on the ground or on an enemy; the leap itself is never a fall.
    */
-  leap: { mul: 2 },
+  leap: { mul: 3 },
   /** A unit ending its move within this many pixels of an enemy's edge strikes it with its melee weapons. */
   contact: 8,
   /** Walking pixels a tick; a ledge up to `climb` is stepped up, one up to `hop` scrambled over. */
   walk: 1.2,
   climb: 4,
   hop: 20,
+  /** Rock too high for that is dug through, at this many times the cost in movement. */
+  dig: 3,
   /** Body radius by Tough. */
   body: { small: 7, big: 10, huge: 14 },
   /** A shot's power at full draw: the flat distance it carries at 45°, in weapon ranges. */
@@ -49,13 +51,13 @@ export const SKIRMISH = {
    */
   fall: { safe: 150, per: 50, cap: 0.25 },
   /** Damage multiplier on every wound dealt, so a match runs a sensible number of turns. */
-  dmg: 1.6,
+  dmg: 1.1,
+  /** And again on a melee weapon's: getting there takes turns a gun spends firing. */
+  strike: 1.2,
   /** A turn gives up and ends after this many ticks, whatever is still flying. */
   turnTicks: 2400,
-  /** Sudden death: from this turn on, the water rises each turn. */
-  sudden: { turn: 24, rise: 14 },
-  /** A unit may not act two of its player's turns running unless it is that player's last. */
-  rest: true,
+  /** Sudden death: from this round on, the water rises after every turn. */
+  sudden: { round: 5, rise: 14 },
 };
 
 export type Side = 'a' | 'b';

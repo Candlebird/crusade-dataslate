@@ -3,7 +3,7 @@ import { GameFrame } from '../GameFrame';
 import { ResultPage } from '../ResultPage';
 
 /** The end of a duel, over the field: the same result page every game has. */
-export function DuelResult({ game, over, mine, names, how, last, onSeeField, onWatch, onClose }: {
+export function DuelResult({ game, over, mine, names, how, last, onSeeField, onWatch, watch = 'Watch the last round', onClose }: {
   game: string;
   over: Side | 'draw';
   /** Sides this device plays (both, passing the phone). */
@@ -15,6 +15,8 @@ export function DuelResult({ game, over, mine, names, how, last, onSeeField, onW
   last?: string;
   onSeeField: () => void;
   onWatch?: () => void;
+  /** What the button that plays the end again says. */
+  watch?: string;
   onClose: () => void;
 }) {
   const solo = mine.length === 1;
@@ -27,7 +29,7 @@ export function DuelResult({ game, over, mine, names, how, last, onSeeField, onW
         <ResultPage title={title} tone={tone} outcome={how} details={last ? [{ title: 'The last round', body: <p className="small">{last}</p> }] : undefined}
           actions={<>
             <button onClick={onSeeField}>See the field</button>
-            {onWatch && <button onClick={onWatch}>Watch the last round</button>}
+            {onWatch && <button onClick={onWatch}>{watch}</button>}
             <button className="primary" onClick={onClose}>Done</button>
           </>}>
           <p className="muted small">These are for fun and earn no XP.</p>

@@ -1,6 +1,6 @@
 import type { Army } from './army';
 import { DUEL_CLAIM_DAYS, other, type Side } from './data';
-import { outcome, pendingSetup, replay, setupProblem, toMove, turnProblem, type Match } from './game';
+import { outcome, pendingSetup, replay, setupProblem, SKIRMISH_V, toMove, turnProblem, type Match } from './game';
 import type { Placement, TurnInput } from './sim';
 
 // A duel as it sits in Firestore (skirmishes/<id>): who's in it and whose move it is as plain fields (the security
@@ -29,14 +29,19 @@ export interface SkirmishDoc {
   data: string;
 }
 
-export const matchOf = (d: SkirmishDoc): Match | null => {
+/** The Barrage match in a duel, or null if it can't be read or was made under other rules (it can't go on: see SKIRMISH_V). */
+export const matchOf = (d: Pick<SkirmishDoc, 'data' | 'mode'>): Match | null => {
   try {
     const m = JSON.parse(d.data) as Match;
-    return m && m.v === 2 && Array.isArray(m.turns) ? m : null;
+    if (!m || d.mode || m.v !== SKIRMISH_V || !Array.isArray(m.a?.units)) return null;
+    return Array.isArray(m.turns) && (!m.b || Array.isArray(m.b.units)) && (!m.deploy || Array.isArray(m.deploy)) ? m : null;
   } catch {
     return null;
   }
 };
+
+/** A Barrage game that can't go on: it still lists, to be resigned or hidden, but waits on no one. */
+export const staleDuel = (d: Pick<SkirmishDoc, 'data' | 'mode'>): boolean => !d.mode && !matchOf(d);
 
 export const sideOf = (d: Pick<SkirmishDoc, 'a' | 'b'>, email: string): Side | null => (d.a === email ? 'a' : d.b === email ? 'b' : null);
 const emailOf = (d: Pick<SkirmishDoc, 'a' | 'b'>, s: Side) => (s === 'a' ? d.a : d.b);
