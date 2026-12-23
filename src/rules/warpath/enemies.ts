@@ -230,7 +230,7 @@ export function hurtHero(run: WarpathRun, dmg: number): void {
     dmg -= soak;
   }
   run.hp -= dmg;
-  if (run.fx.length < 700 && dmg > 0) run.fx.push({ kind: 'dmg', x: run.hx, y: run.hy - 1.5, n: dmg, t: 0.8, hurt: true });
+  if (run.fx.length < 700 && dmg > 0) run.fx.push({ kind: 'dmg', x: run.hx, y: run.hy - 1.5, n: dmg, t: 0.8, hurt: true, hero: true });
 }
 
 /** Wounds from attacks: OPR to-hit and saves against `def` (+`mod`: cover), then what the body shrugs off; Deadly per

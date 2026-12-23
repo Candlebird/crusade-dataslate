@@ -143,7 +143,7 @@ export function BastionPlay(props: Props) {
 
   return (
     <VersusShell<BOrder, BState>
-      onRoundEnd={(s) => { if (s.last && s.last.leaked.a + s.last.leaked.b > 0) play('leak'); }}
+      leaked={(s) => !!s.last && s.last.leaked.a + s.last.leaked.b > 0}
       rules={BASTION_RULES} match={match} mine={mine} bot={props.bot} names={props.names} onOrder={props.onOrder} onResign={props.onResign} claim={props.claim} ended={props.ended} endedAs={props.endedAs} onClose={props.onClose}
       top={(s) => (
         <>

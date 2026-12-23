@@ -39,7 +39,8 @@ describe('Warpath', () => {
     const listen = warpathEar(run);
     listen();
     expect(heard()).toEqual([]); // there before it was opened
-    run.fx.push({ kind: 'shot', x: 0, y: 0, t: 1 }, { kind: 'dmg', x: 0, y: 0, t: 1 }, { kind: 'dmg', x: 0, y: 0, t: 1, hurt: true });
+    run.fx.push({ kind: 'shot', x: 0, y: 0, t: 1 }, { kind: 'dmg', x: 0, y: 0, t: 1 }, { kind: 'dmg', x: 0, y: 0, t: 1, hurt: true, hero: true });
+    run.fx.push({ kind: 'heal', x: 0, y: 0, t: 1, hurt: true }); // an enemy's
     run.enemies.push({ boss: 'lord' } as WarpathRun['enemies'][number]);
     listen();
     expect(heard()).toEqual(['gun', 'hurt', 'boss']);
@@ -47,10 +48,25 @@ describe('Warpath', () => {
     listen();
     listen();
     expect(heard()).toEqual(['level']);
+    run.fx.push({ kind: 'level', x: 0, y: 0, t: 1 }); // the card picked
+    run.phase = 'play';
+    listen();
+    expect(heard()).toEqual([]);
+    run.fx.push({ kind: 'level', x: 0, y: 0, t: 1 }); // auto-play: cards opened and picked between two looks
+    listen();
+    expect(heard()).toEqual(['level']);
     run.phase = 'over';
     listen();
     expect(heard()).toEqual(['fall', 'lose']);
   });
+});
+
+it('Warpath: a squad losing a model is not the hero hurt, and a boss on a resumed run is no news', () => {
+  const run = { phase: 'play', bossesDone: 0, enemies: [{ boss: 'lord' }], fx: [] } as unknown as WarpathRun;
+  const listen = warpathEar(run);
+  run.fx.push({ kind: 'dmg', x: 0, y: 0, t: 1, hurt: true });
+  listen();
+  expect(heard()).toEqual([]);
 });
 
 describe('Training', () => {
@@ -106,6 +122,21 @@ it('Castle War: shots, deaths and hits on the castle', () => {
   listen([f]);
   listen([f]);
   expect(heard()).toEqual(['gun', 'leak']);
+});
+
+it('Bastion: a creep that gets through sounds once, a dead one and Castle War units do not', () => {
+  const creep = { hp: 3, tag: 1, out: false };
+  const f = { shots: [], dead: [], agents: [creep, { hp: 0, tag: 1, out: true }] } as unknown as Fight;
+  const bastion = fightEar(true);
+  const castle = fightEar();
+  bastion([f]);
+  expect(heard()).toEqual([]);
+  creep.out = true;
+  castle([f]);
+  expect(heard()).toEqual([]);
+  bastion([f]);
+  bastion([f]);
+  expect(heard()).toEqual(['leak']);
 });
 
 it('Sortie: a blow each, and a rout', () => {

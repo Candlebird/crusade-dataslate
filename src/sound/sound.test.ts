@@ -22,6 +22,14 @@ describe('sound', () => {
     expect(m.admit('gun', 6000)).toBe(first);
   });
 
+  it('lets a sound play now though the same one is planned for later', () => {
+    const m = new Mixer();
+    expect(m.admit('gun', 1000, 0)).toBeGreaterThan(0);
+    m.started('gun', 1500, 1000);
+    expect(m.admit('gun', 100, 100)).toBe(SOUNDS.gun.vol);
+    expect(m.admit('gun', 1000 + SOUNDS.gun.gap - 1, 200)).toBe(0);
+  });
+
   it('never rings more than the cap at once', () => {
     const m = new Mixer();
     let n = 0;

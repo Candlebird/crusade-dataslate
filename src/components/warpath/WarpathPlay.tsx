@@ -88,6 +88,9 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
       const k = e.key.toLowerCase();
       // A question or the rules are up over the run: the keys are theirs.
       if (document.querySelector('.modal-back')) return;
+      // The volume panel is open: Escape closes it, and its own button and slider keep their keys.
+      const at = document.querySelector('.sound-pop') && e.target instanceof Element ? e.target : null;
+      if (at && (k === 'escape' || (k === ' ' && at.closest('.sound-btn')) || (k.startsWith('arrow') && at.closest('.sound-pop input')))) return;
       if (k === 'b' && run.phase !== 'over') {
         e.preventDefault();
         setBuild((b) => !b);

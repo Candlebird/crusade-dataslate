@@ -21,12 +21,12 @@ const cue = (c: Cue | null, delay = 0) => { if (c) play(c[0], { vol: c[1] ?? 1, 
 
 export function warpathCue(f: WarpathFx): Cue | null {
   switch (f.kind) {
-    case 'dmg': return f.hurt ? ['hurt'] : null; // the shot or swing that dealt it has its own sound
+    case 'dmg': return f.hurt && f.hero ? ['hurt'] : null; // only wounds on the hero: the shot or swing that dealt it has its own sound
     case 'shot': return ['gun', f.hero ? 1 : 0.6];
     case 'melee': return ['melee', f.hero ? 1 : 0.6];
     case 'boom': return (f.n ?? 0) >= 6 ? ['bigboom', 0.8] : ['boom', 0.8];
     case 'land': return ['boom'];
-    case 'heal': return ['heal'];
+    case 'heal': return f.hurt ? null : ['heal']; // `hurt`: an enemy mending its own
     case 'relic': return ['spell', 0.7];
     case 'spell': return ['spell'];
     case 'ward': return ['ward'];
@@ -43,8 +43,13 @@ export function warpathEar(run: WarpathRun) {
   const heard = new WeakSet<object>();
   let phase = run.phase;
   unheard(run.fx, heard);
+  unheard(run.enemies.filter((x) => x.boss), heard); // a saved run opened again: its boss is no news
   return () => {
-    for (const f of unheard(run.fx, heard)) cue(warpathCue(f));
+    for (const f of unheard(run.fx, heard)) {
+      // The cards coming up made this sound already. Auto-play can pick before they are ever seen; then it sounds here.
+      if (f.kind === 'level' && phase === 'card' && run.phase !== 'card') continue;
+      cue(warpathCue(f));
+    }
     for (const e of unheard(run.enemies.filter((x) => x.boss), heard)) cue([(e.boss === 'lord' ? 'boss' : 'roar')]);
     if (run.phase === phase) return;
     phase = run.phase;
@@ -126,8 +131,11 @@ export function fieldEar(old: readonly FieldFx[]) {
 
 /* ---------- Bastion and Castle War ---------- */
 
-/** What to play for a Bastion or Castle War round. A hit on a castle (Castle War) sounds the alarm. */
-export function fightEar() {
+/**
+ * What to play for a Bastion or Castle War round. A hit on a castle (Castle War) sounds the alarm; so does a creep that
+ * leaves the field alive if `creeps` get through that way (Bastion).
+ */
+export function fightEar(creeps = false) {
   const heard = new WeakSet<object>();
   const dead = new WeakMap<Fight, number>();
   const walls = new WeakMap<object, number>();
@@ -138,6 +146,7 @@ export function fightEar() {
       const n = f.dead.length;
       if (n > (dead.get(f) ?? n)) cue(['fall', 0.4]);
       dead.set(f, n);
+      if (creeps && unheard(f.agents.filter((a) => a.out && a.hp > 0 && !a.struct), heard).length) cue(['leak']);
       for (const a of f.agents) {
         if (!a.struct || a.tag !== -1) continue;
         if (a.hp < (walls.get(a) ?? a.hp)) cue(['leak', 0.7]);

@@ -14,7 +14,6 @@ export const SOUNDS = {
   gun: { vol: 0.4, gap: 55, max: 5 },
   cannon: { vol: 0.55, gap: 90, max: 3 },
   laser: { vol: 0.35, gap: 70, max: 4 },
-  plasma: { vol: 0.4, gap: 80, max: 3 },
   melee: { vol: 0.45, gap: 70, max: 4 },
   swing: { vol: 0.3, gap: 80, max: 3 },
   boom: { vol: 0.55, gap: 110, max: 4 },
@@ -56,20 +55,26 @@ export const MAX_VOICES = 20;
 
 /** Decides which sounds may start, so a hundred shots in one second stay a fight and not a wall of noise. */
 export class Mixer {
-  private last = new Map<SoundName, number>();
-  private live: { name: SoundName; until: number }[] = [];
-  /** Loudness for this sound at `now` (ms), or 0 if it has to be skipped. Tell it the length with `started`. */
-  admit(name: SoundName, now: number): number {
+  private starts = new Map<SoundName, number[]>();
+  private live: { name: SoundName; from: number; until: number }[] = [];
+  /**
+   * Loudness for this sound starting at `at` (ms), or 0 if it has to be skipped. Tell it the length with `started`.
+   * `now` is the clock when `at` is still to come: one planned for later must not silence what sounds before it.
+   */
+  admit(name: SoundName, at: number, now = at): number {
     const { vol, gap, max } = SOUNDS[name];
     this.live = this.live.filter((v) => v.until > now);
-    if (now - (this.last.get(name) ?? -Infinity) < gap) return 0;
-    const same = this.live.filter((v) => v.name === name).length;
-    if (same >= max || this.live.length >= MAX_VOICES) return 0;
-    this.last.set(name, now);
+    const starts = (this.starts.get(name) ?? []).filter((s) => s > now - gap);
+    this.starts.set(name, starts);
+    if (starts.some((s) => Math.abs(s - at) < gap)) return 0;
+    const ringing = this.live.filter((v) => v.from <= at && v.until > at);
+    const same = ringing.filter((v) => v.name === name).length;
+    if (same >= max || ringing.length >= MAX_VOICES) return 0;
+    starts.push(at);
     // The more of it is already ringing, the quieter the next one.
     return vol / Math.sqrt(1 + same * 0.5);
   }
-  started(name: SoundName, until: number) { this.live.push({ name, until }); }
+  started(name: SoundName, until: number, from = -Infinity) { this.live.push({ name, from, until }); }
 }
 
 /* ---------- volume and mute, kept on this device ---------- */
@@ -137,6 +142,7 @@ export function warm() {
   for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, wake, { capture: true, passive: true });
   wake();
   for (const url of Object.values(TAKES).flat()) {
+    if (buffers.has(url)) continue;
     fetch(url)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((data) => c.decodeAudioData(data))
@@ -150,8 +156,9 @@ export function play(name: SoundName, { vol = 1, rate = 1, delay = 0 }: { vol?: 
   if (!ctx || !master || ctx.state !== 'running' || document.hidden || loudness() === 0) return;
   const takes = TAKES[name].map((u) => buffers.get(u)).filter((b): b is AudioBuffer => !!b);
   if (!takes.length) return;
-  const at = ctx.currentTime * 1000 + delay;
-  const gain = mixer.admit(name, at) * vol;
+  const now = ctx.currentTime * 1000;
+  const at = now + delay;
+  const gain = mixer.admit(name, at, now) * vol;
   if (gain <= 0) return;
   const src = ctx.createBufferSource();
   src.buffer = takes[Math.floor(Math.random() * takes.length)];
@@ -162,7 +169,7 @@ export function play(name: SoundName, { vol = 1, rate = 1, delay = 0 }: { vol?: 
   src.connect(g).connect(master);
   src.onended = () => g.disconnect();
   src.start(at / 1000);
-  mixer.started(name, at + (src.buffer.duration * 1000) / src.playbackRate.value);
+  mixer.started(name, at + (src.buffer.duration * 1000) / src.playbackRate.value, at);
 }
 
 /** The objects in `list` not met before. Games keep effects in a list for a while; each should sound once. */

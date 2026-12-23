@@ -58,8 +58,8 @@ export interface ShellProps<O, S> {
   plan: () => O;
   /** A line on how the last round went. */
   summary?: (s: S) => string | undefined;
-  /** A round has just finished playing, leaving the field like this. */
-  onRoundEnd?: (s: S) => void;
+  /** Creeps get through by leaving the field alive (Bastion): whether any did last round. */
+  leaked?: (s: S) => boolean;
 }
 
 export function VersusShell<O, S>(p: ShellProps<O, S>) {
@@ -127,13 +127,14 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
   }, []);
 
   // The loop: step the round playing (if one is), and draw.
-  const latest = useRef({ settled, live, speed, draw: p.draw, onRoundEnd: p.onRoundEnd });
-  latest.current = { settled, live, speed, draw: p.draw, onRoundEnd: p.onRoundEnd };
+  const creeps = !!p.leaked;
+  const latest = useRef({ settled, live, speed, draw: p.draw });
+  latest.current = { settled, live, speed, draw: p.draw };
   useEffect(() => {
     let raf = 0;
     let frame = 0;
     let carry = 0;
-    const listen = fightEar();
+    const listen = fightEar(creeps);
     let last = performance.now();
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
@@ -152,7 +153,6 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
         while (n-- > 0) {
           if (!L.live.run.step()) {
             setLive(null);
-            L.onRoundEnd?.(L.settled);
             break;
           }
         }
@@ -167,7 +167,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [creeps]);
 
   const send = async () => {
     if (sending) return;
@@ -254,7 +254,7 @@ export function VersusShell<O, S>(p: ShellProps<O, S>) {
             <span className="sk-seg">
               {(Object.keys(SPEEDS) as Speed[]).map((k) => <button key={k} className={speed === k ? 'on' : ''} onClick={() => setSpeed(k)}>{k}</button>)}
             </span>
-            <button onClick={() => { live.run.finish(); setLive(null); }}>Skip</button>
+            <button onClick={() => { live.run.finish(); setLive(null); if (p.leaked?.(settled)) play('leak'); }}>Skip</button>
           </div>
         )}
         {broken && (

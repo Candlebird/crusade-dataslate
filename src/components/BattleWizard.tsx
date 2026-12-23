@@ -42,6 +42,7 @@ import { go, href } from '../route';
 import NexusBox, { UnitSelect } from './NexusBox';
 import { Stepper, UsAbbr, confirmAction, toast, umbraShards } from './ui';
 import { SOLO_PATROL } from '../rules/downtimeData';
+import { play, warm } from '../sound/sound';
 import { localDate } from '../model/date';
 import { Icon } from './Icon';
 import { WornTag } from './Tags';
@@ -212,6 +213,8 @@ function Report({ forceId, battleId, sideId }: Props) {
     setResumed(false);
     setRestarts(restarts + 1);
   };
+  // A Solo patrol is a minigame too: its result is heard here, where the fight at the table is written down.
+  useEffect(() => { if (input.patrol) warm(); }, [input.patrol]);
   const linked = !!(campaign && f.nexus && campaign.factions.some((x) => x.id === f.nexus!.factionId));
 
   const apply = () => {
@@ -285,6 +288,7 @@ function Report({ forceId, battleId, sideId }: Props) {
     });
     clearDraft(key);
     setApplied({ outcome: { ...preview, summary: swap(preview.summary) }, recordId });
+    if (input.patrol) play(input.result === 'win' ? 'win' : input.result === 'loss' ? 'lose' : 'goodend');
     toast('Battle recorded.');
   };
 
