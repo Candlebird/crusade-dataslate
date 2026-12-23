@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { other, type Side } from '../../rules/skirmish/data';
 import type { SkUnit } from '../../rules/skirmish/army';
 import {
-  BASTION, BASTION_RULES, SENDS, cellAt, goodCells, incomeOf, isSent, kindOf, placeCost, planned, sendCost, sendIncome, stakeOf, trial, upCost, wavePreview,
+  BASTION, BASTION_RULES, SENDS, cellAt, defCost, goodCells, incomeOf, isPriced, isSent, kindOf, placeCost, planned, sendCost, sendIncome, stakeOf, trial, upCost, wavePreview,
   type BMatch, type BOrder, type BState, type Def,
 } from '../../rules/versus/bastion';
 import { levelCap } from '../../rules/versus/growth';
@@ -150,7 +150,30 @@ function TugStrip({ s, me, names, colors, up }: { s: BState; me: Side; names: Re
   );
 }
 
+/** Every unit's price is fought out before the screen opens, one unit at a time, so a phone shows that it is busy instead
+ *  of standing still. Once known they are kept, so this is seen once for a list. A game that is over needs none. */
 export function BastionPlay(props: Props) {
+  const units = [...props.match.a.units, ...(props.match.b?.units ?? [])];
+  const next = props.ended ? undefined : units.find((u) => !isPriced(u));
+  const [, again] = useState(0);
+  useEffect(() => {
+    if (!next) return;
+    const t = setTimeout(() => {
+      defCost(next);
+      again((n) => n + 1);
+    }, 0);
+    return () => clearTimeout(t);
+  });
+  if (!next) return <Lanes {...props} />;
+  return (
+    <div className="warpath-screen sk-screen vs-screen bn-wait">
+      <p role="status">Trying out each unit to set its price: {units.filter(isPriced).length} of {units.length}</p>
+      <button className="ghost" onClick={props.onClose}>Back</button>
+    </div>
+  );
+}
+
+function Lanes(props: Props) {
   const { match, mine } = props;
   const [plan, setPlanNow] = useState<BOrder>({});
   const [past, setPast] = useState<BOrder[]>([]);

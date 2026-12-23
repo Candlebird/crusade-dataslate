@@ -1997,6 +1997,8 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .bn-tray > button { min-height: 44px; padding: 4px 14px; }
 .bn-sends-head { display: none; }
 .bn-inc { color: #9cc274; font-weight: 600; }
+.bn-wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
+.bn-wait button { min-height: 44px; min-width: 88px; }
 .bn-dock .cw-face .bn-mark { margin: 2px 0; }
 .bn-dock .cw-acts button, .bn-dock .cw-go button { min-height: 44px; }
 .bn-dock .cw-go button { justify-content: center; }

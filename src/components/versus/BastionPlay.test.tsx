@@ -17,9 +17,24 @@ const list = [
 ];
 const army = (who: string) => armyOf(newForce(who), list, `${who}@x`, who, '#8fc7ff');
 const match = () => ({ ...newVMatch('bastion', army('Ann'), 3), b: army('Bo') }) as BMatch;
-const show = (m: BMatch) => renderToStaticMarkup(<BastionPlay match={m} mine={['a', 'b']} names={{ a: 'Ann', b: 'Bo' }} onOrder={async () => {}} onClose={() => {}} />);
+const screen = (m: BMatch) => renderToStaticMarkup(<BastionPlay match={m} mine={['a', 'b']} names={{ a: 'Ann', b: 'Bo' }} onOrder={async () => {}} onClose={() => {}} />);
+const price = (m: BMatch) => [m.a, m.b!].forEach((x) => x.units.forEach(defCost));
+/** The screen once the prices are known. */
+const show = (m: BMatch) => {
+  price(m);
+  return screen(m);
+};
 
 describe('the Bastion screen', () => {
+  it('says it is busy while it works out the prices, then opens', () => {
+    const m = match();
+    m.a.units[0].points += 1;
+    expect(screen(m)).toMatch(/to set its price: \d of 4/);
+    price(m);
+    expect(screen(m)).not.toContain('to set its price');
+    expect(screen(m)).toContain('10 Grunts');
+  });
+
   it('while planning, shows the wave to come, every unit with its price, and the raiders', () => {
     const m = match();
     const html = show(m);
