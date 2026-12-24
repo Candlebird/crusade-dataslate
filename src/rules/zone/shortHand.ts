@@ -5,7 +5,7 @@ import { alive, type ZProfile } from './profile';
  * two, nor a hero), and wounds off the rest when there are too few. How a garrison is kept near even with the armies it
  * meets (ZONE.garrisonShort). Changes the units' profiles; returns what is missing.
  */
-export function shortHand(units: { p: ZProfile; points: number }[], share: number): { models: number; wounds: number } {
+export function shortHand(units: { p: ZProfile; points: number; short?: number }[], share: number): { models: number; wounds: number } {
   const out = { models: 0, wounds: 0 };
   let left = units.reduce((s, u) => s + u.points, 0) * share;
   const start = units.map((u) => alive(u.p).length);
@@ -31,6 +31,7 @@ export function shortHand(units: { p: ZProfile; points: number }[], share: numbe
     const hurt = alive(big.u.p).filter((m) => big.u.p.kits[m.kit].tough - m.hurt > 1).sort((x, y) => x.rank - y.rank || y.hurt - x.hurt)[0];
     if (!hurt) break;
     big.u.p = { ...big.u.p, models: big.u.p.models.map((m) => (m === hurt ? { ...m, hurt: m.hurt + 1 } : m)) };
+    big.u.short = (big.u.short ?? 0) + 1;
     left -= big.worth;
     out.wounds++;
   }

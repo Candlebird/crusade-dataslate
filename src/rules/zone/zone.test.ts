@@ -9,7 +9,7 @@ import { mulberry32 } from './dice';
 import { join, maxWoundsOf, profileOf, unitHooks, woundsOf } from './profile';
 import { rulesOf, woundsLeft } from './combat';
 import { playOut, quickBattle, randomArmy, simSetup } from './sim';
-import { act, actions, arriveSquares, attackNow, autoDeploy, chargeTargets, createBattle, speed, deploySquares, isHeroUnit, onActivation, ready, joinHero, joinTargets, deploy, pickDeploy, startDeploy, toDeploy, type DeployAt } from './engine';
+import { act, actions, arriveSquares, attackNow, autoDeploy, chargeTargets, createBattle, speed, deploySquares, isHeroUnit, onActivation, ready, joinHero, joinTargets, deploy, pickDeploy, pointsLost, startDeploy, toDeploy, type DeployAt } from './engine';
 import { handOver, onTable, playerSide } from './state';
 import { aiTurn } from './ai';
 import type { ZBattle, ZUnit } from './state';
@@ -244,6 +244,32 @@ describe('campaign hookup', () => {
     });
     return { t, books };
   };
+
+  it('trims an AI garrison against people, and nobody else', () => {
+    /** Wounds each side starts with against what the tracker says it has. */
+    const fields = (set: (t: ReturnType<typeof tracked>['t']) => void) => {
+      const { t, books } = tracked();
+      set(t);
+      const stored = JSON.stringify(t);
+      const r = startZoneBattle(t, [], books, 'command', undefined, 9);
+      expect(JSON.stringify(t), 'the tracked battle').toBe(stored);
+      return { ...r, trimmed: t.sides.map((s) => r.battle.units.filter((u) => u.owner === s.id).reduce((n, u) => n + woundsLeft(u), 0) < s.units.reduce((n, u) => n + u.wounds, 0)) };
+    };
+    const garrison = fields((t) => { t.sides[1].ai = true; });
+    expect(garrison.trimmed).toEqual([false, true]);
+    expect(garrison.effects.join(' ')).toMatch(/Under-strength garrison/);
+    // What it starts short of isn't lost in the battle.
+    expect([pointsLost(garrison.battle, 0), pointsLost(garrison.battle, 1)]).toEqual([0, 0]);
+    // A player's own detachment that the AI stands in for (a meeting engagement).
+    const stand = fields((t) => { t.sides[1].ai = true; t.sides[1].forceId = 'f2'; });
+    expect(stand.trimmed).toEqual([false, false]);
+    expect(stand.effects.join(' ')).not.toMatch(/Under-strength/);
+    // An AI teammate, and two AI sides with nobody to play against.
+    const { t } = tracked();
+    const mate = { ...structuredClone(t.sides[1]), id: 'mate', team: t.sides[0].team, ai: true };
+    expect(fields((x) => { x.sides[1].ai = true; x.sides.push(mate); }).trimmed).toEqual([false, true, false]);
+    expect(fields((x) => { x.sides[0].ai = x.sides[1].ai = true; }).trimmed).toEqual([false, false]);
+  });
 
   it('plays the Combat Manipulations it can, and keeps the rest', () => {
     const { t, books } = tracked();

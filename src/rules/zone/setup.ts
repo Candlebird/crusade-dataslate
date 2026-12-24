@@ -101,9 +101,11 @@ export function startZoneBattle(b: TrackedBattle, forces: Force[], books: Catalo
   const units = zoneUnits(b, forces, books);
   const effects: string[] = [];
   // An AI garrison against people comes a little short of its points, which keeps the odds near even.
-  const people = b.sides.some((s) => !s.ai && s.units.length);
-  const echoes = new Set(b.sides.filter((s) => s.ai).map((s) => s.id));
-  const garrison = people ? units.filter((u) => echoes.has(u.owner)) : [];
+  // An AI side beside a person is a teammate, and one with a force is a player's detachment the AI stands in for
+  // (a meeting engagement): both keep all they have.
+  const manned = new Set(b.sides.filter((s) => !s.ai && s.units.length).map((s) => s.team));
+  const echoes = new Set(b.sides.filter((s) => s.ai && !s.forceId && !manned.has(s.team)).map((s) => s.id));
+  const garrison = manned.size ? units.filter((u) => echoes.has(u.owner)) : [];
   if (garrison.length) {
     const short = shortHand(garrison, ZONE.garrisonShort);
     const gone = [short.models ? `${short.models} model${short.models === 1 ? '' : 's'}` : '', short.wounds ? `${short.wounds} wound${short.wounds === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');

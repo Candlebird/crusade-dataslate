@@ -33,6 +33,8 @@ export interface ZSetupUnit {
   spells: SpellDef[];
   /** Battle-Worn: it already fought this round (its Quality and Defense already carry the -1). */
   worn?: boolean;
+  /** Wounds it starts short of as part of an under-strength garrison (shortHand): never a loss of this battle. */
+  short?: number;
 }
 
 export interface ZSetup {
@@ -64,7 +66,7 @@ export function createBattle(s: ZSetup): ZBattle {
       startModels: alive(u.p).length, startWounds: woundsLeft0(u.p), points: u.points, ai: u.ai,
       ...(has(hooks, 'scout') ? { scout: true } : {}), ...(has(hooks, 'ambush') ? { ambush: true } : {}),
       activated: false, shaken: false, routed: false, destroyed: has(hooks, 'absent') || !alive(u.p).length, fought: false, held: false, charging: false,
-      tokens: 0, spells: u.spells, used: {}, effects: [], xp: {}, ...(u.worn ? { worn: true } : {}),
+      tokens: 0, spells: u.spells, used: {}, effects: [], xp: {}, ...(u.worn ? { worn: true } : {}), ...(u.short ? { short: u.short } : {}),
     };
   });
   // two units of the same name on a side are told apart in the log: "Scourges", "Scourges 2"
@@ -1340,7 +1342,8 @@ export function pointsLost(b: ZBattle, side: SideIx): number {
       const pts = joined ? joined.points : host.points;
       if (host.destroyed || host.routed || host.used.lostOnce) { lost += pts; continue; }
       const max = maxWoundsOf(host.p, src);
-      lost += max ? pts * (1 - woundsOf(host.p, src) / max) : 0;
+      const short = src === host.id ? host.short ?? 0 : joined?.short ?? 0;
+      lost += max ? pts * Math.max(0, 1 - (woundsOf(host.p, src) + short) / max) : 0;
     }
   }
   return Math.round(lost);
