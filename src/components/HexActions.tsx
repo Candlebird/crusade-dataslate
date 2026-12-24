@@ -186,7 +186,7 @@ export default function HexActions({ c, s, sight, viewer, orders, onOrder }: {
           <ul className="hex-acts">
             {tasks.can.map((t) => (
               <Act key={t.kind} id={t.kind} open={open} onOpen={toggle} icon={<Icon name={TASK_ICON[t.kind]} />} label={TASK_LABEL[t.kind]}
-                detail={t.kind === 'recon' ? `${t.sees} sector${t.sees === 1 ? '' : 's'} come into sight` : t.kind === 'garrison' ? guarded(c, s) ? `${guarded(c, s)} pts on guard now` : 'Against Marauders' : activeProject(s) ? `${projectById(activeProject(s)!.id)?.name}: ${activeProject(s)!.progress} of ${projectById(activeProject(s)!.id)?.goal}` : 'Works that pay off over a few rounds'}
+                detail={t.kind === 'recon' ? sight === 'hidden' ? 'It and the hexes round it come into sight' : `${t.sees} sector${t.sees === 1 ? '' : 's'} come into sight` : t.kind === 'garrison' ? guarded(c, s) ? `${guarded(c, s)} pts on guard now` : 'Against Marauders' : activeProject(s) ? `${projectById(activeProject(s)!.id)?.name}: ${activeProject(s)!.progress} of ${projectById(activeProject(s)!.id)?.goal}` : 'Works that pay off over a few rounds'}
                 cost="1 unit, all round">
                 <TaskBody c={c} s={s} t={t} forces={own} onDone={() => setOpen('')} />
               </Act>

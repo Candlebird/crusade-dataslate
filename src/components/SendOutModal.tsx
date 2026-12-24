@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../model/store';
 import { uid } from '../model/factory';
 import { downtimeBlocks } from '../model/downtime';
-import type { Campaign, Force, UnitTaskKind } from '../model/types';
+import type { Campaign, Force, Sector, UnitTaskKind } from '../model/types';
 import { unitName } from '../rules/battle';
 import { levelForXp, xpShown } from '../rules/engine';
 import { currentRound } from '../rules/nexus';
 import { EXPEDITION, GARRISON, MENTORING, PROJECT_DIE, PROJECTS, RECON } from '../rules/downtimeData';
 import { EXPEDITION_SITES } from '../rules/expeditionSites';
+import { sightMap } from '../rules/fog';
 import { hasWork } from '../rules/greatWorks';
+import { hexDistance, isPlaced } from '../rules/hexmap';
 import { expeditionNames, expeditionSite, expeditionsAllowed, expeditionsLeft, rewardText, scanSite, setOut, shareOf, squadBonus, startExpedition } from '../rules/downtime';
 import { bankRoom } from '../rules/production';
 import {
@@ -64,6 +66,11 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
   const worlds = worldsOf(c, factionId);
   const targets = job === 'recon' ? reconTargets(c, factionId) : [];
   const sector = c.sectors.find((s) => s.id === sectorId);
+  // A sector nobody of yours has seen keeps its name to itself: only how far out it is.
+  const sight = useMemo(() => sightMap(c, factionId), [c, factionId]);
+  const home = c.sectors.find((s) => s.type === 'home' && s.owner === factionId);
+  const placeName = (s: Sector) => (sight(s) !== 'hidden' ? `${s.name} · sees ${reconArea(c, s).length} sectors`
+    : `Uncharted space${home && isPlaced(home) && isPlaced(s) ? `, ${hexDistance(home, s)} hexes from your home` : ''}`);
   const on = job === 'project' && sector ? activeProject(sector) : undefined;
   // One project per world: a world with one under way takes more work on it.
   const pid = on ? on.id : projectId;
@@ -221,7 +228,7 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
             Sector to scout
             <select value={sectorId} onChange={(e) => setSectorId(e.target.value)}>
               <option value="">{targets.length ? '— choose —' : 'Nothing in range: place sectors on the map'}</option>
-              {targets.map((s) => <option key={s.id} value={s.id}>{s.name} · sees {reconArea(c, s).length} sectors</option>)}
+              {targets.map((s) => <option key={s.id} value={s.id}>{placeName(s)}</option>)}
             </select>
           </label>
         )}

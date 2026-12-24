@@ -2,6 +2,7 @@ import type { Campaign, Force } from '../model/types';
 import { href } from '../route';
 import { factionForces } from './detachments';
 import { duelReady } from './duels';
+import { visibleTo } from './fog';
 import { comingTonight } from './gameNight';
 import { openOffers } from './heroes';
 import { owesBand } from './marauders';
@@ -48,10 +49,13 @@ export function roundTodos(c: Campaign, forces: Force[], me: string): RoundTodo[
     out.push({ key: `mark:${s.id}`, icon: '⚠', urgent: true, href: href.campaign('map', s.id),
       text: `The ${ECHOES.name} take ${s.name} when the round ends, unless one of your detachments stands there.` });
   const breaks = breaksLeft(c, me);
-  const breakAt = openMarks(c, forces, me)[0]?.id ?? echoMarks(c).find((m) => !m.brokenBy)?.sectorId;
-  if (breaks > 0)
+  if (breaks > 0) {
+    // One it can see: a hex in the dark has no mark to break.
+    const seen = visibleTo(c, me);
+    const breakAt = openMarks(c, forces, me)[0]?.id ?? echoMarks(c).find((m) => !m.brokenBy && seen.has(m.sectorId))?.sectorId;
     out.push({ key: 'breaks', icon: '⚠', urgent: true, href: href.campaign('map', breakAt),
       text: `You can break ${plural(breaks, 'Echo mark')}: open a marked sector on the map. One left unused goes to your own marked sector.` });
+  }
   const assets = assetsOf(c, me).left;
   if (assets > 0)
     out.push({ key: 'assets', icon: '✦', urgent: true, href: href.campaign('map'),
