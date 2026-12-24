@@ -7,7 +7,7 @@ import { finalWon } from '../rules/training';
 import { loadRun } from '../rules/training/save';
 import { loadSortie } from '../rules/sortieSave';
 import { loadWarpath } from '../rules/warpath/save';
-import { expeditionSite, offTableKey, offTableLeft } from '../rules/downtime';
+import { expeditionSite, expeditionsAllowed, offTableKey, offTableLeft } from '../rules/downtime';
 import { localDate } from '../model/date';
 import { SKIRMISH as SKIRMISH_RULES } from '../rules/skirmish/data';
 import { BASTION } from '../rules/versus/bastion';
@@ -172,7 +172,7 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
           earns="XP for the hero with each boss slain" status={saved.warpath ?? (f?.warpath?.best?.normal && `Best ${f.warpath.best.normal.bosses} bosses`)}
           blocked={none} action={own('warpath', none)} />
         {nexus && (
-          <Card small icon="g:telescope" name={GAME_NAMES.expedition} what={`Send up to 3 units away for the round. Your faction has ${EXPEDITION.perFaction} a round.`}
+          <Card small icon="g:telescope" name={GAME_NAMES.expedition} what={`Send up to 3 units away for the round. Your faction has ${f ? expeditionsAllowed(f, nexus) : EXPEDITION.perFaction} a round.`}
             earns="XP and supplies for the war" status={away ? 'Saved run' : undefined} blocked={none ?? blocks.expedition}
             action={start('expedition', none ?? blocks.expedition, away ? 'Resume' : 'Send out', away && !(none ?? blocks.expedition))} />
         )}
