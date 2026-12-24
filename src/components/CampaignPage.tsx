@@ -14,6 +14,7 @@ import FactionPanel from './FactionPanel';
 import RoundPanel, { CampaignSettingsPanel } from './RoundPanel';
 import { RoundChecklist } from './RoundTodo';
 import NextStep from './NextStep';
+import RoundRecap from './RoundRecap';
 import TechTreePanel from './TechTree';
 import WarlordsPanel from './Warlords';
 import DuelsPanel from './Duels';
@@ -249,6 +250,7 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
           </div>
         </div>
         {viewAs && <NextStep key={tab === 'map' ? 'map' : 'other'} c={c} me={side} onGo={goTo} slim={tab !== 'map'} />}
+        {viewAs && viewAs !== '-' && tab === 'map' && <RoundRecap key={viewAs} c={c} me={viewAs} onJump={(e) => void (e.sectorId ? showSector(e.sectorId) : jump(e))} />}
         {/* Leaving the map forgets what a link pointed at, so coming back doesn't jump there again. */}
         <CampaignTabs groups={GROUPS} tab={tab} setTab={(t) => { if (t !== 'map') setFocus(undefined); setTab(t); }} />
         {tab === 'map' && (

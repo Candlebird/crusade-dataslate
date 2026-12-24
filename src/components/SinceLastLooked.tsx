@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCloud } from '../cloud/CloudSync';
 import { useStore } from '../model/store';
 import { digest, freshItems, loadSeen, saveSeen } from '../rules/digest';
+import { recap } from '../rules/recap';
 import { href } from '../route';
 import { Panel } from './ui';
 import { Glyph } from './Icon';
@@ -18,11 +19,13 @@ export default function SinceLastLooked() {
   const items = useMemo(() => digest(c, mine, me), [c, mine, me]);
   const [seen, setSeen] = useState(loadSeen);
   const [all, setAll] = useState(false);
+  // The campaign page's recap tells the same news: read here, it is read there too.
+  const known = () => [...items.map((i) => i.key), ...(c && me ? recap(c, me, null).map((l) => l.key) : [])];
 
   // A first visit (once there is news, so a page still syncing doesn't count) starts with everything seen.
   useEffect(() => {
     if (seen || items.length === 0) return;
-    const keys = items.map((i) => i.key);
+    const keys = known();
     saveSeen(keys);
     setSeen(new Set(keys));
   }, [seen, items]);
@@ -32,7 +35,7 @@ export default function SinceLastLooked() {
   const link = last && !fresh.some((i) => i.key === `report:${last.round}`) ? last.round : undefined;
   if (fresh.length === 0 && link === undefined) return null;
   const markSeen = () => {
-    const keys = items.map((i) => i.key);
+    const keys = known();
     saveSeen(keys);
     setSeen(new Set(keys));
   };
