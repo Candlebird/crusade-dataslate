@@ -408,6 +408,8 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     const p = toPixel(to, SIZE);
     if (p.x < vx + SIZE || p.x > vx + vw - SIZE || p.y < vy + SIZE || p.y > vy + vh - SIZE) centreOn(p);
   };
+  // Another sector starts at its top, not where the last one was scrolled to.
+  useEffect(() => { sheetRef.current?.scrollTo(0, 0); }, [sel?.q, sel?.r]);
   // Keep the picked hex in sight above the sheet (offsetTop: where it ends up, not where its slide begins).
   useEffect(() => {
     if (!sheet || !sel || !sheetRef.current || getComputedStyle(sheetRef.current).position !== 'fixed') return;
