@@ -5,7 +5,7 @@ import maze from '../trainingTestMaze.json';
 import { playRun } from './bot';
 import { endlessDepth, inEndless } from './finaleCore';
 import { prober, type Probe } from './probe';
-import { siegeDmg } from './siege';
+import { checkDmg, siegeDmg } from './siege';
 import { runWon } from './veterancy';
 import type { RunNexus, TrainingRun } from './types';
 
@@ -61,6 +61,10 @@ export interface BotOut {
   dmg?: number;
   /** A siege's damage checks met. */
   checks?: number;
+  /** A siege's damage at each check met, in order. */
+  checkDmg?: number[];
+  /** Base HP left at the end. */
+  baseHp?: number;
   /** It won its Final. */
   won?: boolean;
   /** The run's trophies taken, and its crafted units that picked a specialisation (balance probes). */
@@ -90,7 +94,8 @@ function play(job: BotJob): BotOut {
   const run = playRun(job.units, job.seed, { maze: job.maze ?? maze, maxWaves: job.maxWaves ?? 60, final: job.final, nexus: job.nexus, siege: job.siege, modeHp: job.modeHp, hpFlat: job.hpFlat, watch });
   return {
     cleared: run.cleared, crafted: run.crafted.length, luck: run.luck, endless: inEndless(run) ? endlessDepth(run) : null,
-    ms: performance.now() - t0, probe: p?.done(run), ...(job.siege ? { dmg: siegeDmg(run), checks: run.checks?.length ?? 0 } : {}),
+    ms: performance.now() - t0, probe: p?.done(run), ...(job.siege ? { dmg: siegeDmg(run), checks: run.checks?.length ?? 0, checkDmg: checkDmg(run) } : {}),
+    baseHp: run.baseHp,
     won: runWon(run),
     trophies: run.trophies ?? [],
     specs: run.pieces.filter((x) => 'spec' in x && x.spec).length,

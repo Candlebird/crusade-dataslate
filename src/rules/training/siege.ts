@@ -44,7 +44,7 @@ export const isSiege = (run: TrainingRun): boolean => !!run.siege;
 export const siegeDice = (run: TrainingRun, what: keyof typeof SALT, w: number): Rng =>
   ({ rng: ((what !== 'draft' && run.siege ? weekSeed(run.siege) : run.seed) ^ Math.imul(w + 1, SALT[what])) | 0 });
 
-/** The dice a draft is drawn with: the week's in a siege, else the run's own. */
+/** The dice a draft is drawn with: a siege's fresh ones for the wave (from the run's own seed), else the run itself. */
 export const draftDice = (run: TrainingRun): Rng => (run.siege ? siegeDice(run, 'draft', run.wave) : run);
 
 /** The dice wave `w` is planned with: the week's in a siege (the same enemies every attempt), else `own` (the run, or a copy of it for a preview). */

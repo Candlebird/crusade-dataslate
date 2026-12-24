@@ -3,72 +3,103 @@ import { describe, expect, it } from 'vitest';
 import type { Unit } from '../../model/types';
 import { applySelection, normalizeBook } from '../../armyforge/book';
 import { unitFromCatalog } from '../../model/factory';
-import { weekSeed } from '../sortie';
-import maze from '../trainingTestMaze.json';
-import { playRun } from './bot';
+import { TRAINING, TRAINING_ENEMIES } from '../downtimeData';
+import { finalePlan } from './finale';
+import { modeHpAt } from './modes';
 import { rand } from './rng';
 import { createRun } from './run';
 import { drawDraft } from './shards';
-import { draftDice, isSiege, siegeScore } from './siege';
-import { planWave } from './waves';
-import type { TrainingRun } from './types';
+import { siegeFinal, siegeScore } from './siege';
+import { isBossWave, planWave } from './waves';
+import type { RunMode, TrainingRun } from './types';
 
-// The Weekly Siege: the week's seed gives everyone the same cover, drafts and waves (scaled by points), however they play.
+// The Weekly Siege: the week fixes the enemies (scaled by a force's points), every attempt rolls its own cover and
+// drafts, and nothing of the campaign or the force's Drill Honours comes along.
 
 const bookForce = (file: string): Unit[] => {
   const book = normalizeBook(JSON.parse(readFileSync(file, 'utf8')));
   return book.units.map((cu) => unitFromCatalog(cu, applySelection(cu, {}), book));
 };
 const VOID = bookForce('armies/void-echoes.gf.json').slice(0, 8);
-const STALKERS = bookForce('armies/shadow-stalkers.aof.json').slice(0, 8);
-const WEEK = '2026-W43';
-const siege = (units: Unit[], week = WEEK) => createRun('f', units, weekSeed(week), undefined, undefined, { siege: week });
-/** A plan's shape, without the HP (that scales with points). */
-const shape = (run: TrainingRun, w: number) => planWave(run, w).map((s) => [s.kind, s.flies]);
+const BEASTS = bookForce('armies/large-alien-beasts.gf.json').slice(0, 8);
+const WEEK = TRAINING.siege.checksFrom;
+const NEXT = '2026-W46';
+const WAVES = Array.from({ length: siegeFinal(WEEK) }, (_, i) => i + 1);
 
-describe('weekly siege', () => {
-  it('gives every force the week\'s cover and first draft', () => {
-    const a = siege(VOID);
-    const b = siege(STALKERS);
-    expect(isSiege(a)).toBe(true);
-    expect(a.cover).toEqual(b.cover);
-    expect(a.draft.hand).toEqual(b.draft.hand);
-    expect(siege(VOID, '2026-W44').cover).not.toEqual(a.cover);
-  });
+const siege = (units: Unit[], seed: number, week = WEEK, mode?: RunMode) => createRun('f', units, seed, undefined, undefined, { siege: week, mode });
+/** Every wave of a siege as planned. */
+const plans = (run: TrainingRun) => WAVES.map((w) => planWave(run, w));
+/** Which kinds come on each wave, and whether they fly. */
+const kinds = (run: TrainingRun) => plans(run).map((ps) => [...new Set(ps.map((p) => `${p.kind}${p.flies ? ' flying' : ''}`))].sort());
+const isBoss = (kind: keyof typeof TRAINING_ENEMIES) => TRAINING_ENEMIES[kind].spawn === 'boss';
 
-  it('draws the same later drafts and plans the same waves however the run has rolled', () => {
-    const a = siege(VOID);
-    const b = siege(VOID);
+describe('a Weekly Siege\'s enemies', () => {
+  it('are the same on every attempt, to the last wave, whatever the run has rolled', () => {
+    const a = siege(VOID, 1);
+    const b = siege(VOID, 2);
     for (let i = 0; i < 37; i++) rand(b);
-    a.wave = b.wave = 6;
-    drawDraft(a);
-    drawDraft(b);
-    expect(a.draft.hand).toEqual(b.draft.hand);
-    expect(planWave(a, 9)).toEqual(planWave(b, 9));
-    expect(draftDice(a)).not.toBe(a);
-    // A run that isn't a siege rolls its own dice.
-    const own = createRun('f', VOID, weekSeed(WEEK));
-    expect(draftDice(own)).toBe(own);
+    expect(plans(b)).toEqual(plans(a));
   });
 
-  it('scales the waves by the force\'s points', () => {
-    const a = siege(VOID);
-    const big = siege(VOID);
+  it('are of the same kinds for every force, and change with the week', () => {
+    expect(kinds(siege(BEASTS, 2))).toEqual(kinds(siege(VOID, 1)));
+    expect(kinds(siege(VOID, 1, NEXT))).not.toEqual(kinds(siege(VOID, 1)));
+  });
+
+  it('have more wounds for a bigger force, but never by more than its points', () => {
+    const a = siege(VOID, 1);
+    const big = siege(VOID, 1);
     big.power = a.power * 2;
-    const hp = (r: TrainingRun) => planWave(r, 8).reduce((n, s) => n + s.hp, 0);
-    expect(hp(big)).toBeGreaterThan(hp(a));
-    expect(shape(a, 3).length).toBeGreaterThan(0);
+    const hp = (r: TrainingRun, w: number) => planWave(r, w).reduce((n, s) => n + s.hp, 0);
+    for (const w of [5, 8, 15, 29]) {
+      expect(hp(big, w), `wave ${w}`).toBeGreaterThan(hp(a, w));
+      expect(hp(big, w), `wave ${w}`).toBeLessThanOrEqual(hp(a, w) * 2.05);
+    }
   });
 
-  it('has no nemesis, no Nexus and no drill limits; its score is the wave reached', () => {
-    const a = siege(VOID);
+  it('only gain wounds on Hard and Insane; the colossus is the same in every mode', () => {
+    const normal = plans(siege(VOID, 1));
+    for (const mode of ['hard', 'insane'] as const) {
+      const run = siege(VOID, 1, WEEK, mode);
+      plans(run).forEach((ps, i) => {
+        const w = i + 1;
+        expect(ps.map((p) => [p.kind, p.at, p.flies])).toEqual(normal[i].map((p) => [p.kind, p.at, p.flies]));
+        ps.forEach((p, k) => { if (!isBoss(p.kind)) expect(p.hp).toBeCloseTo(normal[i][k].hp * modeHpAt(run, w)); });
+      });
+      run.wave = siegeFinal(WEEK);
+      expect(isBossWave(run.wave)).toBe(true);
+      expect(finalePlan(run, planWave(run, run.wave)).map((p) => p.hp)).toEqual([TRAINING.finale.siegeHp]);
+    }
+  });
+});
+
+describe('a Weekly Siege attempt', () => {
+  it('rolls its own cover and drafts from its seed, the same again for the same seed', () => {
+    const a = siege(VOID, 1);
+    const look = (r: TrainingRun) => {
+      r.wave = 6;
+      const first = r.draft.hand;
+      drawDraft(r);
+      return { cover: r.cover, first, later: r.draft.hand };
+    };
+    const seen = look(a);
+    expect(look(siege(VOID, 1))).toEqual(seen);
+    const other = look(siege(VOID, 2));
+    expect(other.cover).not.toEqual(seen.cover);
+    expect(other.first).not.toEqual(seen.first);
+    expect(other.later).not.toEqual(seen.later);
+  });
+
+  it('has no nemesis, no Nexus and no Drill limits', () => {
+    const a = siege(VOID, 1);
     expect(a.nemesis).toBeUndefined();
     expect(a.nexus).toBeUndefined();
     expect(a.drill).toBeUndefined();
-    const run = playRun(VOID, weekSeed(WEEK), { maze, maxWaves: 4, siege: WEEK });
-    const again = playRun(VOID, weekSeed(WEEK), { maze, maxWaves: 4, siege: WEEK, dt: 0.1 });
-    expect(again.cover).toEqual(run.cover);
-    expect(siegeScore(run)).toBe(Math.max(run.wave, run.cleared));
-    expect(siegeScore({ ...run, wave: 9, cleared: 8 })).toBe(9);
+  });
+
+  it('scores the wave it fell on, or the last cleared if it never fell', () => {
+    const a = siege(VOID, 1);
+    expect(siegeScore({ ...a, wave: 9, cleared: 8 })).toBe(9);
+    expect(siegeScore({ ...a, wave: 30, cleared: 30 })).toBe(30);
   });
 });

@@ -129,3 +129,7 @@ export const FAIR_FORCES = FAIR_BOOKS.flatMap((file) => {
   const name = file.split('/').pop()!.split('.')[0];
   return [1, 2, 3].map((k) => ({ name: `${name} ${k}`, book: name, units: averageForce(us, 2000, k) }));
 });
+
+/** The forces the Weekly Siege's balance is played with: the ~800 pt samples and the 2000 pt average lists. Shadow
+ *  Stalkers sits out: it is Void Echoes' AoF twin and plays the same runs over again. */
+export const SIEGE_FORCES = [...FORCES.filter((f) => !f.book.includes('shadow-stalkers')), ...FAIR_FORCES];

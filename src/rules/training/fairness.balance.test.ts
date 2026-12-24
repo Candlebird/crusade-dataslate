@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { weekSeed } from '../sortie';
 import { runBots } from './botPool';
 import type { BotJob, Knobs } from './botJobs';
 import { FAIR_FORCES, seasoned } from './testForces';
@@ -9,7 +8,12 @@ import { FAIR_FORCES, seasoned } from './testForces';
 // book's numbers and the spread between books. FAIR_KNOBS (JSON, a partial TRAINING) tries other settings.
 
 const KNOBS: Knobs | undefined = process.env.FAIR_KNOBS ? JSON.parse(process.env.FAIR_KNOBS) : undefined;
-const WEEKS = ['2026-W38', '2026-W39', '2026-W40', '2026-W41', '2026-W42', '2026-W43', '2026-W44', '2026-W45'];
+// Damage-check weeks, each attempt on a seed of its own (its cover and drafts, as a player's are).
+const WEEKS = ['2026-W45', '2026-W46', '2026-W47', '2026-W48'];
+const siegeSeed = (i: number) => 1000 + i * 7919;
+/** The weakest book's seasoned Siege damage, at least this share of the strongest's (0.49 on 2026-12-23, 0.43 over twice the weeks): the gap is
+ *  known and players are ranked against their own par (siegePar.ts), but it mustn't widen. */
+const SIEGE_FLOOR = 0.3;
 const TIERS = [0, 700];
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -21,7 +25,7 @@ describe('fairness between army books (bot)', () => {
     type Case = { f: (typeof FAIR_FORCES)[number]; what: string; job: BotJob };
     const cases: Case[] = FAIR_FORCES.flatMap((f) => [
       ...SEEDS.map((seed) => ({ f, what: 'train', job: { units: f.units, seed, maxWaves: 40 } })),
-      ...TIERS.flatMap((vet) => WEEKS.map((w) => ({ f, what: `siege ${vet}`, job: { units: vet ? seasoned(f.units, vet) : f.units, seed: weekSeed(w), siege: w, maxWaves: 30 } }))),
+      ...TIERS.flatMap((vet) => WEEKS.map((w, i) => ({ f, what: `siege ${vet}`, job: { units: vet ? seasoned(f.units, vet) : f.units, seed: siegeSeed(i), siege: w, maxWaves: 30 } }))),
     ]).map((c) => (KNOBS ? { ...c, job: { ...c.job, knobs: KNOBS } } : c));
     const outs = await runBots(cases.map((c) => c.job));
     const lines: string[] = [KNOBS ? `knobs ${JSON.stringify(KNOBS)}` : 'knobs: none'];
@@ -66,6 +70,8 @@ describe('fairness between army books (bot)', () => {
         [...by].map(([n, e]) => `${n} ${e.pts}p x${e.n} @${(e.at / e.n).toFixed(0)} ${Math.round(e.dealt / e.n)}`).join(' | '));
     }
     console.log(lines.join('\n'));
-    expect(outs.length).toBe(cases.length);
+    if (KNOBS) return;
+    const sieges = books.map((b) => table[b][`siege ${TIERS[TIERS.length - 1]}`]);
+    expect(Math.min(...sieges) / Math.max(...sieges)).toBeGreaterThanOrEqual(SIEGE_FLOOR);
   }, 1_200_000);
 });
