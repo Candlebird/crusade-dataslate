@@ -19,10 +19,10 @@ export interface RecordEntry {
   melee?: boolean;
 }
 
-/** Traits (unit, then weapon) in the order earned, then scars. */
+/** Traits (unit, then weapon) in the order earned, then scars. Not refits: what they give up isn't played here, so they give nothing either. */
 export function recordOf(u: Unit): RecordEntry[] {
   return [
-    ...u.upgrades.map((x): RecordEntry => ({ name: x.name, kind: 'trait' })),
+    ...u.upgrades.filter((x) => !x.refit).map((x): RecordEntry => ({ name: x.name, kind: 'trait' })),
     ...u.weapons.flatMap((w) => w.traits.map((x): RecordEntry => ({ name: x.name, kind: 'trait', weapon: w.name, melee: w.range === 0 }))),
     ...u.scars.filter((x) => !V.notScars.includes(x.name)).map((x): RecordEntry => ({ name: x.name, kind: 'scar' })),
   ];

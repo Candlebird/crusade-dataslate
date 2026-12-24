@@ -30,7 +30,7 @@ export default function TechTreePanel({ c, setC, faction }: { c: Campaign; setC:
   };
 
   return (
-    <Panel id="campaign.tech" title="Research" collapsed extra={faction === undefined && c.factions.length > 1 && (
+    <Panel id="campaign.tech" domId="war-research" title="Research" collapsed extra={faction === undefined && c.factions.length > 1 && (
       <select value={f.id} onChange={(e) => setPicked(e.target.value)} aria-label="Whose tech tree">
         {c.factions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
       </select>

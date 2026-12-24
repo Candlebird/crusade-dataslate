@@ -4,12 +4,13 @@ import type { Force } from '../model/types';
 import type { Requisition } from '../rules/data';
 import { forceTotals } from '../rules/engine';
 import { UMBRA_SHOP, type UmbraBuy } from '../rules/nexus';
+import RefitForm, { REFIT_NAME, RefitRow } from './RefitShop';
 import RequisitionForm, { RequisitionList } from './RequisitionShop';
 import UmbraForm, { UmbraList } from './UmbraShop';
 import { Modal, umbraShards } from './ui';
 
-type Pick = { req: Requisition } | { umbra: UmbraBuy } | null;
-const keyOf = (p: Pick) => (!p ? null : 'req' in p ? p.req.name : p.umbra);
+type Pick = { req: Requisition } | { umbra: UmbraBuy } | 'refit' | null;
+const keyOf = (p: Pick) => (!p ? null : p === 'refit' ? p : 'req' in p ? p.req.name : p.umbra);
 
 /** The one place to spend: Requisition Points and Umbra Shards. Picking an item shows its form in the same window. */
 export default function SpendShop({ force, onClose }: { force: Force; onClose: () => void }) {
@@ -32,13 +33,14 @@ export default function SpendShop({ force, onClose }: { force: Force; onClose: (
     const to = key ? body.current?.closest<HTMLElement>('.modal') : body.current?.querySelector<HTMLElement>(`[data-buy="${from}"]`);
     to?.focus();
   }, [sel]);
-  const title = !sel ? 'Spend' : 'req' in sel ? sel.req.name : UMBRA_SHOP.find((x) => x.key === sel.umbra)!.name;
+  const title = !sel ? 'Spend' : sel === 'refit' ? REFIT_NAME : 'req' in sel ? sel.req.name : UMBRA_SHOP.find((x) => x.key === sel.umbra)!.name;
   return (
     <Modal title={title} onClose={onClose} onEscape={sel ? back : undefined} wide={shards && !sel}
       footer={sel ? <div ref={setFoot} style={{ display: 'contents' }} /> : <button onClick={onClose}>Close</button>}>
       <div ref={body} style={{ display: 'contents' }}>
-      {sel && 'req' in sel && <RequisitionForm force={force} req={sel.req} onBack={back} foot={foot} />}
-      {sel && 'umbra' in sel && <UmbraForm force={force} buyKey={sel.umbra} onBack={back} foot={foot} />}
+      {sel === 'refit' && <RefitForm force={force} onBack={back} foot={foot} />}
+      {sel && sel !== 'refit' && 'req' in sel && <RequisitionForm force={force} req={sel.req} onBack={back} foot={foot} />}
+      {sel && sel !== 'refit' && 'umbra' in sel && <UmbraForm force={force} buyKey={sel.umbra} onBack={back} foot={foot} />}
       {!sel && <>
       <p className="muted small" style={{ marginTop: 0 }}>You have {rp} Requisition Points (RP){shards ? ` and ${umbraShards(us)}` : ''}. Greyed items cost more than you have.</p>
       <div className={shards ? 'cols-2' : undefined}>
@@ -50,6 +52,7 @@ export default function SpendShop({ force, onClose }: { force: Force; onClose: (
           <section>
             <h3>Umbra Shards</h3>
             <UmbraList force={force} onPick={(umbra) => setSel({ umbra })} />
+            {force.nexus && <RefitRow force={force} onPick={() => setSel('refit')} />}
           </section>
         )}
       </div>

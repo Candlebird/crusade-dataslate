@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../model/store';
-import { nowIso, uid } from '../model/factory';
-import { localDate } from '../model/date';
+import { uid } from '../model/factory';
 import { downtimeBlocks } from '../model/downtime';
-import type { Campaign, Force, UnitTaskKind } from '../model/types';
+import type { Campaign, Force, Sector, UnitTaskKind } from '../model/types';
 import { unitName } from '../rules/battle';
 import { levelForXp, xpShown } from '../rules/engine';
 import { currentRound } from '../rules/nexus';
 import { EXPEDITION, GARRISON, MENTORING, PROJECT_DIE, PROJECTS, RECON } from '../rules/downtimeData';
 import { EXPEDITION_SITES } from '../rules/expeditionSites';
-import { expeditionNames, expeditionSite, expeditionsLeft, rewardText, scanSite, setOut, shareOf, squadBonus, startExpedition } from '../rules/downtime';
+import { sightMap } from '../rules/fog';
+import { hasWork } from '../rules/greatWorks';
+import { hexDistance, isPlaced } from '../rules/hexmap';
+import { expeditionNames, expeditionSite, expeditionsAllowed, expeditionsLeft, rewardText, scanSite, setOut, shareOf, squadBonus, startExpedition } from '../rules/downtime';
 import { bankRoom } from '../rules/production';
 import {
   TASK_NAMES, activeProject, busyReason, garrison, garrisonNow, garrisonPoints, mentor, mentorProblem, mentorXp, projectById, projectProblem,
@@ -19,6 +21,7 @@ import { CarryNote } from './CarryNote';
 import { StartBar } from './GameFrame';
 import { GameRules } from './GameRules';
 import { Modal, toast } from './ui';
+import { useSetTask } from './unitTask';
 import { play, warm } from '../sound/sound';
 
 type TaskKind = Exclude<UnitTaskKind, 'sortie'>;
@@ -38,7 +41,8 @@ const JOB_DESC: Record<Job, string> = {
 
 /** The one window for sending units out: pick the job, then the units. Each unit takes one job a round. */
 export default function SendOutModal({ force, c, job: first, onClose }: { force: Force; c: Campaign; job: Job; onClose: () => void }) {
-  const { state, update, updateForce } = useStore();
+  const { state, updateForce } = useStore();
+  const setTask = useSetTask();
   const factionId = force.nexus?.factionId ?? '';
   const [job, setJob] = useState<Job>(first);
   useEffect(() => { warm(); }, []);
@@ -62,6 +66,11 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
   const worlds = worldsOf(c, factionId);
   const targets = job === 'recon' ? reconTargets(c, factionId) : [];
   const sector = c.sectors.find((s) => s.id === sectorId);
+  // A sector nobody of yours has seen keeps its name to itself: only how far out it is.
+  const sight = useMemo(() => sightMap(c, factionId), [c, factionId]);
+  const home = c.sectors.find((s) => s.type === 'home' && s.owner === factionId);
+  const placeName = (s: Sector) => (sight(s) !== 'hidden' ? `${s.name} · sees ${reconArea(c, s).length} sectors`
+    : `Uncharted space${home && isPlaced(home) && isPlaced(s) ? `, ${hexDistance(home, s)} hexes from your home` : ''}`);
   const on = job === 'project' && sector ? activeProject(sector) : undefined;
   // One project per world: a world with one under way takes more work on it.
   const pid = on ? on.id : projectId;
@@ -119,24 +128,11 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
       return;
     }
     // The "Busy all round" warning is on screen next to the button, so there's no second confirm.
-    let summary = '';
-    try {
-      update((s) => {
-        const f = s.forces.find((x) => x.id === force.id);
-        const cc = s.campaign;
-        if (!f || !cc) throw new Error('The campaign is not loaded.');
-        const date = localDate();
-        summary = job === 'mentor' ? mentor(f, cc, teacher.id, pupil.id, date, uid)
-          : job === 'project' ? workProject(cc, f, unit.id, sectorId, pid, date, uid)
-          : job === 'recon' ? scout(cc, f, unit.id, sectorId, date, uid)
-          : garrison(cc, f, unit.id, sectorId, date, uid);
-        f.updatedAt = nowIso();
-        cc.updatedAt = nowIso();
-      });
-    } catch (e) {
-      toast((e as Error).message, 'error');
-      return;
-    }
+    const summary = setTask(force.id, (f, cc, date) => (job === 'mentor' ? mentor(f, cc, teacher.id, pupil.id, date, uid)
+      : job === 'project' ? workProject(cc, f, unit.id, sectorId, pid, date, uid)
+      : job === 'recon' ? scout(cc, f, unit.id, sectorId, date, uid)
+      : garrison(cc, f, unit.id, sectorId, date, uid)));
+    if (summary === undefined) return;
     setDone(summary);
     toast(`${TASK_NAMES[job]} set.`);
   };
@@ -170,12 +166,12 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
             <button key={j} role="radio" aria-checked={job === j} className={job === j ? 'on tap' : 'tap'} onClick={() => pickJob(j)}>{JOB_NAMES[j]}</button>
           ))}
         </div>
-        <p className="span-all muted small" style={{ margin: 0 }}>{JOB_DESC[job]}</p>
+        <p className="span-all muted small" style={{ margin: 0 }}>{job === 'recon' && hasWork(c, force.nexus?.factionId, 'deepArray') ? `Scout any sector on the map, with your Deep Array. It and its neighbors stay in sight for ${RECON.rounds} rounds.` : JOB_DESC[job]}</p>
 
         {job === 'expedition' && (
           <>
             <div className="span-all row small">
-              <span className="grow muted">{left} of {EXPEDITION.perFaction} Expeditions left for your faction this round.</span>
+              <span className="grow muted">{left} of {expeditionsAllowed(force, c)} Expeditions left for your faction this round.</span>
               <GameRules game="expedition" />
             </div>
             {site ? (
@@ -232,7 +228,7 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
             Sector to scout
             <select value={sectorId} onChange={(e) => setSectorId(e.target.value)}>
               <option value="">{targets.length ? '— choose —' : 'Nothing in range: place sectors on the map'}</option>
-              {targets.map((s) => <option key={s.id} value={s.id}>{s.name} · sees {reconArea(c, s).length} sectors</option>)}
+              {targets.map((s) => <option key={s.id} value={s.id}>{placeName(s)}</option>)}
             </select>
           </label>
         )}

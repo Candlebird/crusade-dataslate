@@ -8,7 +8,7 @@ import {
   SUPPLY_BUY,
 } from '../rules/data';
 import {
-  ANOMALY_TABLE, BENEFITS, BUILDINGS, GUARDIAN_LOOT, NEXUS_TECH, TECH_BRANCHES, COMBAT_MANIPULATIONS, ECHOES, ECHO_LORDS, GALACTIC_EVENTS, NEXUS_ROUNDS, SECTOR_MODIFIERS, SECTOR_TYPES, STRATEGIC_ASSETS, UMBRA_SHOP, VOID_TABLE, WARLORDS,
+  ANOMALY_TABLE, BENEFITS, BUILDINGS, GUARDIAN_LOOT, NEXUS_TECH, TECH_BRANCHES, COMBAT_MANIPULATIONS, ECHOES, ECHO_LORDS, GALACTIC_EVENTS, GREAT_WORKS, REFITS, NEXUS_ROUNDS, SECTOR_MODIFIERS, SECTOR_TYPES, STRATEGIC_ASSETS, UMBRA_SHOP, VOID_TABLE, WARLORDS,
 } from '../rules/nexusData';
 import { CRUSADE_TEXT, NEXUS_TEXT } from '../rules/rulesText';
 import { EXPEDITION_SITES } from '../rules/expeditionSites';
@@ -470,7 +470,7 @@ function NexusRules() {
         </p>
         <Toc items={[
           ['n-words', 'Words'], ['n-map', 'Sectors'], ['n-danger', 'Difficulty & modifiers'], ['n-benefits', 'Benefits'], ['n-rounds', 'Rounds & income'], ['n-skirmish', 'Skirmishes & Assets'], ['n-attack', 'Attacks'], ['n-detach', 'Detachments'], ['n-cap', 'Supply limit & musters'],
-          ['n-home', 'Home challenges'], ['n-echoes', ECHOES.name], ['n-events', 'Galactic Events'], ['n-crisis', 'Nexus Crisis'], ['n-downtime', 'Downtime'], ['n-fog', 'Fog of war & Chronicle'], ['n-night', 'Game night'], ['n-warroom', 'War Room'], ['n-production', 'Production'], ['n-tech', 'Tech tree'], ['n-heroes', 'Heroes & guardians'], ['n-marauders', 'Marauders'], ['n-warlords', 'Warlords'], ['n-catchup', 'Catching up'], ['n-tables', 'Anomaly & Void tables'],
+          ['n-home', 'Home challenges'], ['n-echoes', ECHOES.name], ['n-events', 'Galactic Events'], ['n-crisis', 'Nexus Crisis'], ['n-downtime', 'Downtime'], ['n-fog', 'Fog of war & Chronicle'], ['n-night', 'Game night'], ['n-warroom', 'War Room'], ['n-production', 'Production'], ['n-works', 'Great Works'], ['n-tech', 'Tech tree'], ['n-heroes', 'Heroes & guardians'], ['n-marauders', 'Marauders'], ['n-warlords', 'Warlords'], ['n-catchup', 'Catching up'], ['n-tables', 'Anomaly & Void tables'],
           ['n-shop', 'Spending Umbra Shards'], ['n-games', 'Games in the browser'],
         ]} />
         <p className="small">
@@ -570,6 +570,13 @@ function NexusRules() {
         <Prose lines={NEXUS_TEXT.production} />
       </Section>
 
+      <Section folded id="n-works" title="Great Works">
+        <Prose lines={NEXUS_TEXT.works} />
+        <Entries title="Great Works" entries={GREAT_WORKS.map((w) => ({
+          name: w.name, desc: `${w.desc} ${w.stages} stages, each ${w.cost.materials} Materials${w.cost.supply ? `, ${w.cost.supply} banked Supply` : ''} and ${w.cost.shards} Umbra Shards.`,
+        }))} />
+      </Section>
+
       <Section folded id="n-tech" title="Tech tree & buildings">
         <Prose lines={NEXUS_TEXT.tech} />
         {TECH_BRANCHES.map((br) => (
@@ -614,6 +621,8 @@ function NexusRules() {
 
       <Section folded id="n-shop" title="Spending Umbra Shards">
         <Prose lines={NEXUS_TEXT.shop} />
+        <Prose lines={NEXUS_TEXT.refits} />
+        <Entries title="Refits" entries={REFITS.map((r) => ({ name: r.name, desc: `${r.desc} (${r.for.join(', ')}${r.guns ? '; needs a ranged weapon' : ''})` }))} />
         <table className="compact small">
           <tbody>
             {UMBRA_SHOP.map((s) => (

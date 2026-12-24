@@ -13,6 +13,7 @@ import './styles.css';
 import './styles-saves.css';
 import './styles-everyday.css';
 import './styles-training.css';
+import './styles-campaign.css';
 
 const root = createRoot(document.getElementById('root')!);
 const show = (what: ReactNode) => root.render(<StrictMode><RootBoundary>{what}</RootBoundary></StrictMode>);

@@ -4,6 +4,7 @@ import { emblemLayers } from '../model/emblem';
 import { hexCorners, hexKey, isPlaced, rng, toPixel, type Hex } from '../rules/hexmap';
 import { ECHOES, SECTOR_TYPES, activeCrisis, activeEvent, factionColor, factionName, lordById, stormed } from '../rules/nexus';
 import { markOn } from '../rules/voidspawn';
+import { allWorks } from '../rules/greatWorks';
 import { aiDefended, ratingFor } from '../rules/difficulty';
 import { isReinforced, isStation } from '../rules/production';
 import type { Sight } from '../rules/fog';
@@ -147,15 +148,17 @@ export const MapHexes = memo(function MapHexes({ c, all, forces, posted, sight, 
   const tiles = useMemo(() => {
     const bySector = new Map(c.sectors.filter(isPlaced).map((s) => [hexKey(s.q, s.r), s]));
     const crisis = activeCrisis(c);
+    // Great Works show through the fog, so a hex says so whatever else is known of it.
+    const works = new Map(allWorks(c).filter((w) => w.status !== 'lost').map((w) => [w.site!.id, `Great Work: ${w.def.name}`]));
     return all.map((h): Tile => {
       const key = hexKey(h.q, h.r);
       const s = bySector.get(key);
       const seen: Sight = s ? sight(s) : 'hidden';
       const base = { q: h.q, r: h.r, sel: sel === key, at: at === key };
-      if (!s || seen === 'hidden') return { ...base, seen: 'blank', label: viewAs ? 'Uncharted space' : 'Empty hex' };
+      if (!s || seen === 'hidden') return { ...base, seen: 'blank', label: [viewAs ? 'Uncharted space' : 'Empty hex', s && works.get(s.id)].filter(Boolean).join(', ') };
       const name = s.name.length > 16 ? `${s.name.slice(0, 15)}…` : s.name;
       const what = `${s.name}, ${SECTOR_TYPES[s.type].label}`;
-      if (seen === 'remembered') return { ...base, seen, id: s.id, type: s.type, name, label: `${what}, out of sight` };
+      if (seen === 'remembered') return { ...base, seen, id: s.id, type: s.type, name, label: [what, 'out of sight', works.get(s.id)].filter(Boolean).join(', ') };
       // Detachments: your own always, anyone else's only while you can see the sector.
       const here = posted.get(s.id) ?? [];
       const inReach = !!front?.has(s.id);
@@ -172,7 +175,7 @@ export const MapHexes = memo(function MapHexes({ c, all, forces, posted, sight, 
         echo: !!mark && !mark.brokenBy, rating, cut: s.cut,
         force: names || undefined, forces: here.length, forceCol: here.length ? factionColor(c, here[0].nexus?.factionId) ?? '#888' : undefined,
         emblem: here[0]?.emblem ? JSON.stringify(here[0].emblem) : undefined,
-        label: [what, factionName(c, s.owner), names && `here: ${names}`, rating !== undefined && `garrison ${rating} Supply`, inReach && 'in reach'].filter(Boolean).join(', '),
+        label: [what, factionName(c, s.owner), names && `here: ${names}`, rating !== undefined && `garrison ${rating} Supply`, inReach && 'in reach', works.get(s.id)].filter(Boolean).join(', '),
       };
     });
   }, [c, all, forces, posted, sight, viewAs, front, sel, at, moving]);

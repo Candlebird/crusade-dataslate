@@ -133,7 +133,8 @@ export type Hook =
   | { k: 'strider' }
   | { k: 'flying' }
   | { k: 'scout' }
-  | { k: 'ambush' }
+  /** `must`: it can't deploy with the rest, only from Ambush. */
+  | { k: 'ambush'; must?: boolean }
   | { k: 'slow' }
   | { k: 'immobile' }
   | { k: 'hero' }
@@ -490,6 +491,15 @@ const CRUSADE: Record<string, RuleDef> = {
   'oblivion orb': def([at('hits', { n: '2D6', ap: 2, at: 'activation', range: 24, who: 'enemy', per: 'game' })], 'Hits one enemy unit, not everything near a point'),
   'nexus resonator': def([at('hits', { n: 6, ap: 1, at: 'activation', range: 12, who: 'enemies', per: 'game' })]),
   'crown of the last lord': def([at('buff', { give: [at('def', { n: -1 })], side: 'enemy', range: 18, at: 'activation', per: 'round', until: 'round', enemyRule: true })]),
+  // Refits (nexusData.ts REFITS).
+  'held in reserve': def([at('ambush', { must: true })]),
+  'vanguard packs': def([at('scout'), at('slow')]),
+  'stripped plating': def([FAST, at('def', { n: -1 })]),
+  'braced barrels': def([at('six', { hits: 1, c: { when: 'shoot', over: 9 } }), at('slow')]),
+  'blood oath': def([at('six', { hits: 1, c: charge }), at('hit', { n: -1, c: shoot })]),
+  'patient blades': def([at('strikeFirst'), at('counter'), at('hit', { n: -1, c: charge })]),
+  'grav harness': def([at('flying'), at('hit', { n: -1, c: shoot })]),
+  'ranging guns': def([at('range', { n: 6 }), at('hit', { n: -1, c: { when: 'shoot', within: 12 } })]),
   // Nexus traits.
   shadowmeld: unit([at('hitIn', { n: -1, c: { when: 'shoot', over: 9 } })]),
   'chrono-distortion': def([at('def', { n: 1, c: shoot }), at('hit', { n: 1, c: melee })]),

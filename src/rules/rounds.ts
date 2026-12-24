@@ -511,6 +511,7 @@ export function undoRoundCheck(now: Campaign, copy: Campaign, forces: Force[], l
     const changed = spent || (f.techs ?? []).some((t) => !(was.techs ?? []).includes(t))
       || (f.warlord && (f.warlord.since > ended || f.warlord.unitId !== was.warlord?.unitId))
       || (f.bankMoves ?? []).some((m) => !(was.bankMoves ?? []).some((x) => x.id === m.id))
+      || !same(f.works, was.works) || !same(f.workUses, was.workUses)
       || (f.grants ?? []).some((g) => !(was.grants ?? []).some((x) => x.id === g.id));
     if (changed) blocked.push(`${f.name} has spent, researched or named a Warlord since.`);
   }

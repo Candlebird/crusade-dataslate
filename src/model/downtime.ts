@@ -1,7 +1,6 @@
 import type { Campaign, Force } from './types';
 import { unitsUsed } from '../rules/nexus';
-import { EXPEDITION } from '../rules/downtimeData';
-import { expeditionsLeft } from '../rules/downtime';
+import { expeditionsAllowed, expeditionsLeft } from '../rules/downtime';
 import { freeUnits } from '../rules/tasks';
 import { canTrain } from '../rules/training/recipes';
 import { canSortie } from '../rules/sortie';
@@ -32,7 +31,7 @@ export function downtimeBlocks(f: Force, c: Campaign | undefined, forces: Force[
     }
     if (!freeUnits(f, c).length) out.task = out.expedition;
     if (!out.expedition && !expeditionsLeft(f, forces, c)) {
-      out.expedition = `Your faction has run its ${EXPEDITION.perFaction} Expeditions this round, across all its forces. More when the round ends.`;
+      out.expedition = `Your faction has run its ${expeditionsAllowed(f, c)} Expeditions this round, across all its forces. More when the round ends.`;
     }
   } else out.task = NO_FACTION;
   // A saved Expedition can always be resumed, whatever else has happened since it set out.

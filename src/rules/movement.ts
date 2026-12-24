@@ -1,4 +1,5 @@
 import type { Campaign, CampaignEvent, Force, ForcePosition, Sector } from '../model/types';
+import { starRoad } from './greatWorks';
 import { hexDistance, hexKey, isPlaced, neighbors, type Hex } from './hexmap';
 import { activeEvent, currentRound, homeOf, stormed } from './nexus';
 import { FIELD_CAP, NEXUS_MOVE, PRODUCTION, WARLORDS } from './nexusData';
@@ -108,10 +109,13 @@ export function reach(c: Campaign, force: Force): Map<string, Reach> {
   const { move } = moveOf(c, force);
   let ring: (Sector & Hex)[] = [start];
   const seen = new Set([start.id]);
+  // A Star Road's two ends count as next to each other.
+  const road = starRoad(c, fid);
+  const across = (h: Sector) => (road?.some((s) => s.id === h.id) ? road.filter((s): s is Sector & Hex => s.id !== h.id && isPlaced(s)) : []);
   for (let step = 1; step <= move && ring.length; step++) {
     const next: (Sector & Hex)[] = [];
     for (const h of ring)
-      for (const n of neighbors(h)) {
+      for (const n of [...neighbors(h), ...across(h)]) {
         const t = byKey.get(hexKey(n.q, n.r));
         if (!t || seen.has(t.id) || stormed(c, t.id)) continue;
         seen.add(t.id);

@@ -61,6 +61,7 @@ export function createBattle(s: ZSetup): ZBattle {
       id: u.id, side: u.side, owner: u.owner, name: u.name, p: u.p, sq: -1,
       startModels: alive(u.p).length, startWounds: woundsLeft0(u.p), points: u.points, ai: u.ai,
       ...(has(hooks, 'scout') ? { scout: true } : {}), ...(has(hooks, 'ambush') ? { ambush: true } : {}),
+      ...(hooks.some((h) => h.k === 'ambush' && h.must) ? { mustWait: true } : {}),
       activated: false, shaken: false, routed: false, destroyed: has(hooks, 'absent') || !alive(u.p).length, fought: false, held: false, charging: false,
       tokens: 0, spells: u.spells, used: {}, effects: [], xp: {}, ...(u.worn ? { worn: true } : {}),
     };
@@ -230,9 +231,10 @@ function nextDeployer(b: ZBattle, acted: SideIx): SideIx {
 /**
  * Squares a unit may deploy on: its zone, or up to 2 squares out of it for a Scout once everyone else is down. On
  * Ambush, after the defender's first wave, anywhere over 12" from the enemy (and the attacker within 6" of a friend
- * once it has one down). A Fortification may also go anywhere outside the enemy's zone.
+ * once it has one down). A Fortification may also go anywhere outside the enemy's zone. None for a unit held in reserve.
  */
 export function deploySquares(b: ZBattle, u: ZUnit): number[] {
+  if (u.mustWait) return [];
   const zone = b.board.deploy[u.side];
   const plainLeft = [0, 1].some((s) => b.units.some((x) => x.side === s && fighting(x) && x.sq < 0 && !x.scout && !x.used.ambushing && !x.used.reserve));
   const enemyZone = new Set(b.board.deploy[other(u.side)]);

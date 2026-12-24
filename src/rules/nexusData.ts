@@ -1,5 +1,5 @@
 import type { SectorType } from '../model/types';
-import type { RelicTier } from './data';
+import type { Category, RelicTier } from './data';
 
 // Nexus Wars homebrew values: sector types, benefits, the Anomaly / Void tables, Combat Manipulations
 // and the Umbra Shard shop. Tweak them here; the logic in nexus.ts reads everything from this file.
@@ -585,6 +585,85 @@ export const NEXUS_TECH = {
   perObservatory: 1,
   cost: { 1: 0, 2: 3, 3: 6 } as Record<1 | 2 | 3, number>,
 };
+
+/** What a refit costs: Umbra Shards, which pile up for everyone once a faction is grown, and a little RP. */
+export const REFIT_COST = { rp: 2, us: 12 };
+
+export interface Refit {
+  /** Saved on units as a trait; don't rename one that players may have. */
+  name: string;
+  /** The rule as it prints on the unit: what it gets, in OPR's words, and what it gives up. */
+  desc: string;
+  for: Category[];
+  /** The OPR rule it gives: no use to a unit that has it. */
+  rule?: string;
+  /** Only for a unit with ranged weapons. */
+  guns?: boolean;
+  /** What it gives up, so only units that would miss it can take it: shooting (`shoots`), charging (`fights`), speed (`moves`) or armour (`armour`). */
+  gives?: 'shoots' | 'fights' | 'moves' | 'armour';
+}
+
+/** A unit shoots (or fights) for a refit's sake when those attacks are at least this share of its other ones: a hero's sidearm is no loss. */
+export const REFIT_SHARE = 0.5;
+
+/** Refits (rules/refits.ts): sideways changes to one unit, each a real OPR rule with a price in play. How a battle reads them is in oprRules.ts. */
+export const REFITS: Refit[] = [
+  { name: 'Held in Reserve', rule: 'Ambush', for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Ambush, and must be set aside before deployment: at the start of any round after the first, it may be deployed anywhere over 9" away from enemy units. It never starts the battle on the table.' },
+  { name: 'Vanguard Packs', rule: 'Scout', gives: 'moves', for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Scout and Slow: may be set aside before deployment, and after all other units are deployed, may be deployed anywhere fully within 12" of its deployment zone. It moves -2" when using Advance, and -4" when using Rush/Charge.' },
+  { name: 'Stripped Plating', rule: 'Fast', gives: 'armour', for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Fast, and -1 to Defense rolls: it moves +2" when using Advance, and +4" when using Rush/Charge.' },
+  { name: 'Braced Barrels', rule: 'Relentless', guns: true, gives: 'moves', for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Relentless and Slow: when it shoots at enemies over 9" away, unmodified results of 6 to hit deal 1 extra hit. It moves -2" when using Advance, and -4" when using Rush/Charge.' },
+  { name: 'Blood Oath', rule: 'Furious', guns: true, gives: 'shoots', for: ['Hero', 'Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Furious, and -1 to hit rolls when shooting: when it charges, unmodified results of 6 to hit in melee deal 1 extra hit.' },
+  { name: 'Patient Blades', rule: 'Counter', gives: 'fights', for: ['Hero', 'Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Counter with its melee weapons, and -1 to hit rolls when it charges: it strikes first when charged, getting +1 to hit rolls when it does, and the charging unit gets -1 total Impact rolls per model with Counter.' },
+  { name: 'Grav Harness', rule: 'Flying', guns: true, gives: 'shoots', for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Flying, and -1 to hit rolls when shooting: it may move through all obstacles, and ignores terrain effects when moving.' },
+  { name: 'Ranging Guns', guns: true, for: ['Vehicle/Monster', 'Aircraft', 'Fortification'],
+    desc: 'Its ranged weapons get +6" range, and -1 to hit rolls when shooting at enemies within 12".' },
+];
+
+export type GreatWorkId = 'starRoad' | 'deepArray' | 'musterField' | 'expeditionDock' | 'craneFleet';
+
+export interface GreatWork {
+  /** Saved on factions; rename `name`, not this. */
+  id: GreatWorkId;
+  name: string;
+  icon: string;
+  /** What it lets the faction do. Never better odds at the table, and never plain income. */
+  desc: string;
+  /** Stages, paid one a round. */
+  stages: number;
+  /** One stage's price: Materials from the faction's banks, Supply from its Supply bank, Umbra Shards from a force. */
+  cost: { materials: number; supply: number; shards: number };
+}
+
+/** What a sector must be for a Great Work to stand on it: held, and never the home, so a Work can be lost. */
+export const GREAT_WORK_SITES: SectorType[] = ['planet', 'research', 'empty'];
+
+/** Expeditions a round an Expedition Dock adds for the faction. */
+export const EXPEDITION_DOCK = 1;
+
+/**
+ * Great Works (rules/greatWorks.ts): what a grown faction spends its surplus on, a stage a round. Priced against what is
+ * left over once its building slots are full and its Supply is at the limit (rules/economy.balance.test.ts plays it
+ * out). The Deep Array takes no banked Supply, for factions still under the limit.
+ */
+export const GREAT_WORKS: GreatWork[] = [
+  { id: 'starRoad', name: 'Star Road', icon: '⇄', stages: 3, cost: { materials: 400, supply: 400, shards: 8 },
+    desc: 'Joins its sector to your home: your detachments cross between the two as if they were next to each other.' },
+  { id: 'deepArray', name: 'Deep Array', icon: '📡', stages: 2, cost: { materials: 250, supply: 0, shards: 10 },
+    desc: 'Your Recon units can scout any sector on the map, however far away.' },
+  { id: 'musterField', name: 'Muster Field', icon: '⚑', stages: 3, cost: { materials: 300, supply: 500, shards: 8 },
+    desc: 'Once a round, before you lock in, call one of your detachments here at once. It still gets its order.' },
+  { id: 'expeditionDock', name: 'Expedition Dock', icon: '🛰', stages: 3, cost: { materials: 350, supply: 450, shards: 10 },
+    desc: `Your faction can run ${EXPEDITION_DOCK} more Expedition a round.` },
+  { id: 'craneFleet', name: 'Crane Fleet', icon: '⚒', stages: 2, cost: { materials: 450, supply: 300, shards: 8 },
+    desc: 'Once a round, move a finished building from one of your sectors to a free slot in another.' },
+];
 
 export interface GuardianLoot {
   /** Saved on the log entry; rename `name`, not this. */

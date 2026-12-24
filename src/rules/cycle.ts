@@ -1,5 +1,6 @@
 import { localDate } from '../model/date';
 import type { Campaign, Force } from '../model/types';
+import { paidBefore } from './greatWorks';
 import { currentRound } from './nexus';
 
 // A fresh start for the round being played: every once-a-round, weekly and daily limit opens again, for everyone. The GM
@@ -65,6 +66,11 @@ export function freshCampaign(c: Campaign, at: string, today = localDate()): voi
   delete c.movedOrders;
   delete c.meetings;
   for (const s of c.sectors) if (s.exchanged !== undefined && s.exchanged >= round) delete s.exchanged;
+  // Great Works: what was used may be used again, and what was paid counts to the round before.
+  for (const f of c.factions) {
+    if (f.workUses) f.workUses = Object.fromEntries(Object.entries(f.workUses).filter(([, u]) => u.round < round));
+    paidBefore(f, round);
+  }
   // A Warlord may have a new journal; one already finished counts to the round before.
   for (const j of c.journals ?? []) if (j.round >= round && j.picked != null) j.round = round - 1;
 }

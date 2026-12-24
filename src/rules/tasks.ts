@@ -3,6 +3,7 @@ import { unitName } from './battle';
 import { GARRISON, MENTORING, PROJECT_DIE, PROJECTS, RECON, SORTIE, type ProjectDef } from './downtimeData';
 import { levelForXp } from './engine';
 import { explore, rememberedBy, visibleTo } from './fog';
+import { hasWork } from './greatWorks';
 import { hexDistance, isPlaced, type Rand } from './hexmap';
 import { currentRound, markUnitsUsed, roundMark, thisRound, unitsUsed } from './nexus';
 import { isReinforced, produces } from './production';
@@ -162,6 +163,8 @@ function homeHexes(c: Campaign, factionId: string) {
 }
 
 export function reconTargets(c: Campaign, factionId: string): Sector[] {
+  // A Deep Array (a Great Work) reaches the whole map.
+  if (hasWork(c, factionId, 'deepArray')) return c.sectors.filter(isPlaced);
   const from = homeHexes(c, factionId);
   return c.sectors.filter((s) => isPlaced(s) && from.some((h) => hexDistance(h, s) <= RECON.range));
 }
