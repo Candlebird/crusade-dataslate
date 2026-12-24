@@ -14,18 +14,28 @@
 .next-rest a { display: flex; align-items: center; gap: 0.5rem; min-height: 40px; padding: 0.2rem 0.4rem; color: var(--text); line-height: 1.3; border-radius: var(--radius); }
 .next-rest a:hover { background: var(--panel-2); text-decoration: none; }
 .next-rest a > svg.icon:last-child { flex: none; color: var(--muted); }
-.next-more { min-height: 40px; color: var(--link); }
+button.next-more { min-height: 40px; color: var(--link); }
 @media (min-width: 1000px) {
   .next-step:has(.next-rest) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
   .next-rest { padding-left: 1.25rem; border-left: 1px solid var(--line); }
 }
 @media (max-width: 999px) { .next-rest { margin-top: 0.4rem; border-top: 1px solid var(--line); } }
 @media (max-width: 600px) {
-  .next-step { padding: 0.7rem 0.75rem; }
-  .next-now { flex-wrap: wrap; gap: 0.6rem 0.7rem; }
-  .next-now p { flex: 1 1 0; font-size: 1.05rem; }
-  .next-now .btn { flex: 1 1 100%; justify-content: center; text-align: center; }
-  .next-icon { width: 2.4rem; height: 2.4rem; font-size: 1.3rem; }
+  /* One row, so the map stays near the top: what to do, and its button. */
+  .next-step { gap: 0; padding: 0.5rem 0.6rem 0.5rem 0.75rem; }
+  .next-now { gap: 0.6rem; }
+  .next-now p { font-size: 1rem; line-height: 1.3; }
+  .next-now .btn { max-width: 8rem; padding-inline: 0.7rem; justify-content: center; text-align: center; line-height: 1.2; }
+  .next-now .btn svg, .next-now .next-icon { display: none; }
+  .next-rest { margin-top: 0.3rem; }
+}
+/* A phone on its side: the folded rest sits beside the step, not under it. */
+@media (max-height: 480px) and (min-width: 601px) {
+  .next-step { padding: 0.4rem 0.75rem; }
+  .next-step:has(.next-rest > li:only-child) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .next-step:has(.next-rest > li:only-child) .next-rest { margin: 0; border: 0; padding: 0; }
+  .round-recap { padding: 0.2rem 0.75rem; }
+  .recap-head h2 { flex: 1; }
 }
 
 /* ── What you can do on a hex ── */
@@ -76,12 +86,17 @@
 .recap-half li svg { flex: none; }
 .recap-half li > * > span { flex: 1; min-width: 0; }
 .recap-half li > button > svg:last-child { color: var(--muted); }
-.recap-more { min-height: 40px; color: var(--link); }
+button.recap-more, .recap-head button.tap { min-height: 40px; }
+.recap-more { color: var(--link); }
 @media (min-width: 1000px) {
   .recap-halves:has(.recap-half + .recap-half) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.25rem; }
   .recap-half + .recap-half { padding-left: 1.25rem; border-left: 1px solid var(--line); }
 }
-@media (max-width: 600px) { .round-recap { padding: 0.5rem 0.75rem; } }
+@media (max-width: 600px) {
+  .round-recap { padding: 0.3rem 0.75rem; }
+  .recap-head { gap: 0.4rem; }
+  .recap-head h2 { flex: 1; font-size: 1rem; }
+}
 
 /* ── Great Works ── */
 .hex-work circle { fill: #14110a; stroke-width: 1.4px; stroke-dasharray: 2.5 2; }
