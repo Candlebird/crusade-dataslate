@@ -327,6 +327,8 @@ export interface TrainingRun {
   mends: number;
   /** A recipe pinned for the next draft (pin.ts), by unit id; the draft uses it up. */
   pin?: string;
+  /** The recipe the player is after (goal.ts): "unit:<id>" or "def:<key>". For show only. */
+  goal?: string;
   /** Enemies that reached the base this wave. */
   leaked: number;
   /** Base HP lost this wave (TRAINING.leak.waveCap). */
@@ -398,6 +400,8 @@ export interface TrainingRun {
   /** One note a wave played, oldest first (run.ts): what came, what got through, the base HP it cost. For the GM's
    *  review of finished runs (rules/runLog.ts); an older save has none. */
   history?: WaveNote[];
+  /** How the last wave went, in words, for the player (waveReport.ts); written by the game screen, read by no rule. */
+  report?: import('./waveReport').WaveReport;
 }
 
 /** A wave played, for the run's history (run.ts startWave opens it, the wave's end fills it in). */

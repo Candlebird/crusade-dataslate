@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { gameSeconds, step, type Phase, type TrainingRun } from '../../rules/training';
+import { closeReport, noteLeaks } from '../../rules/training/waveReport';
 import { setAlpha, snapshot } from './smooth';
 import { trainingEar } from '../../sound/games';
 
 // The game loop: fixed steps of STEP sim seconds (real time by the speed and TRAINING.timeScale, clock.ts) while a
 // wave runs, shots fading the rest of the time. Each step is snapshotted so the map can draw enemies between the
-// last two steps (smooth.ts).
+// last two steps (smooth.ts). What gets through is noted for the wave's report (waveReport.ts).
 // The map redraws itself; the panels are refreshed a few times a second in a wave and whenever the phase changes.
 
 export const STEP = 0.05;
@@ -40,7 +41,7 @@ export function useRunLoop(run: TrainingRun | null, opts: LoopOpts): void {
         acc += gameSeconds(dt, o.speed);
         while (acc >= STEP && run.phase === 'wave') {
           snapshot(run);
-          step(run, STEP);
+          noteLeaks(run, () => step(run, STEP));
           acc -= STEP;
         }
         setAlpha(run, run.phase === 'wave' ? acc / STEP : 1);
@@ -56,6 +57,7 @@ export function useRunLoop(run: TrainingRun | null, opts: LoopOpts): void {
         const was = phase;
         phase = run.phase;
         ui = 0;
+        if (was === 'wave') closeReport(run);
         o.onPhase(run, was);
         o.onTick();
       } else if (run.phase === 'wave' && ui > UI_EVERY) {

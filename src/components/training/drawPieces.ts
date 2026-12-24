@@ -99,6 +99,29 @@ export function drawShard(ctx: CanvasRenderingContext2D, p: ShardPiece, s: numbe
   }
 }
 
+/** A gold star on a piece's top right corner: this draft Shard helps the pinned recipe. */
+export function drawStar(ctx: CanvasRenderingContext2D, p: Tile, s: number) {
+  const r = Math.max(5.5, s * 0.5);
+  // Clear of the draft number, which fills the piece on a small map.
+  const out = s < 7 ? -0.5 : 0.55;
+  const cx = (p.x + 2) * s - r * out, cy = p.y * s + r * out;
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const d = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+  }
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(2, r * 0.35);
+  ctx.strokeStyle = '#15181d';
+  ctx.stroke();
+  ctx.fillStyle = FOCUS_COLOR;
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Rubble: a solid, opaque stone slab with a hatched face and a stone pile, so it never gets lost on the map, but plain
  *  and dull beside a Shard's bright crystal. */
 export function drawRubble(ctx: CanvasRenderingContext2D, p: RubblePiece, s: number) {

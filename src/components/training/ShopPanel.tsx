@@ -27,13 +27,16 @@ export function ShopPanel({ run, onChange }: ShopPanelProps) {
       </div>
       <div className="training-shop-row">
         <Icon name="g:sparkles" />
-        <span className="grow" data-tip={nextOdds ? `Next: ${oddsText(nextOdds)}` : undefined}>
+        <span className="grow">
           Luck {run.luck}/{luckCap(run)}
           {luckCap(run) < TRAINING.shards.luckCost.length && <span className="muted" data-tip="Drill Honours open more"> (of {TRAINING.shards.luckCost.length})</span>}
           <span className="muted"> · better Shard grades in each draft</span>
-          <span className="training-shop-sub muted">Now: {oddsText(TRAINING.shards.odds[run.luck])}</span>
-          {nextOdds && <span className="training-shop-sub muted">Next level: {oddsText(nextOdds)}</span>}
           <Why why={build ? luckWhy : null} />
+          <details className="training-fold">
+            <summary>Odds</summary>
+            <span className="training-shop-sub muted">Now: {oddsText(TRAINING.shards.odds[run.luck])}</span>
+            {nextOdds && <span className="training-shop-sub muted">Next level: {oddsText(nextOdds)}</span>}
+          </details>
         </span>
         <BuyButton cost={luck} why={luckWhy} label="Luck" onBuy={() => { if (act(() => buyLuck(run), onChange)) play('coin'); }} />
       </div>

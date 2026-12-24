@@ -12,6 +12,7 @@ import { NoConnection, loadPiece } from './components/lazyPage';
 import './styles.css';
 import './styles-saves.css';
 import './styles-everyday.css';
+import './styles-training.css';
 
 const root = createRoot(document.getElementById('root')!);
 const show = (what: ReactNode) => root.render(<StrictMode><RootBoundary>{what}</RootBoundary></StrictMode>);

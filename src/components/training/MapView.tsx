@@ -16,6 +16,8 @@ export interface MapViewProps {
   portraits: Record<string, EmblemLayer[]>;
   /** Shard ids that count toward a ready recipe: they glow. */
   glow?: ReadonlySet<number>;
+  /** Draft Shards that help the pinned recipe: they carry a star. */
+  wanted?: ReadonlySet<number>;
   /** A piece to rim, with rings for its weapons' reach. */
   selected?: number;
   /** Placing: the Shard about to go down (or true for a bare footprint). The hover shows its 2×2 ghost, green or red. */
@@ -174,7 +176,7 @@ export function MapView(props: MapViewProps) {
         ghost = { at: at.place, ok: ghostOk, shard: p.placing === true ? undefined : p.placing };
       }
       const s = v.k;
-      drawBoard(ctx, run, s, { portraits: p.portraits, glow, selected: p.selected, ghost, time: sec, blueprint: run.phase === 'over' ? undefined : blueprintMarks(p) });
+      drawBoard(ctx, run, s, { portraits: p.portraits, glow, wanted: p.wanted, selected: p.selected, ghost, time: sec, blueprint: run.phase === 'over' ? undefined : blueprintMarks(p) });
       drawEnemies(ctx, run, s, sec);
       drawFx(ctx, run, s);
       drawBursts(ctx, run, s, sec);

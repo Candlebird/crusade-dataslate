@@ -3,7 +3,7 @@ import type { SquadRole } from '../warpath/types';
 import { rand, type Rng } from './rng';
 import type { RecipeSlot, ShardPiece, TrainingRun } from './types';
 
-// Pinning a recipe: credits now (more each wave) for a next draft that holds one of the Shards a chosen unit still
+// Pinning a recipe (the game calls it a sure Shard; the free pin is goal.ts): credits now (more each wave) for a next draft that holds one of the Shards a chosen unit still
 // needs. One draft, then it's gone. And the soft counters: which classes answer which Echoes
 // (TRAINING.counters), for the wave preview and the bot's planner.
 
@@ -17,7 +17,7 @@ export function pinProblem(run: TrainingRun, unitId: string): string | null {
   if (run.phase !== 'build') return 'Pins are bought between waves.';
   if (!run.recipes.some((r) => r.unitId === unitId)) return 'That unit has no recipe.';
   if (run.crafted.includes(unitId)) return 'Already crafted this run.';
-  if (run.pin) return run.pin === unitId ? 'Already pinned for the next draft.' : 'One pin a draft.';
+  if (run.pin) return run.pin === unitId ? 'Already pinned for the next draft.' : 'One sure Shard a draft.';
   if (run.credits < pinCost(run)) return 'Not enough credits.';
   return null;
 }
@@ -28,7 +28,7 @@ export function pinRecipe(run: TrainingRun, unitId: string): void {
   if (why) throw new Error(why);
   run.credits -= pinCost(run);
   run.pin = unitId;
-  run.log.push(`Pinned ${run.recipes.find((r) => r.unitId === unitId)!.name}: the next draft holds one of its Shards.`);
+  run.log.push(`Sure Shard for ${run.recipes.find((r) => r.unitId === unitId)!.name}: the next draft holds one it needs.`);
 }
 
 /** The slots of a recipe no Shard on the map fills yet (each Shard counted once, exact type and grade). */
