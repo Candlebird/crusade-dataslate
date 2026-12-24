@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WornTag } from './Tags';
 import { aiTurn } from '../rules/zone/ai';
 import { xy, zoneOf } from '../rules/zone/board';
-import { castable, act, attackNow, actions, hasGuns, arriveSquares, autoDeploy, autoJoin, chargeTargets, meleeTargets, deploy, deployHint, deploySquares, endNow, isHeroUnit, joinHero, joinTargets, moves, onActivation, boardable, choiceOf, ready, speed, startDeploy, toDeploy, vpOf, type Action, type Order } from '../rules/zone/engine';
+import { castable, act, attackNow, actions, hasGuns, arriveSquares, autoDeploy, autoJoin, chargeTargets, meleeTargets, deploy, deployHint, deploySquares, endNow, isHeroUnit, isLarge, joinHero, joinTargets, moves, onActivation, boardable, choiceOf, ready, speed, startDeploy, toDeploy, vpOf, type Action, type Order } from '../rules/zone/engine';
 import { shootable, woundsLeft } from '../rules/zone/combat';
 import { explain } from '../rules/zone/explain';
 import { previewAttack, type AttackKind, type ZPreview } from '../rules/zone/preview';
@@ -651,16 +651,18 @@ function BoardPop({ label, side, onClose, children }: { label: string; side: 'le
 function Token({ u, fu, tone, sel, can, est, cue, riders = 0, done, onClick }: { u: ZUnit; fu?: Unit; tone: string; sel: boolean; can: boolean; est?: ZPreview; cue: boolean; riders?: number; done: boolean; onClick: (e: React.MouseEvent) => void }) {
   const left = woundsLeft(u);
   const max = maxWoundsOf(u.p);
-  // A target (to charge or shoot) gets a bright ring and a red chevron bobbing over it, a unit of yours that can act a gold
+  const models = alive(u.p).length;
+  // The ring round the portrait is its wounds left, in its side's colour. A target (to charge or shoot) gets a bright ring and a red chevron bobbing over it, a unit of yours that can act a gold
   // one; the token clips its portrait, so the chevron sits on a wrapper around it.
   return (
-    <span className="zb-tok">
-      <button data-zu={u.id} className={`zb-unit ${tone}${sel ? ' sel' : ''}${can ? ' can' : ''}${cue ? ' cue' : ''}${done ? ' done' : ''}${u.shaken ? ' shaken' : ''}`} onClick={onClick}
+    <span className={`zb-tok${isLarge(u) ? ' large' : ''}`}>
+      <button data-zu={u.id} className={`zb-unit ${tone}${sel ? ' sel' : ''}${can ? ' can' : ''}${cue ? ' cue' : ''}${done ? ' done' : ''}${u.shaken ? ' shaken' : ''}`} onClick={onClick} style={{ ['--hp' as string]: `${Math.round((left / Math.max(1, max)) * 100)}%` }}
         data-tip={`${u.name}: ${alive(u.p).length} model${alive(u.p).length === 1 ? '' : 's'}, ${left}/${max} wounds${u.shaken ? ', Shaken' : ''}${u.worn ? ', Battle-Worn (-1 Quality, -1 Defense)' : ''}${done ? ', has acted' : ''}${riders ? `, ${riders} unit${riders === 1 ? '' : 's'} aboard` : ''}`}>
         {fu ? <Portrait unit={fu} title={u.name} /> : <EmblemBadge emblem={echoPortrait(u.name)} title={u.name} />}
-        <span className="zb-hp" style={{ width: `${Math.round((left / Math.max(1, max)) * 100)}%` }} />
       </button>
       {can && est && <span className="zb-est" aria-hidden="true">{est.kill >= 0.5 ? <Icon name="g:death-skull" /> : `~${Math.round(est.wounds)}`}</span>}
+      {models > 1 && <span className="zb-n" aria-hidden="true">{models}</span>}
+      {u.shaken && <span className="zb-shook" aria-hidden="true"><Icon name="g:knocked-out-stars" /></span>}
       {riders > 0 && <span className="zb-riders" aria-label={`${riders} aboard`}><Icon name="g:truck" />{riders}</span>}
       {u.worn && <span className="zb-worn" aria-label="Battle-Worn">−1</span>}
       {(can || cue) && <svg className={`zb-aim${can ? '' : ' cue'}`} viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5 6 6l4.5-4.5" /></svg>}

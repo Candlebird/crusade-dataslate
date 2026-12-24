@@ -5,12 +5,16 @@ import { playZone } from '../sound/games';
 
 // The zone board's fx, as in Training: a shot's line with a spark where it lands, a melee blow's slash with sparks,
 // the wounds floating over the target, and a burst where a unit is destroyed. Moved units glide to their new square.
+// A unit that is hurt jolts away from the blow, and one that charges lunges into it.
 // All found from the log lines a step added and the tokens' places on screen ([data-zu]), so nothing here touches the battle.
 
 /** How long a blow stays up, and the gap between blows that land together (ms). */
 const FX_MS = 900;
 const FX_GAP = 140;
 const GLIDE_MS = 320;
+const HIT_MS = 220;
+
+const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 type Pt = { x: number; y: number };
 interface Fx { n: number; kind: 'shot' | 'melee' | 'bolt' | 'burst'; a: Pt; b: Pt; r: number; dmg?: number; miss: boolean; mine: boolean; delay: number; stack: number }
@@ -50,12 +54,13 @@ export function ZoneFx({ z, field, mine }: { z: ZBattle; field: React.RefObject<
     seen.current = z.log.length;
 
     // Units that moved glide from where they stood.
+    const calm = still();
     const moved = new Set(fresh.filter((l) => l.path || l.kind === 'move' || l.kind === 'melee').map((l) => l.unit));
     for (const id of moved) {
       const p = id && now.get(id);
       const q = id && before.get(id);
       const t = id && tokens.get(id);
-      if (!p || !q || !t || Math.hypot(p.x - q.x, p.y - q.y) < 3) continue;
+      if (calm || !p || !q || !t || Math.hypot(p.x - q.x, p.y - q.y) < 3) continue;
       t.animate?.([{ transform: `translate(${q.x - p.x}px, ${q.y - p.y}px)` }, { transform: 'none' }], { duration: GLIDE_MS, easing: 'ease-out' });
     }
 
@@ -70,7 +75,16 @@ export function ZoneFx({ z, field, mine }: { z: ZBattle; field: React.RefObject<
       if (!b) continue;
       const stack = onto.get(l.target) ?? 0;
       onto.set(l.target, stack + 1);
-      add.push({ n: ++count.current, kind, a: a ?? b, b, r: b.r, dmg: l.wounds, miss: !l.wounds, mine: l.side !== undefined && mine(l.side), delay: lag + add.length * FX_GAP, stack });
+      const delay = lag + add.length * FX_GAP;
+      if (!calm && a) {
+        const far = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const [ux, uy] = [(b.x - a.x) / far, (b.y - a.y) / far];
+        const push = (id: string | undefined, d: number, wait: number) => id && tokens.get(id)?.animate?.(
+          [{ transform: 'none' }, { transform: `translate(${ux * d}px, ${uy * d}px)`, offset: 0.35 }, { transform: 'none' }], { duration: HIT_MS, delay: wait, easing: 'ease-out' });
+        if (kind === 'melee') push(l.unit, b.r * 0.5, delay);
+        if (l.wounds) push(l.target, b.r * 0.35, delay + 90);
+      }
+      add.push({ n: ++count.current, kind, a: a ?? b, b, r: b.r, dmg: l.wounds, miss: !l.wounds, mine: l.side !== undefined && mine(l.side), delay, stack });
     }
     for (const u of z.units) {
       if (!u.destroyed || dead.current.has(u.id)) continue;
@@ -96,6 +110,7 @@ export function ZoneFx({ z, field, mine }: { z: ZBattle; field: React.RefObject<
             const color = f.mine ? '#e8c55a' : '#e0533f';
             return (
               <g key={f.n}>
+                <circle className="zfx-core" cx={f.b.x} cy={f.b.y} r={R} style={style} />
                 <circle className="zfx-ring" cx={f.b.x} cy={f.b.y} r={R} stroke={color} style={style} />
                 {BITS.map(([dx, dy], i) => <circle key={i} className="zfx-bit" cx={f.b.x} cy={f.b.y} r={2.5} fill={color} style={{ ...style, ['--dx' as string]: `${dx * R * 1.6}px`, ['--dy' as string]: `${dy * R * 1.6}px` }} />)}
               </g>
@@ -115,6 +130,8 @@ export function ZoneFx({ z, field, mine }: { z: ZBattle; field: React.RefObject<
           return (
             <g key={f.n} className={`zfx-blow${miss}`} style={style}>
               <line className={`zfx-shot${f.kind === 'bolt' ? ' bolt' : ''}`} x1={f.a.x} y1={f.a.y} x2={f.b.x} y2={f.b.y} stroke={color} style={{ ...style, color }} />
+              <line className="zfx-tracer" pathLength={100} x1={f.a.x} y1={f.a.y} x2={f.b.x} y2={f.b.y} style={style} />
+              <circle className="zfx-flash" cx={f.a.x + (f.b.x - f.a.x) * Math.min(0.4, f.r / Math.max(1, Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y)))} cy={f.a.y + (f.b.y - f.a.y) * Math.min(0.4, f.r / Math.max(1, Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y)))} r={Math.max(3, R * 0.28)} fill={color} style={style} />
               {!f.miss && <circle className="zfx-spark" cx={f.b.x} cy={f.b.y} r={Math.max(3, R * 0.3)} fill={color} style={style} />}
             </g>
           );

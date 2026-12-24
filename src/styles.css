@@ -1393,11 +1393,13 @@ table.ledger td:first-child { white-space: nowrap; }
 .zb-side { min-width: 0; display: flex; flex-direction: column; gap: 8px; border-left: 1px solid var(--line); padding-left: 10px; }
 .zb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .zb-head .grow { flex: 1; }
-.zb-board { display: grid; width: 100%; margin: 0 auto; border: 2px solid var(--line-2); background: var(--bg-2); user-select: none; }
-.zb-sq { position: relative; aspect-ratio: 1; border-right: 1px solid rgba(255, 255, 255, 0.05); border-bottom: 1px solid rgba(255, 255, 255, 0.05); display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2px; padding: 2px; min-width: 0; }
-.zb-sq.zr { border-right: 2px solid var(--line-2); }
-.zb-sq.zb { border-bottom: 2px solid var(--line-2); }
-.zb-sq.blocking { background: repeating-linear-gradient(45deg, #2a2e34 0 4px, #1e2126 4px 8px); }
+.zb-board { display: grid; width: 100%; margin: 0 auto; border: 2px solid #5a5f68; user-select: none;
+  background: radial-gradient(ellipse at 50% 45%, #23272d 0%, #181b1f 60%, #111316 100%); box-shadow: 0 0 0 1px #000, 0 6px 24px rgba(0, 0, 0, 0.5); }
+.zb-sq { position: relative; aspect-ratio: 1; border-right: 1px solid rgba(255, 255, 255, 0.05); border-bottom: 1px solid rgba(255, 255, 255, 0.05); display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 4%; padding: 2px; min-width: 0; }
+.zb-sq.zr { border-right: 2px solid #535964; }
+.zb-sq.zb { border-bottom: 2px solid #535964; }
+/* A block stands up from the board: lit from the top left, a shadow on the other side. */
+.zb-sq.blocking { background: linear-gradient(135deg, #4a515b, #2b3037 55%, #1f2328); box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.14), inset -3px -3px 0 rgba(0, 0, 0, 0.45); }
 .zb-sq.depmine { box-shadow: inset 0 0 0 999px rgba(201, 162, 74, 0.07); }
 .zb-sq.depfoe { box-shadow: inset 0 0 0 999px rgba(179, 53, 43, 0.07); }
 .zb-sq.lit { box-shadow: inset 0 0 0 2px var(--cyan); background-color: rgba(95, 179, 179, 0.12); cursor: pointer; }
@@ -1446,12 +1448,16 @@ table.ledger td:first-child { white-space: nowrap; }
 .zb-pop-hint button { min-height: 0; padding-top: 0.2rem; padding-bottom: 0.2rem; }
 .zb-pop-hint.idle { border-color: var(--line); color: var(--muted); }
 .zb-sq.last { outline: 1px dashed var(--muted); outline-offset: -3px; }
-.zb-tok { position: relative; width: 44%; min-width: 0; aspect-ratio: 1; display: flex; }
-.zb-unit { all: unset; box-sizing: border-box; position: relative; cursor: pointer; width: 100%; min-width: 0; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: clamp(0.5rem, 1.1vw, 0.75rem); font-weight: 700; overflow: hidden; border: 2px solid; }
-.zb-unit.mine { background: #3a3020; border-color: var(--gold); color: var(--gold); }
-.zb-unit.foe { background: #3a1d1a; border-color: var(--red); color: #e8a49b; }
-.zb-unit.done { opacity: 0.55; }
-.zb-unit.shaken { border-style: dashed; }
+/* A unit alone on its square is drawn large; two or more share it. */
+.zb-tok { position: relative; width: 66%; min-width: 0; aspect-ratio: 1; display: flex; }
+.zb-tok.large { width: 82%; }
+.zb-tok ~ .zb-tok, .zb-tok:has(~ .zb-tok) { width: 46%; }
+.zb-unit { all: unset; box-sizing: border-box; position: relative; cursor: pointer; width: 100%; min-width: 0; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: clamp(0.5rem, 1.1vw, 0.75rem); font-weight: 700; overflow: hidden;
+  --side: var(--gold); --rim: clamp(2px, 0.28vw, 4px); padding: var(--rim); background: conic-gradient(var(--side) var(--hp, 100%), #0b0c0e 0); filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.75)); }
+.zb-tok.large .zb-unit { border-radius: 24%; }
+.zb-unit.mine { --side: #e3b94f; color: var(--gold); }
+.zb-unit.foe { --side: #e5503c; color: #e8a49b; }
+.zb-unit.done { filter: grayscale(0.55) brightness(0.62); }
 .zb-unit.sel { box-shadow: 0 0 0 2px var(--text); }
 .zb-unit.can { box-shadow: 0 0 0 3px #ff5a48, 0 0 12px 4px rgba(255, 90, 72, 0.75); animation: zb-target 0.9s ease-in-out infinite alternate; }
 @keyframes zb-target { to { box-shadow: 0 0 0 4px #ff7a6a, 0 0 18px 7px rgba(255, 90, 72, 0.45); } }
@@ -1462,14 +1468,35 @@ table.ledger td:first-child { white-space: nowrap; }
 /* What the attack would likely take off it: wounds, or a skull when it will more likely than not fall. */
 .zb-est { position: absolute; left: -10%; bottom: -10%; z-index: 3; pointer-events: none; min-width: 1.5em; padding: 0 0.25em; border-radius: 0.7em; font-size: clamp(0.6rem, 0.9vw, 0.75rem); font-weight: 800; line-height: 1.5em; text-align: center; background: #2a0d0a; color: #ffb3a8; border: 1px solid #ff5a48; }
 .zb-unit.cue { box-shadow: 0 0 0 2px var(--gold), 0 0 10px 2px rgba(201, 162, 74, 0.55); }
-.zb-unit .emblem { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.zb-hp { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--green); z-index: 1; }
+.zb-unit .emblem { position: absolute; inset: var(--rim); width: calc(100% - 2 * var(--rim)); height: calc(100% - 2 * var(--rim)); pointer-events: none; border-radius: 50%; box-shadow: 0 0 0 1px #000; }
+.zb-tok.large .emblem { border-radius: 18%; }
+/* How many models a squad has left, and the stars over a Shaken unit. */
+.zb-n, .zb-shook { position: absolute; top: -6%; z-index: 2; pointer-events: none; min-width: 1.45em; padding: 0 0.2em; box-sizing: border-box; border-radius: 0.7em; font-size: clamp(0.55rem, 0.8vw, 0.72rem); font-weight: 800; line-height: 1.4em; text-align: center; background: #0d0f12; }
+.zb-tok ~ .zb-tok .zb-n, .zb-tok:has(~ .zb-tok) .zb-n { top: -16%; right: -14%; font-size: 0.52rem; }
+.zb-n { right: -8%; color: var(--text); border: 1px solid #6b7280; }
+.zb-shook { left: -8%; color: #ffd76a; border: 1px solid #b98a1f; }
+/* Small tokens (a phone, either way up): a smaller count, and none where units share a square. */
+@media (max-width: 700px), (max-height: 500px) {
+  .zb-n.zb-n { font-size: 0.5rem; min-width: 1.2em; line-height: 1.2em; }
+  .zb-tok ~ .zb-tok .zb-n, .zb-tok:has(~ .zb-tok) .zb-n { display: none; }
+}
 .zb-field { position: relative; }
 .zfx { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 3; }
 .zfx line, .zfx path, .zfx circle { opacity: 0; }
 .zfx-blow.miss { opacity: 0.45; }
 .zfx-shot { stroke-width: 2.5; stroke-linecap: round; animation: zfx-fade 0.9s ease-out both; filter: drop-shadow(0 0 3px currentColor); }
 .zfx-shot.bolt { stroke-width: 3.5; }
+/* The round itself runs along the line, out of a flash at the muzzle. */
+.zfx-tracer { stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 14 200; stroke-dashoffset: 14; animation: zfx-tracer 0.24s linear both; }
+.zfx-flash { transform-box: fill-box; transform-origin: center; animation: zfx-spark 0.3s ease-out both; }
+.zfx-core { fill: #fff3cf; transform-box: fill-box; transform-origin: center; animation: zfx-core 0.45s ease-out both; }
+@keyframes zfx-tracer { 0% { opacity: 1; stroke-dashoffset: 14; } 95% { opacity: 1; } 100% { opacity: 0; stroke-dashoffset: -100; } }
+@keyframes zfx-core { 0% { opacity: 0.95; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) {
+  .zfx-tracer, .zfx-flash, .zfx-core, .zfx-bit { display: none; }
+  .zfx-spark, .zfx-ring, .zfx-slash { animation-name: zfx-fade; stroke-dasharray: none; }
+  .zb-unit.can, .zb-aim { animation: none; }
+}
 .zfx-spark { transform-box: fill-box; transform-origin: center; animation: zfx-spark 0.9s ease-out both; }
 .zfx-slash { fill: none; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 200; stroke-dashoffset: 200; animation: zfx-slash 0.9s ease-out both; }
 .zfx-bit { animation: zfx-bit 0.9s ease-out both; }
@@ -1497,9 +1524,10 @@ table.ledger td:first-child { white-space: nowrap; }
 @media (max-width: 700px) {
   .zb { grid-template-columns: minmax(0, 1fr); }
   .zb-side { border-left: none; padding-left: 0; border-top: 1px solid var(--line); padding-top: 8px; }
-  .zb-tok { width: 62%; }
-  .zb-tok ~ .zb-tok, .zb-tok:has(~ .zb-tok) { width: 44%; }
-  .zb-unit { font-size: 0.5rem; border-width: 1px; }
+  .zb-tok { width: 76%; }
+  .zb-tok.large { width: 90%; }
+  .zb-tok ~ .zb-tok, .zb-tok:has(~ .zb-tok) { width: 47%; }
+  .zb-unit { font-size: 0.5rem; }
 }
 
 .zb-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
@@ -1653,7 +1681,7 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .zb-ambush { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; padding: 6px 10px; border: 1px solid var(--gold); border-radius: var(--radius); background: rgba(201, 162, 74, 0.08); }
 .zb-ambush-row { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 10px; }
 .zb-ambush-unit { display: flex; align-items: center; gap: 6px; }
-.zb-ambush .zb-tok { width: 44px; flex: none; }
+.zb-ambush .zb-tok.zb-tok { width: 44px; flex: none; }
 .zb-ambush .zb-unit { font-size: 0.75rem; }
 
 /* The battle wizard's Back / Next bar: pinned to the bottom of the window, and in its own place (covering nothing) once scrolled to the end. */
@@ -2440,7 +2468,7 @@ body:has(.game-bar) .toasts { bottom: calc(4.75rem + var(--bar)); }
 .play-xp { margin-top: 1.25rem; }
 .sk-chips.two { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; flex-shrink: 0; }
 /* f: zone battle look. Terrain is a faded picture on a tint for its rules, an objective a ring in its holder's colour. */
-.zb-board, .zb-legend { --zt-cover: rgba(111, 154, 74, 0.26); --zt-difficult: rgba(208, 138, 46, 0.26); --zt-dangerous: rgba(200, 60, 48, 0.3); }
+.zb-board, .zb-legend { --zt-cover: rgba(111, 154, 74, 0.3); --zt-difficult: rgba(208, 138, 46, 0.3); --zt-dangerous: rgba(200, 60, 48, 0.36); }
 .zb-sq.cover, .zb-swatch.cover { background: var(--zt-cover); }
 .zb-sq.difficult, .zb-swatch.difficult { background: var(--zt-difficult); }
 .zb-sq.dangerous, .zb-swatch.dangerous { background: var(--zt-dangerous); }
@@ -2449,11 +2477,16 @@ body:has(.game-bar) .toasts { bottom: calc(4.75rem + var(--bar)); }
 .zb-sq.cover-dangerous { --za: var(--zt-cover); --zc: var(--zt-dangerous); }
 .zb-sq.difficult-dangerous { --za: var(--zt-difficult); --zc: var(--zt-dangerous); }
 .zb-sq.cover-difficult-dangerous { background-image: linear-gradient(135deg, var(--zt-cover) 33%, var(--zt-difficult) 33% 67%, var(--zt-dangerous) 67%); }
-.zb-pic { position: absolute; inset: 14%; display: flex; pointer-events: none; opacity: 0.38; }
+/* The picture fills the square in its rule's colour; with a unit on it, it steps back. */
+.zb-pic { position: absolute; inset: 9%; display: flex; pointer-events: none; opacity: 0.62; color: #a9b0ba; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.6)); }
+.zb-sq.cover .zb-pic, .zb-sq[class*='cover-'] .zb-pic { color: #a4c47e; }
+.zb-sq.difficult .zb-pic { color: #dda75c; }
+.zb-sq.dangerous .zb-pic, .zb-sq.difficult-dangerous .zb-pic { color: #ec8375; }
+.zb-sq:has(.zb-tok) .zb-pic { opacity: 0.3; }
 .zb-pic svg { width: 100%; height: 100%; }
-.zb-ring { position: absolute; inset: 5%; border-radius: 50%; border: 3px solid var(--text); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; }
-.zb-ring.mine { border-color: var(--gold); }
-.zb-ring.foe { border-color: #e5604f; }
+.zb-ring { position: absolute; inset: 5%; border-radius: 50%; border: 3px solid var(--text); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000, inset 0 0 14px currentColor; color: rgba(255, 255, 255, 0.25); pointer-events: none; }
+.zb-ring.mine { border-color: #f0c65a; color: rgba(240, 198, 90, 0.55); }
+.zb-ring.foe { border-color: #ff6a55; color: rgba(255, 90, 72, 0.55); }
 .zb-ring.x { border-color: var(--cyan); border-style: dashed; }
 .zb-legend, .zb-legend-row { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .zb-legend { margin: 8px 0 0; flex-direction: column; }
