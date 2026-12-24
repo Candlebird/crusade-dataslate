@@ -56,3 +56,5 @@
 .sortie-echo.elite { border-left-color: #b04fd0; background: color-mix(in srgb, #b04fd0 8%, var(--bg-2)); }
 .sortie-echo.boss { border-left-color: #d8322a; background: color-mix(in srgb, #d8322a 10%, var(--bg-2)); }
 .sortie-affix-line { margin: 4px 0; }
+/* The small "Take nothing" buttons, big enough for a thumb. */
+.sortie-panel button.ghost { min-height: 2.5rem; padding: 0.35rem 0.7rem; }
