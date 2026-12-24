@@ -8,7 +8,7 @@ import { runSortieBots } from './sortiePool';
 // fight size a party, and every run of that party shares it, so runs alone say little about an army: each army sends
 // EVEN_PARTIES parties, each sized up EVEN_SALTS times with its own dice, on EVEN_RUNS runs each. EVEN_SEED moves every
 // dice (confirm a change on another seed than the one it was found on), EVEN_LENGTH=long plays long runs, EVEN_OUT
-// writes the numbers as JSON.
+// writes the numbers as JSON, EVEN_THREADS is how many threads play (each takes memory).
 
 const env = (k: string, n: number) => Number(process.env[k] ?? n);
 const PARTIES = env('EVEN_PARTIES', 4);
@@ -34,7 +34,7 @@ describe('Sortie evenness', () => {
       return units ? Array.from({ length: SALTS }, (_, k): SortieJob => ({ force: f.name, units, party: p, salt: SEED * 100 + k, runs: RUNS, seed: SEED * 32452843, length: LENGTH })) : [];
     }).flat());
     const t0 = performance.now();
-    const out = await runSortieBots(jobs);
+    const out = await runSortieBots(jobs, env('EVEN_THREADS', 2));
     const all = wins(out);
     const mu = mean(all);
     const lines = [`${LENGTH}, seed ${SEED}: ${jobs.length} size-ups × ${RUNS} runs in ${Math.round((performance.now() - t0) / 1000)} s; a size-up takes ${Math.round(mean(out.map((o) => o.ms)))} ms`, `RUNS WON ${pct(mu)} ± ${pct(Math.sqrt((mu * (1 - mu)) / all.length))}`];

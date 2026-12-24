@@ -22,7 +22,7 @@ export function playSortieJob(j: SortieJob): SortieOut {
   const b = echoes();
   const boss = SORTIE_BOSSES[(j.party + j.salt * 5) % SORTIE_BOSSES.length].id;
   const t0 = performance.now();
-  const scale = { fight: sizeUp(j.units, b, 'fight', undefined, j.salt), elite: sizeUp(j.units, b, 'elite', undefined, j.salt), boss: sizeUp(j.units, b, 'boss', boss, j.salt) };
+  const scale = { fight: sizeUp(j.units, b, 'fight', boss, j.salt), elite: sizeUp(j.units, b, 'elite', boss, j.salt), boss: sizeUp(j.units, b, 'boss', boss, j.salt) };
   const ms = performance.now() - t0;
   const runs: SortieRunOut[] = [];
   for (let i = 0; i < j.runs; i++) {

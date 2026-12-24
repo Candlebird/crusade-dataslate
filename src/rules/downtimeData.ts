@@ -1174,15 +1174,22 @@ export const SORTIE = {
    */
   budget: 1,
   /**
-   * Sizing the unit up (sortie.ts sizeUp): trial fights per step, halving steps, the range of scales, and the share of
-   * its wounds the fresh unit should keep on average (a loss keeps none) in each kind of fight.
+   * Sizing the party up (sortie.ts sizeUp). Trial fights per step, halving steps and the range of scales; how worn down
+   * the party goes into them, and the share of those wounds it should keep on average (a loss keeps none), in each kind
+   * of fight. Then whole runs on autopilot: `runs` of them at each step of `nudge`, which moves every size by that much
+   * (on a log scale) for each run in one won over or under `wins`.
    */
-  sizeUp: { tries: 30, steps: 6, min: 0.2, max: 8, left: { fight: 0.85, elite: 0.72, boss: 0.5 } as Record<'fight' | 'elite' | 'boss', number> },
+  sizeUp: {
+    tries: 16, steps: 6, min: 0.2, max: 30,
+    wear: { fight: 0.25, elite: 0.2, boss: 0.15 } as Record<'fight' | 'elite' | 'boss', number>,
+    left: { fight: 0.72, elite: 0.56, boss: 0.5 } as Record<'fight' | 'elite' | 'boss', number>,
+    runs: 12, nudge: [0.8, 0.5, 0.3], wins: 0.6,
+  },
   ramp: 0.5,
   /** At most this many Echo squads in a fight. */
   squads: 3,
   /** A fight's budget its squads can't spend (a strong party's) swells them, up to this many times (sortie.ts swell). */
-  swell: 8,
+  swell: 24,
   /** The Echo lord comes in late, in a round from the first to the second of these, while its escorts hold the field
    * (the round after, if they all fall first); the lord's fight is won only once it falls too. */
   lordArrives: [2, 3] as [number, number],

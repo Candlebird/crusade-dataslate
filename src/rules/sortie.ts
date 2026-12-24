@@ -1347,47 +1347,122 @@ function outcome(run: SortieRun, o: SortieOutcome): string {
 
 /**
  * Points misjudge how a party fares here (brawlers do better than on a table, long guns worse, and a lone monster has
- * a hard time against a lord with escorts), so before its first fight of each kind the Echoes size it up: they try
- * fights of that kind against the fresh party at a few sizes and settle on the one it comes out of with about
- * `SORTIE.sizeUp.left` of its wounds. The same party always gets the same answer, so it's cached. (`salt` picks other
- * dice for the trial fights: the evenness probe sizes each party up several times over.)
+ * a hard time against a lord with escorts), so before its first fight the Echoes size it up, in two steps. First, for
+ * each kind of fight, trial fights at a few sizes settle on the one the party comes out of with about
+ * `SORTIE.sizeUp.left` of the wounds it went in with (sizeFight). Then a few whole runs on autopilot against the run's
+ * lord nudge every size alike until about `SORTIE.sizeUp.wins` of them are won (evenOut): some parties shrug off single
+ * fights but fall apart over a run, and others grow into their boons. The same party always gets the same answer for
+ * the same lord, so it's cached. (`salt` picks other dice for the trials: the evenness probe sizes each party up several
+ * times over.) Without a lord it is the first step alone.
  */
 const sizedUp = new WeakMap<CatalogBook, Map<string, number>>();
 export function sizeUp(units: Unit[], book: CatalogBook, kind: SortieFightKind = 'fight', boss?: string, salt = 0): number {
+  return drain(sizing(units, book, kind, boss, salt));
+}
+
+/** A size-up in small steps, stopping after every trial fight or run, so a screen can work on it without freezing. */
+type Sizing = Generator<void, number>;
+function* sizing(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: string | undefined, salt: number): Sizing {
+  const base = yield* sizeFight(units, book, kind, kind === 'boss' ? boss : undefined, salt);
+  return boss ? base * (yield* evenOut(units, book, boss, salt)) : base;
+}
+function drain(g: Sizing): number {
+  for (;;) {
+    const x = g.next();
+    if (x.done) return x.value;
+  }
+}
+
+const FIGHT_KINDS: SortieFightKind[] = ['fight', 'elite', 'boss'];
+/** Whether the Echoes have the measure of this party yet (fightBudget works out what's missing on the spot). */
+export const isSized = (run: SortieRun) => FIGHT_KINDS.every((k) => run.scale?.[k] !== undefined);
+
+/** Size the party up in slices of about `slice` ms, letting the page breathe in between. Stops when `alive` says so. */
+export async function sizeInSlices(run: SortieRun, book: CatalogBook, alive: () => boolean, slice = 40) {
+  for (const kind of FIGHT_KINDS) {
+    if (run.scale?.[kind] !== undefined) continue;
+    const g = sizing(run.party.map((m) => m.unit), book, kind, run.boss || undefined, 0);
+    let x = g.next();
+    for (let t = performance.now(); !x.done; x = g.next()) {
+      if (performance.now() - t < slice) continue;
+      await new Promise((ok) => setTimeout(ok, 0));
+      if (!alive()) return;
+      t = performance.now();
+    }
+    // A fight entered meanwhile may have worked it out already: the same answer.
+    (run.scale ??= {})[kind] ??= x.value;
+  }
+}
+
+/** The cached answer for a party, or work it out. */
+function* sized(units: Unit[], book: CatalogBook, what: string, work: () => Sizing): Sizing {
   const cache = sizedUp.get(book) ?? new Map<string, number>();
   sizedUp.set(book, cache);
-  const key = JSON.stringify({ units: units.map((u) => ({ ...u, id: '', name: '' })), kind, boss, salt });
+  const key = JSON.stringify({ units: units.map((u) => ({ ...u, id: '', name: '' })), what });
   const known = cache.get(key);
   if (known !== undefined) return known;
-  const { tries, steps, min, max } = SORTIE.sizeUp;
-  let lo = Math.log(min);
-  let hi = Math.log(max);
-  for (let step = 0; step < steps; step++) {
-    const mid = (lo + hi) / 2;
-    let kept = 0;
-    for (let i = 0; i < tries; i++) {
-      const t = createRun(units, 104729 + 7919 * i + 15485863 * salt);
-      t.scale = { [kind]: Math.exp(mid) };
-      if (boss) t.boss = boss;
-      t.row = 0;
-      startCombat(t, book, kind);
-      for (let n = 0; n < 3000 && !t.combat!.over; n++) autoMove(t);
-      const c = t.combat!;
-      if (c.over === 'won') kept += c.party.reduce((n, p) => n + hpOf(p), 0) / c.party.reduce((n, p) => n + maxOf(p), 0);
+  const n = yield* work();
+  cache.set(key, n);
+  return n;
+}
+
+function sizeFight(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: string | undefined, salt: number): Sizing {
+  return sized(units, book, `${kind}|${boss ?? ''}|${salt}`, function* () {
+    const { tries, steps, min, max, wear } = SORTIE.sizeUp;
+    let lo = Math.log(min);
+    let hi = Math.log(max);
+    for (let step = 0; step < steps; step++) {
+      const mid = (lo + hi) / 2;
+      let kept = 0;
+      for (let i = 0; i < tries; i++) {
+        const t = createRun(units, 104729 + 7919 * i + 15485863 * salt);
+        t.scale = { [kind]: Math.exp(mid) };
+        if (boss) t.boss = boss;
+        // As late in the run as such a fight comes: worn down, against Echoes at their last climb.
+        t.row = kind === 'boss' ? 0 : t.map.length - 2;
+        for (const m of allModels(t)) m.hp = Math.max(1, Math.round(m.max * (1 - wear[kind])));
+        const from = allModels(t).reduce((n, m) => n + m.hp, 0);
+        startCombat(t, book, kind);
+        for (let n = 0; n < 3000 && !t.combat!.over; n++) autoMove(t);
+        const c = t.combat!;
+        if (c.over === 'won') kept += c.party.reduce((n, p) => n + hpOf(p), 0) / from;
+        yield;
+      }
+      if (kept / tries > SORTIE.sizeUp.left[kind]) lo = mid;
+      else hi = mid;
     }
-    if (kept / tries > SORTIE.sizeUp.left[kind]) lo = mid;
-    else hi = mid;
-  }
-  // The last size it came through, not the midpoint: a few points more can let a bigger lord in.
-  const scale = Math.exp(lo);
-  cache.set(key, scale);
-  return scale;
+    // The last size it came through, not the midpoint: a few points more can let a bigger lord in.
+    return Math.exp(lo);
+  });
+}
+
+/** How much bigger (or smaller) than its trial fights say every fight should be, for about SORTIE.sizeUp.wins of runs won. */
+function evenOut(units: Unit[], book: CatalogBook, boss: string, salt: number): Sizing {
+  return sized(units, book, `runs|${boss}|${salt}`, function* () {
+    const { runs, nudge, wins } = SORTIE.sizeUp;
+    const base = { fight: yield* sizeFight(units, book, 'fight', undefined, salt), elite: yield* sizeFight(units, book, 'elite', undefined, salt), boss: yield* sizeFight(units, book, 'boss', boss, salt) };
+    let by = 0;
+    for (const [k, step] of nudge.entries()) {
+      let won = 0;
+      for (let i = 0; i < runs; i++) {
+        const t = createRun(units, 15485863 + 104729 * (k * runs + i) + 32452843 * salt);
+        const f = Math.exp(by);
+        t.boss = boss;
+        t.scale = { fight: base.fight * f, elite: base.elite * f, boss: base.boss * f };
+        for (let n = 0; n < 40000 && !t.over; n++) autoStep(t, book);
+        if (t.over === 'won') won++;
+        yield;
+      }
+      by += step * (won / runs - wins);
+    }
+    return Math.exp(by);
+  });
 }
 
 /** What a fight of this kind on this row may spend on Echoes. The boss was sized up as it stands, so it doesn't climb. */
 export function fightBudget(run: SortieRun, book: CatalogBook, kind: SortieFightKind, row = run.row): number {
   run.scale ??= {};
-  const scale = (run.scale[kind] ??= sizeUp(run.party.map((m) => m.unit), book, kind, kind === 'boss' ? run.boss : undefined));
+  const scale = (run.scale[kind] ??= sizeUp(run.party.map((m) => m.unit), book, kind, run.boss || undefined));
   const climb = kind === 'boss' ? 0 : (SORTIE.ramp * Math.max(0, row)) / Math.max(1, run.map.length - 2);
   const t = tierOf(run);
   const twist = (t >= 1 && kind === 'elite' ? SORTIE.tierTwist.elite : 1) * (t >= 4 ? SORTIE.tierTwist.fights : 1)

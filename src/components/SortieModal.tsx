@@ -20,7 +20,7 @@ import {
   autoMove, moveMember, autoStep, bossOf, campHome, epilogueOf, leaveShop, regionName, regionOf, shopBuy, shopHeal, campRaise, campRest, canSortie, xpCap, choiceOpen, createRun, enterNode, eventChoose, eventOf, giveOrder, startRound, nextTurn, braceFor, omensRead, sigWeaker,
   isFort, keepsHaul, leaveCombat, leaveEvent, memberName, memberUp, patchUp, pickBoon, quitRun, reachable, runXp,
   SLOTS, veteranTitle, sightOf, weekKey, weekSeed, weeklyScore,
-  rerollOffer, rerollsFor, specDue, pickSpec, specChoices, pairsOf, isSpecial, previewOf, meterOf,
+  rerollOffer, rerollsFor, specDue, pickSpec, specChoices, pairsOf, isSpecial, isSized, previewOf, sizeInSlices, meterOf,
   ambushOdds, beastInfo, tierPay, boonDrawText, boonLabel, heldBoon, isUpgrade, cursesOf, shopPrice, marksOf, markHeat, goalProgress, goalText, unlockedBoons, sortieHistory,
   type SortieBoonDraw, type SortieNode, type SortieNodeKind, type SortieRun,
 } from '../rules/sortie';
@@ -228,9 +228,27 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pausing, auto, turnsLeft]);
 
+  // The Echoes size the party up as the run starts: a second or two of work, done in slices so the page never freezes.
+  // A fight picked before that is done waits for it.
+  const unsized = !!run && !run.over && !isSized(run);
+  const [waitFor, setWaitFor] = useState<SortieNode>();
+  useEffect(() => {
+    if (!unsized || !run || !book) return;
+    let alive = true;
+    void sizeInSlices(run, book, () => alive && runRef.current === run).then(() => { if (alive && runRef.current === run) after(); });
+    return () => { alive = false; };
+  }, [unsized, run, book, after]);
+  useEffect(() => {
+    if (!waitFor || unsized) return;
+    setWaitFor(undefined);
+    const r = runRef.current;
+    if (r && book && r.screen === 'map' && reachable(r).includes(waitFor)) doit(() => enterNode(r, book, waitFor));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitFor, unsized, book]);
+
   // Auto: the run plays itself, a step at a time so it can be watched.
   useEffect(() => {
-    if (!auto || !run || run.over || !book) return;
+    if (!auto || !run || run.over || !book || !isSized(run)) return;
     const t = window.setInterval(() => {
       const r = runRef.current;
       if (!r || r.over) return;
@@ -243,7 +261,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
       after();
     }, AUTO_STEP);
     return () => window.clearInterval(t);
-  }, [auto, run, book, after]);
+  }, [auto, run, book, after, unsized]);
 
   // B opens the build panel, on the map or in a fight (the panel closes itself).
   const live = !!run && !run.over;
@@ -648,7 +666,7 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
           )}
           {run.screen === 'map' && (
             <>
-              <MapScreen run={run} book={book} onEnter={(n) => doit(() => enterNode(run, book, n))} />
+              <MapScreen run={run} book={book} waitFor={waitFor} onEnter={(n) => (unsized ? setWaitFor(n) : doit(() => enterNode(run, book, n)))} />
               <div className="sortie-panel">
                 <h3>Formation</h3>
                 <p className="muted small" style={{ marginTop: 0 }}>The party's starting line for the next fight. You can only change it here, between fights.</p>
@@ -859,7 +877,7 @@ function LineOrder({ units, down, onMove }: { units: Unit[]; down?: boolean[]; o
   );
 }
 
-function MapScreen({ run, book, onEnter }: { run: SortieRun; book?: CatalogBook; onEnter: (n: SortieNode) => void }) {
+function MapScreen({ run, book, waitFor, onEnter }: { run: SortieRun; book?: CatalogBook; waitFor?: SortieNode; onEnter: (n: SortieNode) => void }) {
   const next = reachable(run);
   const W = 300;
   const ROW = 58;
@@ -922,7 +940,9 @@ function MapScreen({ run, book, onEnter }: { run: SortieRun; book?: CatalogBook;
         })}
       </svg>
       <MapLegend run={run} />
-      {book && <Previews run={run} book={book} />}
+      {book && (isSized(run)
+        ? <Previews run={run} book={book} />
+        : <div className="sortie-previews small muted" role="status">The Echoes are sizing up your party…{waitFor ? ` ${NODE_NAME[waitFor.kind]} is next, as soon as they're done.` : ''}</div>)}
     </div>
   );
 }

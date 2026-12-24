@@ -11,7 +11,7 @@ import { RELICS } from './data';
 import { awardFeats, trainingFeats } from './feats';
 import { raidBand, raiderPool } from './raiders';
 import {
-  gain, nextTurn, braceFor, omensRead, sigStrength, actingSquad, addQuirk, quirkInfo, sigsOf, tierPay, xpCap, active, autoChoice, autoStep, bossOf, bountyOf, regionName, relicKeysOf, relicsOf, threadDone, voiceKind, voiceLine, campRest, epilogueOf, leaveShop, regionOf, shopBuy, shopHeal, startCombat, choiceOpen, createRun, enterNode, eventChoose, eventOf, fightBudget, sizeUp, giveOrder, startRound, gunReach, keepsHaul, distOf,
+  gain, nextTurn, braceFor, omensRead, sigStrength, actingSquad, addQuirk, quirkInfo, sigsOf, tierPay, xpCap, active, autoChoice, autoStep, bossOf, bountyOf, regionName, relicKeysOf, relicsOf, threadDone, voiceKind, voiceLine, campRest, epilogueOf, leaveShop, regionOf, shopBuy, shopHeal, startCombat, choiceOpen, createRun, enterNode, eventChoose, eventOf, fightBudget, sizeUp, sizeInSlices, isSized, giveOrder, startRound, gunReach, keepsHaul, distOf,
   echoSquads, leaveCombat, leaveEvent, moveMember, nextSlots, onField, partyLine, patchUp, pickBoon, reachable, runXp, skillProblem, skillsOf, squadOf,
   weekKey, weekSeed, weeklyScore, reveal, sightOf, veteranTitle,
   ambushOdds, beastInfo, beastKey, cursesOf, cursed, shopPrice, goalProgress, goalText, lastStanding, rematchTricks, sortieHistory, unlockedBoons, markHeat, marked,
@@ -374,7 +374,7 @@ describe('sortie', () => {
 
   it('sizes Echo fights to the party, not just its points', () => {
     const run = createRun(PARTIES.guns(), 1);
-    const k = sizeUp(PARTIES.guns(), book);
+    const k = sizeUp(PARTIES.guns(), book, 'fight', run.boss);
     expect(k).toBeGreaterThan(0);
     expect(fightBudget(run, book, 'fight', 0)).toBeCloseTo(run.power * k * SORTIE.budget);
     // Each lord sizes up the party on its own.
@@ -383,6 +383,23 @@ describe('sortie', () => {
       r.boss = b.id;
       expect(fightBudget(r, book, 'boss'), b.id).toBeGreaterThan(0);
     }
+  });
+
+  it('sizes the party up in slices to the same answer, and leaves what a waiting run already had', async () => {
+    const run = createRun(PARTIES.guns(), 1);
+    expect(isSized(run)).toBe(false);
+    // A copy of the book has no answers cached yet, so the slices really work it out.
+    await sizeInSlices(run, { ...book }, () => true);
+    expect(isSized(run)).toBe(true);
+    for (const k of ['fight', 'elite', 'boss'] as const) expect(run.scale![k], k).toBe(sizeUp(PARTIES.guns(), book, k, run.boss));
+    const old = createRun(PARTIES.guns(), 1);
+    old.scale = { fight: 0.4 };
+    await sizeInSlices(old, book, () => true);
+    expect(old.scale.fight).toBe(0.4);
+    // Closing the page stops it.
+    const shut = createRun(PARTIES.guns(), 1);
+    await sizeInSlices(shut, { ...book }, () => false);
+    expect(isSized(shut)).toBe(false);
   });
 
   it('auto-plays every kind of party to an end', () => {
