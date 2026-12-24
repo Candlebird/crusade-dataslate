@@ -187,7 +187,7 @@ export type Hook =
   | { k: 'terror'; range: number; hits?: number; pin?: boolean; targets?: number; per?: Per }
   /** On activation, one of two sets of hooks for this activation (the player or AI picks). */
   | { k: 'choice'; a: Hook[]; b: Hook[] }
-  /** Room for passengers (Transport); `assault`: they may charge as they get out. */
+  /** Room for passengers (Transport); `assault`: they may charge as they get out, which the zone battle allows from any transport. */
   | { k: 'transport'; n: number }
   | { k: 'assault' }
   /** Back up once with this many wounds, on this or more. */

@@ -11,8 +11,6 @@ const RIDE = ZONE.transport;
 
 /** Spaces a unit has for passengers: the Transport numbers of its models still standing. */
 export const capacity = (u: ZUnit) => alive(u.p).reduce((s, m) => modelHooks(u.p, m).reduce((n, h) => (h.k === 'transport' ? n + h.n : n), s), 0);
-/** May its passengers charge as they get out? */
-export const letsCharge = (u: ZUnit) => alive(u.p).some((m) => has(modelHooks(u.p, m), 'assault'));
 
 /** Spaces a unit takes aboard; undefined when one of its models is too big, or it's a vehicle (or a post) itself. */
 export function spaces(u: ZUnit): number | undefined {

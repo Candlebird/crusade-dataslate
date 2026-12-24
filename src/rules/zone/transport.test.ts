@@ -50,11 +50,13 @@ describe('riding', () => {
     expect([squad.sq, squad.aboard]).toEqual([25, undefined]);
     expect(b.log.some((l) => l.unit === 'squad' && l.kind === 'move' && /gets out/.test(l.text))).toBe(true);
   });
-  it('charges out only from a transport that lets it', () => {
+  it('charges out of any transport, at an enemy within reach of where it gets out', () => {
     const b = mockBattle({ t: CARRIER, squad: { side: 0, sq: -1, models: 5 }, foe: { ...FOE, sq: 42 } });
     by(b, 'squad').aboard = 't';
+    by(b, 'foe').sq = 43;
     expect(chargeTargets(b, by(b, 'squad'))).toEqual([]);
-    by(b, 't').p.kits[0].hooks.push({ k: 'assault' });
+    by(b, 'foe').sq = 42;
+    expect(chargeTargets(b, by(b, 'squad')).map((c) => c.target.id)).toEqual(['foe']);
     expect(actions(b, by(b, 'squad'))).toContain('charge');
     act(b, { unit: 'squad', action: 'charge', target: 'foe' });
     expect(b.log.some((l) => l.unit === 'squad' && /gets out/.test(l.text))).toBe(true);

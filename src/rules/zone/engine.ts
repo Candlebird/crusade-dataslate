@@ -10,7 +10,7 @@ import {
   atHalf, attack, canShoot, defendRaw, has, heal, holds, inches, morale, rulesOf, settle, shootable, sum, woundsLeft, type Ctx,
 } from './combat';
 import { d6, hashSeed, resume, roll } from './dice';
-import { capacity, cargoOf, exits, letsCharge, rideOf, ridesFor, spacesLeft } from './transport';
+import { capacity, cargoOf, exits, rideOf, ridesFor, spacesLeft } from './transport';
 import { alive, isAttackHook, join, maxWoundsOf, modelHooks, toughOf, unitHooks, woundsOf, type ZProfile } from './profile';
 import {
   fighting, onTable, other, sideName, unitById, type Effect, type LogDice, type LogLine, type SideIx, type ZBattle, type ZHolder, type ZMember, type ZUnit,
@@ -554,10 +554,9 @@ export function chargeTargets(b: ZBattle, u: ZUnit): { target: ZUnit; from: numb
   return out;
 }
 
-/** Charging out of a transport that allows it (Transport +6): an enemy beside a square it can get out on. */
+/** Charging out of a transport (OPR lets units get out with any move action): an enemy beside a square it can get out on. */
 function chargesOut(b: ZBattle, u: ZUnit): { target: ZUnit; from: number; froms: number[] }[] {
-  const t = rideOf(b, u);
-  if (!t || !letsCharge(t)) return [];
+  if (!rideOf(b, u)) return [];
   const out = exits(b, u, moveOpts(b, u));
   return onTable(b).filter((x) => x.side !== u.side)
     .map((target) => ({ target, froms: out.filter((sq) => dist(b.board, sq, target.sq) === 1) }))
