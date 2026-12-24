@@ -1318,13 +1318,14 @@ function outcome(run: SortieRun, o: SortieOutcome): string {
  * Points misjudge how a party fares here (brawlers do better than on a table, long guns worse, and a lone monster has
  * a hard time against a lord with escorts), so before its first fight of each kind the Echoes size it up: they try
  * fights of that kind against the fresh party at a few sizes and settle on the one it comes out of with about
- * `SORTIE.sizeUp.left` of its wounds. The same party always gets the same answer, so it's cached.
+ * `SORTIE.sizeUp.left` of its wounds. The same party always gets the same answer, so it's cached. (`salt` picks other
+ * dice for the trial fights: the evenness probe sizes each party up several times over.)
  */
 const sizedUp = new WeakMap<CatalogBook, Map<string, number>>();
-export function sizeUp(units: Unit[], book: CatalogBook, kind: SortieFightKind = 'fight', boss?: string): number {
+export function sizeUp(units: Unit[], book: CatalogBook, kind: SortieFightKind = 'fight', boss?: string, salt = 0): number {
   const cache = sizedUp.get(book) ?? new Map<string, number>();
   sizedUp.set(book, cache);
-  const key = JSON.stringify({ units: units.map((u) => ({ ...u, id: '', name: '' })), kind, boss });
+  const key = JSON.stringify({ units: units.map((u) => ({ ...u, id: '', name: '' })), kind, boss, salt });
   const known = cache.get(key);
   if (known !== undefined) return known;
   const { tries, steps, min, max } = SORTIE.sizeUp;
@@ -1334,7 +1335,7 @@ export function sizeUp(units: Unit[], book: CatalogBook, kind: SortieFightKind =
     const mid = (lo + hi) / 2;
     let kept = 0;
     for (let i = 0; i < tries; i++) {
-      const t = createRun(units, 104729 + 7919 * i);
+      const t = createRun(units, 104729 + 7919 * i + 15485863 * salt);
       t.scale = { [kind]: Math.exp(mid) };
       if (boss) t.boss = boss;
       t.row = 0;
