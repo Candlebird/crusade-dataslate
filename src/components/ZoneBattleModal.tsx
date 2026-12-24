@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WornTag } from './Tags';
 import { aiTurn } from '../rules/zone/ai';
 import { xy, zoneOf } from '../rules/zone/board';
-import { castable, act, attackNow, actions, hasGuns, arriveSquares, autoDeploy, autoJoin, chargeTargets, meleeTargets, deploy, deployHint, deploySquares, endNow, isHeroUnit, joinHero, joinTargets, moves, onActivation, ready, startDeploy, toDeploy, vpOf, type Action, type Order } from '../rules/zone/engine';
+import { castable, act, attackNow, actions, hasGuns, arriveSquares, autoDeploy, autoJoin, chargeTargets, meleeTargets, deploy, deployHint, deploySquares, endNow, isHeroUnit, isLarge, joinHero, joinTargets, moves, onActivation, boardable, choiceOf, ready, speed, startDeploy, toDeploy, vpOf, type Action, type Order } from '../rules/zone/engine';
 import { shootable, woundsLeft } from '../rules/zone/combat';
+import { explain } from '../rules/zone/explain';
+import { previewAttack, type AttackKind, type ZPreview } from '../rules/zone/preview';
 import { forecastSims, type ZForecast } from '../rules/zone/forecast';
 import { alive, maxWoundsOf } from '../rules/zone/profile';
 import { playOut } from '../rules/zone/sim';
+import { capacity, cargoOf, rideOf, ridesFor, spaces, spacesLeft } from '../rules/zone/transport';
 import { ZONE_REWARDS, notCounted, type ZoneMode } from '../rules/zone/setup';
 import { handOver, onTable, playerSide, unitById, type LogLine, type SideIx, type ZBattle, type ZUnit } from '../rules/zone/state';
 import { confirmAction } from './ui';
@@ -16,7 +19,9 @@ import { ResultPage } from './ResultPage';
 import { useDialog } from './useDialog';
 import { ObjectiveRing, TerrainPicture, ZoneKey, ZoneMission, terrainClass, terrainTip } from './ZoneTerrain';
 import { EmblemBadge, Portrait } from './Emblem';
+import { Icon } from './Icon';
 import { ZoneFx } from './ZoneFx';
+import { LastAction, TargetList } from './ZoneTargets';
 import { useStore } from '../model/store';
 import { echoPortrait } from '../model/emblem';
 import type { Unit } from '../model/types';
@@ -24,27 +29,33 @@ import { endingFor, useCaptures, useEnding } from '../sound/games';
 
 // The zone battle on screen: the board in 6" squares (zones of 2×2 drawn bold), each side's units on it, and the
 // orders for whoever is up. The AI's moves play one at a time with a short pause; every step is saved as it goes.
-// On the player's turn a tap on one of their units opens its orders over the board (Hold, Advance, Rush, Charge, or
-// Cancel); a move lights the squares it can reach and a charge rings the enemies in reach, and a tap on one gives the
-// order. A tap on any other unit only shows it. A unit that moves and then shoots does it in two steps: the move, then
-// (with the board as it now stands) a second pop-up to shoot or end the activation.
+// On the player's turn a tap on one of their units opens its orders beside it (Hold, Advance, Rush, Charge, or Cancel),
+// with what's in reach lit on the board behind them: cyan to Advance, gold to Rush, a red ring to charge. A tap on a lit
+// square moves there at once; a charge first lists the enemies in reach with the likely result. A tap on any other unit
+// only shows it. A unit that moves and then shoots does it in two steps: the move, then (with the board as it now
+// stands) a second pop-up to pick who to shoot, or end the activation.
 
 /** The pause after each action, in ms (the same as the Sortie's). */
 export const ACTION_PAUSE = 600;
 /** How long the board stays up after the last blow, before the result covers it. */
 const END_PAUSE = 1200;
+const NO_PREVIEWS: Map<string, ZPreview> = new Map();
 
 const ACTION_TIP: Record<Action, string> = {
-  hold: 'Stay put, then shoot with every gun that reaches',
-  advance: 'Move 1 square (6"), then shoot, or fight an enemy beside it',
-  rush: 'Move 2 squares (12"), no shooting',
-  charge: 'Move up to 2 squares to beside an enemy (pick the side) and fight in melee',
+  hold: 'Stay put, then shoot',
+  advance: 'Move, then shoot, or fight an enemy beside it',
+  rush: 'A longer move, no shooting',
+  charge: 'Move beside an enemy and fight in melee',
+  board: 'Move to the transport and ride in it; that ends its activation',
   idle: 'Shaken: spend the activation recovering',
   arrive: 'Come on from Ambush, over 9" from every enemy; it then activates this round as usual',
   wait: 'Stay in Ambush and come on in a later round',
 };
 
-const ORDER_NAME: Record<Action, string> = { hold: 'Hold', advance: 'Advance', rush: 'Rush', charge: 'Charge', idle: 'Recover', arrive: 'Arrive', wait: 'Keep waiting' };
+const ORDER_NAME: Record<Action, string> = { hold: 'Hold', advance: 'Advance', rush: 'Rush', charge: 'Charge', board: 'Get in', idle: 'Recover', arrive: 'Arrive', wait: 'Keep waiting' };
+
+const squares = (n: number) => `${n} square${n === 1 ? '' : 's'}`;
+const enemies = (n: number) => (n ? `${n} enem${n === 1 ? 'y' : 'ies'} in reach` : 'no enemy in reach');
 
 const isPhone = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 700px)').matches;
 
@@ -60,9 +71,8 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const [z, setZ] = useState<ZBattle>(() => structuredClone(battle));
   const [mode, setMode] = useState<ZoneMode>(mode0);
   const [sel, setSel] = useState<string>();
-  // In the shooting step: Shoot was pressed, and a tap on an enemy in reach fires at it.
-  // Fight was pressed instead (after an Advance): a tap on an enemy beside it fights it.
-  const [aiming, setAiming] = useState<false | 'shoot' | 'melee'>(false);
+  // In the shooting step: fight an enemy beside it in melee instead (after an Advance).
+  const [brawl, setBrawl] = useState(false);
   // Charge: the enemy tapped, waiting for the square to strike from.
   const [chargeAt, setChargeAt] = useState<string>();
   // The picked unit's orders are open over the board.
@@ -73,6 +83,10 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const [cast, setCast] = useState('');
   // Who its abilities on activation go to (Mend's friend, a hex's enemy); '' leaves it to the best pick.
   const [aid, setAid] = useState('');
+  // The pick of its either-or rule for this activation (Wreck-Core Reactor).
+  const [choice, setChoice] = useState<'' | 'a' | 'b'>('');
+  // How long the log was before the last step: what came after is what just happened.
+  const [seen, setSeen] = useState(Math.max(0, battle.log.length - 3));
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [odds, setOdds] = useState<ZForecast | 'busy' | null>(null);
   const [showEnd, setShowEnd] = useState(battle.phase === 'ended');
@@ -96,11 +110,12 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const step = (fn: (b: ZBattle) => void) => {
     const next = structuredClone(z);
     fn(next);
+    if (next.log.length > z.log.length) setSeen(z.log.length);
     setZ(next);
     onSave(next, mode);
     return next;
   };
-  const clearPick = () => { setAiming(false); setChargeAt(undefined); setMenu(false); setOrder(undefined); setCast(''); setAid(''); };
+  const clearPick = () => { setBrawl(false); setChargeAt(undefined); setMenu(false); setOrder(undefined); setCast(''); setAid(''); setChoice(''); };
 
   // The AI's turns (and the join step when nobody needs to pick), one at a time with a pause between.
   const aiDue = z.phase === 'join' ? !anyMine : (z.phase === 'deploy' || z.phase === 'battle') && !mine(z.turn);
@@ -136,30 +151,57 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const canDeploy = !!unit && z.phase === 'deploy' && myTurn && unit.side === z.turn && toDeploy(z, unit.side).some((u) => u.id === unit.id);
   const acts = canAct ? actions(z, unit!) : [];
   const mineReady = z.phase === 'battle' && myTurn ? ready(z, z.turn) : [];
-  // The squares the picked move reaches.
-  const reach = useMemo(() => {
-    if (!canAct || unit!.sq < 0 || (order !== 'advance' && order !== 'rush')) return new Set<number>();
-    return new Set([...moves(z, unit!, order).keys()].filter((sq) => sq !== unit!.sq));
-  }, [z, sel, canAct, order]);
-  const charges = useMemo(() => (canAct && order === 'charge' ? chargeTargets(z, unit!) : []), [z, sel, canAct, order]);
+  // The squares an Advance and a Rush reach, and the ones it could shoot from after an Advance.
+  const near = useMemo(() => {
+    const to = (a: 'advance' | 'rush') => new Set(canAct && (unit!.sq >= 0 || unit!.aboard) && acts.includes(a) ? [...moves(z, unit!, a).keys()].filter((sq) => sq !== unit!.sq) : []);
+    const advance = to('advance');
+    return { advance, rush: to('rush'), firing: new Set([...advance].filter((sq) => shootable({ b: z }, unit!, sq).length)) };
+  }, [z, sel, canAct]);
+  const charges = useMemo(() => (canAct && acts.includes('charge') ? chargeTargets(z, unit!) : []), [z, sel, canAct]);
   // On a phone the board may be scrolled off: bring it back when a pop-up comes up on it.
-  useEffect(() => { if (attacking || menu) field.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, [attacking, menu]);
-  const shots = useMemo(() => {
-    return attacking ? shootable({ b: z }, pend!) : [];
-  }, [z, attacking]);
+  useEffect(() => { if (attacking || menu) field.current?.scrollIntoView?.({ block: isPhone() ? 'start' : 'nearest', behavior: 'smooth' }); }, [attacking, menu]);
+  const shots = useMemo(() => (attacking ? shootable({ b: z }, pend!) : []), [z, attacking]);
   const brawls = useMemo(() => (attacking && z.pending?.melee ? meleeTargets(z, pend!) : []), [z, attacking]);
+  // What the attack step is about: shooting, or the fight beside it when that was picked or is all there is.
+  const kind: AttackKind = canAct ? 'charge' : brawls.length && (brawl || !shots.length) ? 'melee' : 'shoot';
   // The squares the picked charge can strike from.
   const chargeFroms = charges.find((c) => c.target.id === chargeAt)?.froms ?? [];
   const spells = useMemo(() => (canAct ? castable(z, unit!) : []), [z, sel, canAct]);
   const usable = useMemo(() => (canAct ? onActivation(z, unit!) : []), [z, sel, canAct]);
+  // Transports the picked unit can get into: with its move, or as it deploys.
+  const rides = useMemo(() => (canAct ? boardable(z, unit!) : canDeploy ? ridesFor(z, unit!) : []), [z, sel, canAct, canDeploy]);
+  // The one it is in, on its turn to get out.
+  const ride = canAct ? rideOf(z, unit!) : undefined;
+  const either = canAct ? choiceOf(unit!) : undefined;
   const lit = useMemo(() => {
     if (canDeploy) return new Set(deploySquares(z, unit!));
     if (canAct && order === 'arrive') return new Set(arriveSquares(z, unit!));
     if (canAct && order === 'charge') return new Set(chargeFroms);
-    return reach;
-  }, [z, sel, canDeploy, canAct, reach, order, chargeAt]);
-  // The enemies ringed in red: the ones the picked unit can charge, or once Shoot is pressed the ones in reach.
-  const targetable = new Set(attacking ? (aiming === 'shoot' ? shots.map((t) => t.id) : aiming === 'melee' ? brawls.map((t) => t.id) : []) : charges.map((c) => c.target.id));
+    if (canAct && (order === 'advance' || order === 'rush')) return near[order];
+    return canAct && menu ? new Set([...near.advance, ...near.rush]) : new Set<number>();
+  }, [z, sel, canDeploy, near, order, chargeAt, menu]);
+  // The enemies ringed in red: the ones the picked unit can charge, or shoot (or fight) in the shooting step.
+  const targets = attacking ? (kind === 'melee' ? brawls : shots) : canAct && (menu || order === 'charge') ? charges.map((c) => c.target) : [];
+  const targetable = new Set(targets.map((t) => t.id));
+  // What each attack would likely do, once the player is choosing between them.
+  const choosing = attacking || (canAct && order === 'charge');
+  // One enemy at a time after the list is on screen: on a phone a long list takes a second or two to work out.
+  const [previews, setPreviews] = useState<Map<string, ZPreview>>(NO_PREVIEWS);
+  useEffect(() => {
+    setPreviews(NO_PREVIEWS);
+    if (!choosing) return;
+    const left = [...targets];
+    const done = new Map<string, ZPreview>();
+    const next = () => {
+      const t = left.shift();
+      if (!t) return;
+      done.set(t.id, previewAttack(z, (pend ?? unit)!, t, kind));
+      setPreviews(new Map(done));
+      timer = window.setTimeout(next);
+    };
+    let timer = window.setTimeout(next);
+    return () => window.clearTimeout(timer);
+  }, [z, sel, choosing, kind]);
 
   // Picks the unit to deploy when it's the player's turn and nothing is picked, and the unit that's to shoot. In the
   // battle the player picks the unit to activate (a tap on it once picked holds it, so it isn't picked for them).
@@ -186,7 +228,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const go = (action: Action, o: Partial<Order> = {}) => {
     if (!canAct) return;
     const k = cast.lastIndexOf('|');
-    const order: Order = { unit: unit!.id, action, ...(cast ? { spell: { name: cast.slice(0, k), targets: [cast.slice(k + 1)] } } : {}), ...(aid ? { aid } : {}), ...o };
+    const order: Order = { unit: unit!.id, action, ...(cast ? { spell: { name: cast.slice(0, k), targets: [cast.slice(k + 1)] } } : {}), ...(aid ? { aid } : {}), ...(choice ? { choice } : {}), ...o };
     step((b) => act(b, order, 'always'));
     clearPick();
   };
@@ -210,7 +252,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const choose = (a: Action) => {
     setMenu(false);
     if (a === 'hold' || a === 'idle' || a === 'wait') go(a);
-    else setOrder(a);
+    else if (a !== 'board') setOrder(a);
   };
   // Back from a square or enemy to the orders.
   const back = () => { setOrder(undefined); setMenu(true); };
@@ -221,19 +263,24 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
     // A square with one unit in it: the whole square stands for the unit, which is small on a phone.
     const [only, ...more] = here.get(sq) ?? [];
     if (only && !more.length && (attacking || !lit.has(sq))) { clickUnit(only); return; }
-    if (attacking || menu) return;
+    if (attacking) return;
     if (canAct && order === 'charge') { if (chargeAt && lit.has(sq)) go('charge', { target: chargeAt, to: sq }); return; }
     if (canAct && order) { if (lit.has(sq)) go(order, { to: sq }); return; }
-    if (!order && z.phase === 'battle') cancel();
+    // Straight from the orders: a lit square is a move there.
+    if (canAct && menu && lit.has(sq)) { go(near.advance.has(sq) ? 'advance' : 'rush', { to: sq }); return; }
+    if (z.phase === 'battle') cancel();
   };
   const clickUnit = (u: ZUnit) => {
-    if (attacking) { if (targetable.has(u.id)) attackGo(u.id, aiming === 'melee'); return; }
-    if (menu) return;
+    if (attacking) { if (targetable.has(u.id)) attackGo(u.id, kind === 'melee'); return; }
     if (canAct && order) {
       if (order === 'charge' && targetable.has(u.id) && !lit.has(u.sq)) chargeGo(u.id);
       // A unit already on a square the move reaches: the tap is for the square.
       else if (lit.has(u.sq)) clickSquare(u.sq);
       return;
+    }
+    if (canAct && menu) {
+      if (u === unit) return;
+      if (targetable.has(u.id)) { choose('charge'); return; }
     }
     if (z.phase === 'battle') pick(u);
     else { setSel(u.id); clearPick(); }
@@ -249,23 +296,55 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   };
   const skip = () => step((b) => { handOver(b); playOut(b); });
 
-  // ---- The pop-ups over the board: a unit's orders, the shooting step, and what a picked order waits for ----
+  // ---- The pop-ups over the board: a unit's orders, who a charge goes to, and the shooting step ----
+  const face = (u: ZUnit) => { const fu = forceUnits.get(u.id.slice(u.id.indexOf('|') + 1)); return fu ? <Portrait unit={fu} title="" /> : <EmblemBadge emblem={echoPortrait(u.name)} title="" />; };
+  /** What an order comes to for this unit, here. */
+  const tip = (a: Action) => {
+    const s = speed(z, unit!);
+    const guns = hasGuns(unit!);
+    if (ride && a === 'hold') return `Ride on in ${ride.name}`;
+    if (ride && a === 'advance') return `Get out within a square of ${ride.name}${guns ? `, then shoot${near.firing.size ? ' (from a dotted square)' : ': no enemy in reach'}` : ''}`;
+    if (ride && a === 'charge') return `Get out straight into melee: ${enemies(charges.length)}`;
+    if (a === 'hold') return guns ? `Stay put, then shoot: ${enemies(shootable({ b: z }, unit!).length)}` : 'Stay put';
+    if (a === 'advance') return `Move up to ${squares(s.advance)}${guns ? `, then shoot${near.firing.size ? ' (from a dotted square)' : ': no enemy in reach'}` : ', or fight an enemy beside it'}`;
+    if (a === 'rush') return `Move up to ${squares(s.rush)}, no shooting`;
+    if (a === 'charge') return `Move and fight in melee: ${enemies(charges.length)}`;
+    return ACTION_TIP[a];
+  };
+  // Beside the unit, not over it: on the half of the board it isn't on.
+  const upAt = (attacking ? pend : ride ?? unit)?.sq ?? -1;
+  const side = upAt >= 0 && xy(z.board, upAt)[0] >= z.board.w / 2 ? 'left' : 'right';
   let pop = null;
   if (canAct && menu) {
     pop = (
-      <BoardPop key="orders" label={`Orders for ${unit!.name}`} onClose={cancel}>
+      <BoardPop key="orders" side={side} label={`Orders for ${unit!.name}`} onClose={cancel}>
           <h3>{unit!.name}</h3>
-          <p className="small muted">{acts.includes('idle') ? 'Shaken: it can only spend the activation recovering.' : acts.includes('wait') ? `Waiting in Ambush.${acts.includes('arrive') ? '' : ' No square is over 9" from every enemy this round.'}` : 'What does it do?'}</p>
+          {acts.includes('idle') ? <p className="small muted">Shaken: it can only spend the activation recovering.</p>
+            : acts.includes('wait') && <p className="small muted">Waiting in Ambush.{acts.includes('arrive') ? '' : ' No square is over 9" from every enemy this round.'}</p>}
           <div className="zb-pop-acts">
-            {acts.map((a) => (
-              <button key={a} onClick={() => choose(a)}>
-                <b>{ORDER_NAME[a]}</b><span className="small muted">{a === 'hold' && !hasGuns(unit!) ? 'Stay put' : ACTION_TIP[a]}</span>
+            {acts.filter((a) => a !== 'board').map((a) => (
+              <button key={a} className={`act-${a}`} onClick={() => choose(a)}>
+                <b>{ride && a !== 'charge' ? (a === 'advance' ? 'Get out' : a === 'hold' ? 'Stay aboard' : ORDER_NAME[a]) : ORDER_NAME[a]}</b><span className="small muted">{tip(a)}</span>
+              </button>
+            ))}
+            {rides.map((t) => (
+              <button key={t.id} className="act-board" onClick={() => go('board', { target: t.id })}>
+                <b>Get into {t.name}</b><span className="small muted">Takes {spaces(unit!)} of {spacesLeft(z, t)} free spaces, and ends its activation</span>
               </button>
             ))}
           </div>
-          {usable.length > 0 && !acts.includes('idle') && (
+          {(usable.length > 0 || either) && !acts.includes('idle') && (
             <div className="zb-pop-abil small">
               <b>As it activates</b>
+              {either && (
+                <label className="field small">Pick one
+                  <select value={choice} onChange={(e) => setChoice(e.target.value as typeof choice)}>
+                    <option value="">Neither</option>
+                    <option value="a">{either.a}</option>
+                    <option value="b">{either.b}</option>
+                  </select>
+                </label>
+              )}
               {usable.map((a, i) => a.auto ? <div key={i} className="muted">{a.label}</div>
                 : a.targets.length ? (
                   <label key={i} className="field small">{a.label}
@@ -285,41 +364,54 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
               </select>
             </label>
           )}
-          <div className="row wrap"><span className="grow" /><button className="ghost" onClick={cancel}>Cancel</button></div>
+          <button className="ghost" onClick={cancel}>Cancel</button>
       </BoardPop>
     );
-  } else if (attacking && !aiming) {
+  } else if (canAct && order === 'charge' && !chargeAt) {
     pop = (
-      <BoardPop key="attack" label={`${pend!.name} attacks`}>
-          <h3>{pend!.name}: {brawls.length ? 'attack' : 'shoot'}</h3>
-          <p className="small muted">{shots.length ? `${shots.length} enem${shots.length === 1 ? 'y' : 'ies'} in reach.` : 'No enemy in reach of its guns from here.'}{brawls.length ? ` It can fight ${brawls.length === 1 ? 'the enemy' : 'an enemy'} beside it in melee instead (not a charge).` : ''}</p>
-          <div className="row wrap">
-            <span className="grow" />
-            {brawls.length > 0 && <button className={shots.length ? '' : 'primary'} onClick={() => setAiming('melee')}>Fight in melee</button>}
-            {shots.length > 0 && <button className="primary" onClick={() => setAiming('shoot')}>Shoot</button>}
-            <button className={shots.length || brawls.length ? '' : 'primary'} onClick={() => attackGo()}>{shots.length ? 'Hold fire' : 'End activation'}</button>
-          </div>
+      <BoardPop key="charge" side={side} label={`${unit!.name} charges`} onClose={back}>
+          <h3>{unit!.name}: charge who?</h3>
+          <TargetList targets={targets} kind="charge" previews={previews} face={face} onPick={(t) => chargeGo(t.id)} />
+          <button className="ghost" onClick={back}>Back</button>
+      </BoardPop>
+    );
+  } else if (attacking) {
+    pop = (
+      <BoardPop key="attack" side={side} label={`${pend!.name} attacks`}>
+          <h3>{pend!.name}: {targets.length ? (kind === 'melee' ? 'fight who?' : 'shoot who?') : 'nobody in reach'}</h3>
+          {shots.length > 0 && brawls.length > 0 && (
+            <div className="zb-pop-kind">
+              <button className={`small${kind === 'shoot' ? ' on' : ''}`} aria-pressed={kind === 'shoot'} onClick={() => setBrawl(false)}>Shoot</button>
+              <button className={`small${kind === 'melee' ? ' on' : ''}`} aria-pressed={kind === 'melee'} onClick={() => setBrawl(true)}>Fight in melee</button>
+            </div>
+          )}
+          {kind === 'melee' && <p className="small muted">Not a charge: no Impact or charge bonuses.</p>}
+          <TargetList targets={targets} kind={kind} previews={previews} face={face} onPick={(t) => attackGo(t.id, kind === 'melee')} />
+          <button className={targets.length ? 'ghost' : 'primary'} onClick={() => attackGo()}>{targets.length ? (kind === 'melee' ? 'Don\'t attack' : 'Hold fire') : 'End activation'}</button>
       </BoardPop>
     );
   }
   // Above the board for the whole battle, saying what a tap does now; it keeps its place and height either way, so the
   // board doesn't jump when an order starts waiting for a square or an enemy.
-  const waiting = (attacking && aiming) || (canAct && !!order);
-  const hint = z.phase === 'battle' && (
-    <div className={`zb-pop-hint small${waiting || (myTurn && z.placing) ? '' : ' idle'}`}>
-      <span className="grow">{attacking && aiming === 'melee' ? 'Tap an enemy ringed in red, beside it, to fight it in melee (not a charge: no Impact or charge bonuses).'
-        : attacking && aiming ? "Tap an enemy ringed in red to shoot it. Guns that can't reach it fire at the nearest they can."
-        : canAct && order === 'charge' && chargeAt ? `${unit!.name}: tap a lit square beside ${unitById(z, chargeAt)?.name ?? 'the enemy'} to strike from there.`
-        : canAct && order === 'charge' ? `${unit!.name}: tap an enemy ringed in red to charge it.`
-        : canAct && order === 'arrive' ? `${unit!.name}: tap a lit square to come on from Ambush.`
-        : canAct && order ? `${unit!.name}: tap a lit square to ${order === 'rush' ? 'Rush' : 'Advance'} there.`
-        : attacking ? `${pend!.name} is shooting.`
-        : myTurn && z.placing ? 'Start of the round: your units in Ambush wait above the board, marked in gold. Tap one to bring it on or keep it waiting.'
-        : myTurn ? 'Tap a unit marked in gold to give it orders.'
-        : `${sideName(z.turn)} is acting…`}</span>
-      {waiting && <button className="small" onClick={() => (attacking ? setAiming(false) : chargeAt ? setChargeAt(undefined) : back())}>Back</button>}
+  const waiting = canAct && !!order && !pop;
+  const toPlace = z.phase === 'deploy' && myTurn ? toDeploy(z, z.turn).length : 0;
+  const hint = (z.phase === 'battle' || z.phase === 'deploy') && (
+    <div className={`zb-pop-hint small${myTurn ? '' : ' idle'}`} role="status">
+      <span className="grow">{!myTurn ? `${sideName(z.turn)} is ${z.phase === 'deploy' ? 'deploying' : 'acting'}…`
+        : z.phase === 'deploy' ? <><b>Deploy {unit?.name ?? 'a unit'}:</b> tap a lit square. {toPlace > 1 ? `${toPlace} units left to place.` : 'The last one to place.'}</>
+        : attacking ? (targets.length ? <><b>{pend!.name}:</b> pick an enemy from the list, or tap one ringed in red.</> : <><b>{pend!.name}</b> has nobody in reach.</>)
+        : canAct && order === 'charge' && chargeAt ? <><b>{unit!.name}:</b> tap a lit square beside {unitById(z, chargeAt)?.name ?? 'the enemy'} to strike from there.</>
+        : canAct && order === 'charge' ? <><b>{unit!.name}:</b> pick who to charge.</>
+        : canAct && order === 'arrive' ? <><b>{unit!.name}:</b> tap a lit square to come on from Ambush.</>
+        : canAct && order ? <><b>{unit!.name}:</b> tap a lit square to {ride ? 'get out' : order === 'rush' ? 'Rush' : 'Advance'} there.{order === 'advance' && near.firing.size ? ' It can shoot from a dotted one.' : ''}</>
+        : ride && menu && !acts.includes('idle') ? <><b>{unit!.name}</b> is aboard {ride.name}: get out on a lit square, or stay aboard.</>
+        : canAct && menu && unit!.sq >= 0 && !acts.includes('idle') ? <><b>{unit!.name}:</b> pick an order, or tap a square: cyan to Advance, gold to Rush.</>
+        : z.placing ? <><b>Start of the round.</b> Your units in Ambush wait above the board. Tap one to bring it on or keep it waiting.</>
+        : <><b>Your turn.</b> Tap a unit marked in gold ({mineReady.length} left to act).</>}</span>
+      {waiting && <button className="small" onClick={() => (chargeAt ? setChargeAt(undefined) : back())}>Back</button>}
     </div>
   );
+  const last = z.phase !== 'join' && z.phase !== 'deploy' && <LastAction lines={z.log.slice(seen)} tone={(l) => (l.side === undefined ? '' : tone(l.side))} />;
 
   // ---- The board ----
   const W = z.board.w;
@@ -330,7 +422,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const deployOf = new Map<number, SideIx>();
   if (z.phase === 'deploy' || z.phase === 'join') z.board.deploy.forEach((sqs, s) => sqs.forEach((sq) => deployOf.set(sq, s as SideIx)));
   // Until one is picked, a chevron over each unit that can still act shows what to tap.
-  const cueReady = !menu && !order && !attacking;
+  const cueReady = !order && !attacking;
   const lastPath = [...z.log].reverse().find((l) => l.path)?.path;
 
   const board = (
@@ -338,7 +430,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
     <div className="zb-board" style={{
       gridTemplateColumns: `repeat(${W}, minmax(0, 1fr))`,
       // Short of the screen's height, so the whole board shows without scrolling (on a phone the width rules).
-      maxWidth: `max(300px, calc((100vh - 190px) *${W / z.board.h}))`,
+      maxWidth: `max(300px, calc((100vh - 234px) *${W / z.board.h}))`,
     }}>
       {cells.map((i) => {
         const [x, y] = xy(z.board, i);
@@ -350,16 +442,15 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
           (x + 1) % 2 === 0 && x < W - 1 ? 'zr' : '', (y + 1) % 2 === 0 && y < z.board.h - 1 ? 'zb' : '',
           t ? terrainClass(t) : '',
           deployOf.has(i) ? `dep${tone(deployOf.get(i)!)}` : '',
-          lit.has(i) ? 'lit' : '', lit.has(i) && order === 'rush' ? 'far' : '', canAct && (menu || order) && unit!.sq === i ? 'here' : '',
+          lit.has(i) ? 'lit' : '', lit.has(i) && (order === 'rush' || (menu && !near.advance.has(i))) ? 'far' : '', lit.has(i) && canAct && order !== 'rush' && order !== 'charge' && near.firing.has(i) ? 'fires' : '', canAct && (menu || order) && (ride ?? unit!).sq === i ? 'here' : '',
           lastPath && (lastPath[0] === i || lastPath[1] === i) ? 'last' : '',
         ].filter(Boolean).join(' ');
-        const how = lit.has(i) && order ? ACTION_TIP[order] : '';
-        const tip = [how, t ? terrainTip(t) : '', m !== undefined ? `Objective ${m + 1}${holder === '' || holder === undefined ? '' : holder === 'x' ? ' (contested)' : ` (held by ${sideName(holder)})`}${z.gone[m] ? ' (gone)' : ''}` : ''].filter(Boolean).join(' · ');
+        const tip = [t ? terrainTip(t) : '', m !== undefined ? `Objective ${m + 1}${holder === '' || holder === undefined ? '' : holder === 'x' ? ' (contested)' : ` (held by ${sideName(holder)})`}${z.gone[m] ? ' (gone)' : ''}` : ''].filter(Boolean).join(' · ');
         return (
           <div key={i} className={cls} onClick={() => clickSquare(i)} data-tip={tip || undefined} data-zone={zoneOf(z.board, i)}>
             {t && <TerrainPicture t={t} />}
             {m !== undefined && !z.gone[m] && <ObjectiveRing held={holder === 0 || holder === 1 ? tone(holder) : holder === 'x' ? 'x' : ''} />}
-            {(here.get(i) ?? []).map((u) => <Token key={u.id} u={u} fu={forceUnits.get(u.id.slice(u.id.indexOf('|') + 1))} tone={tone(u.side)} sel={u.id === sel} can={targetable.has(u.id)} cue={cueReady && mineReady.includes(u)} done={u.activated && z.phase === 'battle'} onClick={(e) => { e.stopPropagation(); clickUnit(u); }} />)}
+            {(here.get(i) ?? []).map((u) => <Token key={u.id} u={u} fu={forceUnits.get(u.id.slice(u.id.indexOf('|') + 1))} tone={tone(u.side)} sel={u.id === sel} can={targetable.has(u.id)} est={previews.get(u.id)} cue={cueReady && mineReady.includes(u) && u.id !== sel} riders={cargoOf(z, u).length} done={u.activated && z.phase === 'battle'} onClick={(e) => { e.stopPropagation(); clickUnit(u); }} />)}
           </div>
         );
       })}
@@ -370,6 +461,22 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   );
 
   // At the start of a round the player's units in Ambush sit off the board: show them right above it, marked in gold.
+  // Units riding in the player's transports aren't on the board either: they sit in a strip of their own.
+  const riding = (z.phase === 'battle' || z.phase === 'deploy') ? z.units.filter((u) => u.aboard && mine(u.side) && rideOf(z, u) && !u.destroyed && !u.routed) : [];
+  const rideStrip = riding.length > 0 && !attacking && !z.placing && (
+    <div className="zb-ambush riding small">
+      <span><b>Aboard.</b> <span className="muted">{z.phase === 'battle' && myTurn ? 'Tap one marked in gold to get it out.' : 'They get out when they activate.'}</span></span>
+      <div className="zb-ambush-row">
+        {riding.map((u) => (
+          <span key={u.id} className="zb-ambush-unit">
+            <Token u={u} fu={forceUnits.get(u.id.slice(u.id.indexOf('|') + 1))} tone={tone(u.side)} sel={u.id === sel} can={false} cue={cueReady && mineReady.includes(u) && u.id !== sel} done={u.activated && z.phase === 'battle'} onClick={() => { if (z.phase === 'battle' && !(attacking || order)) pick(u); }} />
+            <span className="small">{u.name}<br /><span className="muted">in {rideOf(z, u)!.name}</span></span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+
   const ambushers = z.phase === 'battle' && z.placing && myTurn && !attacking ? mineReady.filter((u) => u.sq < 0) : [];
   const ambushStrip = ambushers.length > 0 && (
     <div className="zb-ambush small">
@@ -429,6 +536,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
             <div className="zb-list">
               {left.map((u) => <button key={u.id} className={`ghost small${u.id === sel ? ' on' : ''}`} onClick={() => setSel(u.id)}>{u.name}{u.scout ? ' (Scout)' : ''}{u.ambush ? ' (Ambush)' : ''}</button>)}
             </div>
+            {canDeploy && rides.map((t) => <button key={t.id} className="small" onClick={() => step((b) => deploy(b, unit!.id, { into: t.id }))}>Aboard {t.name} (takes {spaces(unit!)} of {spacesLeft(z, t)} spaces)</button>)}
             {unit?.ambush && canDeploy && <button className="small" onClick={() => step((b) => deploy(b, unit.id, 'ambush'))}>Hold in Ambush</button>}
             {canDeploy && !lit.size && !unit!.ambush && <button className="small" onClick={() => step((b) => autoDeploy(b, b.turn))}>No room: keep it in reserve</button>}
             <button onClick={() => step((b) => autoDeploy(b, b.turn, true))} data-tip="Deploys every unit left, both sides">Auto-deploy</button>
@@ -441,7 +549,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
       <div className="zb-panel">
         <h3>{z.placing ? (myTurn ? 'Ambush' : `${sideName(z.turn)} is placing Ambushers…`) : myTurn ? 'Your activation' : `${sideName(z.turn)} is acting…`}</h3>
         {myTurn && (() => {
-          const reserve = mineReady.filter((u) => u.sq < 0);
+          const reserve = mineReady.filter((u) => u.sq < 0 && !u.aboard);
           return (
             <>
               {/* The bar over the board says what a tap does; here, just how much of the round is left and how to look at a unit. */}
@@ -522,7 +630,9 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
         <div className="zb-main">
           {head}
           {hint}
+          {last}
           {ambushStrip}
+          {rideStrip}
           {board}
           <div className="zb-info">
             {key}
@@ -544,29 +654,33 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
 
 const rewardText = (m: ZoneMode) => `${Math.round(ZONE_REWARDS[m].xp * 100)}% XP${ZONE_REWARDS[m].rolls ? ' and reward rolls' : ', no reward rolls'}`;
 
-/** A pop-up over the board. Without `onClose` it has to be answered: Escape and a tap beside it do nothing. */
-function BoardPop({ label, onClose, children }: { label: string; onClose?: () => void; children: ReactNode }) {
+/** A pop-up over one side of the board, which stays live behind it. Without `onClose` it has to be answered: Escape does nothing. */
+function BoardPop({ label, side, onClose, children }: { label: string; side: 'left' | 'right'; onClose?: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useDialog(box, onClose ?? (() => {}));
   return (
-    <div className="zb-pop-back" onClick={onClose}>
-      <div ref={box} className="zb-pop" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onClick={(e) => e.stopPropagation()}>{children}</div>
+    <div className={`zb-pop-back ${side}`}>
+      <div ref={box} className="zb-pop" role="dialog" aria-label={label} tabIndex={-1}>{children}</div>
     </div>
   );
 }
 
-function Token({ u, fu, tone, sel, can, cue, done, onClick }: { u: ZUnit; fu?: Unit; tone: string; sel: boolean; can: boolean; cue: boolean; done: boolean; onClick: (e: React.MouseEvent) => void }) {
+function Token({ u, fu, tone, sel, can, est, cue, riders = 0, done, onClick }: { u: ZUnit; fu?: Unit; tone: string; sel: boolean; can: boolean; est?: ZPreview; cue: boolean; riders?: number; done: boolean; onClick: (e: React.MouseEvent) => void }) {
   const left = woundsLeft(u);
   const max = maxWoundsOf(u.p);
-  // A target (to charge or shoot) gets a bright ring and a red chevron bobbing over it, a unit of yours that can act a gold
+  const models = alive(u.p).length;
+  // The ring round the portrait is its wounds left, in its side's colour. A target (to charge or shoot) gets a bright ring and a red chevron bobbing over it, a unit of yours that can act a gold
   // one; the token clips its portrait, so the chevron sits on a wrapper around it.
   return (
-    <span className="zb-tok">
-      <button data-zu={u.id} className={`zb-unit ${tone}${sel ? ' sel' : ''}${can ? ' can' : ''}${cue ? ' cue' : ''}${done ? ' done' : ''}${u.shaken ? ' shaken' : ''}`} onClick={onClick}
-        data-tip={`${u.name}: ${alive(u.p).length} model${alive(u.p).length === 1 ? '' : 's'}, ${left}/${max} wounds${u.shaken ? ', Shaken' : ''}${u.worn ? ', Battle-Worn (-1 Quality, -1 Defense)' : ''}${done ? ', has acted' : ''}`}>
+    <span className={`zb-tok${isLarge(u) ? ' large' : ''}`}>
+      <button data-zu={u.id} className={`zb-unit ${tone}${sel ? ' sel' : ''}${can ? ' can' : ''}${cue ? ' cue' : ''}${done ? ' done' : ''}${u.shaken ? ' shaken' : ''}`} onClick={onClick} style={{ ['--hp' as string]: `${Math.round((left / Math.max(1, max)) * 100)}%` }}
+        data-tip={`${u.name}: ${alive(u.p).length} model${alive(u.p).length === 1 ? '' : 's'}, ${left}/${max} wounds${u.shaken ? ', Shaken' : ''}${u.worn ? ', Battle-Worn (-1 Quality, -1 Defense)' : ''}${done ? ', has acted' : ''}${riders ? `, ${riders} unit${riders === 1 ? '' : 's'} aboard` : ''}`}>
         {fu ? <Portrait unit={fu} title={u.name} /> : <EmblemBadge emblem={echoPortrait(u.name)} title={u.name} />}
-        <span className="zb-hp" style={{ width: `${Math.round((left / Math.max(1, max)) * 100)}%` }} />
       </button>
+      {can && est && <span className="zb-est" aria-hidden="true">{est.kill >= 0.5 ? <Icon name="g:death-skull" /> : `~${Math.round(est.wounds)}`}</span>}
+      {models > 1 && <span className="zb-n" aria-hidden="true">{models}</span>}
+      {u.shaken && <span className="zb-shook" aria-hidden="true"><Icon name="g:knocked-out-stars" /></span>}
+      {riders > 0 && <span className="zb-riders" aria-label={`${riders} aboard`}><Icon name="g:truck" />{riders}</span>}
       {u.worn && <span className="zb-worn" aria-label="Battle-Worn">−1</span>}
       {(can || cue) && <svg className={`zb-aim${can ? '' : ' cue'}`} viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5 6 6l4.5-4.5" /></svg>}
     </span>
@@ -583,7 +697,9 @@ function UnitCard({ z, u }: { z: ZBattle; u: ZUnit }) {
       <div className="muted">{[...new Set(u.p.guns.map((g) => g.label ? `${g.name} (${g.label})` : g.name))].join(' · ')}</div>
       {u.p.notes.length > 0 && <details className="muted"><summary>Not played in full: {u.p.notes.length} rule{u.p.notes.length === 1 ? '' : 's'}</summary><ul className="zb-effects">{u.p.notes.map((n) => <li key={n}>{n}</li>)}</ul></details>}
       {u.effects.length > 0 && <div>{u.effects.map((e, i) => <span key={i} className="tag">{e.from}</span>)}</div>}
-      {z.phase === 'deploy' && u.sq < 0 && <div className="muted">Not deployed yet.</div>}
+      {capacity(u) > 0 && <div>Transport: {capacity(u) - spacesLeft(z, u)} of {capacity(u)} spaces taken{cargoOf(z, u).length ? ` (${cargoOf(z, u).map((x) => x.name).join(', ')})` : ''}</div>}
+      {u.aboard && <div>Aboard {rideOf(z, u)?.name}.</div>}
+      {z.phase === 'deploy' && u.sq < 0 && !u.aboard && <div className="muted">Not deployed yet.</div>}
     </div>
   );
 }
@@ -597,7 +713,7 @@ function BattleLog({ lines, open, setOpen }: { lines: LogLine[]; open: Set<numbe
       {shown.map(({ l, i }) => (
         <div key={i} className={`zb-line ${l.kind}${l.side === undefined ? '' : ` s${l.side}`}`}>
           {l.dice?.length ? <button className="ghost small tap zb-dice-btn" onClick={() => toggle(i)} aria-expanded={open.has(i)} aria-label="Dice">{open.has(i) ? '▾' : '▸'}</button> : <span className="zb-dice-btn" />}
-          <span>{l.text}</span>
+          <span>{l.text}{explain(l) && <span className="zb-why"> {explain(l)}.</span>}</span>
           {open.has(i) && l.dice && (
             <div className="zb-dice">
               {l.dice.map((d, k) => <div key={k}>{d.label}{d.need ? ` (${d.need}+)` : ''}: {d.rolls.length ? d.rolls.map((r, j) => <span key={j} className={d.need ? (r >= d.need ? 'ok' : 'no') : ''}>{r}</span>) : 'none'} → {d.ok}</div>)}

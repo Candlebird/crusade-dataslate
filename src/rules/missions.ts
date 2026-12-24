@@ -239,7 +239,7 @@ export const ATTACK_DEFEND_MISSIONS: MissionDef[] = [
     rules: [
       ROLES_RULE, SEIZE,
       { title: 'Reserves', text: 'The first time an attacking unit is destroyed, put it in reserve. At the start of each round, roll for each reserve: on a 6 it is placed within 12" of any table edge. A unit can only go to reserve once, and if the attacker has no units on the table at the start of a round, the remaining reserves are destroyed.' },
-      { title: 'Winning', text: 'After 6 rounds, the side holding the marker wins.' },
+      { title: 'Winning', text: 'After 6 rounds, the side holding the marker wins.', zone: 'After 4 rounds, the side holding the marker wins.' },
     ],
   }),
   attackDefend({

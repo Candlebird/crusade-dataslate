@@ -222,6 +222,8 @@ export function makeBoard(o: BoardOpts): Board {
   b.deploy[0] = b.deploy[0].filter((s) => !b.deploy[1].includes(s));
   // Ambush: the attacker sets up anywhere over 12" from the defender's zone.
   if (o.mission.id === 'opr-ambush') b.deploy[0] = all(b).filter((s) => b.deploy[1].every((d) => dist(b, s, d) > 2));
+  // VIP Escort: along the edges, but over 12" from the defender too, or it starts on top of the VIP.
+  if (o.mission.id === 'opr-vip-escort') b.deploy[0] = b.deploy[0].filter((s) => b.deploy[1].every((d) => dist(b, s, d) > 2));
 
   const markers = shapes.filter((s): s is Extract<MapShape, { kind: 'marker' }> => s.kind === 'marker');
   const sqAt = (x: number, y: number) => idx(b, Math.min(b.w - 1, Math.floor(x / SQUARE)), Math.min(b.h - 1, Math.floor(y / SQUARE)));

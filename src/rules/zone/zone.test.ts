@@ -9,7 +9,7 @@ import { mulberry32 } from './dice';
 import { join, maxWoundsOf, profileOf, unitHooks, woundsOf } from './profile';
 import { rulesOf, woundsLeft } from './combat';
 import { playOut, quickBattle, randomArmy, simSetup } from './sim';
-import { act, actions, arriveSquares, attackNow, autoDeploy, chargeTargets, createBattle, speed, deploySquares, isHeroUnit, onActivation, ready, joinHero, joinTargets, deploy, pickDeploy, startDeploy, toDeploy } from './engine';
+import { act, actions, arriveSquares, attackNow, autoDeploy, chargeTargets, createBattle, speed, deploySquares, isHeroUnit, onActivation, ready, joinHero, joinTargets, deploy, pickDeploy, pointsLost, startDeploy, toDeploy, type DeployAt } from './engine';
 import { handOver, onTable, playerSide } from './state';
 import { aiTurn } from './ai';
 import type { ZBattle, ZUnit } from './state';
@@ -85,6 +85,14 @@ describe('board', () => {
     expect(['wide', 'deep']).toContain(at(2000, 2000).shape);
     expect(at(2100, 2000)).toMatchObject({ shape: 'large', w: 10, h: 16 });
     expect(at(4100, 2000)).toMatchObject({ shape: 'huge', w: 12, h: 20 });
+  });
+  it('keeps the VIP Escort attacker over 12" from the defender, with room to deploy', () => {
+    const m = BUILTIN_MISSIONS.find((x) => x.id === 'opr-vip-escort')!;
+    for (const shape of ['small', 'wide', 'deep', 'large', 'huge'] as const) {
+      const b = makeBoard({ points: 2000, mission: m, shape, rng: mulberry32(7) });
+      expect(b.deploy[0].length, shape).toBeGreaterThanOrEqual(20);
+      expect(b.deploy[0].every((s) => b.deploy[1].every((d) => dist(b, s, d) > 2)), shape).toBe(true);
+    }
   });
   it('measures, sees and moves', () => {
     const b = makeBoard({ points: 2000, mission: STANDARD_MISSION, shape: 'wide', rng: mulberry32(1) });
@@ -245,6 +253,32 @@ describe('campaign hookup', () => {
     return { t, books };
   };
 
+  it('trims an AI garrison against people, and nobody else', () => {
+    /** Wounds each side starts with against what the tracker says it has. */
+    const fields = (set: (t: ReturnType<typeof tracked>['t']) => void) => {
+      const { t, books } = tracked();
+      set(t);
+      const stored = JSON.stringify(t);
+      const r = startZoneBattle(t, [], books, 'command', undefined, 9);
+      expect(JSON.stringify(t), 'the tracked battle').toBe(stored);
+      return { ...r, trimmed: t.sides.map((s) => r.battle.units.filter((u) => u.owner === s.id).reduce((n, u) => n + woundsLeft(u), 0) < s.units.reduce((n, u) => n + u.wounds, 0)) };
+    };
+    const garrison = fields((t) => { t.sides[1].ai = true; });
+    expect(garrison.trimmed).toEqual([false, true]);
+    expect(garrison.effects.join(' ')).toMatch(/Under-strength garrison/);
+    // What it starts short of isn't lost in the battle.
+    expect([pointsLost(garrison.battle, 0), pointsLost(garrison.battle, 1)]).toEqual([0, 0]);
+    // A player's own detachment that the AI stands in for (a meeting engagement).
+    const stand = fields((t) => { t.sides[1].ai = true; t.sides[1].forceId = 'f2'; });
+    expect(stand.trimmed).toEqual([false, false]);
+    expect(stand.effects.join(' ')).not.toMatch(/Under-strength/);
+    // An AI teammate, and two AI sides with nobody to play against.
+    const { t } = tracked();
+    const mate = { ...structuredClone(t.sides[1]), id: 'mate', team: t.sides[0].team, ai: true };
+    expect(fields((x) => { x.sides[1].ai = true; x.sides.push(mate); }).trimmed).toEqual([false, true, false]);
+    expect(fields((x) => { x.sides[0].ai = x.sides[1].ai = true; }).trimmed).toEqual([false, false]);
+  });
+
   it('plays the Combat Manipulations it can, and keeps the rest', () => {
     const { t, books } = tracked();
     t.sides[0].manipulations = ['From the Shadows', 'Dark Shroud', 'Bombardment', 'Umbral Fog of War', 'any (free)']
@@ -321,7 +355,7 @@ describe('saving', () => {
     const both = Math.min(...[0, 1].map((s) => sides.filter((x) => x === s).length)) * 2;
     for (let i = 1; i < both; i++) expect(sides[i]).not.toBe(sides[i - 1]);
     expect(b.phase).toBe('battle');
-    for (const u of b.units.filter((x) => !x.joinedTo && !x.destroyed)) expect(u.sq >= 0 || !!u.used.ambushing).toBe(true);
+    for (const u of b.units.filter((x) => !x.joinedTo && !x.destroyed)) expect(u.sq >= 0 || !!u.aboard || !!u.used.ambushing).toBe(true);
   });
 });
 
@@ -331,7 +365,7 @@ describe('ambush and fortifications', () => {
     return createBattle(simSetup(mission, { book: ECHOES, units: randomArmy(ECHOES, 1500, rng, 'e') }, { book: DOTHEA, units: randomArmy(DOTHEA, 1500, rng, 'd') }, seed));
   };
   /** Deploys every unit, `pick` choosing where (a unit with no square left goes to reserve, as Auto-deploy does). */
-  const deployAll = (b: ZBattle, pick: (u: ZUnit) => number | 'ambush' = (u) => pickDeploy(b, u), seen?: (u: ZUnit, at: number | 'ambush') => void) => {
+  const deployAll = (b: ZBattle, pick: (u: ZUnit) => DeployAt = (u) => pickDeploy(b, u), seen?: (u: ZUnit, at: DeployAt) => void) => {
     if (b.phase === 'join') startDeploy(b);
     for (let n = 0; b.phase === 'deploy' && n < 400; n++) {
       const u = toDeploy(b, b.turn)[0];

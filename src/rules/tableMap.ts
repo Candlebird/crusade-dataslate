@@ -110,6 +110,18 @@ export function deploymentMap(m: MissionDef, points: number, table?: TableSize):
         notes: ['Each side deploys at most half its units; the rest arrive from reserve, over 12" from enemy units and from the marker.'] };
     case 'opr-vip-escort': {
       const my = t.h - 6;
+      const notes = ['The defender picks the starting edge; the attacker deploys over 12" from enemy units.'];
+      // A table deeper than it's wide (the zone battle's): across the short way, or the VIP can't get there in 6 rounds.
+      if (t.h > t.w) return {
+        table: t,
+        shapes: [
+          ...edgeBand('Attacker: within 12" of any edge'),
+          { kind: 'rect', x: 0, y: 0, w: 6, h: t.h, side: 'none', label: 'VIP goal: within 6" of the far edge', dashed: true },
+          { kind: 'circle', cx: t.w - 6, cy, r: ZONE, side: 'B', label: 'Defender' },
+          { kind: 'marker', x: t.w - 6.01, y: cy }, // a hair in, so the zone board's square is 36" from the goal, as here
+        ],
+        notes,
+      };
       return {
         table: t,
         shapes: [
@@ -121,7 +133,7 @@ export function deploymentMap(m: MissionDef, points: number, table?: TableSize):
           { kind: 'dim', x1: cx - ZONE, y1: my, x2: cx, y2: my, text: `${ZONE}"` },
           { kind: 'dim', x1: 3, y1: 0, x2: 3, y2: 6, text: '6"' },
         ],
-        notes: ['The defender picks the starting edge; the attacker deploys over 12" from enemy units.'],
+        notes,
       };
     }
     case 'opr-ambush':
