@@ -28,6 +28,13 @@ export interface Picked {
   meta?: unknown;
 }
 
+/** On a phone the bottom bar sits behind "Take it": a quick second tap would land there and leave the page, so drop it. */
+function dropSecondTap() {
+  const stop = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); };
+  window.addEventListener('click', stop, true);
+  setTimeout(() => window.removeEventListener('click', stop, true), 350);
+}
+
 /** A modal for choosing (or rolling) an entry from one of several homebrew tables, or typing a custom one. */
 export default function TablePicker({ title, groups, onPick, onClose, allowFree = true, freeLabel, customLabel = 'Custom', check, owned = [], defaultFree = false, intro }: {
   title: string;
@@ -68,6 +75,7 @@ export default function TablePicker({ title, groups, onPick, onClose, allowFree 
   };
 
   const confirm = () => {
+    dropSecondTap();
     if (custom.trim()) return onPick({ name: custom.trim(), group: 'custom', free });
     if (group && selected != null) {
       const e = group.entries[selected];
