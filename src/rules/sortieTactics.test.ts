@@ -6,8 +6,9 @@ import { newUnit } from '../model/factory';
 import { BOON_TIERS, SORTIE, SORTIE_BOONS, type SortieBoonId, type SortieBoonTier } from './downtimeData';
 import {
   actingSquad, autoStep, createRun, echoShots, giveOrder, gunReach, hpOf, maxOf, nextSlots, nextTurn, partyLine, slotOf, skillsOf, skillTargets,
-  squadByKey, startCombat, startRound, type SortieRun, type SortieSquad,
+  squadByKey, startCombat, startRound, type SortieFightKind, type SortieRun, type SortieSquad,
 } from './sortie';
+import { foresee } from './sortieReport';
 import { packSortie, readSortie } from './sortieSave';
 
 // The boons that change how a party fights: who acts first, who charges, who is shot at, what follows a kill.
@@ -235,4 +236,41 @@ describe('boons that change how the party fights', () => {
       for (const p of run.combat!.party) expect(hpOf(p)).toBeLessThanOrEqual(maxOf(p));
     }
   });
+
+  it('every boon at every rarity plays out in every kind of fight, for shooters, brawlers and a mixed party', () => {
+    const [zerk, inf, tank] = party();
+    const rifles = { ...inf, weapons: inf.weapons.filter((w) => w.range) };
+    const parties: Unit[][] = [party(), [rifles, { ...rifles, id: 'inf2' }, tank], [zerk, { ...zerk, id: 'zerk2' }, { ...inf, weapons: inf.weapons.filter((w) => !w.range) }]];
+    const kinds: [SortieFightKind, boolean][] = [['fight', false], ['fight', true], ['elite', false], ['boss', false]];
+    let n = 0;
+    for (const id of Object.keys(SORTIE_BOONS) as SortieBoonId[]) for (const tier of TIER) {
+      if (!SORTIE_BOONS[id].tiers[tier]) continue;
+      for (const [k, units] of parties.entries()) {
+        const [kind, ambush] = kinds[n % kinds.length];
+        const run = createRun(units, 900 + n++);
+        run.scale = { fight: 1.5, elite: 1.5, boss: 1.5 };
+        // As a save from before boons were reworked has it: the boon alone.
+        run.boons = [id];
+        run.boonTier = { [id]: tier };
+        if (SORTIE_BOONS[id].unit) run.boonUnit = { [id]: 0 };
+        startCombat(run, book, kind, kind === 'elite' ? 'armoured' : undefined, ambush);
+        // One unit starts Shaken.
+        for (const m of run.combat!.party[n % 3].models) m.shaken = true;
+        const name = `${id} ${tier}, party ${k}, ${kind}`;
+        for (let i = 0; i < 3000 && !run.combat!.over; i++) {
+          const c = run.combat!;
+          const e = c.need === 'next' ? squadByKey(c, c.queue[0].key) : undefined;
+          const at = c.fxSeq ?? 0;
+          const says = e?.echo ? foresee(run, e) : undefined;
+          if (says) nextTurn(run); else autoStep(run, book);
+          const fx = (c.fx ?? []).filter((f) => f.n > at && f.from === e?.key && !f.sure && !f.mended);
+          if (says?.kind === 'melee') expect(fx.every((f) => f.melee && f.to === says.at), `${name}: ${says.text}`).toBe(true);
+          if (says?.kind === 'shoot') expect(fx.length > 0 && fx.every((f) => !f.melee), `${name}: ${says.text}`).toBe(true);
+          if (says?.kind === 'advance' || says?.kind === 'waiting') expect(fx.length, `${name}: ${says.text}`).toBe(0);
+          for (const s of [...c.party, ...c.enemies]) for (const m of s.models) expect(m.hp >= 0 && m.hp <= m.max && s.shield >= 0, `${name}: ${s.name} ${m.hp}/${m.max}`).toBe(true);
+        }
+        expect(run.combat!.over, name).toBeDefined();
+      }
+    }
+  }, 60000);
 });
