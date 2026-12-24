@@ -20,7 +20,7 @@ export function featFacts(f: Force, run: TrainingRun): TrainingFeatFacts {
     endless: endlessDepth(run),
     open: finaleOpen(f),
     wins: Object.keys(f.finale?.wins ?? {}).map(Number),
-    ...(dmg !== undefined ? { siege: dmg } : {}),
+    ...(dmg !== undefined ? { siege: dmg, siegeBest: run.checks?.length ? Math.max(...checkDmg(run)) : dmg } : {}),
     ...(run.mode ? { mode: run.mode } : {}),
     ...(run.checks?.length ? { checks: run.checks.length, lastCheck: checkDmg(run)[TRAINING.siege.checks.length - 1] ?? 0 } : {}),
   };

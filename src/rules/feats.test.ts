@@ -16,9 +16,9 @@ describe('training feats from a run', () => {
     expect(trainingFeats(0, 0, { open: 50 })).toEqual(['trainFinal40', 'trainFinal50']);
     expect(trainingFeats(0, 0, { wins: [25, 30, 35, 40, 45] })).toEqual([]);
     expect(trainingFeats(0, 0, { wins: [25, 30, 35, 40, 45, 50] })).toEqual(['trainAllLords']);
-    expect(trainingFeats(0, 0, { siege: 5999 })).toEqual([]);
-    expect(trainingFeats(0, 0, { siege: 15000 })).toEqual(['siege6', 'siege10', 'siege15']);
-    expect(trainingFeats(0, 0, { siege: 25000 })).toEqual(['siege6', 'siege10', 'siege15', 'siege20', 'siege25']);
+    expect(trainingFeats(0, 0, { siegeBest: 5999 })).toEqual([]);
+    expect(trainingFeats(0, 0, { siegeBest: 15000 })).toEqual(['siege6', 'siege10', 'siege15']);
+    expect(trainingFeats(0, 0, { siegeBest: 25000 })).toEqual(['siege6', 'siege10', 'siege15', 'siege20', 'siege25']);
   });
 
   it('a relic feat gives the force its relic, once', () => {

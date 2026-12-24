@@ -37,14 +37,14 @@ export const FEATS: Feat[] = [
   { id: 'trainWin', where: 'training', name: 'First Victory', text: 'Win a Final wave (25 or later).', reward: { rp: 1 } },
   { id: 'trainBosses', where: 'training', name: 'Bosshunter', text: 'Slay 5 boss waves’ bosses in one training run.', reward: { us: 2 } },
   { id: 'trainEndless', where: 'training', name: 'Into the Dark', text: 'Clear 5 Endless waves past a Final.', reward: { us: 2 } },
-  { id: 'siege6', where: 'training', name: 'Chip the Giant', text: 'Deal 6,000 damage to the Weekly Siege’s colossus.', reward: { us: 3 } },
+  { id: 'siege6', where: 'training', name: 'Chip the Giant', text: 'Deal 6,000 damage to the Weekly Siege’s colossus at a single damage check.', reward: { us: 3 } },
   { id: 'trainFinal40', where: 'training', name: 'Deeper Still', text: 'Open the Final at 40 waves.', reward: { us: 6 }, hard: true },
   { id: 'trainFinal50', where: 'training', name: 'The Last Lord', text: 'Open the Final at 50 waves.', reward: { relic: 'Crown of the Last Lord', rp: 3, supply: 400 }, hard: true },
   { id: 'trainAllLords', where: 'training', name: 'Every Crown Broken', text: 'Slay every Final lord: win the Final at 25, 30, 35, 40, 45 and 50 waves (across runs).', reward: { rp: 3, supply: 400 }, hard: true },
-  { id: 'siege10', where: 'training', name: 'Giant’s Bane', text: 'Deal 10,000 damage to the Weekly Siege’s colossus.', reward: { rp: 2 }, hard: true },
-  { id: 'siege15', where: 'training', name: 'Felling Blow', text: 'Deal 15,000 damage to the Weekly Siege’s colossus.', reward: { us: 6 }, hard: true },
-  { id: 'siege20', where: 'training', name: 'Mountain Breaker', text: 'Deal 20,000 damage to the Weekly Siege’s colossus.', reward: { rp: 3, supply: 400 }, hard: true },
-  { id: 'siege25', where: 'training', name: 'Colossus Slayer', text: 'Deal 25,000 damage to the Weekly Siege’s colossus.', reward: { relic: 'Colossus Splinter' }, hard: true },
+  { id: 'siege10', where: 'training', name: 'Giant’s Bane', text: 'Deal 10,000 damage to the Weekly Siege’s colossus at a single damage check.', reward: { rp: 2 }, hard: true },
+  { id: 'siege15', where: 'training', name: 'Felling Blow', text: 'Deal 15,000 damage to the Weekly Siege’s colossus at a single damage check.', reward: { us: 6 }, hard: true },
+  { id: 'siege20', where: 'training', name: 'Mountain Breaker', text: 'Deal 20,000 damage to the Weekly Siege’s colossus at a single damage check.', reward: { rp: 3, supply: 400 }, hard: true },
+  { id: 'siege25', where: 'training', name: 'Colossus Slayer', text: 'Deal 25,000 damage to the Weekly Siege’s colossus at a single damage check.', reward: { relic: 'Colossus Splinter' }, hard: true },
   { id: 'hardCheck10', where: 'training', name: 'Hard Going', text: 'Reach the first damage check (wave 10) of a Weekly Siege on Hard.', reward: { us: 3 }, hard: true },
   { id: 'hardCheck20', where: 'training', name: 'Hard Ground', text: 'Reach the second damage check (wave 20) of a Weekly Siege on Hard.', reward: { rp: 2, us: 2 }, hard: true },
   { id: 'hardCheck30', where: 'training', name: 'Hardened', text: 'Reach the last damage check (wave 30) of a Weekly Siege on Hard.', reward: { rp: 4, supply: 250 }, hard: true },
@@ -122,8 +122,10 @@ export interface TrainingFeatFacts {
   open?: number;
   /** Every Final the force has won. */
   wins?: number[];
-  /** A siege's damage to the colossus. */
+  /** A siege's damage to the colossus over the whole attempt: every damage check it met, added up. */
   siege?: number;
+  /** Its damage at its best single damage check. */
+  siegeBest?: number;
   /** The run's mode (Hard or Insane), the damage checks it reached, and its damage at the last one. */
   mode?: 'hard' | 'insane';
   checks?: number;
@@ -160,7 +162,7 @@ export const trainingFeats = (cleared: number, lords = 0, more: TrainingFeatFact
   ...((more.open ?? 0) >= 40 ? ['trainFinal40' as const] : []),
   ...((more.open ?? 0) >= 50 ? ['trainFinal50' as const] : []),
   ...(ALL_FINALS.every((n) => more.wins?.includes(n)) ? ['trainAllLords' as const] : []),
-  ...SIEGE_FEATS.filter(([, n]) => (more.siege ?? 0) >= n).map(([id]) => id),
+  ...SIEGE_FEATS.filter(([, n]) => (more.siegeBest ?? 0) >= n).map(([id]) => id),
   ...modeFeats(more),
 ];
 
