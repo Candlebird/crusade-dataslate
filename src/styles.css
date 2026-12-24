@@ -1415,6 +1415,7 @@ table.ledger td:first-child { white-space: nowrap; }
 .zb-pop-acts button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border-left: 3px solid var(--line-2); }
 .zb-pop-acts button.act-advance { border-left-color: var(--cyan); }
 .zb-pop-acts button.act-rush { border-left-color: var(--gold); }
+.zb-pop-acts button.act-board { border-left-color: #4fb9d8; }
 .zb-pop-acts button.act-charge { border-left-color: #ff5a48; }
 .zb-pop-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .zb-pop-kind button { min-height: 40px; }
@@ -1650,7 +1651,7 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 
 /* Zone battle: the player's units waiting in Ambush at the start of a round, above the board since they're off it. */
 .zb-ambush { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; padding: 6px 10px; border: 1px solid var(--gold); border-radius: var(--radius); background: rgba(201, 162, 74, 0.08); }
-.zb-ambush-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.zb-ambush-row { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 10px; }
 .zb-ambush-unit { display: flex; align-items: center; gap: 6px; }
 .zb-ambush .zb-tok { width: 44px; flex: none; }
 .zb-ambush .zb-unit { font-size: 0.75rem; }
@@ -1663,6 +1664,10 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 /* Battle-Worn: a small dark "-1" badge on the token's lower right (already fought this round: -1 Quality and -1 Defense). */
 .zb-worn { position: absolute; right: -8%; bottom: -8%; z-index: 2; pointer-events: none; min-width: 1.35em; padding: 0 0.15em; border-radius: 0.7em;
   font-size: clamp(0.5rem, 0.8vw, 0.65rem); font-weight: 800; line-height: 1.35em; text-align: center; background: #1a1408; color: #e8a49b; border: 1px solid #e8a49b; }
+/* Units riding in a transport: a badge with their number on its token, and a quieter strip than Ambush's above the board. */
+.zb-riders { position: absolute; left: -10%; bottom: -8%; z-index: 2; pointer-events: none; display: inline-flex; align-items: center; gap: 1px; padding: 0 0.25em; border-radius: 0.7em;
+  font-size: clamp(0.55rem, 0.85vw, 0.7rem); font-weight: 800; line-height: 1.4em; background: #0c1a20; color: #9fe8ff; border: 1px solid #4fb9d8; }
+.zb-ambush.riding { border-color: var(--line); background: rgba(79, 185, 216, 0.07); }
 
 /* Warpath: a full-screen canvas with the HUD over it. */
 .warpath-screen { position: fixed; inset: 0; z-index: 60; background: #16171c; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }

@@ -3,6 +3,7 @@ import { atHalf, canShoot, gunRange, has, mainKit, rulesOf, woundsLeft } from '.
 import { average, resume } from './dice';
 import { actions, arriveSquares, castable, chargeTargets, choiceOf, hasGuns, moves, ready, speed, type Action, type Order } from './engine';
 import { alive, toughOf } from './profile';
+import { rideOf } from './transport';
 import { onTable, other, unitById, type SideIx, type ZBattle, type ZUnit } from './state';
 import { ZONE_AI } from './zoneData';
 
@@ -315,6 +316,7 @@ function plan(b: ZBattle, u: ZUnit, smart: boolean): { o: Order; hits: number } 
   if (can.includes('arrive')) return { o: arrive(b, u, smart), hits: 0 };
   if (can.includes('wait')) return { o: { unit: u.id, action: 'wait' }, hits: 0 };
   if (can.includes('idle') || !can.length) return { o: { unit: u.id, action: 'idle' }, hits: 0 };
+  if (u.aboard) return ride(b, u, can);
   if (!smart) {
     const spell = pickSpell(b, u);
     return { o: { ...treeOrder(b, u, false, can), ...(spell ? { spell } : {}) }, hits: 0 };
@@ -336,6 +338,31 @@ function arrive(b: ZBattle, u: ZUnit, smart: boolean): Order {
   const best = squares.map((sq) => ({ sq, v: score(sq) })).sort((x, y) => y.v - x.v || x.sq - y.sq).slice(0, LOOK * 2)
     .map((x) => ({ ...x, v: x.v + (hasGuns(u) ? bestShot(b, u, x.sq).v : 0) })).sort((x, y) => y.v - x.v || x.sq - y.sq)[0];
   return { unit: u.id, action: 'arrive', to: best?.sq ?? squares[0] };
+}
+
+/**
+ * Aboard a transport: it gets out where there's something to do — a marker to stand on, a shot, an enemy to go for next —
+ * or when the ride is nearly shot from under it or the battle nearly over; else it rides on.
+ */
+function ride(b: ZBattle, u: ZUnit, can: Action[]): { o: Order; hits: number } {
+  const t = rideOf(b, u)!;
+  const stay = { o: { unit: u.id, action: 'hold' as const }, hits: 0 };
+  if (can.includes('charge')) {
+    const best = chargeTargets(b, u).map((c) => ({ c, v: chargeValue(b, u, c.target) })).sort((x, y) => y.v - x.v)[0];
+    if (best.v > 0) return { o: { unit: u.id, action: 'charge', target: best.c.target.id, to: best.c.from }, hits: best.v };
+  }
+  if (!can.includes('advance')) return stay;
+  const land = ground(b, u), risk = wary(b, u), rush = speed(b, u).rush;
+  const foes = onTable(b).filter((x) => x.side !== u.side);
+  const opts = [...moves(b, u, 'advance').keys()].map((sq) => {
+    const shot: ReturnType<typeof bestShot> = hasGuns(u) ? bestShot(b, u, sq) : { v: 0 };
+    const on = zoneOf(b.board, sq);
+    const holds = b.board.objectives.some((o, i) => zoneOf(b.board, o.sq) === on && holdWorth(b, u, i, 1) > 0.2);
+    const prey = u.ai !== 'shooting' && foes.some((f) => dist(b.board, sq, f.sq) <= rush + 1);
+    return { sq, shot, go: holds || shot.v > 0 || prey, v: land(sq) + shot.v - risk(sq) + (prey ? 5 : 0) };
+  }).sort((x, y) => y.v - x.v || x.sq - y.sq);
+  const best = opts.find((x) => x.go) ?? (b.rounds - b.round <= 1 || atHalf(t) ? opts[0] : undefined);
+  return best ? { o: { unit: u.id, action: 'advance', to: best.sq, target: best.shot.t?.id }, hits: best.shot.v } : stay;
 }
 
 const GUARD_KINDS = new Set(['def', 'ignore', 'cover', 'hitIn', 'apIn', 'morale', 'steadfast', 'halve', 'soak']);
@@ -384,7 +411,8 @@ export function aiTurn(b: ZBattle, side: SideIx, smart = b.smart[side]): Order |
   let best: { o: Order; v: number } | undefined;
   for (const u of units) {
     const { o, hits } = plan(b, u, true);
-    const v = hits > 0 ? 10 + hits : o.action === 'idle' ? 9 : o.action === 'charge' ? 8 : o.action === 'hold' ? 6 : 4 - (o.to !== undefined && o.to >= 0 ? ground(b, u)(o.to) * 0.01 : 0);
+    // Passengers wait for their ride to go first.
+    const v = u.aboard && !rideOf(b, u)!.activated ? 0 : hits > 0 ? 10 + hits : o.action === 'idle' ? 9 : o.action === 'charge' ? 8 : o.action === 'hold' ? 6 : 4 - (o.to !== undefined && o.to >= 0 ? ground(b, u)(o.to) * 0.01 : 0);
     if (!best || v > best.v) best = { o, v };
   }
   return best?.o;

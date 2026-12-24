@@ -46,6 +46,8 @@ export interface ZUnit {
   ambush?: boolean;
   /** Battle-Worn: it already fought this round, so it plays at -1 Quality and -1 Defense (already in its profile). */
   worn?: boolean;
+  /** Riding in this unit (a transport): off the board, `sq` -1, until it gets out. */
+  aboard?: string;
   /** Joined to another unit: its models are in that unit's profile, and this entry only remembers it. */
   joinedTo?: string;
   activated: boolean;

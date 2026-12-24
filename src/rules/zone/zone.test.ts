@@ -9,7 +9,7 @@ import { mulberry32 } from './dice';
 import { join, maxWoundsOf, profileOf, unitHooks, woundsOf } from './profile';
 import { rulesOf, woundsLeft } from './combat';
 import { playOut, quickBattle, randomArmy, simSetup } from './sim';
-import { act, actions, arriveSquares, attackNow, autoDeploy, chargeTargets, createBattle, speed, deploySquares, isHeroUnit, onActivation, ready, joinHero, joinTargets, deploy, pickDeploy, startDeploy, toDeploy } from './engine';
+import { act, actions, arriveSquares, attackNow, autoDeploy, chargeTargets, createBattle, speed, deploySquares, isHeroUnit, onActivation, ready, joinHero, joinTargets, deploy, pickDeploy, startDeploy, toDeploy, type DeployAt } from './engine';
 import { handOver, onTable, playerSide } from './state';
 import { aiTurn } from './ai';
 import type { ZBattle, ZUnit } from './state';
@@ -321,7 +321,7 @@ describe('saving', () => {
     const both = Math.min(...[0, 1].map((s) => sides.filter((x) => x === s).length)) * 2;
     for (let i = 1; i < both; i++) expect(sides[i]).not.toBe(sides[i - 1]);
     expect(b.phase).toBe('battle');
-    for (const u of b.units.filter((x) => !x.joinedTo && !x.destroyed)) expect(u.sq >= 0 || !!u.used.ambushing).toBe(true);
+    for (const u of b.units.filter((x) => !x.joinedTo && !x.destroyed)) expect(u.sq >= 0 || !!u.aboard || !!u.used.ambushing).toBe(true);
   });
 });
 
@@ -331,7 +331,7 @@ describe('ambush and fortifications', () => {
     return createBattle(simSetup(mission, { book: ECHOES, units: randomArmy(ECHOES, 1500, rng, 'e') }, { book: DOTHEA, units: randomArmy(DOTHEA, 1500, rng, 'd') }, seed));
   };
   /** Deploys every unit, `pick` choosing where (a unit with no square left goes to reserve, as Auto-deploy does). */
-  const deployAll = (b: ZBattle, pick: (u: ZUnit) => number | 'ambush' = (u) => pickDeploy(b, u), seen?: (u: ZUnit, at: number | 'ambush') => void) => {
+  const deployAll = (b: ZBattle, pick: (u: ZUnit) => DeployAt = (u) => pickDeploy(b, u), seen?: (u: ZUnit, at: DeployAt) => void) => {
     if (b.phase === 'join') startDeploy(b);
     for (let n = 0; b.phase === 'deploy' && n < 400; n++) {
       const u = toDeploy(b, b.turn)[0];

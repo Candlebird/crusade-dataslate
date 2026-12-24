@@ -7,6 +7,9 @@ export const ZONE = {
   squareCap: 2,
   /** From this Tough on, a unit (a big vehicle, monster or titan) fills its square alone. */
   largeTough: 12,
+  /** Transport(X): a model takes 1 space, a hero up to `heroTough` too, any other up to `bigTough` takes
+   *  `bigSpaces`. The AI starts units aboard that have no gun reaching past `farGun` inches. */
+  transport: { heroTough: 6, bigTough: 3, bigSpaces: 3, farGun: 18 },
   /**
    * How much of its points an AI garrison comes to a zone battle without (models missing from its squads), so battles
    * stay near even against an AI that plays well. Every 1% moves the odds by about 2 points.

@@ -186,6 +186,9 @@ export type Hook =
   | { k: 'terror'; range: number; hits?: number; pin?: boolean; targets?: number; per?: Per }
   /** On activation, one of two sets of hooks for this activation (the player or AI picks). */
   | { k: 'choice'; a: Hook[]; b: Hook[] }
+  /** Room for passengers (Transport); `assault`: they may charge as they get out. */
+  | { k: 'transport'; n: number }
+  | { k: 'assault' }
   /** Back up once with this many wounds, on this or more. */
   | { k: 'revive'; on: number; hp: Dice }
   /** Destroyed: each unit within `range`" rolls a die per model (up to one per Tough) and takes a wound per 1. */
@@ -300,7 +303,7 @@ const CORE: Record<string, (x: number) => RuleDef> = {
   'precision target': (x) => def([at('buff', { give: [at('hit', { n: x || 1 })], side: 'enemy', mark: true, range: 18, los: true, at: 'activation', per: 'game', until: 'game' })]),
   'breath attack': () => def([at('hits', { n: 1, ap: 1, rules: ['Blast(3)'], at: 'activation', range: 6, who: 'enemy', on: 2, los: true })]),
   mend: () => def([at('heal', { n: 'D3', at: 'activation', who: 'friend', range: 3, toughOnly: true })]),
-  transport: () => none('Transports come in a later phase'),
+  transport: (x) => def([at('transport', { n: x || 1 })]),
   limited: () => weapon([at('limited')]),
   unique: () => none('Army building only'),
   banner: () => def([at('morale', { n: 1 })], 'Read as +1 to morale tests for its unit'),
@@ -410,7 +413,7 @@ const CRUSADE: Record<string, RuleDef> = {
   'inspiring aura': def([at('buff', { give: [at('hit', { n: 1 })], side: 'friend', range: 9, at: 'activation', until: 'next' })]),
   enhanced: def([at('apIn', { n: -1 }), at('tough', { n: 3 })]),
   elite: def([at('reroll', { ones: true })], 'Read as both melee and shooting'),
-  'transport +6': none('Transports come in a later phase'),
+  'transport +6': def([at('transport', { n: 6 }), at('assault')]),
   'flying + fast': def([at('flying'), FAST]),
   'impact +6': def([at('impact', { n: 6 })]),
   bulldoze: def([at('strider')], 'Terrain is not destroyed'),
@@ -824,6 +827,8 @@ export function hookText(h: Hook): string {
     case 'silenced': return "can't cast or use auras";
     case 'exposed': return 'loses Stealth; friends ignore its cover';
     case 'passOnce': return 'once a game, passes a failed morale test';
+    case 'transport': return `carries units: ${h.n} spaces`;
+    case 'assault': return 'units getting out may still charge';
     case 'choice': return `picks ${h.a.map(hookText).join(', ')} or ${h.b.map(hookText).join(', ')}`;
     case 'strikeFirst': return 'strikes first when charged';
     case 'unstoppable': return 'ignores negative modifiers';

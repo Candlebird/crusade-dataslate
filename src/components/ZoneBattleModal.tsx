@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WornTag } from './Tags';
 import { aiTurn } from '../rules/zone/ai';
 import { xy, zoneOf } from '../rules/zone/board';
-import { castable, act, attackNow, actions, hasGuns, arriveSquares, autoDeploy, autoJoin, chargeTargets, meleeTargets, deploy, deployHint, deploySquares, endNow, isHeroUnit, joinHero, joinTargets, moves, onActivation, choiceOf, ready, speed, startDeploy, toDeploy, vpOf, type Action, type Order } from '../rules/zone/engine';
+import { castable, act, attackNow, actions, hasGuns, arriveSquares, autoDeploy, autoJoin, chargeTargets, meleeTargets, deploy, deployHint, deploySquares, endNow, isHeroUnit, joinHero, joinTargets, moves, onActivation, boardable, choiceOf, ready, speed, startDeploy, toDeploy, vpOf, type Action, type Order } from '../rules/zone/engine';
 import { shootable, woundsLeft } from '../rules/zone/combat';
 import { explain } from '../rules/zone/explain';
 import { previewAttack, type AttackKind, type ZPreview } from '../rules/zone/preview';
 import { forecastSims, type ZForecast } from '../rules/zone/forecast';
 import { alive, maxWoundsOf } from '../rules/zone/profile';
 import { playOut } from '../rules/zone/sim';
+import { capacity, cargoOf, rideOf, ridesFor, spaces, spacesLeft } from '../rules/zone/transport';
 import { ZONE_REWARDS, notCounted, type ZoneMode } from '../rules/zone/setup';
 import { handOver, onTable, playerSide, unitById, type LogLine, type SideIx, type ZBattle, type ZUnit } from '../rules/zone/state';
 import { confirmAction } from './ui';
@@ -44,12 +45,13 @@ const ACTION_TIP: Record<Action, string> = {
   advance: 'Move, then shoot, or fight an enemy beside it',
   rush: 'A longer move, no shooting',
   charge: 'Move beside an enemy and fight in melee',
+  board: 'Move to the transport and ride in it; that ends its activation',
   idle: 'Shaken: spend the activation recovering',
   arrive: 'Come on from Ambush, over 9" from every enemy; it then activates this round as usual',
   wait: 'Stay in Ambush and come on in a later round',
 };
 
-const ORDER_NAME: Record<Action, string> = { hold: 'Hold', advance: 'Advance', rush: 'Rush', charge: 'Charge', idle: 'Recover', arrive: 'Arrive', wait: 'Keep waiting' };
+const ORDER_NAME: Record<Action, string> = { hold: 'Hold', advance: 'Advance', rush: 'Rush', charge: 'Charge', board: 'Get in', idle: 'Recover', arrive: 'Arrive', wait: 'Keep waiting' };
 
 const squares = (n: number) => `${n} square${n === 1 ? '' : 's'}`;
 const enemies = (n: number) => (n ? `${n} enem${n === 1 ? 'y' : 'ies'} in reach` : 'no enemy in reach');
@@ -150,7 +152,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const mineReady = z.phase === 'battle' && myTurn ? ready(z, z.turn) : [];
   // The squares an Advance and a Rush reach, and the ones it could shoot from after an Advance.
   const near = useMemo(() => {
-    const to = (a: 'advance' | 'rush') => new Set(canAct && unit!.sq >= 0 && acts.includes(a) ? [...moves(z, unit!, a).keys()].filter((sq) => sq !== unit!.sq) : []);
+    const to = (a: 'advance' | 'rush') => new Set(canAct && (unit!.sq >= 0 || unit!.aboard) && acts.includes(a) ? [...moves(z, unit!, a).keys()].filter((sq) => sq !== unit!.sq) : []);
     const advance = to('advance');
     return { advance, rush: to('rush'), firing: new Set([...advance].filter((sq) => shootable({ b: z }, unit!, sq).length)) };
   }, [z, sel, canAct]);
@@ -165,6 +167,10 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const chargeFroms = charges.find((c) => c.target.id === chargeAt)?.froms ?? [];
   const spells = useMemo(() => (canAct ? castable(z, unit!) : []), [z, sel, canAct]);
   const usable = useMemo(() => (canAct ? onActivation(z, unit!) : []), [z, sel, canAct]);
+  // Transports the picked unit can get into: with its move, or as it deploys.
+  const rides = useMemo(() => (canAct ? boardable(z, unit!) : canDeploy ? ridesFor(z, unit!) : []), [z, sel, canAct, canDeploy]);
+  // The one it is in, on its turn to get out.
+  const ride = canAct ? rideOf(z, unit!) : undefined;
   const either = canAct ? choiceOf(unit!) : undefined;
   const lit = useMemo(() => {
     if (canDeploy) return new Set(deploySquares(z, unit!));
@@ -229,7 +235,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const choose = (a: Action) => {
     setMenu(false);
     if (a === 'hold' || a === 'idle' || a === 'wait') go(a);
-    else setOrder(a);
+    else if (a !== 'board') setOrder(a);
   };
   // Back from a square or enemy to the orders.
   const back = () => { setOrder(undefined); setMenu(true); };
@@ -279,6 +285,9 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const tip = (a: Action) => {
     const s = speed(z, unit!);
     const guns = hasGuns(unit!);
+    if (ride && a === 'hold') return `Ride on in ${ride.name}`;
+    if (ride && a === 'advance') return `Get out within a square of ${ride.name}${guns ? `, then shoot${near.firing.size ? ' (from a dotted square)' : ': no enemy in reach'}` : ''}`;
+    if (ride && a === 'charge') return `Get out straight into melee: ${enemies(charges.length)}`;
     if (a === 'hold') return guns ? `Stay put, then shoot: ${enemies(shootable({ b: z }, unit!).length)}` : 'Stay put';
     if (a === 'advance') return `Move up to ${squares(s.advance)}${guns ? `, then shoot${near.firing.size ? ' (from a dotted square)' : ': no enemy in reach'}` : ', or fight an enemy beside it'}`;
     if (a === 'rush') return `Move up to ${squares(s.rush)}, no shooting`;
@@ -286,7 +295,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
     return ACTION_TIP[a];
   };
   // Beside the unit, not over it: on the half of the board it isn't on.
-  const upAt = (attacking ? pend : unit)?.sq ?? -1;
+  const upAt = (attacking ? pend : ride ?? unit)?.sq ?? -1;
   const side = upAt >= 0 && xy(z.board, upAt)[0] >= z.board.w / 2 ? 'left' : 'right';
   let pop = null;
   if (canAct && menu) {
@@ -296,9 +305,14 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
           {acts.includes('idle') ? <p className="small muted">Shaken: it can only spend the activation recovering.</p>
             : acts.includes('wait') && <p className="small muted">Waiting in Ambush.{acts.includes('arrive') ? '' : ' No square is over 9" from every enemy this round.'}</p>}
           <div className="zb-pop-acts">
-            {acts.map((a) => (
+            {acts.filter((a) => a !== 'board').map((a) => (
               <button key={a} className={`act-${a}`} onClick={() => choose(a)}>
-                <b>{ORDER_NAME[a]}</b><span className="small muted">{tip(a)}</span>
+                <b>{ride && a !== 'charge' ? (a === 'advance' ? 'Get out' : a === 'hold' ? 'Stay aboard' : ORDER_NAME[a]) : ORDER_NAME[a]}</b><span className="small muted">{tip(a)}</span>
+              </button>
+            ))}
+            {rides.map((t) => (
+              <button key={t.id} className="act-board" onClick={() => go('board', { target: t.id })}>
+                <b>Get into {t.name}</b><span className="small muted">Takes {spaces(unit!)} of {spacesLeft(z, t)} free spaces, and ends its activation</span>
               </button>
             ))}
           </div>
@@ -372,7 +386,8 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
         : canAct && order === 'charge' && chargeAt ? <><b>{unit!.name}:</b> tap a lit square beside {unitById(z, chargeAt)?.name ?? 'the enemy'} to strike from there.</>
         : canAct && order === 'charge' ? <><b>{unit!.name}:</b> pick who to charge.</>
         : canAct && order === 'arrive' ? <><b>{unit!.name}:</b> tap a lit square to come on from Ambush.</>
-        : canAct && order ? <><b>{unit!.name}:</b> tap a lit square to {order === 'rush' ? 'Rush' : 'Advance'} there.{order === 'advance' && near.firing.size ? ' It can shoot from a dotted one.' : ''}</>
+        : canAct && order ? <><b>{unit!.name}:</b> tap a lit square to {ride ? 'get out' : order === 'rush' ? 'Rush' : 'Advance'} there.{order === 'advance' && near.firing.size ? ' It can shoot from a dotted one.' : ''}</>
+        : ride && menu && !acts.includes('idle') ? <><b>{unit!.name}</b> is aboard {ride.name}: get out on a lit square, or stay aboard.</>
         : canAct && menu && unit!.sq >= 0 && !acts.includes('idle') ? <><b>{unit!.name}:</b> pick an order, or tap a square: cyan to Advance, gold to Rush.</>
         : z.placing ? <><b>Start of the round.</b> Your units in Ambush wait above the board. Tap one to bring it on or keep it waiting.</>
         : <><b>Your turn.</b> Tap a unit marked in gold ({mineReady.length} left to act).</>}</span>
@@ -410,7 +425,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
           (x + 1) % 2 === 0 && x < W - 1 ? 'zr' : '', (y + 1) % 2 === 0 && y < z.board.h - 1 ? 'zb' : '',
           t ? terrainClass(t) : '',
           deployOf.has(i) ? `dep${tone(deployOf.get(i)!)}` : '',
-          lit.has(i) ? 'lit' : '', lit.has(i) && (order === 'rush' || (menu && !near.advance.has(i))) ? 'far' : '', lit.has(i) && canAct && order !== 'rush' && order !== 'charge' && near.firing.has(i) ? 'fires' : '', canAct && (menu || order) && unit!.sq === i ? 'here' : '',
+          lit.has(i) ? 'lit' : '', lit.has(i) && (order === 'rush' || (menu && !near.advance.has(i))) ? 'far' : '', lit.has(i) && canAct && order !== 'rush' && order !== 'charge' && near.firing.has(i) ? 'fires' : '', canAct && (menu || order) && (ride ?? unit!).sq === i ? 'here' : '',
           lastPath && (lastPath[0] === i || lastPath[1] === i) ? 'last' : '',
         ].filter(Boolean).join(' ');
         const tip = [t ? terrainTip(t) : '', m !== undefined ? `Objective ${m + 1}${holder === '' || holder === undefined ? '' : holder === 'x' ? ' (contested)' : ` (held by ${sideName(holder)})`}${z.gone[m] ? ' (gone)' : ''}` : ''].filter(Boolean).join(' · ');
@@ -418,7 +433,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
           <div key={i} className={cls} onClick={() => clickSquare(i)} data-tip={tip || undefined} data-zone={zoneOf(z.board, i)}>
             {t && <TerrainPicture t={t} />}
             {m !== undefined && !z.gone[m] && <ObjectiveRing held={holder === 0 || holder === 1 ? tone(holder) : holder === 'x' ? 'x' : ''} />}
-            {(here.get(i) ?? []).map((u) => <Token key={u.id} u={u} fu={forceUnits.get(u.id.slice(u.id.indexOf('|') + 1))} tone={tone(u.side)} sel={u.id === sel} can={targetable.has(u.id)} est={previews.get(u.id)} cue={cueReady && mineReady.includes(u) && u.id !== sel} done={u.activated && z.phase === 'battle'} onClick={(e) => { e.stopPropagation(); clickUnit(u); }} />)}
+            {(here.get(i) ?? []).map((u) => <Token key={u.id} u={u} fu={forceUnits.get(u.id.slice(u.id.indexOf('|') + 1))} tone={tone(u.side)} sel={u.id === sel} can={targetable.has(u.id)} est={previews.get(u.id)} cue={cueReady && mineReady.includes(u) && u.id !== sel} riders={cargoOf(z, u).length} done={u.activated && z.phase === 'battle'} onClick={(e) => { e.stopPropagation(); clickUnit(u); }} />)}
           </div>
         );
       })}
@@ -429,6 +444,22 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   );
 
   // At the start of a round the player's units in Ambush sit off the board: show them right above it, marked in gold.
+  // Units riding in the player's transports aren't on the board either: they sit in a strip of their own.
+  const riding = (z.phase === 'battle' || z.phase === 'deploy') ? z.units.filter((u) => u.aboard && mine(u.side) && rideOf(z, u) && !u.destroyed && !u.routed) : [];
+  const rideStrip = riding.length > 0 && !attacking && !z.placing && (
+    <div className="zb-ambush riding small">
+      <span><b>Aboard.</b> <span className="muted">{z.phase === 'battle' && myTurn ? 'Tap one marked in gold to get it out.' : 'They get out when they activate.'}</span></span>
+      <div className="zb-ambush-row">
+        {riding.map((u) => (
+          <span key={u.id} className="zb-ambush-unit">
+            <Token u={u} fu={forceUnits.get(u.id.slice(u.id.indexOf('|') + 1))} tone={tone(u.side)} sel={u.id === sel} can={false} cue={cueReady && mineReady.includes(u) && u.id !== sel} done={u.activated && z.phase === 'battle'} onClick={() => { if (z.phase === 'battle' && !(attacking || order)) pick(u); }} />
+            <span className="small">{u.name}<br /><span className="muted">in {rideOf(z, u)!.name}</span></span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+
   const ambushers = z.phase === 'battle' && z.placing && myTurn && !attacking ? mineReady.filter((u) => u.sq < 0) : [];
   const ambushStrip = ambushers.length > 0 && (
     <div className="zb-ambush small">
@@ -488,6 +519,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
             <div className="zb-list">
               {left.map((u) => <button key={u.id} className={`ghost small${u.id === sel ? ' on' : ''}`} onClick={() => setSel(u.id)}>{u.name}{u.scout ? ' (Scout)' : ''}{u.ambush ? ' (Ambush)' : ''}</button>)}
             </div>
+            {canDeploy && rides.map((t) => <button key={t.id} className="small" onClick={() => step((b) => deploy(b, unit!.id, { into: t.id }))}>Aboard {t.name} (takes {spaces(unit!)} of {spacesLeft(z, t)} spaces)</button>)}
             {unit?.ambush && canDeploy && <button className="small" onClick={() => step((b) => deploy(b, unit.id, 'ambush'))}>Hold in Ambush</button>}
             {canDeploy && !lit.size && !unit!.ambush && <button className="small" onClick={() => step((b) => autoDeploy(b, b.turn))}>No room: keep it in reserve</button>}
             <button onClick={() => step((b) => autoDeploy(b, b.turn, true))} data-tip="Deploys every unit left, both sides">Auto-deploy</button>
@@ -500,7 +532,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
       <div className="zb-panel">
         <h3>{z.placing ? (myTurn ? 'Ambush' : `${sideName(z.turn)} is placing Ambushers…`) : myTurn ? 'Your activation' : `${sideName(z.turn)} is acting…`}</h3>
         {myTurn && (() => {
-          const reserve = mineReady.filter((u) => u.sq < 0);
+          const reserve = mineReady.filter((u) => u.sq < 0 && !u.aboard);
           return (
             <>
               {/* The bar over the board says what a tap does; here, just how much of the round is left and how to look at a unit. */}
@@ -583,6 +615,7 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
           {hint}
           {last}
           {ambushStrip}
+          {rideStrip}
           {board}
           <div className="zb-info">
             {key}
@@ -615,7 +648,7 @@ function BoardPop({ label, side, onClose, children }: { label: string; side: 'le
   );
 }
 
-function Token({ u, fu, tone, sel, can, est, cue, done, onClick }: { u: ZUnit; fu?: Unit; tone: string; sel: boolean; can: boolean; est?: ZPreview; cue: boolean; done: boolean; onClick: (e: React.MouseEvent) => void }) {
+function Token({ u, fu, tone, sel, can, est, cue, riders = 0, done, onClick }: { u: ZUnit; fu?: Unit; tone: string; sel: boolean; can: boolean; est?: ZPreview; cue: boolean; riders?: number; done: boolean; onClick: (e: React.MouseEvent) => void }) {
   const left = woundsLeft(u);
   const max = maxWoundsOf(u.p);
   // A target (to charge or shoot) gets a bright ring and a red chevron bobbing over it, a unit of yours that can act a gold
@@ -623,11 +656,12 @@ function Token({ u, fu, tone, sel, can, est, cue, done, onClick }: { u: ZUnit; f
   return (
     <span className="zb-tok">
       <button data-zu={u.id} className={`zb-unit ${tone}${sel ? ' sel' : ''}${can ? ' can' : ''}${cue ? ' cue' : ''}${done ? ' done' : ''}${u.shaken ? ' shaken' : ''}`} onClick={onClick}
-        data-tip={`${u.name}: ${alive(u.p).length} model${alive(u.p).length === 1 ? '' : 's'}, ${left}/${max} wounds${u.shaken ? ', Shaken' : ''}${u.worn ? ', Battle-Worn (-1 Quality, -1 Defense)' : ''}${done ? ', has acted' : ''}`}>
+        data-tip={`${u.name}: ${alive(u.p).length} model${alive(u.p).length === 1 ? '' : 's'}, ${left}/${max} wounds${u.shaken ? ', Shaken' : ''}${u.worn ? ', Battle-Worn (-1 Quality, -1 Defense)' : ''}${done ? ', has acted' : ''}${riders ? `, ${riders} unit${riders === 1 ? '' : 's'} aboard` : ''}`}>
         {fu ? <Portrait unit={fu} title={u.name} /> : <EmblemBadge emblem={echoPortrait(u.name)} title={u.name} />}
         <span className="zb-hp" style={{ width: `${Math.round((left / Math.max(1, max)) * 100)}%` }} />
       </button>
       {can && est && <span className="zb-est" aria-hidden="true">{est.kill >= 0.5 ? <Icon name="g:death-skull" /> : `~${Math.round(est.wounds)}`}</span>}
+      {riders > 0 && <span className="zb-riders" aria-label={`${riders} aboard`}><Icon name="g:truck" />{riders}</span>}
       {u.worn && <span className="zb-worn" aria-label="Battle-Worn">−1</span>}
       {(can || cue) && <svg className={`zb-aim${can ? '' : ' cue'}`} viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5 6 6l4.5-4.5" /></svg>}
     </span>
@@ -644,7 +678,9 @@ function UnitCard({ z, u }: { z: ZBattle; u: ZUnit }) {
       <div className="muted">{[...new Set(u.p.guns.map((g) => g.label ? `${g.name} (${g.label})` : g.name))].join(' · ')}</div>
       {u.p.notes.length > 0 && <details className="muted"><summary>Not played in full: {u.p.notes.length} rule{u.p.notes.length === 1 ? '' : 's'}</summary><ul className="zb-effects">{u.p.notes.map((n) => <li key={n}>{n}</li>)}</ul></details>}
       {u.effects.length > 0 && <div>{u.effects.map((e, i) => <span key={i} className="tag">{e.from}</span>)}</div>}
-      {z.phase === 'deploy' && u.sq < 0 && <div className="muted">Not deployed yet.</div>}
+      {capacity(u) > 0 && <div>Transport: {capacity(u) - spacesLeft(z, u)} of {capacity(u)} spaces taken{cargoOf(z, u).length ? ` (${cargoOf(z, u).map((x) => x.name).join(', ')})` : ''}</div>}
+      {u.aboard && <div>Aboard {rideOf(z, u)?.name}.</div>}
+      {z.phase === 'deploy' && u.sq < 0 && !u.aboard && <div className="muted">Not deployed yet.</div>}
     </div>
   );
 }

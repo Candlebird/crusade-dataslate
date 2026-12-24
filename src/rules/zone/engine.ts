@@ -10,6 +10,7 @@ import {
   atHalf, attack, canShoot, defendRaw, has, heal, holds, inches, morale, rulesOf, settle, shootable, sum, woundsLeft, type Ctx,
 } from './combat';
 import { d6, hashSeed, resume, roll } from './dice';
+import { capacity, cargoOf, exits, letsCharge, rideOf, ridesFor, spacesLeft } from './transport';
 import { alive, isAttackHook, join, maxWoundsOf, modelHooks, toughOf, unitHooks, woundsOf, type ZProfile } from './profile';
 import {
   fighting, onTable, other, sideName, unitById, type Effect, type LogDice, type LogLine, type SideIx, type ZBattle, type ZHolder, type ZMember, type ZUnit,
@@ -211,7 +212,7 @@ export function autoJoin(b: ZBattle, side: SideIx) {
 
 /** Units still to deploy on a side: the rest first, then Scouts. */
 export function toDeploy(b: ZBattle, side: SideIx): ZUnit[] {
-  const left = b.units.filter((u) => u.side === side && fighting(u) && u.sq < 0 && !u.used.ambushing && !u.used.reserve);
+  const left = b.units.filter((u) => u.side === side && fighting(u) && u.sq < 0 && !u.aboard && !u.used.ambushing && !u.used.reserve);
   const plain = left.filter((u) => !u.scout);
   return plain.length ? plain : left;
 }
@@ -227,7 +228,7 @@ export const isFortification = (u: ZUnit) => has(unitHooks(u.p), 'immobile');
 
 /** The Ambush mission: the defender puts half its army down, the attacker deploys among it, then the defender the rest. */
 const isAmbushMission = (b: Pick<ZBattle, 'mission'>) => b.mission.id === 'opr-ambush';
-const defenderDown = (b: ZBattle) => b.units.filter((u) => u.side === 1 && fighting(u) && (u.sq >= 0 || u.used.ambushing || u.used.reserve)).length;
+const defenderDown = (b: ZBattle) => b.units.filter((u) => u.side === 1 && fighting(u) && (u.sq >= 0 || u.aboard || u.used.ambushing || u.used.reserve)).length;
 /** The Ambush mission's first wave: half the defender's units, rounded up. */
 const firstWave = (b: ZBattle) => Math.ceil(b.units.filter((u) => u.side === 1 && fighting(u)).length / 2);
 const inFirstWave = (b: ZBattle, side: SideIx) => side === 1 && defenderDown(b) < firstWave(b);
@@ -249,7 +250,7 @@ function nextDeployer(b: ZBattle, acted: SideIx): SideIx {
  */
 export function deploySquares(b: ZBattle, u: ZUnit): number[] {
   const zone = b.board.deploy[u.side];
-  const plainLeft = [0, 1].some((s) => b.units.some((x) => x.side === s && fighting(x) && x.sq < 0 && !x.scout && !x.used.ambushing && !x.used.reserve));
+  const plainLeft = [0, 1].some((s) => b.units.some((x) => x.side === s && fighting(x) && x.sq < 0 && !x.aboard && !x.scout && !x.used.ambushing && !x.used.reserve));
   const enemyZone = new Set(b.board.deploy[other(u.side)]);
   let squares = zone;
   const open = isAmbushMission(b) && !inFirstWave(b, u.side);
@@ -296,14 +297,22 @@ export function deployHint(b: ZBattle, side: SideIx): string {
     : `Ambush: deploy the rest anywhere over 12" from the enemy.${fort}`;
 }
 
-/** Puts a unit down (or in Ambush), then passes the turn. Once everyone is down, round 1 begins. */
-export function deploy(b: ZBattle, id: string, where: number | 'ambush') {
+/** Where a unit deploys: a square, Ambush, or aboard a transport already on the board. */
+export type DeployAt = number | 'ambush' | { into: string };
+
+/** Puts a unit down (or in Ambush, or aboard), then passes the turn. Once everyone is down, round 1 begins. */
+export function deploy(b: ZBattle, id: string, where: DeployAt) {
   const u = unitById(b, id);
   if (!u || b.phase !== 'deploy' || u.side !== b.turn) return;
   if (where === 'ambush') {
     if (!u.ambush) return;
     u.used.ambushing = 1;
     b.log.push({ round: 0, side: u.side, unit: u.id, kind: 'deploy', text: `${u.name} waits in Ambush.` });
+  } else if (typeof where === 'object') {
+    const t = ridesFor(b, u).find((x) => x.id === where.into);
+    if (!t) return;
+    u.aboard = t.id;
+    b.log.push({ round: 0, side: u.side, unit: u.id, kind: 'deploy', text: `${u.name} deploys aboard ${t.name}.` });
   } else {
     if (!deploySquares(b, u).includes(where)) return;
     u.sq = where;
@@ -314,8 +323,10 @@ export function deploy(b: ZBattle, id: string, where: number | 'ambush') {
 }
 
 /** Picks a square for a unit to deploy on: shooters back, fighters forward, near markers, spread across zones. */
-export function pickDeploy(b: ZBattle, u: ZUnit): number | 'ambush' {
+export function pickDeploy(b: ZBattle, u: ZUnit): DeployAt | -1 {
   if (u.ambush && u.ai !== 'shooting') return 'ambush';
+  const ride = rideToTake(b, u);
+  if (ride) return { into: ride.id };
   const opts = deploySquares(b, u);
   if (!opts.length) return u.ambush ? 'ambush' : -1;
   // On Ambush the enemy may already stand outside its zone: what to keep near (or away from) is its units.
@@ -341,7 +352,9 @@ export function autoDeploy(b: ZBattle, side: SideIx, all = false) {
   while (b.phase === 'deploy' && guard++ < 400) {
     if (b.turn !== side) { if (!all) break; }
     const s = b.turn;
-    const u = toDeploy(b, s)[0];
+    // Transports first, so the ones that ride can start aboard.
+    const left = toDeploy(b, s);
+    const u = left.find((x) => capacity(x) > 0) ?? left[0];
     if (!u) break;
     if (s !== side && !all) break;
     const at = pickDeploy(b, u);
@@ -361,7 +374,7 @@ function beginBattle(b: ZBattle) {
 /** Units that can still activate this round; while Ambushers are being placed, the side's ones still to place. */
 export function ready(b: ZBattle, side: SideIx): ZUnit[] {
   if (b.placing) return inAmbush(b, side);
-  return b.units.filter((u) => u.side === side && fighting(u) && !u.activated && u.sq >= 0);
+  return b.units.filter((u) => u.side === side && fighting(u) && !u.activated && (u.sq >= 0 || (rideOf(b, u)?.sq ?? -1) >= 0));
 }
 
 /** A side's units in Ambush not yet placed (or kept waiting) this round. */
@@ -470,14 +483,14 @@ const hasReserves = (b: ZBattle, side: SideIx) => b.units.some((u) => u.side ===
 
 // ---- Activations ----
 
-export type Action = 'hold' | 'advance' | 'rush' | 'charge' | 'idle' | 'arrive' | 'wait';
+export type Action = 'hold' | 'advance' | 'rush' | 'charge' | 'board' | 'idle' | 'arrive' | 'wait';
 
 export interface Order {
   unit: string;
   action: Action;
   /** Where it moves to (advance, rush, arrive). */
   to?: number;
-  /** Who it shoots or charges. */
+  /** Who it shoots or charges, or the transport it gets into. */
   target?: string;
   spell?: { name: string; targets: string[] };
   choice?: 'a' | 'b';
@@ -502,8 +515,9 @@ export function speed(b: ZBattle, u: ZUnit): { advance: number; rush: number } {
   return { advance: moveSquares(adv), rush: moveSquares(rush) };
 }
 
-/** Squares it can Advance or Rush to. */
+/** Squares it can Advance or Rush to; aboard a transport, the ones it can get out on. */
 export function moves(b: ZBattle, u: ZUnit, action: 'advance' | 'rush'): Map<number, number> {
+  if (u.aboard) return new Map(exits(b, u, moveOpts(b, u)).map((sq) => [sq, 1]));
   if (u.sq < 0) return new Map();
   const s = speed(b, u);
   return reachable(b.board, u.sq, action === 'advance' ? s.advance : s.rush, moveOpts(b, u));
@@ -515,6 +529,7 @@ export function moves(b: ZBattle, u: ZUnit, action: 'advance' | 'rush'): Map<num
  * `from` is the nearest, the one taken when none is picked.
  */
 export function chargeTargets(b: ZBattle, u: ZUnit): { target: ZUnit; from: number; froms: number[] }[] {
+  if (u.aboard) return chargesOut(b, u);
   if (u.sq < 0) return [];
   const steps = speed(b, u).rush;
   if (!steps) return [];
@@ -534,6 +549,25 @@ export function chargeTargets(b: ZBattle, u: ZUnit): { target: ZUnit; from: numb
   return out;
 }
 
+/** Charging out of a transport that allows it (Transport +6): an enemy beside a square it can get out on. */
+function chargesOut(b: ZBattle, u: ZUnit): { target: ZUnit; from: number; froms: number[] }[] {
+  const t = rideOf(b, u);
+  if (!t || !letsCharge(t)) return [];
+  const out = exits(b, u, moveOpts(b, u));
+  return onTable(b).filter((x) => x.side !== u.side)
+    .map((target) => ({ target, froms: out.filter((sq) => dist(b.board, sq, target.sq) === 1) }))
+    .filter((x) => x.froms.length).map((x) => ({ ...x, from: x.froms[0] }));
+}
+
+/** Transports with room that it can get to with a move, and get into. */
+export function boardable(b: ZBattle, u: ZUnit): ZUnit[] {
+  if (u.sq < 0 || b.carried.includes(u.id)) return [];
+  const steps = speed(b, u).rush;
+  if (!steps) return [];
+  return ridesFor(b, u).filter((t) => dist(b.board, u.sq, t.sq) <= steps
+    && reachable(b.board, u.sq, steps, { ...moveOpts(b, u), noPass: (sq) => onTable(b).some((x) => x.side !== u.side && x.sq === sq), blocked: (sq) => sq !== t.sq }).has(t.sq));
+}
+
 /** Enemies beside it that it can fight in melee (it has a melee weapon), as after an Advance. */
 export function meleeTargets(b: ZBattle, u: ZUnit): ZUnit[] {
   if (u.sq < 0 || !alive(u.p).some((m) => m.guns.some((g) => u.p.guns[g].range === 0))) return [];
@@ -551,6 +585,10 @@ export function arriveSquares(b: ZBattle, u: ZUnit): number[] {
 
 /** The orders a unit can take now. */
 export function actions(b: ZBattle, u: ZUnit): Action[] {
+  if (u.aboard) {
+    if (u.shaken) return ['idle'];
+    return ['hold', ...(moves(b, u, 'advance').size ? ['advance' as const] : []), ...(chargeTargets(b, u).length ? ['charge' as const] : [])];
+  }
   if (u.sq < 0) return b.placing && inAmbush(b, u.side).includes(u) ? (arriveSquares(b, u).length ? ['arrive', 'wait'] : ['wait']) : [];
   if (u.shaken && !has(rulesOf(b, u), 'rally')) return ['idle'];
   const out: Action[] = ['hold'];
@@ -558,6 +596,7 @@ export function actions(b: ZBattle, u: ZUnit): Action[] {
   if (s.advance) out.push('advance');
   if (s.rush) out.push('rush');
   if (chargeTargets(b, u).length) out.push('charge');
+  if (boardable(b, u).length) out.push('board');
   return out;
 }
 
@@ -633,8 +672,9 @@ function wrapUp(c: Ctx, u: ZUnit, full = true) {
 function activate(c: Ctx, u: ZUnit, o: Order): 'shoot' | 'done' | 'quiet' {
   const b = c.b;
   u.activated = true;
+  const out = !!u.aboard;
   for (const e of u.effects) if (e.until === 'once' && e.mark === undefined) e.spend = true;
-  if (u.sq < 0) return 'quiet';
+  if (u.sq < 0 && !u.aboard) return 'quiet';
   if (u.shaken) {
     const rally = has(rulesOf(b, u), 'rally');
     const r = rally ? d6(c.rng) : 0;
@@ -647,6 +687,10 @@ function activate(c: Ctx, u: ZUnit, o: Order): 'shoot' | 'done' | 'quiet' {
     u.shaken = false;
     line(c, { side: u.side, unit: u.id, kind: 'morale', text: `${u.name} rallies.`, dice: [{ label: 'Rally', need: 4, rolls: [r], ok: 1 }] });
   }
+  if (u.aboard) {
+    if (!getOut(c, u, o)) return 'quiet';
+    if (u.destroyed) return 'done';
+  }
   if (o.choice) {
     const ch = unitHooks(u.p).find((h) => h.k === 'choice') as { a: Hook[]; b: Hook[] } | undefined;
     if (ch) { u.choice = o.choice; u.effects.push({ give: o.choice === 'a' ? ch.a : ch.b, until: 'round', round: b.round, from: u.name }); }
@@ -654,7 +698,19 @@ function activate(c: Ctx, u: ZUnit, o: Order): 'shoot' | 'done' | 'quiet' {
   fire(c, u, 'activation', o.aid ?? o.target);
   if (o.spell) cast(c, u, o.spell.name, o.spell.targets);
   if (u.destroyed || u.routed) return 'quiet';
-  const action = actions(b, u).includes(o.action) ? o.action : 'hold';
+  // Out of a transport: that was its move.
+  if (out) {
+    u.held = false;
+    if (o.action !== 'charge') return 'shoot';
+    const t = unitById(b, o.target ?? '');
+    if (t && onTable(b).includes(t) && dist(b.board, u.sq, t.sq) === 1) { charge(c, u, t, u.sq); return 'done'; }
+    return 'shoot';
+  }
+  if (o.action === 'board') {
+    const t = boardable(b, u).find((x) => x.id === o.target);
+    if (t) { getIn(c, u, t); return 'quiet'; }
+  }
+  const action = actions(b, u).includes(o.action) && o.action !== 'board' ? o.action : 'hold';
   u.held = action === 'hold';
   u.charging = false;
   if (action === 'charge') {
@@ -671,6 +727,62 @@ function activate(c: Ctx, u: ZUnit, o: Order): 'shoot' | 'done' | 'quiet' {
     return u.destroyed ? 'done' : 'shoot';
   }
   return 'done';
+}
+
+/** Gets into a transport: its activation ends there. */
+function getIn(c: Ctx, u: ZUnit, t: ZUnit) {
+  const from = u.sq;
+  u.sq = -1;
+  u.aboard = t.id;
+  u.held = false;
+  line(c, { side: u.side, unit: u.id, kind: 'move', text: `${u.name} gets into ${t.name}.`, path: [from, t.sq] });
+}
+
+/** Gets out of its transport on `o.to` (or for a charge, beside its target). False when it stays aboard. */
+function getOut(c: Ctx, u: ZUnit, o: Order): boolean {
+  const b = c.b;
+  const t = rideOf(b, u);
+  const charged = o.action === 'charge' ? chargeTargets(b, u).find((x) => x.target.id === o.target) : undefined;
+  const squares = charged ? charged.froms : o.action === 'advance' ? [...moves(b, u, 'advance').keys()] : [];
+  if (!t || !squares.length) {
+    u.held = true;
+    line(c, { side: u.side, unit: u.id, kind: 'move', text: `${u.name} stays aboard${t ? ` ${t.name}` : ''}.` });
+    return false;
+  }
+  u.sq = o.to !== undefined && squares.includes(o.to) ? o.to : squares[0];
+  delete u.aboard;
+  line(c, { side: u.side, unit: u.id, kind: 'move', text: `${u.name} gets out of ${t.name}${terrainName(b, u.sq)}.`, path: [t.sq, u.sq] });
+  dangerous(c, u);
+  return true;
+}
+
+/**
+ * A transport is lost with units aboard: each takes a Dangerous Terrain test (each 1 a wound), is Shaken, and is put
+ * down within 6" of it, or as near as there is room.
+ */
+function bailOut(c: Ctx, t: ZUnit) {
+  const b = c.b;
+  for (const u of cargoOf(b, t)) {
+    delete u.aboard;
+    const { w, dice } = dangerTest(c, u);
+    if (!u.destroyed) {
+      const foes = onTable(b).filter((x) => x.side !== u.side);
+      const room = (ok: (sq: number) => boolean) => all(b.board).filter(ok).map((sq) => ({ sq, d: dist(b.board, sq, t.sq), e: Math.min(9, ...foes.map((f) => dist(b.board, sq, f.sq))) }))
+        .sort((x, y) => Math.max(1, x.d) - Math.max(1, y.d) || y.e - x.e || x.sq - y.sq)[0]?.sq;
+      const sq = room((s) => canStand(b, u, s)) ?? room((s) => canFit(b, u, s));
+      if (sq === undefined) u.destroyed = true;
+      else u.sq = sq;
+      u.shaken = true;
+    }
+    line(c, { side: u.side, unit: u.id, kind: 'ability', wounds: w, text: `${u.name} ${u.destroyed ? `is lost with ${t.name}` : `bails out of ${t.name}: ${w} wound${w === 1 ? '' : 's'}, and Shaken`}.`, dice, ...(u.sq >= 0 ? { path: [t.sq, u.sq] } : {}) });
+  }
+}
+
+/** The friend's transport a unit does better to start in: on foot, and better close up than from where it starts. */
+function rideToTake(b: ZBattle, u: ZUnit): ZUnit | undefined {
+  const reach = Math.max(0, ...u.p.guns.map((g) => g.range));
+  if (u.scout || (u.ai !== 'melee' && reach > ZONE.transport.farGun) || speed(b, u).advance > 1) return undefined;
+  return ridesFor(b, u).filter((t) => speed(b, t).advance > 0).sort((x, y) => spacesLeft(b, x) - spacesLeft(b, y))[0];
 }
 
 function move(c: Ctx, u: ZUnit, to: number, action: string) {
@@ -691,11 +803,16 @@ const terrainName = (b: ZBattle, sq: number) => (b.board.terrain[sq] ? ` into th
 function dangerous(c: Ctx, u: ZUnit) {
   const t = c.b.board.terrain[u.sq];
   if (!t?.dangerous || has(rulesOf(c.b, u), 'flying')) return;
+  const { w, dice } = dangerTest(c, u);
+  line(c, { side: u.side, unit: u.id, kind: 'ability', text: `${u.name} crosses dangerous ground${w ? ` and takes ${w} wound${w === 1 ? '' : 's'}` : ' unharmed'}.`, dice });
+}
+
+function dangerTest(c: Ctx, u: ZUnit): { w: number; dice: LogDice[] } {
   const n = alive(u.p).reduce((s, m) => s + Math.min(3, u.p.kits[m.kit].tough >= 3 ? 3 : 1), 0);
   const rolls = Array.from({ length: n }, () => d6(c.rng));
-  const w = rolls.filter((r) => r === 1).length;
-  const res = w ? defendRaw(c, u, w, 99, 'Dangerous terrain', []) : { wounds: 0, dice: [] };
-  line(c, { side: u.side, unit: u.id, kind: 'ability', text: `${u.name} crosses dangerous ground${w ? ` and takes ${res.wounds} wound${res.wounds === 1 ? '' : 's'}` : ' unharmed'}.`, dice: [{ label: 'Dangerous terrain', need: 2, rolls, ok: n - w }, ...res.dice] });
+  const ones = rolls.filter((r) => r === 1).length;
+  const res = ones ? defendRaw(c, u, ones, 99, 'Dangerous terrain', []) : { wounds: 0, dice: [] };
+  return { w: res.wounds, dice: [{ label: 'Dangerous terrain', need: 2, rolls, ok: n - ones }, ...res.dice] };
 }
 
 // ---- Shooting ----
@@ -1022,9 +1139,10 @@ const canSee = (b: ZBattle, u: ZUnit, t: ZUnit) => u.sq >= 0 && t.sq >= 0 && (di
 
 // ---- After damage ----
 
-/** Units gone this action: Last Stand sends attackers back to reserve once; carried markers drop. */
+/** Units gone this action: passengers bail out of a lost transport; Last Stand sends attackers back to reserve once; carried markers drop. */
 function sweep(c: Ctx) {
   const b = c.b;
+  for (const t of b.units) if ((t.destroyed || t.routed) && b.units.some((u) => u.aboard === t.id)) bailOut(c, t);
   for (const u of b.units) {
     if ((u.destroyed || u.routed || u.shaken) && b.carried.includes(u.id)) dropCarried(c, u);
     if (u.destroyed && b.reserve && u.side === 0 && !b.reserve.used.includes(u.id) && !u.joinedTo) {
