@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Unit } from '../../model/types';
 import { SHARD_TYPES } from '../../rules/downtimeData';
-import { clearProblem, clearRubble, defaultByKey, gradeName, levelDmg, reach, type Piece, type Tower, type TowerGun, type TrainingRun } from '../../rules/training';
+import { clearProblem, clearRubble, gradeName, levelDmg, reach, type Piece, type Tower, type TowerGun, type TrainingRun } from '../../rules/training';
 import { act } from './act';
 import { PieceActions, type MoveRule } from './PieceActions';
 import { xpShown } from '../../rules/engine';
 import { ShardBadge } from './ShardBadge';
 import { buildOf } from '../../rules/training/buildView';
 import { specsOf } from '../../rules/training/specs';
+import { towerBrief, type Brief } from '../../rules/training/brief';
 import { SpecChoice } from './TrainingBuild';
 import { RoleBadge } from '../warpath/RoleBadge';
 import { pieceChips, type Chip, type ChipTone } from './pieceView';
@@ -22,6 +23,8 @@ export interface PieceInfoProps {
   onChange: () => void;
   /** Start a Scout move or Ambush swap (the shell waits for a tap on the map). */
   onMove?: (rule: MoveRule) => void;
+  /** More buttons for it (what it can be combined into here). */
+  children?: ReactNode;
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -83,13 +86,25 @@ function Chips({ chips, open, onOpen, all }: { chips: Chip[]; open: string | nul
   );
 }
 
-/** What the selected piece is, most useful first: what it's for (its class, signature and specialisation), its buttons,
- *  its weapons each with their own rules, its live bonuses, then every other ability once, as a tag that explains
- *  itself on a tap. A default tower's Shards, or a Shard's type and grade. */
-export function PieceInfo({ run, piece, record, onClose, onChange, onMove }: PieceInfoProps) {
+/** What a tapped tower or enemy does, how strong it is and what it is weak at, a line each. */
+export function BriefLines({ brief }: { brief: Brief }) {
+  return (
+    <div className="training-brief">
+      <div>{brief.does}</div>
+      <div className="training-brief-strong">{brief.strong}</div>
+      {brief.weak && <div className="training-brief-weak">{brief.weak}</div>}
+    </div>
+  );
+}
+
+/** What the selected piece is, in short: what it does, how strong it is, what it is weak at, and its buttons. More
+ *  opens the rest: its signature and specialisations, its weapons each with their own rules, its live bonuses, then
+ *  every other ability once, as a tag that explains itself on a tap. */
+export function PieceInfo({ run, piece, record, onClose, onChange, onMove, children }: PieceInfoProps) {
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  useEffect(() => setOpen(null), [piece.id]);
+  const [more, setMore] = useState(false);
+  useEffect(() => { setOpen(null); setMore(false); }, [piece.id]);
   if (piece.kind === 'rubble') return <RubbleInfo run={run} id={piece.id} onClose={onClose} onChange={onChange} />;
   const unit = piece.kind === 'unit' ? piece : null;
   const built = piece.kind !== 'shard' ? buildOf(run).towers.find((x) => x.id === piece.id) : undefined;
@@ -108,45 +123,47 @@ export function PieceInfo({ run, piece, record, onClose, onChange, onMove }: Pie
         <b className="grow">
           {piece.kind === 'shard' ? `${gradeName(piece.grade)} ${SHARD_TYPES[piece.type].name} Shard` : piece.name}
           {piece.kind === 'default' && <span className="muted"> · defence{piece.upgraded ? ' · upgraded' : ''}</span>}
-          {unit && <span className="muted"> · {unit.category} · Lv {unit.up}/{unit.cap} · Tough {unit.tough}</span>}
+          {unit && <span className="muted"> · Lv {unit.up}/{unit.cap}</span>}
         </b>
+        <button className="ghost small training-info-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>
         <button className="ghost small" onClick={onClose} aria-label="Deselect">×</button>
       </div>
-      {built?.role && (
-        <div className="training-info-role">
-          <RoleBadge role={built.role} />
-          {built.signature && <span><b>{built.signature.name}</b> <span className="muted">· {built.signature.text}</span></span>}
-        </div>
-      )}
+      <BriefLines brief={towerBrief(run, piece)} />
+      {piece.kind === 'shard' && piece.draft && <div className="muted">From this draft: keep it or it crumbles.</div>}
       {built && <SpecChoice run={run} t={built} onChange={onChange} />}
-      {built?.spec && <div><span className="muted">Specialised:</span> <b>{built.spec.name}</b> <span className="muted">· {built.spec.text}</span></div>}
-      {specChips.length > 0 && (
-        <div className="training-info-spec">
-          <span className="muted">{built?.specLine?.replace(/^Specialises/, 'Specialises into one of these')}:</span>
-          <Chips chips={specChips} {...cp} />
-        </div>
-      )}
       {piece.kind !== 'shard' && <PieceActions run={run} piece={piece} onChange={onChange} onMove={onMove} />}
-      {piece.kind === 'shard' && <div className="muted">{SHARD_TYPES[piece.type].text}{piece.draft ? ' From this draft: keep it or it crumbles.' : ''}</div>}
-      {piece.kind === 'default' && <div className="muted">{defaultByKey(piece.key)?.text} No XP, levels, traits or relics.</div>}
-      {piece.guns.length > 0 && <div className="training-info-head">Weapons</div>}
-      {piece.guns.map((g, i) => (
-        <div key={i} className="training-info-gun">
-          <div><b>{g.name}</b> <span className="muted">{gunStats(piece, g)}</span></div>
-          {chips?.byGun[g.name] && <Chips chips={chips.byGun[g.name]} {...cp} />}
-        </div>
-      ))}
-      {built && built.live.length > 0 && <div className="training-build-live">{built.live.join(' · ')}</div>}
-      {chips && chips.rest.length > 0 && (
+      {children}
+      {more && (
         <>
-          <div className="training-info-head">Abilities</div>
-          <Chips chips={chips.rest} {...cp} />
+          {built?.role && <div className="training-info-role"><RoleBadge role={built.role} /> {unit && <span className="muted">{unit.category} · Tough {unit.tough}</span>}</div>}
+          {built?.spec && <div><span className="muted">Specialised:</span> <b>{built.spec.name}</b> <span className="muted">· {built.spec.text}</span></div>}
+          {specChips.length > 0 && (
+            <div className="training-info-spec">
+              <span className="muted">{built?.specLine?.replace(/^Specialises/, 'Specialises into one of these')}:</span>
+              <Chips chips={specChips} {...cp} />
+            </div>
+          )}
+          {piece.kind === 'default' && <div className="muted">A defence has no XP, levels, traits or relics.</div>}
+          {piece.guns.length > 0 && <div className="training-info-head">Weapons</div>}
+          {piece.guns.map((g, i) => (
+            <div key={i} className="training-info-gun">
+              <div><b>{g.name}</b> <span className="muted">{gunStats(piece, g)}</span></div>
+              {chips?.byGun[g.name] && <Chips chips={chips.byGun[g.name]} {...cp} />}
+            </div>
+          ))}
+          {built && built.live.length > 0 && <div className="training-build-live">{built.live.join(' · ')}</div>}
+          {chips && chips.rest.length > 0 && (
+            <>
+              <div className="training-info-head">Abilities</div>
+              <Chips chips={chips.rest} {...cp} />
+            </>
+          )}
+          <div className="row training-info-foot">
+            <span className="muted grow">Quality {piece.quality}+ · {piece.kills} kill{piece.kills === 1 ? '' : 's'} · {Math.round(piece.dealt)} dmg{unit ? ` · ${xpShown(unit.xp)} XP` : ''}</span>
+            {count > 0 && <button className="ghost small" onClick={() => { setAll(!all); setOpen(null); }}>{all ? 'Tags only' : 'Explain all'}</button>}
+          </div>
         </>
       )}
-      <div className="row training-info-foot">
-        <span className="muted grow">Quality {piece.quality}+ · {piece.kills} kill{piece.kills === 1 ? '' : 's'} · {Math.round(piece.dealt)} dmg{unit ? ` · ${xpShown(unit.xp)} XP` : ''}</span>
-        {count > 0 && <button className="ghost small" onClick={() => { setAll(!all); setOpen(null); }}>{all ? 'Tags only' : 'Explain all'}</button>}
-      </div>
     </div>
   );
 }

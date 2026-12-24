@@ -51,13 +51,12 @@ export function DraftPanel({ run, pick, sel, onPick, onFocus, onChange, onTab }:
   if (run.phase === 'wave') {
     return (
       <div className="training-draft small">
-        <div className="muted training-panel-title">The next {drawSize(run)} Shards come once this wave is over; craft, spend and level up between waves.</div>
+        <div className="muted training-panel-title">The next {drawSize(run)} Shards come after this wave.</div>
       </div>
     );
   }
   const { step, hand, placed } = run.draft;
   const down = placed.map((id) => pieceById(run, id)).filter((p): p is ShardPiece => p?.kind === 'shard');
-  const rubble = run.pieces.filter((p) => p.kind === 'rubble').length;
   return (
     <div className="training-draft small">
       <BuildSteps run={run} />
@@ -86,12 +85,11 @@ export function DraftPanel({ run, pick, sel, onPick, onFocus, onChange, onTab }:
         </div>
       )}
       {step === 'place' && (
-        <div className="muted">{pick === null ? 'Pick a Shard, then tap the map to set it down.' : 'Tap a free spot on the map. The route must stay open.'}</div>
+        <div className="muted">{pick === null ? 'Pick a Shard, then tap the map.' : 'Tap a free spot on the map. The route must stay open.'}</div>
       )}
       {step === 'keep' && <KeepTable run={run} sel={sel} onFocus={onFocus} onChange={onChange} />}
       {step === 'keep' && <CraftInstead run={run} onTab={onTab} />}
       {step === 'done' && <ReadyNote run={run} onTab={onTab} />}
-      {rubble > 0 && <div className="muted">Rubble on the map: {rubble}. It blocks walkers like any piece; tap one, then Destroy, to clear it (free, between waves).</div>}
     </div>
   );
 }
@@ -103,13 +101,10 @@ function ReadyNote({ run, onTab }: { run: TrainingRun; onTab?: (t: 'units' | 'sh
     onTab ? <button className="training-link" onClick={() => onTab(t)}>{text}</button> : <b>{text}</b>;
   return (
     <div className="training-ready">
-      <div>Shard kept. Before the wave you can:</div>
-      <ul>
-        <li>{link('units', 'Recipes')}: {ready ? <b style={{ color: 'var(--gold)' }}>{ready} ready to craft</b> : <span className="muted">nothing ready yet</span>}</li>
-        <li>{link('shop', 'Shop')}: <span className="muted">{Math.floor(run.credits)} credits for luck or mending</span></li>
-        <li><span className="muted">Tap a unit or defence on the map to level or upgrade it</span></li>
-      </ul>
-      <div>Then press <b>Start wave {run.wave + 1}</b>.</div>
+      Shard kept.{' '}
+      {ready > 0 && <>{link('units', `${ready} ready to craft`)} · </>}
+      {link('shop', `${Math.floor(run.credits)} credits to spend`)}
+      <span className="muted"> · tap a tower to level it up</span>
     </div>
   );
 }

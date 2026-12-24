@@ -10,10 +10,10 @@ export interface WavePreviewProps {
 }
 
 /**
- * The wave line at the top of the side panel: what the next wave is and sends, or how the one under way is going. It
- * keeps its place (and height) in every phase so the panels under it don't jump.
+ * The wave line at the top of the side panel: what the next wave is and sends, or how the one under way is going, with
+ * the waves after it folded away (`open`: unfolded, on a phone's own Wave tab). It keeps its place in every phase.
  */
-export function WaveStatus({ run }: WavePreviewProps) {
+export function WaveStatus({ run, open }: WavePreviewProps & { open?: boolean }) {
   if (run.phase === 'over') {
     const n = run.cleared;
     return <div className="training-status"><div className="training-status-head"><b>Run over</b><span className="muted">· {n} wave{n === 1 ? '' : 's'} cleared</span></div></div>;
@@ -52,10 +52,15 @@ export function WaveStatus({ run }: WavePreviewProps) {
             : <span data-tip="A wave with none through pays bonus credits">none through yet</span>}
         </div>
       ) : <WavePreview run={run} />}
-      {!live && <LaterWaves run={run} />}
-      {!live && <NextBossNote run={run} />}
-      {!live && waveTags(n).some((t) => tagText(t, n)) && (
-        <div className="training-status-note muted">{waveTags(n).map((t) => tagText(t, n)).filter(Boolean).join(' ')}</div>
+      {!live && (
+        <details className="training-fold" open={open}>
+          <summary>Later waves and the next boss</summary>
+          <LaterWaves run={run} />
+          <NextBossNote run={run} />
+          {waveTags(n).some((t) => tagText(t, n)) && (
+            <div className="training-status-note muted">{waveTags(n).map((t) => tagText(t, n)).filter(Boolean).join(' ')}</div>
+          )}
+        </details>
       )}
     </div>
   );

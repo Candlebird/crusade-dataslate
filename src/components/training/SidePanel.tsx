@@ -34,8 +34,8 @@ export interface SidePanelProps {
   onChange: () => void;
   /** Base HP each wave played this sitting cost (by wave), to note on its log line. */
   hpLost?: Record<number, number>;
-  /** Open the build panel, which spells out every held card. */
-  onBuild?: () => void;
+  /** The main button points here: lights the panel for a moment, again at each new number (0: no). */
+  nudge?: number;
 }
 
 export function SidePanel(p: SidePanelProps) {
@@ -45,6 +45,7 @@ export function SidePanel(p: SidePanelProps) {
   const sec = (k: Tab, extra = '') => `training-sec training-sec-${k}${extra}${tab === k ? ' on' : ''}`;
   return (
     <div className={`training-side small${tab === 'wave' ? ' tab-wave' : ''}`}>
+      {!!p.nudge && <span key={p.nudge} className="training-nudge" aria-hidden />}
       <div className="training-tabs" role="tablist" aria-label="Panels">
         {TABS.map(([k, name]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? 'on' : ''}${k === 'wave' ? ' training-tab-wave' : ''}`} onClick={() => p.onTab(k)}>
@@ -64,20 +65,22 @@ export function SidePanel(p: SidePanelProps) {
         {!over && <ShopPanel run={run} onChange={p.onChange} />}
       </div>
       <div className={sec('wave')}>
-        <WaveStatus run={run} />
+        <WaveStatus run={run} open={!wideSide()} />
         {run.cards.length > 0 && (
-          <div className="training-held">
-            <b>Cards</b>{' '}
+          <details className="training-fold training-held">
+            <summary>Cards held ({run.cards.length})</summary>
             {run.cards.map((d, i) => {
               const t = cardText(run, d);
-              return <span key={i} className={`tag ${cardTag(d)}`} data-tip={`${t.name}: ${t.text}`}>{t.name}</span>;
+              return <div key={i}><span className={`tag ${cardTag(d)}`}>{t.name}</span> <span className="muted">{t.text}</span></div>;
             })}
-            {p.onBuild && <button className="small" onClick={p.onBuild}>What each does (B)</button>}
-          </div>
+          </details>
         )}
-        <div className="training-log muted small" aria-label="Run log, newest first">
-          {run.log.slice(-20).reverse().map((l, i) => <div key={i}>{l}<HpNote line={l} hpLost={p.hpLost} /></div>)}
-        </div>
+        <details className="training-fold training-logfold">
+          <summary>Run log</summary>
+          <div className="training-log muted small" aria-label="Run log, newest first">
+            {run.log.slice(-20).reverse().map((l, i) => <div key={i}>{l}<HpNote line={l} hpLost={p.hpLost} /></div>)}
+          </div>
+        </details>
       </div>
     </div>
   );

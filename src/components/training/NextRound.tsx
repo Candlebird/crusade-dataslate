@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { TRAINING, TRAINING_ENEMIES, type TrainingEnemyKind } from '../../rules/downtimeData';
+import { TRAINING, TRAINING_ENEMIES, TRAINING_ENEMY_BLURBS, type TrainingEnemyKind } from '../../rules/downtimeData';
 import { nextRound, previewGroups, previewWave, type NextRound, type PreviewGroup, type TrainingRun } from '../../rules/training';
+import { foeCount, foeWeak } from '../../rules/training/brief';
 import { Tip } from '../Tooltip';
 import { woundsText } from './WavePreview';
 import { bossGlow, enemyShape, flyerWings } from './drawLive';
@@ -38,8 +39,9 @@ function StatRow({ g }: { g: PreviewGroup }) {
         <span>Speed <b>{speed}</b> cells/s</span>
         <span>Defense <b>{d.defense}+</b></span>
         {d.armor ? <span>Armour <b>{d.armor}</b></span> : null}
-        <span>Leak <b>{d.leak}</b>{g.elites ? <span className="muted"> (elite {Math.max(d.leak, TRAINING.leak.elite)})</span> : null}</span>
+        <span>Costs the base <b>{d.leak}</b>{g.elites ? <span className="muted"> (elite {Math.max(d.leak, TRAINING.leak.elite)})</span> : null}</span>
       </span>
+      {foeWeak(g.kind, g.flies) && <span className="training-next-line">{foeWeak(g.kind, g.flies)}</span>}
     </div>
   );
 }
@@ -68,13 +70,53 @@ export function NextRoundIcon({ run }: { run: TrainingRun }) {
   return (
     <Tip place="below" content={<WaveStats nr={nr} groups={groups} />}>
       <span
-        className="training-hud-stat training-next"
+        className="training-fact training-next"
         tabIndex={0}
         role="img"
         aria-label={`Next wave ${nr.wave}: ${groups.map((g) => `${g.n} ${TRAINING_ENEMIES[g.kind].name}`).join(', ')}${nr.boss ? `, boss ${nr.boss}` : ''}`}
       >
         <MarkIcon kind={nr.kind} elite={nr.elite} flies={nr.flies} boss={lone} />
         {nr.boss && !lone && <MarkIcon kind="lord" elite={false} flies={nr.bossFlies} boss />}
+        <span className="training-next-what">
+          <span className="training-fact-lbl">Next</span>{' '}
+          <b>{lone ? nr.boss : foeCount(nr.kind, groups.find((g) => g.kind === nr.kind)?.n ?? 0)}</b>
+          {nr.flies && <span className="training-next-fly"> fly</span>}
+          {nr.boss && !lone && <span className="training-next-boss"> + boss</span>}
+        </span>
+      </span>
+    </Tip>
+  );
+}
+
+/** During a wave, in the same place: how many enemies are left and how many got through. Tap for what is out there. */
+export function WaveNowIcon({ run }: { run: TrainingRun }) {
+  const left = run.enemies.length + run.queue.length;
+  const kinds = new Map<TrainingEnemyKind, { n: number; elite: boolean; flies: boolean }>();
+  for (const e of [...run.enemies, ...run.queue]) {
+    const k = kinds.get(e.kind) ?? { n: 0, elite: false, flies: e.flies };
+    k.n += 1;
+    k.elite ||= !!e.elite;
+    kinds.set(e.kind, k);
+  }
+  const boss = (k: TrainingEnemyKind) => TRAINING_ENEMIES[k].spawn === 'boss';
+  const [lead] = [...kinds].sort((a, b) => b[1].n - a[1].n);
+  const pop = (
+    <span className="training-next-pop">
+      <b>Wave {run.wave}: {left} left{run.leaked ? `, ${run.leaked} got through` : ''}</b>
+      {[...kinds].map(([k, g]) => (
+        <span key={k} className="training-next-kind">
+          <span className="training-next-name"><MarkIcon kind={k} elite={g.elite} flies={g.flies} boss={boss(k)} /> <b>{TRAINING_ENEMIES[k].name}</b> <span className="muted">×{g.n}{g.flies ? ' · flies' : ''}</span></span>
+          <span className="training-next-line">{TRAINING_ENEMY_BLURBS[k]}</span>
+          {foeWeak(k, g.flies) && <span className="training-next-line">{foeWeak(k, g.flies)}</span>}
+        </span>
+      ))}
+    </span>
+  );
+  return (
+    <Tip place="below" content={pop}>
+      <span className="training-fact training-next" tabIndex={0}>
+        {lead && <MarkIcon kind={lead[0]} elite={lead[1].elite} flies={lead[1].flies} boss={boss(lead[0])} />}
+        <span className="training-next-what"><b>{left} left</b>{run.leaked > 0 && <span className="training-next-through"> · {run.leaked} got through</span>}</span>
       </span>
     </Tip>
   );

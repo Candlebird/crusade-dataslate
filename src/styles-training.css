@@ -1,0 +1,80 @@
+/* Training: the run's screen (components/training). The older rules are in styles.css; this file holds the essentials
+   HUD, its More panel, the short cards, the folds, the combine list, the pinned recipe and the wave's report. */
+
+/* The HUD: the four facts a player needs, then the one main button. */
+.training-hud { position: relative; flex-wrap: nowrap; justify-content: space-between; gap: 6px 14px; min-height: 40px; }
+.training-facts { display: flex; align-items: center; gap: 4px 18px; min-width: 0; }
+.training-fact { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; white-space: nowrap; font-size: 1.05rem; line-height: 1.1; }
+.training-fact b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.training-fact-lbl { color: var(--muted-2); font-size: 0.9rem; }
+.training-fact .muted { font-size: 0.9rem; }
+.training-base-in { position: relative; padding-bottom: 5px; }
+.training-base-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.training-base-bar i { display: block; height: 100%; background: var(--green); transition: width 0.25s ease-out; }
+.training-base.low, .training-base.low b { color: #ff8a7e; }
+.training-base.low .training-base-bar i { background: #e0524a; }
+.training-credits, .training-credits b { color: var(--gold); }
+.training-fact.training-next { padding: 0 8px 0 4px; border: 1px solid var(--line-2); border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+.training-next-what { overflow: hidden; text-overflow: ellipsis; }
+.training-fact .training-next-what b { font-size: 1rem; }
+.training-next-fly { color: #9fd8ff; }
+.training-next-boss, .training-next-through { color: #ff9d92; }
+.training-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.training-acts button { min-height: 40px; }
+.training-acts .training-speed button { min-width: 40px; }
+.training-go { min-width: 13.5em; font-size: 1rem; }
+.training-more {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 6; width: min(400px, 100%); max-height: min(70dvh, 560px); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 6px;
+  background: var(--panel-2); box-shadow: 0 12px 34px rgba(0, 0, 0, 0.75);
+}
+.training-more-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.training-more-acts button { min-height: 40px; }
+.training-more-row { display: flex; gap: 8px; align-items: flex-start; }
+.training-more-row > .icon { flex: none; margin-top: 3px; color: var(--muted-2); }
+.training-more-name, .training-more-text, .training-more-line { display: block; }
+.training-more-text { font-size: 0.85rem; line-height: 1.35; }
+
+/* The main button points at the map or the panels: a short gold frame. */
+.training-nudge { position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: 6px; box-shadow: inset 0 0 0 3px var(--gold); opacity: 0; animation: training-nudge 0.9s ease-out; }
+.training-side { position: relative; }
+@keyframes training-nudge { 0%, 45% { opacity: 1; } 20% { opacity: 0.25; } 100% { opacity: 0; } }
+
+/* A tapped tower or enemy in three lines. */
+.training-brief { display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.training-brief-strong { color: var(--muted-2); }
+.training-brief-weak { color: #e9b877; }
+.training-info-more { color: var(--link); }
+
+/* Folded parts: a plain line that opens. */
+.training-fold > summary { cursor: pointer; min-height: 28px; padding: 3px 0; color: var(--muted-2); }
+.training-fold > summary:hover { color: var(--text); }
+.training-held.training-fold { display: block; }
+.training-held.training-fold > div { margin: 3px 0; }
+.training-status { min-height: 0; }
+.training-logfold { margin-top: auto; border-top: 1px solid var(--line); }
+.training-logfold .training-log { margin-top: 0; border-top: 0; height: auto; max-height: 14em; }
+
+@media (max-width: 860px), (max-height: 560px) {
+  .training-hud { flex-direction: column; align-items: stretch; gap: 4px; min-height: 0; }
+  .training-facts { justify-content: space-between; gap: 4px 8px; }
+  .training-fact { min-height: 32px; }
+  .training-acts .training-go { flex: 1; min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .training-more { width: 100%; }
+  .training-fold > summary { min-height: 40px; padding: 8px 0; }
+  .training-game .training-shop .training-fold > summary { min-height: 32px; padding: 4px 0; }
+}
+@media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 561px) { .training-hud { position: sticky; } }
+@media (max-width: 430px) {
+  .training-facts .training-fact-lbl { font-size: 0.8rem; }
+  .training-next .training-fact-lbl { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .training-nudge { animation: training-nudge-still 0.9s steps(1); }
+  @keyframes training-nudge-still { 0% { opacity: 1; } 100% { opacity: 0; } }
+  .training-base-bar i { transition: none; }
+}
+
+.training-game .training-tabs > button, .training-go { justify-content: center; text-align: center; }
+/* The main button says which step it is, so on a phone the steps line gives its room to the panels. */
+@media (max-width: 860px), (max-height: 560px) { .training-phase-steps { display: none; } }

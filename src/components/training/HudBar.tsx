@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TRAINING } from '../../rules/downtimeData';
-import { checkWaves, endlessDepth, eventInfo, finalBoss, finalOf, hasChecks, inEndless, lordLine, luckCap, modeHpAt, modeName, nemesisTricks, nexusLines, nextLord, startProblem, type TrainingRun } from '../../rules/training';
+import { endlessDepth, finalOf, inEndless, type TrainingRun } from '../../rules/training';
+import type { NextStep } from '../../rules/training/nextStep';
 import { Icon } from '../Icon';
-import { NextRoundIcon } from './NextRound';
+import { HudMore } from './HudMore';
+import { NextRoundIcon, WaveNowIcon } from './NextRound';
 
 export type Speed = 1 | 2 | 4;
 export const SPEEDS: Speed[] = [1, 2, 4];
@@ -13,10 +15,10 @@ export interface HudBarProps {
   best?: number;
   speed: Speed;
   onSpeed: (s: Speed) => void;
-  /** Start the next wave (only called when startProblem is null). */
-  onStart: () => void;
+  /** The one main button: what comes next (nextStep.ts), and doing it. */
+  next: NextStep;
+  onNext: () => void;
   paused?: boolean;
-  onPause?: () => void;
   /** Auto (debug, TRAINING.debugAuto): on or off; left out, no button. */
   auto?: boolean;
   onAuto?: () => void;
@@ -27,13 +29,14 @@ export interface HudBarProps {
   onMeter?: () => void;
 }
 
-/** The strip over the map: wave, base, credits, luck, the campaign's threat and event and next real Echo Lord (in a
- *  campaign), the Sortie nemesis waiting (if any), speed, and Start wave. */
-export function HudBar({ run, best, speed, onSpeed, onStart, paused, onPause, auto, onAuto, onStats, meter, onMeter }: HudBarProps) {
-  const low = run.baseHp <= TRAINING.baseHp / 3;
-  const why = run.phase === 'build' ? startProblem(run) : null;
-  const next = run.wave + 1;
+/** The strip over the map, only what a player needs while playing: the wave, the base, the next enemy (or how many are
+ *  left), credits, and one main button that is always the next step. The rest is under More (HudMore). */
+export function HudBar({ run, best, speed, onSpeed, next, onNext, paused, auto, onAuto, onStats, meter, onMeter }: HudBarProps) {
+  const [more, setMore] = useState(false);
   const live = run.phase === 'wave';
+  const wave = live ? run.wave : run.wave + 1;
+  const base = Math.max(0, run.baseHp);
+  const low = base <= TRAINING.baseHp / 3;
   // On an upright phone the HUD is pinned over the scrolling page; the panel tabs pin just under it, so they need its height.
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -44,101 +47,56 @@ export function HudBar({ run, best, speed, onSpeed, onStart, paused, onPause, au
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // What the next wave brings in full is on the wave line beside the map; the HUD has its icon (tap for what it does).
-  return (
-    <div ref={ref} className="training-hud small" role="toolbar" aria-label="Training run">
-      <span className="training-hud-stat" data-tip={live ? 'The wave under way' : 'Waves cleared'}>
-        <Icon name="g:crossed-swords" /> {live ? 'Wave' : 'Cleared'} <b>{live ? run.wave : run.cleared}</b>
-        {best ? <span className="muted"> · best {Math.max(best, run.cleared)}</span> : null}
-      </span>
-      <span className="training-hud-stat" data-tip="Base HP: each enemy that gets through costs some. At 0 the run ends.">
-        <Icon name="g:castle" /> <span className="training-hud-lbl">Base</span> <b style={{ color: low ? 'var(--red)' : undefined }}>{run.baseHp}/{TRAINING.baseHp}</b>
-      </span>
-      <span className="training-hud-stat" data-tip="Credits: earned each wave; spend them in the Shop (luck, mending) or on levels and upgrades from a piece's card on the map">
-        <Icon name="g:two-coins" /> <span className="training-hud-lbl">Credits</span> <b style={{ color: 'var(--gold)' }}>{Math.floor(run.credits)}</b>
-      </span>
-      <span className="training-hud-stat" data-tip={`Luck: better Shard grades in each draft (up to ${luckCap(run)} this run)`}>
-        <Icon name="g:sparkles" /> <span className="training-hud-lbl">Luck</span> {run.luck}/{luckCap(run)}
-      </span>
-      {run.phase === 'build' && <NextRoundIcon run={run} />}
-      {run.siege && (
-        <span className="training-hud-stat" data-tip="The Weekly Siege: the week's enemies, the same every attempt, on this run's own terrain and drafts; score is the damage dealt to the Final boss, or the wave reached">
-          <Icon name="g:castle" /> Siege <span className="muted">· {run.siege}</span>
-        </span>
-      )}
-      {run.mode && (
-        <span className="training-hud-stat" data-tip={`${modeName(run.mode)}: the waves have ${run.modeHp ?? 1} times their wounds once it ramps in by wave ${TRAINING.modes.rampTo} (×${modeHpAt(run, run.wave || 1).toFixed(1)} now)${run.siege ? '; its own siege boards and bigger rewards' : ''}, and its own feats`}>
-          <Icon name="g:death-skull" /> <b style={{ color: run.mode === 'insane' ? 'var(--red)' : 'var(--gold)' }}>{modeName(run.mode)}</b>
-        </span>
-      )}
-      {run.finale && <FinalStat run={run} />}
-      {run.nexus && <NexusStat run={run} />}
-      {run.nemesis && !run.nemesis.slain && run.wave <= TRAINING.shared.nemesis.wave && (
-        <span
-          className="training-hud-stat"
-          data-tip={`Your Sortie nemesis comes as the Echo Lord of wave ${TRAINING.shared.nemesis.wave}. ${nemesisTricks(run.nemesis).map((t) => `${t.name}: ${t.text}`).join(' ')}`}
-        >
-          <Icon name="g:crown" /> <b style={{ color: 'var(--red)' }}>{run.nemesis.name}</b> <span className="muted">· wave {TRAINING.shared.nemesis.wave}</span>
-        </span>
-      )}
-      {run.auto && <span className="training-hud-stat" style={{ color: 'var(--red)' }} data-tip="The Auto (debug) button played this run">Auto was used: nothing banked</span>}
-      <span className="grow" />
-      {run.phase !== 'over' && (
-        <span className="training-hud-actions">
-          <span className="training-speed" role="group" aria-label="Speed">
-            {SPEEDS.map((s) => (
-              <button key={s} className={s === speed ? 'on' : ''} aria-pressed={s === speed} onClick={() => onSpeed(s)}>{s}×</button>
-            ))}
-          </span>
-          {auto !== undefined && onAuto && (
-            <button className={auto ? 'on' : ''} aria-pressed={auto} data-tip="Debug: the test bot plays the run (a run that uses it banks nothing)" onClick={onAuto}>Auto (debug)</button>
-          )}
-          {onStats && <button onClick={onStats} aria-keyshortcuts="B" data-tip="Your run's stats: each defence's cards, specialisation and live numbers, trophies and the next boss (key B; pauses a wave)">Stats</button>}
-          {onMeter && <button className={meter ? 'on' : ''} aria-pressed={!!meter} data-tip="Damage each defence dealt this wave" onClick={onMeter}>Meter</button>}
-          {onPause && (live || auto) && <button className="training-hud-go" onClick={onPause}>{paused ? 'Resume' : 'Pause'}</button>}
-          {run.phase === 'build' && (
-            <button className="primary training-hud-go" disabled={!!why || auto} data-tip={why ?? undefined} onClick={onStart}>Start wave {next}</button>
-          )}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** The run's Final wave and its boss, or how deep into Endless it has gone. */
-function FinalStat({ run }: { run: TrainingRun }) {
-  const fin = finalOf(run);
-  if (inEndless(run)) {
-    return (
-      <span className="training-hud-stat" data-tip={`Victory at the Final wave ${fin}; every wave past it climbs steeper`}>
-        <Icon name="g:medal" /> Endless <b>+{endlessDepth(run)}</b>
-      </span>
-    );
-  }
-  return (
-    <span className="training-hud-stat" data-tip={`Slay ${finalBoss(run)} on wave ${fin} with the base standing for a Victory${run.siege ? (hasChecks(run.siege) ? `; in the Siege it cannot fall: waves ${checkWaves(run.siege).join(', ')} are damage checks, hurt it all you can` : '; in the Siege it cannot fall: hurt it all you can') : ''}`}>
-      <Icon name="g:crown" /> Final wave <b>{fin}</b>
+  // A tap outside More, or Escape, closes it.
+  useEffect(() => {
+    if (!more) return;
+    const down = (e: PointerEvent) => {
+      if (e.target instanceof Element && !e.target.closest('.training-more, .training-more-btn')) setMore(false);
+    };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false); };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key); };
+  }, [more]);
+  const speeds = (
+    <span className="training-speed" role="group" aria-label="Speed">
+      {SPEEDS.map((s) => (
+        <button key={s} className={s === speed ? 'on' : ''} aria-pressed={s === speed} onClick={() => onSpeed(s)}>{s}×</button>
+      ))}
     </span>
   );
-}
-
-/** The campaign's hold on the run: threat (hover for the affixes and the event), and the next real Echo Lord. */
-function NexusStat({ run }: { run: TrainingRun }) {
-  const nx = run.nexus!;
-  const lines = nexusLines(nx, !!run.nemesis, finalOf(run));
-  const ev = eventInfo(nx.event);
-  const next = nextLord(run, run.phase === 'wave' ? run.wave - 1 : run.wave);
   return (
-    <>
-      <span className="training-hud-stat" data-tip={[lines.threat, ...lines.affixes, lines.event].join('\n')}>
-        <Icon name="g:death-skull" /> Threat <b style={{ color: nx.threat ? 'var(--red)' : undefined }}>{nx.threat}</b>
-        {ev && <span className="muted"> · {ev.name}{ev.effect ? '' : ' (flavour)'}</span>}
-      </span>
-      {next && (
-        <span className="training-hud-stat" data-tip={lordLine(next.lord, next.wave)}>
-          <Icon name="g:crown" /> <b>{next.lord.name}</b> <span className="muted">· wave {next.wave}</span>
+    <div ref={ref} className="training-hud" role="toolbar" aria-label="Training run">
+      <div className="training-facts">
+        <span className="training-fact" data-tip={inEndless(run) ? `Endless: ${endlessDepth(run)} past the Final wave ${finalOf(run)}` : live ? 'The wave under way' : 'The next wave'}>
+          <span className="training-fact-lbl">Wave</span> <b>{wave}</b>
+          {run.finale && !inEndless(run) && <span className="muted">/{finalOf(run)}</span>}
         </span>
+        <span className={`training-fact training-base${low ? ' low' : ''}`} data-tip="Base HP: each enemy that gets through costs some. At 0 the run ends.">
+          <Icon name="g:castle" />
+          <span className="training-base-in"><b>{base}</b><span className="muted">/{TRAINING.baseHp}</span>
+            <span className="training-base-bar" aria-hidden><i style={{ width: `${Math.min(100, (base / TRAINING.baseHp) * 100)}%` }} /></span>
+          </span>
+        </span>
+        <span className="training-fact training-credits" data-tip="Credits: earned each wave. Spend them in the Shop, or on a tower's own card.">
+          <Icon name="g:two-coins" /> <b>{Math.floor(run.credits)}</b>
+        </span>
+        {run.phase === 'build' && <NextRoundIcon run={run} />}
+        {live && <WaveNowIcon run={run} />}
+      </div>
+      {run.phase !== 'over' && (
+        <div className="training-acts">
+          {live && speeds}
+          <button className={`training-more-btn${more ? ' on' : ''}`} aria-expanded={more} onClick={() => setMore(!more)}>More</button>
+          <button className={`training-go${next.kind === 'pause' && !paused ? '' : ' primary'}`} data-step={next.kind} disabled={auto && !live} onClick={() => { setMore(false); onNext(); }}>
+            {auto && !live ? 'Auto is playing' : next.label}
+          </button>
+        </div>
       )}
-    </>
+      {more && (
+        <HudMore run={run} best={best} speeds={live ? undefined : speeds} auto={auto} onAuto={onAuto}
+          onStats={onStats && (() => { setMore(false); onStats(); })} meter={meter} onMeter={onMeter} />
+      )}
+    </div>
   );
 }

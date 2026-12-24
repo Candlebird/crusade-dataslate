@@ -63,7 +63,7 @@ export function RecipeBook({ run, units, portraits, crafting, onCraft, onChange 
       <div className="training-panel-title">
         <b>Recipes</b> <span className="muted">· {run.crafted.length}/{run.recipes.length} crafted</span>
       </div>
-      <div className="muted">When the Shards on the map match a unit's recipe (same type, exact grade), craft it into a tower. Bright badges are on the map.</div>
+      <div className="muted">Bright Shards are on the map. The grade must match exactly.</div>
       {sorted.map((r) => (
         <RecipeRow
           key={r.unitId}

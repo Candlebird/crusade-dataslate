@@ -16,6 +16,7 @@ import { act } from './act';
 import { CardOffer } from './CardOffer';
 import { DamageMeter, WaveMeter } from './DamageMeter';
 import { TrainingBuild } from './TrainingBuild';
+import { FoeInfo } from './FoeInfo';
 import { HudBar, type Speed } from './HudBar';
 import { MapView } from './MapView';
 import type { MoveRule } from './PieceActions';
@@ -35,6 +36,7 @@ import { useCloud } from '../../cloud/CloudSync';
 import { myBlueprints, newerSave } from '../../rules/training';
 import { useBlueprintHidden, useBlueprintPick } from './blueprintPick';
 import { useCloudRun } from './useCloudRun';
+import { nextSpot, nextStep } from '../../rules/training/nextStep';
 import { play } from '../../sound/sound';
 
 /**
@@ -101,6 +103,11 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const [crafting, setCrafting] = useState<Crafting | null>(null);
   const [focus, setFocus] = useState<number[] | null>(null);
   const [sel, setSel] = useState<number | null>(null);
+  // An enemy tapped during a wave (its id), for its short card.
+  const [foe, setFoe] = useState<number | null>(null);
+  // The map and the panels: the main button brings the one it means into view, and lights it for a moment.
+  const board = useRef<HTMLDivElement>(null);
+  const [nudge, setNudge] = useState<{ on: 'map' | 'side'; n: number } | null>(null);
   // A Scout move or Ambush swap waiting for its spot or piece on the map.
   const [moving, setMoving] = useState<{ id: number; rule: MoveRule } | null>(null);
   const best = useRef(force.trainingBest ?? 0);
@@ -132,6 +139,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     hpStart.current = null;
     setPick(0);
     setSel(null);
+    setFoe(null);
     setCrafting(null);
     setMoving(null);
     setFocus(null);
@@ -179,6 +187,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   };
 
   const onPhase = (r: TrainingRun, _was: Phase) => {
+    setFoe(null);
     if (r.phase !== 'wave' && hpStart.current !== null) {
       hpLost.current[r.wave] = Math.max(0, hpStart.current - r.baseHp);
       hpStart.current = null;
@@ -199,6 +208,12 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     }
   };
   useRunLoop(run, { speed, paused: paused || showBuild, onTick: () => setTick((n) => n + 1), onPhase });
+  /** Bring the map or the panels into view (an upright phone scrolls between them); `light`: and light it up. */
+  const show = (on: 'map' | 'side', light = false) => {
+    const el = on === 'map' ? board.current : board.current?.closest('.training-game')?.querySelector('.training-side');
+    el?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (light) setNudge({ on, n: (nudge?.n ?? 0) + 1 });
+  };
   const start = () => {
     if (!run) return;
     setCrafting(null);
@@ -208,7 +223,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     hpStart.current = run.baseHp;
     keep(run);
     act(() => startWave(run), () => setTick((n) => n + 1));
-    if (!wideSide()) setTab('wave');
+    if (!wideSide()) { setTab('wave'); show('map'); }
   };
   useAuto(run, {
     on: auto, speed, paused: paused || showBuild, units: force.units,
@@ -266,6 +281,10 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const placing = scouting || (build && !craftNow && run.draft.step === 'place' && pick !== null && hand[pick]) ? true : undefined;
   const glow = craftNow ? new Set(craftNow.uses) : focus ? new Set(focus) : build ? glowIds(run) : undefined;
   const selPiece = sel !== null ? pieceById(run, sel) : undefined;
+  const selFoe = foe !== null && !selPiece ? run.enemies.find((e) => e.id === foe && e.hp > 0) : undefined;
+  // The next Shard's spot on the blueprint in use, which the main button fills.
+  const spot = build && run.draft.step === 'place' && blueprint && !bpHidden ? nextSpot(run, blueprint.spots) : undefined;
+  const next = nextStep(run, { spot: !!spot, paused });
 
   const onCell = (cell: Tile, place: Tile) => {
     if (run.phase === 'over') return;
@@ -289,16 +308,37 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     }
     if (p) {
       setSel(sel === p.id ? null : p.id);
+      setFoe(null);
       return;
     }
     if (placing && pick !== null) {
-      if (act(() => placeDraft(run, pick, place.x, place.y), refresh)) {
-        play('build');
-        setPick(run.draft.hand.length ? Math.min(pick, run.draft.hand.length - 1) : null);
-      }
+      setDown(pick, place);
       return;
     }
     setSel(null);
+    if (run.phase !== 'wave') return;
+    // The enemy tapped (a finger is wide), or none.
+    const near = run.enemies.map((e) => ({ id: e.id, d: Math.hypot(e.x - cell.x - 0.5, e.y - cell.y - 0.5) })).sort((a, b) => a.d - b.d)[0];
+    setFoe(near && near.d <= 1.8 ? near.id : null);
+  };
+  /** Set hand Shard `i` down at a spot. */
+  const setDown = (i: number, at: Tile) => {
+    if (!act(() => placeDraft(run, i, at.x, at.y), refresh)) return;
+    play('build');
+    setPick(run.draft.hand.length ? Math.min(i, run.draft.hand.length - 1) : null);
+  };
+  /** The main button: do the next step, or show where it is done. */
+  const onNext = () => {
+    setMoving(null);
+    if (next.kind === 'pause') setPaused(!paused);
+    else if (next.kind === 'start') start();
+    else if (next.kind === 'card') setPeek(false);
+    else if (next.kind === 'keep') { setTab('draft'); show('side', true); }
+    else if (next.kind === 'place') {
+      setCrafting(null);
+      if (spot) setDown(pick ?? 0, spot);
+      else { setPick(pick ?? 0); setSel(null); show('map', true); }
+    }
   };
 
   /** Auto on marks the run for good (it banks nothing from then on); off hands it back between moves. */
@@ -371,11 +411,12 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
       <div className="training-game">
         <div className="training-stage">
           <HudBar
-            run={run} best={best.current} speed={speed} onSpeed={setSpeed} onStart={start} paused={paused} onPause={() => setPaused(!paused)}
+            run={run} best={best.current} speed={speed} onSpeed={setSpeed} next={next} onNext={onNext} paused={paused}
             auto={TRAINING.debugAuto && (cloud.isGm || import.meta.env.DEV) ? auto : undefined} onAuto={toggleAuto}
             onStats={() => setShowBuild(true)} meter={meter} onMeter={toggleMeter}
           />
-          <div className="training-board">
+          <div ref={board} className="training-board">
+            {nudge?.on === 'map' && <span key={nudge.n} className="training-nudge" aria-hidden />}
             <MapView run={run} portraits={portraits} glow={glow} selected={sel ?? undefined} placing={placing} placeWhy={scoutWhy} paused={paused} onCell={onCell}
               blueprint={blueprint && !bpHidden && run.phase === 'build' ? { spots: blueprint.spots } : undefined} />
             <DamageMeter run={run} />
@@ -388,6 +429,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
               </button>
             )}
             {selPiece && !over && !moveNow && <PieceInfo run={run} piece={selPiece} record={selPiece.kind === 'unit' ? force.units.find((u) => u.id === selPiece.unitId) : undefined} onClose={() => setSel(null)} onChange={refresh} onMove={(rule) => setMoving({ id: selPiece.id, rule })} />}
+            {selFoe && !over && <FoeInfo foe={selFoe} onClose={() => setFoe(null)} />}
             {craftNow && (
               <div className="training-map-banner small" role="status">
                 <span className="grow">Tap one of the glowing Shards: {craftName} stands there, the rest turn to rubble.</span>
@@ -425,7 +467,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
         <SidePanel
           run={run} units={force.units} portraits={portraits} tab={tab} onTab={setTab} pick={pick} onPick={setPick} sel={sel} onFocus={setFocus}
           crafting={craftNow} onCraft={(cr) => { craftMode(cr); if (cr && !wideSide()) setTab('draft'); }} peek={peek} onUnpeek={() => setPeek(false)} onChange={refresh}
-          hpLost={hpLost.current} onBuild={() => setShowBuild(true)}
+          hpLost={hpLost.current} nudge={nudge?.on === 'side' ? nudge.n : 0}
         />
       </div>
       {showBuild && run.phase !== 'over' && <TrainingBuild run={run} portraits={portraits} onClose={() => setShowBuild(false)} onChange={refresh} />}
