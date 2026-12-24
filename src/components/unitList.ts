@@ -1,5 +1,5 @@
 import type { Unit, Weapon } from '../model/types';
-import { pendingLevels, xpProgress } from '../rules/engine';
+import { pendingLevels, xpProgress, xpShown } from '../rules/engine';
 
 /** How a force's unit list reads: its one-line summaries, and finding and ordering in a long list. */
 
@@ -9,10 +9,10 @@ export type UnitSort = keyof typeof UNIT_SORTS;
 /** Weapon names on one line, with the count where there is more than one. */
 export const weaponsLine = (weapons: Weapon[]) => weapons.map((w) => (w.count > 1 ? `${w.count}× ${w.name}` : w.name)).join(', ');
 
-/** How far the unit is from its next level, short; undefined at the top level. */
-export function toNextLevel(xp: number): string | undefined {
+/** A unit's XP and how much more its next level takes, short. */
+export function xpLine(xp: number): string {
   const p = xpProgress(xp);
-  return p.next == null ? undefined : `${Math.ceil(p.next - xp - 1e-9)} XP to Lvl ${p.level + 1}`;
+  return `${xpShown(xp)} XP${p.next == null ? '' : `, ${p.next - xpShown(xp)} to Lvl ${p.level + 1}`}`;
 }
 
 /** Units whose name, datasheet, rules or weapons hold every word typed. */

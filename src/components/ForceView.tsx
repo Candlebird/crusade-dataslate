@@ -5,7 +5,7 @@ import { useStore } from '../model/store';
 import { useCloud } from '../cloud/CloudSync';
 import { exportForce, readImageAsDataUrl } from '../model/io';
 import { uid } from '../model/factory';
-import { battlePoints, forceTotals, levelForXp, pendingLevels, relicBearer, validateUnit, xpShown } from '../rules/engine';
+import { battlePoints, forceTotals, levelForXp, pendingLevels, relicBearer, validateUnit } from '../rules/engine';
 import { carryProblem, equipRelic, sendRelic, vaultOf } from '../rules/relicVault';
 import { forceArmyUrl } from '../armyforge/book';
 import { go, href } from '../route';
@@ -33,7 +33,7 @@ import { localDate } from '../model/date';
 import { EmblemButton } from './Emblem';
 import { defaultEmblem, emblemLayers } from '../model/emblem';
 import { Icon } from './Icon';
-import { UNIT_SORTS, findUnits, sortUnits, toNextLevel, weaponsLine, type UnitSort } from './unitList';
+import { UNIT_SORTS, findUnits, sortUnits, weaponsLine, xpLine, type UnitSort } from './unitList';
 import UndoReport from './UndoReport';
 import { capFor, fieldCap, heldOver, isLean } from '../rules/fieldCap';
 import { FIELD_CAP } from '../rules/nexusData';
@@ -74,7 +74,7 @@ function TransferForce({ f }: { f: Force }) {
 
 /** More units than this and the list gets its search and order controls. */
 const LONG_LIST = 8;
-/** Level-up buttons shown at the top; the rest are found in the list, which sorts them first. */
+/** Level-up buttons shown at the top of a long list; the rest are found in the list, which sorts them first. */
 const LEVEL_CHIPS = 6;
 
 export default function ForceView({ forceId }: { forceId: string }) {
@@ -133,6 +133,7 @@ export default function ForceView({ forceId }: { forceId: string }) {
   const toClaim = !other && c && n && inCampaign ? claimableRounds(c, n, state.forces) : [];
   // One gold button on the page: the first thing waiting, or Record battle when nothing is. Claim all (round income) is gold itself.
   const toLevel = theirs ? [] : levelling;
+  const chips = long ? toLevel.slice(0, LEVEL_CHIPS) : toLevel;
   const gold = toClaim.length > 0 ? 'income' : claim ? 'claim' : toLevel.length > 0 ? 'level' : 'record';
 
   const addLedger = (label: string, rp: number, supply: number) =>
@@ -223,7 +224,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
             <div className="list-item level-ups">
               <span className="grow"><b>Level up</b> <span className="muted small">pick a unit's upgrades</span></span>
               <span className="level-chips">
-                {toLevel.slice(0, LEVEL_CHIPS).map((u, i) => {
+                {chips.map((u, i) => {
                   const k = pendingLevels(u);
                   return (
                     <a key={u.id} className={`btn${gold === 'level' && i === 0 ? ' primary' : ''}`} href={href.unit(f.id, u.id)}
@@ -232,11 +233,16 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
                     </a>
                   );
                 })}
-                {toLevel.length > LEVEL_CHIPS && (
+                {toLevel.length > chips.length && (
                   <button onClick={() => {
+                    // Nothing may hide them: no search or tags, and the list unfolded.
                     setSort('level');
-                    document.getElementById('force-units')?.scrollIntoView({ block: 'start' });
-                  }}>+{toLevel.length - LEVEL_CHIPS} more in the list</button>
+                    setQuery('');
+                    setTagFilter([]);
+                    const box = document.getElementById('force-units');
+                    box?.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();
+                    box?.scrollIntoView({ block: 'start' });
+                  }}>+{toLevel.length - chips.length} more in the list</button>
                 )}
               </span>
             </div>
@@ -303,11 +309,11 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
                       </div>
                       {/* The essentials, so picking a unit doesn't take opening every sheet. */}
                       <div className="unit-row-stats">
-                        <span><b>Q{u.quality}+ D{u.defense}+</b>{u.size > 1 ? ` · ${u.size} models` : u.tough > 1 ? ` · Tough ${u.tough}` : ''}</span>
+                        <span><b>Q{u.quality}+ D{u.defense}+</b>{u.size > 1 && ` · ${u.size} models`}{u.tough > 1 && ` · Tough ${u.tough}`}</span>
                         {u.weapons.length > 0 && <span className="unit-row-arms muted">{weaponsLine(u.weapons)}</span>}
                       </div>
                       <div className="unit-row-line small muted">
-                        <span>{u.category} · Lvl {levelForXp(u.xp)} · {toNextLevel(u.xp) ?? `${xpShown(u.xp)} XP`} · {battlePoints(u, s)} BP</span>
+                        <span>{u.category} · Lvl {levelForXp(u.xp)} · {xpLine(u.xp)} · {battlePoints(u, s)} BP</span>
                         <XpBar xp={u.xp} mini />
                         {pendingLevels(u) > 0 && <span className="tag next" data-tip="Level-ups waiting to be picked"><Icon name="g:upgrade" /> Level up</span>}
                         {u.status === 'comatose' && <span className="tag cyan">Comatose</span>}

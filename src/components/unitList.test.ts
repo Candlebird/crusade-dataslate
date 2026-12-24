@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newUnit } from '../model/factory';
-import { findUnits, sortUnits, toNextLevel, weaponsLine } from './unitList';
+import { findUnits, sortUnits, weaponsLine, xpLine } from './unitList';
 
 const unit = (unitType: string, points: number, xp: number, rules: string[] = []) => newUnit({ unitType, points, xp, rules });
 
@@ -21,9 +21,10 @@ describe('unit list', () => {
     expect(types(units)).toEqual(['Spear', 'Bow', 'Axe']);
   });
 
-  it('says how far the next level is', () => {
-    expect(toNextLevel(5)).toBe('5 XP to Lvl 1');
-    expect(toNextLevel(10000)).toBeUndefined();
+  it('says the XP and how far the next level is', () => {
+    expect(xpLine(5)).toBe('5 XP, 5 to Lvl 1');
+    expect(xpLine(12.5)).toBe('12 XP, 8 to Lvl 2');
+    expect(xpLine(10000)).toBe('10000 XP');
   });
 
   it('counts weapons only when there are several', () => {
