@@ -1,6 +1,6 @@
 import { cloneElement, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { placeTip, type TipPlace } from './tooltipPlace';
+import { afterChange, placeTip, type TipPlace } from './tooltipPlace';
 
 /**
  * The app's one tooltip. It opens at once (no native `title` delay) on mouse hover and on keyboard focus, and a tap
@@ -90,10 +90,8 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
     const before = anchor.getAttribute('aria-describedby');
     anchor.setAttribute('aria-describedby', before ? `${before} ${tipId}` : tipId);
     const obs = new MutationObserver(() => {
-      if (!anchor.isConnected) { setOpen(null); return; }
-      const next = read(anchor, open.touch);
-      if (!next) setOpen(null);
-      else if (next.content !== openRef.current?.content) setOpen(next);
+      const next = afterChange(openRef.current, anchor, anchor.isConnected ? read(anchor, open.touch) : null);
+      if (next !== openRef.current) setOpen(next);
     });
     obs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-tip'] });
     return () => {

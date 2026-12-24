@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeTip } from './tooltipPlace';
+import { afterChange, placeTip } from './tooltipPlace';
 
 const view = { width: 400, height: 300 };
 const tip = { width: 100, height: 30 };
@@ -20,5 +20,18 @@ describe('placeTip', () => {
   it('shifts inside the viewport at the sides', () => {
     expect(placeTip({ left: 0, top: 100, width: 10, height: 10 }, tip, view).left).toBe(8);
     expect(placeTip({ left: 395, top: 100, width: 5, height: 10 }, tip, view).left).toBe(292);
+  });
+});
+
+describe('afterChange', () => {
+  const a = { anchor: 'a', content: 'one' }, b = { anchor: 'b', content: 'two' };
+  it('does not bring back a tooltip that was closed or replaced', () => {
+    expect(afterChange(null, 'a', a)).toBe(null);
+    expect(afterChange(b, 'a', a)).toBe(b);
+  });
+  it('keeps the open one, follows its new text, and closes when its text or place is gone', () => {
+    expect(afterChange(a, 'a', { ...a })).toBe(a);
+    expect(afterChange(a, 'a', { ...a, content: 'new' })?.content).toBe('new');
+    expect(afterChange(a, 'a', null)).toBe(null);
   });
 });

@@ -24,3 +24,13 @@ export function placeTip(anchor: Rect, tip: Size, view: Size, place: TipPlace = 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(v, Math.max(lo, hi)));
 }
+
+/**
+ * What is open once the page has changed under the tooltip on `anchor`: the same one, the same one with its new text, or
+ * nothing. The watcher of a tooltip hears of its own removal before it is stopped, so one that is no longer the open one
+ * changes nothing; it used to put itself back, and stuck.
+ */
+export function afterChange<T extends { anchor: unknown; content: unknown }>(open: T | null, anchor: unknown, now: T | null): T | null {
+  if (!open || open.anchor !== anchor) return open;
+  return now && now.content === open.content ? open : now;
+}
