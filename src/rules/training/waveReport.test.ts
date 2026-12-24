@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TRAINING } from '../downtimeData';
 import { BASE } from './board';
 import { LEGS } from './map';
 import { startWave, step } from './run';
@@ -53,7 +54,17 @@ describe('the wave report', () => {
     const shell = play({ ...blankRun(), pieces: far(3) }, [atDoor({ kind: 'carapace' })]);
     expect(shell.report!.why).toMatch(/^3 of your 3 towers hit too lightly for their armour\./);
     const heavy = play({ ...blankRun(), pieces: far(3, { guns: [{ ...rifle, deadly: 4, range: 1 }] }) }, [atDoor({ kind: 'carapace' })]);
-    expect(heavy.report!.why).toMatch(/^None of your 3 towers can reach the path\./);
+    expect(heavy.report!.why).toMatch(/^None of your 3 towers can hit walkers on their path\./);
+  });
+
+  it('says which it means when several kinds got through, and never "barely hurt" of the unhurt', () => {
+    const run = play({ ...blankRun(), pieces: far(3) }, [atDoor({ kind: 'carapace', hp: 40 }), atDoor({ kind: 'carapace', hp: 40 }), atDoor({})]);
+    expect(run.report!.text).toBe('Wave 1: 2 Carapaces and 1 Echo Drone got past. Base −5 HP.');
+    expect(run.report!.why).toBe('3 of your 3 towers hit too lightly for the Carapaces’ armour. The 2 Carapaces got there with 40% of their wounds left.');
+    const boss = play({ ...blankRun(), wave: 4 }, [atDoor({ kind: 'lord', hp: 84 }), atDoor({ kind: 'spitter' })]);
+    expect(boss.report!.why).toMatch(/ The Echo Lord got there barely hurt \(84% of its wounds left\)\.$/);
+    const fresh = play({ ...blankRun(), pieces: far(1) }, [atDoor({})]);
+    expect(fresh.report!.why).toBe('Your one tower can’t hit walkers on their path. It got there unhurt.');
   });
 
   it('gives no reason when none stands out', () => {
@@ -69,6 +80,37 @@ describe('the wave report', () => {
     play(run, [testEnemy({ hp: 0 })], { 1: 10, 2: 30 });
     expect(run.phase).toBe('build');
     expect(run.report).toMatchObject({ through: [], text: 'Wave 1: nothing got through. Snipers did the most: 75% of the damage.' });
+  });
+
+  it('owns up to a nemesis’s tremors: base HP lost without a leak', () => {
+    const shaking = (enemies: Enemy[]) => {
+      const run = blankRun();
+      run.nemesis = { name: 'Gorrak', sig: 'tremor', rematch: 0 } as unknown as TrainingRun['nemesis'];
+      startWave(run);
+      run.queue = [];
+      run.enemies = [testEnemy({ kind: 'lord', nem: { born: 0, speed: 1, next: 0.05, regen: 99, armed: true } }), ...enemies];
+      noteLeaks(run, () => step(run, 0.05));
+      run.enemies[0].hp = 0;
+      while (run.phase === 'wave') noteLeaks(run, () => step(run, 0.05));
+      closeReport(run);
+      return run.report!;
+    };
+    const n = TRAINING.shared.nemesis.tremor.dmg;
+    expect(shaking([])).toMatchObject({ through: [], other: n, text: `Wave 1: nothing got through, but Gorrak’s tremors cost the base ${n} HP.` });
+    const both = shaking([testEnemy({ ...atDoor({}), x: BASE.x - 1.4 })]);
+    expect(both.text).toBe(`Wave 1: 1 Echo Drone got past. Base −${n + 1} HP, ${n} of it from Gorrak’s tremors.`);
+  });
+
+  it('reads an old-style siege’s colossus damage too (it has no damage checks)', () => {
+    const run = blankRun();
+    Object.assign(run, { siege: '2026-W40', wave: 24, finale: { final: 25, dealt: 0 } });
+    startWave(run);
+    run.finale!.dealt = 1234.4;
+    run.enemies = [];
+    run.queue = [];
+    noteLeaks(run, () => step(run, 0.05));
+    closeReport(run);
+    expect(run.report!.text).toBe('Wave 25: 1,234 damage to the colossus.');
   });
 
   it('still writes a line when the base falls, and starts afresh with the next wave', () => {
