@@ -79,6 +79,8 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
   const [, bump] = useState(0);
   const [peek, setPeek] = useState(false);
   const zoom = useRef(readZoom());
+  /** Kept over the loop's restarts (each cloud save hands the window a fresh force and palette). */
+  const look = useRef<Quality | null>(null);
   const cbs = useRef({ onSave, onOver });
   cbs.current = { onSave, onOver };
   useEffect(() => onPaused(paused && !build), [paused, build, onPaused]);
@@ -149,7 +151,7 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
     let hudAt = 0;
     let saveAt = run.t + WARPATH.cloudEvery;
     const listen = warpathEar(run);
-    const quality = new Quality();
+    const quality = (look.current ??= new Quality());
     const cam = { x: run.hx, y: run.hy };
     const input = (): Input => {
       if (autoRef.current) return botInput(run);

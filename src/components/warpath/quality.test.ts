@@ -30,11 +30,42 @@ describe('Warpath drawing quality', () => {
     expect(q.level).toBe(1);
   });
 
-  it('gives the full look back, for good, when the screen itself runs at 30', () => {
+  it('gives the full look back when the screen itself runs at 30', () => {
     const q = new Quality();
     run(q, 33.3, 90 * LOOKS.length);
     expect(q.level).toBe(0);
     run(q, 33.3, 90 * 20);
     expect(q.level).toBe(0);
+  });
+
+  it('still eases off on a screen at 30 when a heavy field slows it further, and comes back after', () => {
+    const q = new Quality();
+    run(q, 33.3, 90 * LOOKS.length);
+    expect(q.level).toBe(0);
+    run(q, 60, 90);
+    expect(q.level).toBeGreaterThan(0);
+    run(q, 33.3, 90 * 60);
+    expect(q.level).toBe(0);
+  });
+
+  it('comes back from a slow start on a screen at 30, 40 or 50 a second', () => {
+    for (const gap of [33.3, 25, 20]) {
+      const q = new Quality();
+      run(q, 45, 90);
+      expect(q.level).toBeGreaterThan(0);
+      run(q, gap, 90 * 60);
+      expect(q.level, `${gap} ms`).toBe(0);
+    }
+  });
+
+  it('settles at the barest look on a device too slow for any, and barely tries for better when better is too much', () => {
+    const slow = new Quality();
+    run(slow, 45, 90 * 200);
+    expect(slow.level).toBe(LOOKS.length - 1);
+    // Quick at the second look, too slow at the full one: a few tries at first, then one every minute or more.
+    const q = new Quality();
+    let changes = 0;
+    for (let i = 0; i < 60 * 600; i++) if (q.frame(q.level === 0 ? 30 : 16.7) && i > 60 * 300) changes++;
+    expect(changes).toBeLessThanOrEqual(10);
   });
 });
