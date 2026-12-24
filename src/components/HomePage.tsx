@@ -6,7 +6,6 @@ import { firstSteps } from '../model/firstSteps';
 import { timeLeft } from '../model/date';
 import { autoRounds, claimableRounds, roundEndsAt, sectorCounts, threatOf } from '../rules/rounds';
 import { currentRound, factionColor, factionName } from '../rules/nexus';
-import { pendingLevels } from '../rules/engine';
 import { gmTodos, type RoundTodo } from '../rules/roundStatus';
 import { href, type PlayMode } from '../route';
 import { FirstStepsPanel, ForceCard, useCreateForce } from './ForceList';
@@ -20,9 +19,12 @@ import { Icon } from './Icon';
 import { lockedIn, useSealedOrders } from './sealedOrders';
 import { Panel } from './ui';
 import { comingTonight } from '../rules/gameNight';
-import { weekTicks } from './homeDone';
+import { levelJobs, weekTicks } from './homeDone';
+import { jumpBack, lastPlayed } from './playLast';
+import { JumpBackLink } from './JumpBack';
 
-// The first page: this week's jobs, how the war stands, last round, your forces, and what can wait.
+// The first page: this week's jobs and a way back into your game, how the war stands, last round, your forces, and
+// what can wait.
 
 export default function HomePage() {
   const { state } = useStore();
@@ -118,22 +120,14 @@ function WarWhenever({ c, me, mine }: { c: Campaign; me: string; mine: Force[] }
 
 function WheneverPanel({ items, mine }: { items: RoundTodo[]; mine: Force[] }) {
   const cloud = useCloud();
-  const all = [...items];
-  for (const f of mine) {
-    // Signed out, someone else's force is only there to look at.
-    if (cloud.status === 'signed-out' && f.owner) continue;
-    const up = f.units.filter((u) => pendingLevels(u) > 0);
-    if (up.length) all.push({ key: `level:${f.id}`, icon: '⬆', href: up.length === 1 ? href.unit(f.id, up[0].id) : href.force(f.id),
-      text: up.length === 1 ? `Level up ${up[0].name || up[0].unitType}.` : `Level up ${up.length} units in ${f.name}.` });
-  }
+  // Signed out, someone else's force is only there to look at.
+  const all = [...items, ...levelJobs(cloud.status === 'signed-out' ? mine.filter((f) => !f.owner) : mine)];
   const local = cloud.email ? mine.filter((f) => !f.owner) : [];
   if (local.length) all.push({ key: 'local', icon: '⚠', href: href.forces(), text: local.length === 1 ? `${local[0].name} is only on this device: upload it.` : `${local.length} forces are only on this device: upload them.` });
-  const play = mine.some((f) => f.units.length);
-  if (!all.length && !play) return null;
+  if (!all.length) return null;
   return (
     <Panel id="home.whenever" title="Whenever you like" fold={false}>
-      {all.length > 0 && <TodoList items={all} />}
-      {play && <a className="btn" href={href.play()}>Find a game to play</a>}
+      <TodoList items={all} />
     </Panel>
   );
 }
@@ -166,6 +160,10 @@ function ThisWeek({ items, done, mine, c }: { items: RoundTodo[]; done?: string[
     const week = items.filter((x) => x.urgent || !canWait(x.key));
     return [...week.filter((x) => x.urgent), ...first, ...week.filter((x) => !x.urgent), ...last];
   }, [items, mine, c, state.battle, state.forces, waiting, games, cloud.email, cloud.isGm]);
+  const playable = mine.filter((f) => f.units.length);
+  // Nothing to do and nothing to play yet: the first steps above say what comes first.
+  if (!all.length && !done?.length && !playable.length) return null;
+  const jump = jumpBack(playable, c, state.forces, lastPlayed());
   return (
     <section className="panel next">
       <div className="panel-title"><h2>This week</h2>{all.length > 0 && <span className="muted small">{all.length} to do</span>}</div>
@@ -176,6 +174,12 @@ function ThisWeek({ items, done, mine, c }: { items: RoundTodo[]; done?: string[
         <ul className="week-ticks muted small">
           {done.map((t) => <li key={t}><Icon name="l:check" /> {t}</li>)}
         </ul>
+      )}
+      {playable.length > 0 && (
+        <div className="next-play">
+          {jump && <JumpBackLink jump={jump} primary />}
+          <a className={`btn${jump ? '' : ' primary'}`} href={href.play()}><Icon name="g:crossed-swords" /> {jump ? 'All games' : 'Find a game to play'}</a>
+        </div>
       )}
     </section>
   );

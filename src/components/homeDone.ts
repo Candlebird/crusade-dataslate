@@ -3,6 +3,22 @@ import { assetsOf, roundStartDate } from '../rules/rounds';
 import { cycled } from '../rules/cycle';
 import { factionClaimedRound } from '../rules/detachments';
 import { currentRound } from '../rules/nexus';
+import { pendingLevels } from '../rules/engine';
+import { href } from '../route';
+import type { RoundTodo } from '../rules/roundStatus';
+
+/** Level-ups as jobs: one line a force, or one line in all when more forces than that have some. */
+export function levelJobs(forces: Force[]): RoundTodo[] {
+  const up = forces.map((f) => ({ f, units: f.units.filter((u) => pendingLevels(u) > 0) })).filter((x) => x.units.length);
+  if (up.length > 2) {
+    const n = up.reduce((sum, x) => sum + x.units.length, 0);
+    return [{ key: 'level:all', icon: '⬆', href: href.forces(), text: `Level up ${n} units across ${up.length} forces.` }];
+  }
+  return up.map(({ f, units }) => ({
+    key: `level:${f.id}`, icon: '⬆', href: units.length === 1 ? href.unit(f.id, units[0].id) : href.force(f.id),
+    text: units.length === 1 ? `Level up ${units[0].name || units[0].unitType}.` : `Level up ${units.length} units in ${f.name}.`,
+  }));
+}
 
 /**
  * The finished jobs "This week" ticks: only what the saved data shows was done this round. Level-ups are left out,

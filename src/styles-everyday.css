@@ -1,0 +1,17 @@
+/* The everyday pages: Home, Play, Forces, a force and a unit sheet. Loaded after styles.css. */
+
+/* ---- Home ---- */
+.home-top > :only-child { grid-column: 1 / -1; }
+.next-play { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.next-play .btn { min-height: 3rem; justify-content: center; }
+.jump-back { text-align: left; min-width: 0; }
+.jump-back span { display: grid; line-height: 1.2; min-width: 0; }
+.jump-back small { font-size: 0.82rem; font-weight: 500; opacity: 0.85; overflow-wrap: anywhere; }
+.force-card .stat span { white-space: nowrap; }
+@media (max-width: 640px) {
+  .next-play .btn { flex: 1 1 9rem; }
+  /* Several forces stay scannable: each card is shorter on a phone. */
+  .force-card { padding: 0.65rem 0.8rem; }
+  .force-card .stats { margin-top: 0.35rem; }
+  .force-card .stat b { font-size: 1.1rem; }
+}
