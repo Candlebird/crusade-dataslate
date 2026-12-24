@@ -26,6 +26,13 @@ export function nextStep(run: TrainingRun, o: { spot?: boolean; paused?: boolean
   return { kind: 'start', label: `Start wave ${run.wave + 1}` };
 }
 
+/** Two taps closer together than this are one double tap (ms). */
+const DOUBLE_MS = 350;
+
+/** Is a tap at `now` too soon after `since` (the last thing done, or the main button turning into another step) to be
+ *  meant for what is under the finger by then? */
+export const tooSoon = (since: number, now: number): boolean => now - since < DOUBLE_MS;
+
 /** The next spot of a blueprint that can be built on, in its own order (none: undefined). */
 export const nextSpot = (run: TrainingRun, spots: Tile[]): Tile | undefined =>
   ghostSpots(run, spots).find((s) => s.state === 'open')?.at;

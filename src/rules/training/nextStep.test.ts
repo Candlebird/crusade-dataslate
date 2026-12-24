@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextSpot, nextStep } from './nextStep';
+import { nextSpot, nextStep, tooSoon } from './nextStep';
 import { placeDraft } from './shards';
 import { startProblem } from './run';
 import { blankRun } from './testRun';
@@ -31,6 +31,12 @@ describe('the main button', () => {
     run.finale = undefined;
     expect(nextStep(run).kind).toBe('start');
     expect(startProblem(run)).toBeNull();
+  });
+
+  it('takes the second tap of a double tap for no tap', () => {
+    expect(tooSoon(1000, 1150)).toBe(true);
+    expect(tooSoon(1000, 1500)).toBe(false);
+    expect(tooSoon(-Infinity, 0)).toBe(false);
   });
 
   it('pauses and resumes a wave', () => {

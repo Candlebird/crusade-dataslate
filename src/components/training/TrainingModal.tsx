@@ -40,8 +40,12 @@ import { useBlueprintHidden, useBlueprintPick } from './blueprintPick';
 import { useCloudRun } from './useCloudRun';
 import { boardKey, combine, combineNow, rewind, type Combine } from '../../rules/training/combine';
 import { goalOf, helpers, settleGoal } from '../../rules/training/goal';
-import { nextSpot, nextStep } from '../../rules/training/nextStep';
+import { nextSpot, nextStep, tooSoon } from '../../rules/training/nextStep';
 import { play } from '../../sound/sound';
+
+/** Do most of these pieces stand on the map's lower half? (The banner over the map then keeps to its top.) */
+const mostlyLow = (run: TrainingRun, ids: number[]) =>
+  ids.filter((id) => (pieceById(run, id)?.y ?? 0) > TRAINING.mapSize / 2).length > ids.length / 2;
 
 /**
  * The Training sim: draft Shards into a maze, craft units from them and hold the base against endless waves. The run
@@ -114,6 +118,9 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const [nudge, setNudge] = useState<{ on: 'map' | 'side'; n: number } | null>(null);
   // The last keep or combine, until anything else is done: it can be taken back (no dice are rolled in between).
   const undo = useRef<{ text: string; id: number; back: () => void } | null>(null);
+  // A second tap of a double tap does nothing: the button (or the row that moved up) under the finger is another by then.
+  const lastTap = useRef(-Infinity);
+  const shownStep = useRef({ kind: '', at: 0 });
   // A Scout move or Ambush swap waiting for its spot or piece on the map.
   const [moving, setMoving] = useState<{ id: number; rule: MoveRule } | null>(null);
   const best = useRef(force.trainingBest ?? 0);
@@ -142,6 +149,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const begin = (r: TrainingRun) => {
     bank.reset();
     undo.current = null;
+    settleGoal(r, force.units);
     setNews(null);
     best.current = force.trainingBest ?? 0;
     hpLost.current = {};
@@ -304,6 +312,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const selKeep = selPiece?.kind === 'shard' && selPiece.draft ? keepOptions(run).find((o) => o.pieceId === selPiece.id && !o.with.length && !o.down) : undefined;
   const selFoe = foe !== null && !selPiece ? run.enemies.find((e) => e.id === foe && e.hp > 0) : undefined;
   const next = nextStep(run, { spot: !!spot, paused });
+  if (shownStep.current.kind !== next.kind) shownStep.current = { kind: next.kind, at: performance.now() };
 
   const onCell = (cell: Tile, place: Tile) => {
     if (run.phase === 'over') return;
@@ -345,14 +354,17 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     play('build');
     setPick(run.draft.hand.length ? Math.min(i, run.draft.hand.length - 1) : null);
   };
-  /** Keep or combine something, so that it can be taken back until anything else is done. */
-  const undoable = (text: string, id: number, fn: () => void) => {
+  /** Keep or combine something, so that it can be taken back until anything else is done. False: it wasn't done. */
+  const undoable = (text: string, id: number, fn: () => void): boolean => {
+    if (tooSoon(lastTap.current, performance.now())) return false;
     const back = rewind(run);
-    if (!act(fn, refresh)) return;
+    if (!act(fn, refresh)) return false;
+    lastTap.current = performance.now();
     undo.current = { text, id, back };
     play('merge');
     setCrafting(null);
     setFocus(null);
+    return true;
   };
   const onKeep = (o: KeepOption) => {
     const p = pieceById(run, o.pieceId);
@@ -360,21 +372,25 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   };
   /** Combine `c` on `at` (its preselected Shard unless another is given), and show what came of it on the map. */
   const onCombine = (c: Combine, role?: SquadRole, at = c.at) => {
-    undoable(`${c.name}${c.kind === 'unit' ? ' joins the defence.' : c.kind === 'defence' ? ' built.' : ' made.'}`, at, () => combine(run, force.units, c, at, role));
-    setSel(at);
+    const done = undoable(`${c.name}${c.kind === 'unit' ? ' joins the defence.' : c.kind === 'defence' ? ' built.' : ' made.'}`, at, () => combine(run, force.units, c, at, role));
+    if (done) setSel(at);
   };
   const onUndo = () => {
     const u = undo.current;
-    if (!u) return;
+    if (!u || tooSoon(lastTap.current, performance.now())) return;
+    lastTap.current = performance.now();
     u.back();
     refresh();
   };
   /** The main button: do the next step, or show where it is done. */
   const onNext = () => {
+    // It has only just become this step (a double tap, or the wave ended under the finger): not what was meant.
+    if (tooSoon(shownStep.current.at, performance.now())) return;
     setMoving(null);
     if (next.kind === 'pause') setPaused(!paused);
     else if (next.kind === 'start') start();
     else if (next.kind === 'card') setPeek(false);
+    else if (next.kind === 'victory') show('map');
     else if (next.kind === 'keep') { setTab('draft'); show('side', true); }
     else if (next.kind === 'place') {
       setCrafting(null);
@@ -478,7 +494,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
             </PieceInfo>}
             {selFoe && !over && <FoeInfo foe={selFoe} onClose={() => setFoe(null)} />}
             {craftNow && (
-              <div className="training-map-banner small" role="status">
+              <div className={`training-map-banner small${mostlyLow(run, craftNow.c.spots) ? ' high' : ''}`} role="status">
                 <span className="grow"><b>{craftNow.c.name}</b>: tap the glowing Shard it should stand on.</span>
                 {(craftNow.c.roles ?? [undefined]).map((role) => (
                   <button key={role ?? 'go'} className="primary" onClick={() => onCombine(craftNow.c, role)}>Marked one{role ? `, as ${ROLES[role].name}` : ''}</button>

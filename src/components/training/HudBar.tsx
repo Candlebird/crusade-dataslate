@@ -53,7 +53,10 @@ export function HudBar({ run, best, speed, onSpeed, next, onNext, paused, auto, 
     const down = (e: PointerEvent) => {
       if (e.target instanceof Element && !e.target.closest('.training-more, .training-more-btn')) setMore(false);
     };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false); };
+    const key = (e: KeyboardEvent) => { if (e.key !== 'Escape') return;
+      e.preventDefault(); // or the game window behind it closes too (useDialog)
+      setMore(false);
+    };
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key); };
@@ -70,7 +73,7 @@ export function HudBar({ run, best, speed, onSpeed, next, onNext, paused, auto, 
       <div className="training-facts">
         <span className="training-fact" data-tip={inEndless(run) ? `Endless: ${endlessDepth(run)} past the Final wave ${finalOf(run)}` : live ? 'The wave under way' : 'The next wave'}>
           <span className="training-fact-lbl">Wave</span> <b>{wave}</b>
-          {run.finale && !inEndless(run) && <span className="muted training-fact-final">/{finalOf(run)}</span>}
+          {run.finale && !inEndless(run) && wave <= finalOf(run) && <span className="muted training-fact-final">/{finalOf(run)}</span>}
         </span>
         <span className={`training-fact training-base${low ? ' low' : ''}`} data-tip="Base HP: each enemy that gets through costs some. At 0 the run ends.">
           <Icon name="g:castle" />
@@ -88,7 +91,8 @@ export function HudBar({ run, best, speed, onSpeed, next, onNext, paused, auto, 
         <div className="training-acts">
           {live && speeds}
           <button className={`training-more-btn${more ? ' on' : ''}`} aria-expanded={more} onClick={() => setMore(!more)}>More</button>
-          <button className={`training-go${next.kind === 'pause' && !paused ? '' : ' primary'}`} data-step={next.kind} disabled={auto && !live} onClick={() => { setMore(false); onNext(); }}>
+          <button className={`training-go${next.kind === 'pause' && !paused ? '' : ' primary'}`} data-step={next.kind} disabled={auto && !live}
+            onKeyDown={(e) => { if (e.repeat) e.preventDefault(); /* held down it is one press */ }} onClick={() => { setMore(false); onNext(); }}>
             {auto && !live ? 'Auto is playing' : next.label}
           </button>
         </div>
