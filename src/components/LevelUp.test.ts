@@ -14,4 +14,9 @@ describe('relicCostText', () => {
     const hero = newUnit({ unitType: 'Lord', category: 'Hero' });
     expect(relicCostText(hero, 0, true)).toBe('No upgrade used · free, you have won one');
   });
+
+  it('still says a won relic is free when there is RP to buy one', () => {
+    const hero = newUnit({ unitType: 'Lord', category: 'Hero' });
+    expect(relicCostText(hero, 9, true)).toMatch(/you have 9\), or free: you have won one$/);
+  });
 });

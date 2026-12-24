@@ -7,8 +7,9 @@ import { Icon } from './Icon';
 /** The cost of each way to spend a level-up, in the words the buttons use. */
 export function relicCostText(u: Unit, rp: number, freeDue: boolean): string {
   const noPick = relicBearer(u) && u.relics.length < FREE_BEARER_RELICS;
-  if (freeDue && rp < relicCost('Common')) return `${noPick ? 'No upgrade used' : 'Uses 1 upgrade'} · free, you have won one`;
-  return `${noPick ? 'No upgrade used' : 'Uses 1 upgrade'} · from ${relicCost('Common')} RP (you have ${rp})`;
+  const use = noPick ? 'No upgrade used' : 'Uses 1 upgrade';
+  if (freeDue && rp < relicCost('Common')) return `${use} · free, you have won one`;
+  return `${use} · from ${relicCost('Common')} RP (you have ${rp})${freeDue ? ', or free: you have won one' : ''}`;
 }
 
 function Choice({ title, cost, children }: { title: string; cost: string; children: ReactNode }) {
