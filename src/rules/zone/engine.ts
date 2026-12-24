@@ -1,5 +1,5 @@
 import type { MissionDef } from '../missions';
-import type { Hook, SpellDef } from '../oprRules';
+import { hookText, type Hook, type SpellDef } from '../oprRules';
 import { newSide, score, type Holder, type TeamKey, type TrackedBattle } from '../tracker';
 import type { AiStyle } from '../aiTrees';
 import { BOMBARDMENT } from '../nexusData';
@@ -745,7 +745,7 @@ export function shoot(c: Ctx, u: ZUnit, targetId?: string) {
 
 const isFirst = (u: ZUnit, gi: number) => u.p.guns[gi].hooks.some((h) => h.k === 'strikeFirst');
 
-function charge(c: Ctx, u: ZUnit, t: ZUnit, from: number) {
+export function charge(c: Ctx, u: ZUnit, t: ZUnit, from: number) {
   const b = c.b;
   const start = u.sq;
   if (from !== start) { u.sq = from; carryMarkers(b, u); dangerous(c, u); if (u.destroyed) return; }
@@ -761,7 +761,7 @@ function charge(c: Ctx, u: ZUnit, t: ZUnit, from: number) {
  * Melee between `u` and `t`: Impact (on a charge), strike-first weapons, the attacker, the rest; then the loser tests
  * morale, and the attacker takes the ground if the defender is gone, otherwise stands at `from`.
  */
-function fight(c: Ctx, u: ZUnit, t: ZUnit, from: number, charging: boolean) {
+export function fight(c: Ctx, u: ZUnit, t: ZUnit, from: number, charging: boolean) {
   const b = c.b;
   if (u.destroyed || u.routed || t.destroyed || t.routed) { settle(c); return; }
   if (!charging) line(c, { side: u.side, unit: u.id, target: t.id, kind: 'move', text: `${u.name} attacks ${t.name} in melee.` });
@@ -1010,6 +1010,12 @@ export function onActivation(b: ZBattle, u: ZUnit): Usable[] {
     }
   });
   return out;
+}
+
+/** The either-or a unit picks as it activates (Wreck-Core Reactor), each side in words. */
+export function choiceOf(u: ZUnit): { a: string; b: string } | undefined {
+  const h = unitHooks(u.p).find((x) => x.k === 'choice') as Extract<Hook, { k: 'choice' }> | undefined;
+  return h && { a: h.a.map(hookText).join(', '), b: h.b.map(hookText).join(', ') };
 }
 
 const canSee = (b: ZBattle, u: ZUnit, t: ZUnit) => u.sq >= 0 && t.sq >= 0 && (dist(b.board, u.sq, t.sq) <= 1 || los(b.board, u.sq, t.sq));
