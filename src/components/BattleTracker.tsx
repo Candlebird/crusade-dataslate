@@ -271,6 +271,14 @@ function Running({ b, from, onSaved }: { b: TrackedBattle; from: { sectorId?: st
         </p>
       )}
 
+      {/* Left half way (closed, or the page loaded again), it is one tap away, not under More. */}
+      {zoneOn && zoneSave && (
+        <p className="battle-hint small">
+          This battle is being fought as a zone battle.{' '}
+          <button className="small primary tap" onClick={() => setZone(true)}>Resume the zone battle</button>
+        </p>
+      )}
+
       <Defences b={b} />
       <div className="track-panes">
         {pane('score', <ScorePane b={b} set={set} role={role} />)}
