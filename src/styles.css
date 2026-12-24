@@ -1774,7 +1774,10 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
   .wt-node { width: 66px; }
   .wt-icon { width: 40px; height: 40px; font-size: 20px; }
   .wt-node.key .wt-icon { width: 44px; height: 44px; font-size: 22px; }
-  .warpath-hud-row { gap: 6px 8px; font-size: 0.85rem; }
+  /* The pause button hangs in the corner over two lines: neither runs under it. */
+  .warpath-hud-row { gap: 6px; padding-right: 46px; font-size: 0.85rem; }
+  .warpath-hud .warpath-stat { padding: 1px 6px; }
+  .warpath-hud .warpath-role > span { display: none; }
   .warpath-hp { flex-basis: 100%; }
   .warpath-pause { position: absolute; right: 10px; top: max(28px, calc(env(safe-area-inset-top) + 20px)); }
   .warpath-cards .training-cards-row { flex-direction: column; align-items: center; gap: 10px; overflow: visible; scroll-snap-type: none; padding: 8px 0; }
