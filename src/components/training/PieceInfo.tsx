@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Unit } from '../../model/types';
-import { SHARD_TYPES } from '../../rules/downtimeData';
+import { SHARD_TYPES, TRAINING } from '../../rules/downtimeData';
 import { clearProblem, clearRubble, gradeName, levelDmg, reach, type Piece, type Tower, type TowerGun, type TrainingRun } from '../../rules/training';
 import { act } from './act';
 import { PieceActions, type MoveRule } from './PieceActions';
@@ -116,7 +116,7 @@ export function PieceInfo({ run, piece, record, onClose, onChange, onMove, child
   const count = (chips?.rest.length ?? 0) + Object.values(chips?.byGun ?? {}).flat().length + specChips.length;
   const cp = { open, onOpen: setOpen, all };
   return (
-    <div className="panel training-info small">
+    <div className={`panel training-info small${piece.y > TRAINING.mapSize / 2 ? ' high' : ''}`}>
       <div className="row">
         {piece.kind === 'shard' && <ShardBadge type={piece.type} grade={piece.grade} size={18} />}
         {piece.kind === 'default' && piece.slots.map(([t, g], i) => <ShardBadge key={i} type={t} grade={g} size={18} />)}
@@ -129,7 +129,6 @@ export function PieceInfo({ run, piece, record, onClose, onChange, onMove, child
         <button className="ghost small" onClick={onClose} aria-label="Deselect">×</button>
       </div>
       <BriefLines brief={towerBrief(run, piece)} />
-      {piece.kind === 'shard' && piece.draft && <div className="muted">From this draft: keep it or it crumbles.</div>}
       {built && <SpecChoice run={run} t={built} onChange={onChange} />}
       {piece.kind !== 'shard' && <PieceActions run={run} piece={piece} onChange={onChange} onMove={onMove} />}
       {children}

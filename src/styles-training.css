@@ -85,3 +85,35 @@
 .training-waveline .icon { flex: none; margin-top: 3px; color: #a5cb7e; }
 .training-waveline.bad .icon { color: #ff9d92; }
 .training-waveline b { font-weight: 600; }
+
+/* What can be combined now: a row each, with what it uses up and one button that does it. */
+.training-combine, .training-combine-more { display: flex; flex-direction: column; gap: 6px; }
+.training-combine-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 10px; border: 1px solid var(--gold-dim); border-left: 3px solid var(--gold); border-radius: 6px; background: rgba(201, 162, 74, 0.07); }
+.training-combine-row.active { background: rgba(201, 162, 74, 0.18); }
+.training-combine-what { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.training-combine-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.95rem; }
+.training-combine-for { color: var(--gold); font-size: 0.8rem; }
+.training-combine-uses { display: flex; align-items: center; gap: 8px; }
+.training-combine-use { display: inline-flex; align-items: center; gap: 2px; }
+.training-combine-use i { font-style: normal; font-weight: 700; font-size: 0.75rem; }
+.training-combine-note { font-size: 0.8rem; line-height: 1.3; }
+.training-combine-note.warn { color: #f0a79f; }
+.training-combine-acts { display: flex; gap: 6px; flex: none; }
+.training-combine-acts.many { flex-direction: column; gap: 4px; }
+.training-combine-acts button { min-height: 36px; justify-content: center; }
+.training-keep-table { grid-template-columns: auto repeat(2, minmax(0, 1fr)); }
+.training-keep-table.plain { grid-template-columns: auto minmax(0, 1fr); }
+.training-here { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.training-here:empty { display: none; }
+.training-here button { min-height: 40px; padding: 0 10px; justify-content: space-between; gap: 8px; text-transform: none; letter-spacing: normal; }
+.training-here-uses { display: inline-flex; gap: 5px; padding: 2px 5px; border-radius: 4px; background: rgba(12, 13, 15, 0.75); }
+.training-undo { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel-2); }
+.training-undo button { min-height: 36px; }
+.training-map-banner { flex-wrap: wrap; }
+.training-map-banner .grow { flex: 1 1 180px; }
+@media (max-width: 860px), (max-height: 560px) { .training-combine-acts button, .training-undo button { min-height: 40px; } }
+@media (max-width: 860px) and (orientation: portrait) {
+  /* The card keeps off the half of the map its piece stands on. */
+  .training-board .training-info { max-height: 74%; }
+  .training-board .training-info.high { top: 6px; bottom: auto; }
+}

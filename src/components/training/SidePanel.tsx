@@ -1,8 +1,9 @@
 import type { EmblemLayer, Unit } from '../../model/types';
-import { cardText, readyRecipes, type TrainingRun } from '../../rules/training';
+import { cardText, type KeepOption, type TrainingRun } from '../../rules/training';
 import { cardTag } from './CardOffer';
+import type { CombineActs } from './CombineList';
 import { DraftPanel } from './DraftPanel';
-import { RecipeBook, type Crafting } from './RecipeBook';
+import { RecipeBook } from './RecipeBook';
 import { ShopPanel } from './ShopPanel';
 import { WaveLine } from './WaveLine';
 import { WaveStatus } from './WavePreview';
@@ -15,20 +16,19 @@ const TABS: [Tab, string][] = [['draft', 'Build'], ['units', 'Recipes'], ['shop'
 /** Is the side panel wide (its wave line always shown, no Wave tab)? Matches the phone media query in styles.css. */
 export const wideSide = () => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 861px) and (min-height: 561px)').matches;
 
-export interface SidePanelProps {
+export interface SidePanelProps extends CombineActs {
   run: TrainingRun;
   units: Unit[];
   portraits: Record<string, EmblemLayer[]>;
   tab: Tab;
   onTab: (t: Tab) => void;
-  /** DraftPanel's: the hand Shard the next tap places, the piece picked, and the keep hover's lit pieces. */
+  /** DraftPanel's: the hand Shard the next tap places, the piece picked, and keeping one. */
   pick: number | null;
   onPick: (i: number | null) => void;
   sel: number | null;
-  onFocus: (ids: number[] | null) => void;
-  /** The craft under way (if any), and starting one (the shell then waits for a tap on the map). */
-  crafting: Crafting | null;
-  onCraft: (c: Crafting | null) => void;
+  onKeep: (o: KeepOption) => void;
+  /** The last keep or combine, while it can still be taken back. */
+  undo?: { text: string; onUndo: () => void };
   /** The card offer is hidden for a look at the field: a button brings it back. */
   peek: boolean;
   onUnpeek: () => void;
@@ -43,6 +43,7 @@ export function SidePanel(p: SidePanelProps) {
   const { run, tab } = p;
   const build = run.phase === 'build';
   const over = run.phase === 'over';
+  const acts: CombineActs = { combos: p.combos, crafting: p.crafting, onCombine: p.onCombine, onSpot: p.onSpot, onFocus: p.onFocus };
   const sec = (k: Tab, extra = '') => `training-sec training-sec-${k}${extra}${tab === k ? ' on' : ''}`;
   return (
     <div className={`training-side small${tab === 'wave' ? ' tab-wave' : ''}`}>
@@ -50,17 +51,20 @@ export function SidePanel(p: SidePanelProps) {
       <div className="training-tabs" role="tablist" aria-label="Panels">
         {TABS.map(([k, name]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? 'on' : ''}${k === 'wave' ? ' training-tab-wave' : ''}`} onClick={() => p.onTab(k)}>
-            {name}{k === 'units' && build && readyRecipes(run).length > 0 && <span className="training-tab-dot" aria-label="(a unit is ready)" />}
+            {name}{k === 'units' && build && p.combos.some((c) => c.kind === 'unit') && <span className="training-tab-dot" aria-label="(a unit is ready)" />}
           </button>
         ))}
       </div>
+      {p.undo && build && (
+        <div className="training-undo" role="status"><span className="grow">{p.undo.text}</span><button onClick={p.undo.onUndo}>Undo</button></div>
+      )}
       <div className={sec('draft')}>
         {build && run.offer && p.peek && <button className="primary" onClick={p.onUnpeek}>Pick a card</button>}
         {run.phase === 'wave' && run.offer && <div className="muted">The Echo Lord fell: pick a card after this wave.</div>}
-        <DraftPanel run={run} pick={p.pick} sel={p.sel} onPick={p.onPick} onFocus={p.onFocus} onChange={p.onChange} onTab={p.onTab} />
+        <DraftPanel run={run} pick={p.pick} sel={p.sel} onPick={p.onPick} onKeep={p.onKeep} onTab={p.onTab} portraits={p.portraits} {...acts} />
       </div>
       <div className={sec('units')}>
-        {!over && <RecipeBook run={run} units={p.units} portraits={p.portraits} crafting={p.crafting} onCraft={p.onCraft} onChange={p.onChange} />}
+        {!over && <RecipeBook run={run} units={p.units} portraits={p.portraits} onChange={p.onChange} {...acts} />}
       </div>
       <div className={sec('shop')}>
         {!over && <ShopPanel run={run} onChange={p.onChange} />}

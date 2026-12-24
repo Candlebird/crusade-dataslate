@@ -1,7 +1,7 @@
 import type { DefaultRecipeDef } from '../../rules/downtimeData';
-import { readyDefaults, readyRecipes, shardsOnMap, type Recipe, type ShardPiece, type TrainingRun } from '../../rules/training';
+import { shardsOnMap, type Recipe, type ShardPiece, type TrainingRun } from '../../rules/training';
 
-// What the recipe book shows: how far each recipe is along, and which Shards on the map a ready one would use.
+// What the recipe book shows: how far each recipe is along.
 
 /** Each slot's Shard on the map that is exactly it (or null), kept Shards first. */
 export function recipeProgress(recipe: Recipe, shards: ShardPiece[]): (ShardPiece | null)[] {
@@ -37,8 +37,3 @@ export const kept = (p: ShardPiece | null): boolean => !!p && !p.draft;
 
 /** A slot's tooltip tail: whether its Shard is on the map, and if so whether it is kept yet. */
 export const slotNote = (p: ShardPiece | null): string => (!p ? '' : p.draft ? ' (placed this draft, not kept yet)' : ' (on the map)');
-
-/** Ids of the Shards that a ready recipe or default would use: these glow on the map. */
-export function glowIds(run: TrainingRun): Set<number> {
-  return new Set([...readyRecipes(run), ...readyDefaults(run)].flatMap((r) => r.uses));
-}
