@@ -2614,7 +2614,10 @@ function thorns(run: SortieRun, struck: SortieSquad, by: SortieSquad) {
   for (const e of effects(struck.abilities, 'thorns')) if (standing(by) && rand(run) < e.chance) wound(run, by, e.n, e.source);
 }
 
-/** A charge lands: the target is brought in Close (or the charger closes in) and takes the impact hits, on 2+ at AP 0. */
+/** A squad's impact hits when it charges, as a weapon: on 2+ at AP 0. */
+export const impactGuns = (s: SortieSquad): Gun[] => (s.impact > 0 ? [{ ...FISTS, name: 'Impact', attacks: s.impact * active(s).length, reliable: true }] : []);
+
+/** A charge lands: the target is brought in Close (or the charger closes in) and takes the impact hits. */
 function charge(run: SortieRun, att: SortieSquad, def: SortieSquad) {
   const c = run.combat!;
   if (!att.echo) {
@@ -2626,8 +2629,9 @@ function charge(run: SortieRun, att: SortieSquad, def: SortieSquad) {
     log(c, `${att.name} charges ${def.name}!`, 'bad');
   }
   att.cooldowns.charge = c.round + 1 + (att.fast ? 1 : SORTIE.cooldown.charge);
+  // (Rolled for even without any, so that saved runs keep their dice.)
   const n = stoch(run, att.impact * active(att).length);
-  if (n) strike(run, att, def, { melee: true, dist: 1, guns: [{ ...FISTS, name: 'Impact', attacks: n, reliable: true }], label: 'impact' });
+  if (n) strike(run, att, def, { melee: true, dist: 1, guns: impactGuns(att).map((g) => ({ ...g, attacks: n })), label: 'impact' });
 }
 
 // --- Skills ------------------------------------------------------------------------------------------------------

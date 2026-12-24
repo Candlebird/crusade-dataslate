@@ -1,6 +1,6 @@
 import { SORTIE } from './downtimeData';
 import {
-  active, barrageOf, boonCover, bossOf, drawsFire, chargeReach, distOf, echoAbility, echoBest, echoShots, expect, fieldOf, frontOf, fury, gunReach, hpOf, intentOf, listText, maxOf,
+  active, barrageOf, boonCover, bossOf, drawsFire, chargeReach, distOf, echoAbility, echoBest, echoShots, expect, fieldOf, frontOf, fury, gunReach, hpOf, impactGuns, intentOf, listText, maxOf,
   retarget, slotOf, SLOTS, sourceOf, squadByKey, standing, strikeMul,
   type SortieBlow, type SortieCombat, type SortieFx, type SortieIntentKind, type SortieModel, type SortieRun, type SortieSkill, type SortieSquad,
 } from './sortie';
@@ -70,7 +70,7 @@ export function foresee(run: SortieRun, e: SortieSquad): Foresight {
     return { kind, text: `${src}: ${does}, and the rest shoot`, dmg: rest.dmg };
   }
   if ((kind === 'melee' || kind === 'charge') && front) {
-    const guns = blades(e);
+    const guns = kind === 'charge' ? [...impactGuns(e), ...blades(e)] : blades(e);
     return { kind, text: `${kind === 'charge' ? 'Charges' : 'Fights'} the Front`, dmg: about(run, e, front, guns, true, 1), at: front.key };
   }
   const { list, dmg } = volleyOf(run, e, steady(e));
@@ -106,7 +106,7 @@ export function outlook(run: SortieRun, me: SortieSquad, sk: SortieSkill, key: s
   if (!t || !standing(t) || !steady(me).length) return null;
   if (sk.kind === 'charge') {
     if (distOf(t) > chargeReach(run, me)) return null;
-    return about(run, me, t, blades(me), true, 1);
+    return about(run, me, t, [...impactGuns(me), ...blades(me)], true, 1);
   }
   if (sk.kind !== 'weapon') return null;
   if (sk.melee) return about(run, me, t, blades(me), true, 1);

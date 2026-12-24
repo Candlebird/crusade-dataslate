@@ -53,6 +53,41 @@ describe('forecasts', () => {
     expect(said / did).toBeLessThan(1.15);
   });
 
+  it('a charge’s forecast counts its impact hits', () => {
+    let said = 0;
+    let fists = 0;
+    let did = 0;
+    let n = 0;
+    for (let seed = 1; seed <= 250; seed++) {
+      const [zerk, inf, tank] = party();
+      const run = createRun([tank, zerk, inf], seed);
+      run.scale = { fight: 3 };
+      startCombat(run, book, 'fight');
+      const c = run.combat!;
+      for (let i = 0; i < 200 && !c.over; i++) {
+        const me = c.need === 'order' && actingSquad(run);
+        const sk = me && me.impact ? skillsOf(run).find((s) => s.kind === 'charge' && s.reach && !s.wait && !s.blocked) : undefined;
+        const key = sk && skillTargets(run, sk)[0];
+        if (!me || !sk || !key) { autoStep(run, book); continue; }
+        said += outlook(run, me, sk, key)!;
+        const impact = me.impact;
+        me.impact = 0;
+        fists += outlook(run, me, sk, key)!;
+        me.impact = impact;
+        const from = c.fxSeq ?? 0;
+        giveOrder(run, sk.id, key);
+        did += (c.fx ?? []).filter((f) => f.n > from && f.from === me.key && f.to === key && !f.sure).reduce((x, f) => x + f.dmg, 0);
+        n++;
+        break;
+      }
+    }
+    expect(n).toBeGreaterThan(150);
+    expect(said).toBeGreaterThan(fists * 1.2);
+    expect(said / did).toBeGreaterThan(0.85);
+    expect(said / did).toBeLessThan(1.15);
+    if (process.env.SORTIE_PROBE) console.log(`charges ${n}: forecast ${(said / n).toFixed(2)}, without impact ${(fists / n).toFixed(2)}, dealt ${(did / n).toFixed(2)}`);
+  });
+
   it('an Echo does what its card says, for about as many wounds', () => {
     let said = 0;
     let did = 0;
