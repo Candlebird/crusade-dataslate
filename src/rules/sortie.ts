@@ -210,7 +210,7 @@ export interface SortieCombat {
   upFront?: string;
   /** Rotation Drill: the round the Front unit was told to stand fast in (the line doesn't turn after it). */
   stand?: number;
-  /** Echo-Ward: the units it has saved this fight. Momentum: the round a unit last fought on. Riposte: the round of the last one. */
+  /** Echo-Ward: the units it has saved this fight. Momentum: the round a unit last fought on. Riposte: the round it struck back in. */
   warded?: string[];
   followed?: number;
   riposted?: number;
@@ -2066,7 +2066,7 @@ function actsFirst(run: SortieRun, s: SortieSquad): boolean {
   const c = run.combat!;
   if (s.echo) return false;
   const drill = lv(run, 'drill');
-  return (c.round === 1 && has(run, 'blitz')) || (slotOf(s) === 0 && (drill >= 2 || (drill === 1 && c.round === 1))) || (drill >= 3 && slotOf(s) === 1);
+  return (c.round === 1 && has(run, 'blitz')) || (!!drill && c.round <= SORTIE.drillRounds[drill - 1] && slotOf(s) <= (drill >= 3 ? 1 : 0));
 }
 
 /** The Echo lord joins the fight at Close, late, as its omens foretold. */
@@ -3025,11 +3025,11 @@ function echoTurn(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
   echoAttack(run, e, ms);
 }
 
-/** Riposte: once a round, the Front unit strikes back at a squad that has just fought it (with half its attacks at Common). */
+/** Riposte: once a fight, the Front unit strikes back at a squad that has just fought it (with half its attacks at Common). */
 function riposte(run: SortieRun, front: SortieSquad, e: SortieSquad) {
   const c = run.combat!;
   const lvl = lv(run, 'riposte');
-  if (!lvl || c.over || c.riposted === c.round || !standing(front) || !standing(e)) return;
+  if (!lvl || c.over || c.riposted !== undefined || !standing(front) || !standing(e)) return;
   const guns = active(front).filter((m) => !m.shaken).flatMap((m) => m.guns.filter((g) => g.melee)).map((g) => (lvl === 1 ? { ...g, attacks: g.attacks / 2 } : g));
   if (!guns.length) return;
   c.riposted = c.round;

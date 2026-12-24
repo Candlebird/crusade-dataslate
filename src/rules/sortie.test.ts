@@ -570,7 +570,7 @@ describe('sortie', () => {
   it('is hard but winnable (balance probe)', () => {
     const rows: string[] = [];
     const checks: (() => void)[] = [];
-    const N = process.env.SORTIE_PROBE ? Math.max(40, Number(process.env.SORTIE_PROBE) || 0) : 24;
+    const N = process.env.SORTIE_PROBE ? Math.max(40, Number(process.env.SORTIE_PROBE) || 0) : 48;
     let shortWins = 0;
     for (const [name, mk] of Object.entries(PARTIES)) for (const length of ['short', 'long'] as const) {
       let won = 0;
@@ -1182,6 +1182,8 @@ describe('sortie rematches, boon unlocks and last stands', () => {
       let stood = 0;
       for (let seed = 1; seed < 30 && !stood; seed++) {
         const run = createRun(PARTIES.line(), seed);
+        // Far more Echoes than the party is due, or it's seldom brought that low.
+        run.scale = { elite: 2 };
         startCombat(run, book, 'elite');
         for (let i = 0; i < 3000 && run.combat && !run.combat.over; i++) {
           const c = run.combat;

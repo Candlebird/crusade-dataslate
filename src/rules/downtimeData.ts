@@ -1344,6 +1344,8 @@ export const SORTIE = {
       { name: 'Regenerating', text: 'mends a twentieth of its wounds at the start of each round.' },
     ],
   },
+  /** Battle Drill: how many rounds of a fight it lasts, by rarity (its texts say so too). */
+  drillRounds: [1, 3, 3],
   /** Boons a force's parties are offered from the start; the rest unlock one by one as its runs reach `unlocks` goals.
    * Curses are always on offer, and the weekly challenge offers every boon. */
   boonsAtStart: ['scope', 'blades', 'bayonets', 'medic', 'drill', 'trophy', 'stims', 'wall', 'relay', 'dressing', 'grit', 'veteran', 'holdline',
@@ -1456,7 +1458,7 @@ export const SORTIE_BOONS: Record<SortieBoonId, {
   grit: { name: 'Grit', tiers: { Common: 'Models down to half their wounds or less re-roll saves of 1.', Rare: 'Models down to half their wounds or less get +1 Defense.', Legendary: 'Models down to half their wounds or less get +2 Defense.' } },
   hide: { name: 'Thick Hide', tiers: { Common: 'Every model gets +1 Tough.', Rare: 'Every model gets +2 Tough.', Legendary: 'Every model gets +3 Tough.' } },
   banner: { name: 'Tattered Banner', tiers: { Common: 'Every unit starts each fight with a shield of 1 wound per model standing.', Rare: 'Every unit starts each fight with a shield of 2 wounds per model standing.', Legendary: 'Every unit starts each fight with a shield of 3 wounds per model standing.' } },
-  drill: { name: 'Battle Drill', tiers: { Common: 'The Front unit acts before every Echo in the first round of a fight.', Rare: 'The Front unit acts before every Echo, every round.', Legendary: 'The Front and Middle units act before every Echo, every round.' } },
+  drill: { name: 'Battle Drill', tiers: { Common: 'The Front unit acts before every Echo in the first round of a fight.', Rare: 'The Front unit acts before every Echo in the first three rounds of a fight.', Legendary: 'The Front and Middle units act before every Echo in the first three rounds of a fight.' } },
   stims: { name: 'Combat Stims', tiers: { Common: '+1 to every morale test.', Rare: '+2 to every morale test.', Legendary: 'The party never fails a morale test.' } },
   rally: { name: 'Rally Cry', tiers: { Common: "At the start of every round, the Front unit's shaken models steady.", Rare: 'At the start of every round, shaken models steady.', Legendary: 'At the start of every round, shaken models steady, and a unit that steadies gets +1 to hit that round.' } },
   medic: { name: 'Field Medic', tiers: { Common: 'After each fight, one fallen model gets back up with a little health (or the most hurt mends some).', Rare: 'After each fight, two fallen models get back up with a little health (or the most hurt mend some).', Legendary: 'After each fight, two fallen models get back up, and every model standing mends a sixth of its wounds.' } },
@@ -1475,7 +1477,7 @@ export const SORTIE_BOONS: Record<SortieBoonId, {
   momentum: { name: 'Momentum', tiers: { Common: 'Once a fight, a unit that finishes off a squad attacks again at will.', Rare: 'Once a round, a unit that finishes off a squad attacks again at will.', Legendary: 'Once a round, a unit that finishes off a squad attacks again at will, at +1 to hit.' } },
   finisher: { name: 'Finish Them', tiers: { Common: '+1 to hit squads at half strength or less.', Rare: '+1 to hit and +1 AP against squads at half strength or less.', Legendary: '+1 to hit and +2 AP against squads at half strength or less.' } },
   decoy: { name: 'Bright Colours', tiers: { Common: 'Echoes that shoot aim at the Front unit whenever they can reach it, and it re-rolls saves of 1 against them.', Rare: 'Echoes that shoot aim at the Front unit whenever they can reach it, and it gets +1 Defense against them.', Legendary: 'Echoes that shoot aim at the Front unit whenever they can reach it, and it gets +1 Defense and re-rolls saves of 1 against them.' } },
-  riposte: { name: 'Riposte', melee: true, tiers: { Common: 'Once a round, the Front unit strikes back at a squad that fights it, with half its attacks.', Rare: 'Once a round, the Front unit strikes back at a squad that fights it.', Legendary: 'Once a round, the Front unit strikes back at a squad that fights it, at +1 to hit.' } },
+  riposte: { name: 'Riposte', melee: true, tiers: { Common: 'Once a fight, the Front unit strikes back at a squad that fights it, with half its attacks.', Rare: 'Once a fight, the Front unit strikes back at a squad that fights it.', Legendary: 'Once a fight, the Front unit strikes back at a squad that fights it, at +1 to hit.' } },
   pinning: { name: 'Pinning Fire', ranged: true, tiers: { Common: 'A shot that wounds on a 6 to hit leaves its target slowed for a round.', Rare: 'Any shot that wounds leaves its target slowed for a round.', Legendary: 'Any shot that wounds leaves its target slowed for two rounds.' } },
   pact: { curse: true, name: 'Void Pact', tiers: { Common: '+1 to hit with everything, but every fight opens with each model losing a sixth of its wounds (never the last).' } },
   fury: { curse: true, name: 'Berserk Rite', melee: true, tiers: { Common: 'Melee weapons get +2 AP, but every unit has -1 Defense.' } },
