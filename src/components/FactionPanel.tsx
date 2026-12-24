@@ -15,6 +15,7 @@ import { claimableRounds } from '../rules/rounds';
 import AddUnitModal from './AddUnitModal';
 import RoundIncome, { ClaimAll } from './RoundIncome';
 import { DetachmentsBox } from './Detachments';
+import { WorksBox } from './GreatWorks';
 import { isTheirs } from './editMode';
 import { Icon } from './Icon';
 import { Panel, confirmAction, toast, umbraShards } from './ui';
@@ -78,6 +79,7 @@ export default function FactionPanel({ c, me }: { c: Campaign; me: string }) {
         {f && <DetachmentsBox key={f.id} f={f} c={c} />}
         {mine && <ProductionBox f={f} c={c} />}
         {mine && <HeroOffers f={f} c={c} />}
+        <WorksBox c={c} me={me} />
         {held}
       </div>
     </Panel>

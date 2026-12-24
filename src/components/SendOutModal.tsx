@@ -8,7 +8,8 @@ import { levelForXp, xpShown } from '../rules/engine';
 import { currentRound } from '../rules/nexus';
 import { EXPEDITION, GARRISON, MENTORING, PROJECT_DIE, PROJECTS, RECON } from '../rules/downtimeData';
 import { EXPEDITION_SITES } from '../rules/expeditionSites';
-import { expeditionNames, expeditionSite, expeditionsLeft, rewardText, scanSite, setOut, shareOf, squadBonus, startExpedition } from '../rules/downtime';
+import { hasWork } from '../rules/greatWorks';
+import { expeditionNames, expeditionSite, expeditionsAllowed, expeditionsLeft, rewardText, scanSite, setOut, shareOf, squadBonus, startExpedition } from '../rules/downtime';
 import { bankRoom } from '../rules/production';
 import {
   TASK_NAMES, activeProject, busyReason, garrison, garrisonNow, garrisonPoints, mentor, mentorProblem, mentorXp, projectById, projectProblem,
@@ -158,12 +159,12 @@ export default function SendOutModal({ force, c, job: first, onClose }: { force:
             <button key={j} role="radio" aria-checked={job === j} className={job === j ? 'on tap' : 'tap'} onClick={() => pickJob(j)}>{JOB_NAMES[j]}</button>
           ))}
         </div>
-        <p className="span-all muted small" style={{ margin: 0 }}>{JOB_DESC[job]}</p>
+        <p className="span-all muted small" style={{ margin: 0 }}>{job === 'recon' && hasWork(c, force.nexus?.factionId, 'deepArray') ? `Scout any sector on the map, with your Deep Array. It and its neighbors stay in sight for ${RECON.rounds} rounds.` : JOB_DESC[job]}</p>
 
         {job === 'expedition' && (
           <>
             <div className="span-all row small">
-              <span className="grow muted">{left} of {EXPEDITION.perFaction} Expeditions left for your faction this round.</span>
+              <span className="grow muted">{left} of {expeditionsAllowed(force, c)} Expeditions left for your faction this round.</span>
               <GameRules game="expedition" />
             </div>
             {site ? (

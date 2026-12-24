@@ -586,6 +586,45 @@ export const NEXUS_TECH = {
   cost: { 1: 0, 2: 3, 3: 6 } as Record<1 | 2 | 3, number>,
 };
 
+export type GreatWorkId = 'starRoad' | 'deepArray' | 'musterField' | 'expeditionDock' | 'craneFleet';
+
+export interface GreatWork {
+  /** Saved on factions; rename `name`, not this. */
+  id: GreatWorkId;
+  name: string;
+  icon: string;
+  /** What it lets the faction do. Never better odds at the table, and never plain income. */
+  desc: string;
+  /** Stages, paid one a round. */
+  stages: number;
+  /** One stage's price: Materials from the faction's banks, Supply from its Supply bank, Umbra Shards from a force. */
+  cost: { materials: number; supply: number; shards: number };
+}
+
+/** What a sector must be for a Great Work to stand on it: held, and never the home, so a Work can be lost. */
+export const GREAT_WORK_SITES: SectorType[] = ['planet', 'research', 'empty'];
+
+/** Expeditions a round an Expedition Dock adds for the faction. */
+export const EXPEDITION_DOCK = 1;
+
+/**
+ * Great Works (rules/greatWorks.ts): what a grown faction spends its surplus on, a stage a round. Priced against what is
+ * left over once its building slots are full and its Supply is at the limit (rules/economy.balance.test.ts plays it
+ * out). The Deep Array takes no banked Supply, for factions still under the limit.
+ */
+export const GREAT_WORKS: GreatWork[] = [
+  { id: 'starRoad', name: 'Star Road', icon: '⇄', stages: 3, cost: { materials: 400, supply: 400, shards: 8 },
+    desc: 'Joins its sector to your home: your detachments cross between the two as if they were next to each other.' },
+  { id: 'deepArray', name: 'Deep Array', icon: '📡', stages: 2, cost: { materials: 250, supply: 0, shards: 10 },
+    desc: 'Your Recon units can scout any sector on the map, however far away.' },
+  { id: 'musterField', name: 'Muster Field', icon: '⚑', stages: 3, cost: { materials: 300, supply: 500, shards: 8 },
+    desc: 'Once a round, before you lock in, call one of your detachments here at once. It still gets its order.' },
+  { id: 'expeditionDock', name: 'Expedition Dock', icon: '🛰', stages: 3, cost: { materials: 350, supply: 450, shards: 10 },
+    desc: `Your faction can run ${EXPEDITION_DOCK} more Expedition a round.` },
+  { id: 'craneFleet', name: 'Crane Fleet', icon: '⚒', stages: 2, cost: { materials: 450, supply: 300, shards: 8 },
+    desc: 'Once a round, move a finished building from one of your sectors to a free slot in another.' },
+];
+
 export interface GuardianLoot {
   /** Saved on the log entry; rename `name`, not this. */
   id: 'materials' | 'research' | 'blueprint' | 'core';

@@ -5,7 +5,7 @@ import {
 import { AUTO_BATTLE, STANCES } from './autoBattle';
 import { ZONE_REWARDS } from './zone/rewards';
 import { SIEGE } from './sieges';
-import { BUILDINGS, ECHOES, ECHO_MARKS, DIFFICULTY_LEVELS, FOG, GALACTIC_EVENTS, GAME_NIGHT, GUARDIANS, NEXUS_MOVE, GUARDIAN_LOOT, HERO_OFFERS, MARAUDERS, NEXUS_TECH, NEXUS_CRISIS, NEXUS_DETACHMENTS, NEXUS_DIFFICULTY, NEXUS_DUELS, NEXUS_MAP, NEXUS_REINFORCE_BONUS, NEXUS_RELIC_US, NEXUS_ROUNDS, OVERRUN, PRODUCTION, WARLORDS, FIELD_CAP, RATING_BANDS, UNDERDOG_XP, RAID, MUSTER } from './nexusData';
+import { BUILDINGS, ECHOES, ECHO_MARKS, DIFFICULTY_LEVELS, FOG, GALACTIC_EVENTS, GAME_NIGHT, GREAT_WORKS, GUARDIANS, NEXUS_MOVE, GUARDIAN_LOOT, HERO_OFFERS, MARAUDERS, NEXUS_TECH, NEXUS_CRISIS, NEXUS_DETACHMENTS, NEXUS_DIFFICULTY, NEXUS_DUELS, NEXUS_MAP, NEXUS_REINFORCE_BONUS, NEXUS_RELIC_US, NEXUS_ROUNDS, OVERRUN, PRODUCTION, WARLORDS, FIELD_CAP, RATING_BANDS, UNDERDOG_XP, RAID, MUSTER } from './nexusData';
 import { BIG_UNIT, BIG_UNIT_PER } from './echoForce';
 import { FEATS, rewardText } from './feats';
 import { HERO_POWERS, POWER_OF, ROLES, WARPATH } from './warpath/data';
@@ -172,7 +172,7 @@ export const NEXUS_TEXT = {
     `Unit tasks (Send out on your force page, or on the Expedition card of the Play page): a unit can spend the round on one task. It can't go on an Expedition until the round ends. It can still fight that round: at the table, on a Solo patrol and in a quick battle it's Battle-Worn (-1 Quality, -1 Defense), and in a zone battle it fights as normal. You're warned before you set one. A unit that has already fought this round can't take a task.`,
     `Mentoring: a unit teaches a lower-level unit of the same category (Infantry with Infantry, and so on). The pupil gains +${MENTORING.xpPerLevel} XP for each of the mentor's levels, straight away. Both units are busy.`,
     `Projects: a unit works on one of your faction's worlds, adding a D${PROJECT_DIE} of progress. One project per world: while one is under way, every unit sent there works on it, whichever force it comes from. ${PROJECTS.map((p) => `${p.name} (goal ${p.goal})`).join(', ')}. It pays out the moment it reaches its goal; a world that changes hands loses its project. A forged relic is taken free in the Spend window by the force that finished it.`,
-    `Recon: a unit scouts a sector up to ${RECON.range} hexes from your sectors and detachments. It and every sector within ${RECON.radius} hex of it are in your faction's sight this round and the next.`,
+    `Recon: a unit scouts a sector up to ${RECON.range} hexes from your sectors and detachments (anywhere, with a Deep Array). It and every sector within ${RECON.radius} hex of it are in your faction's sight this round and the next.`,
     `Garrison: a unit stands guard on one of your faction's worlds. If Marauders raid it and the garrison's points are at least ${GARRISON.holdShare * 100}% of the band's Supply, the raid is thrown back; a weaker garrison still halves what they carry off. Each unit in the garrison earns +${GARRISON.raidXp} XP when a raid comes, held or not: claim it with Claim garrison XP on your force page.`,
   ],
   expedition: [
@@ -245,6 +245,14 @@ export const NEXUS_TEXT = {
     'If the sector is taken, anything still being built is lost with the bank.',
     'A sector that changes hands loses its bank, but its buildings stay for the new owner.',
     'Buildings marked "at the table" are not applied by the app: the players remember them when a game is fought there.',
+  ],
+  works: [
+    `Great Works are the big builds of a grown faction. Each is paid for in stages, one stage a round: Materials from any of your sectors' banks, Supply from the faction bank, and Umbra Shards from one of your forces. When the round of the last stage ends, the Work stands and gives your faction a new option. None of them changes a battle or adds income.`,
+    `Raise one from your faction's panel or from a sector on the map: a planet, research station or space station you hold, never your home, with one Great Work to a sector. One is under way at a time, and a faction can have each of the ${GREAT_WORKS.length} once.`,
+    'Everyone sees a Great Work on the map, from its first stage and even through the fog.',
+    'A Great Work helps only while you hold its sector. Lose the sector and it stops, finished or not; take it back and it goes on as before, or begin it again somewhere else from the first stage. Whoever took the sector gets nothing from it.',
+    'What you paid this round can be taken back until the round ends, and so can a use of the Muster Field or the Crane Fleet while it can still be undone.',
+    "Muster Field: a detachment pinned by its siege can't be called, and nobody can once your orders are locked in. Crane Fleet: the building needs a free slot, and what can only stand at home stays there.",
   ],
   tech: [
     `The tech tree: every building is a tech, in one of five branches. Tier 1 buildings are known from the start. A tier 2 or 3 building is researched once the buildings it requires are, for ${NEXUS_TECH.cost[2]} Research (tier 2) or ${NEXUS_TECH.cost[3]} (tier 3), from the Research panel on the War page. Once researched, any of the faction's sectors can build it.`,

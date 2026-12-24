@@ -4,7 +4,8 @@ import { uid, nowIso } from '../model/factory';
 import { localDate } from '../model/date';
 import type { Force } from '../model/types';
 import { downtimeBlocks } from '../model/downtime';
-import { EXPEDITION, GARRISON } from '../rules/downtimeData';
+import { expeditionsAllowed } from '../rules/downtime';
+import { GARRISON } from '../rules/downtimeData';
 import { TASK_NAMES, claimGarrisons, garrisonClaims, tasksOf } from '../rules/tasks';
 import { unitName } from '../rules/battle';
 import { href } from '../route';
@@ -85,7 +86,7 @@ export default function DowntimePanel({ f }: { f: Force }) {
         onOpen={() => setOpen(running || !blocks.expedition ? 'expedition' : 'project')}
         status={running ? 'Expedition under way' : busy.length > 0 && `${busy.length} busy`}
         more={running ? { button: 'Send out…', blocked: blocks.task, onOpen: () => setOpen('jobs') } : undefined}>
-        Expedition, Mentoring, Project, Recon or Garrison. Each unit takes one job a round; your faction runs {EXPEDITION.perFaction} Expeditions a round.
+        Expedition, Mentoring, Project, Recon or Garrison. Each unit takes one job a round; your faction runs {expeditionsAllowed(f, state.campaign)} Expeditions a round.
         Units on a task still fight, Battle-Worn (-1 Quality and -1 Defense) in a table or quick battle.
         {busy.length > 0 && <span className="downtime-what muted">Busy this round: {busy.join(', ')}</span>}
       </Mode>

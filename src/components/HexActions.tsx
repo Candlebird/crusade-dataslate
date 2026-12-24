@@ -1,5 +1,5 @@
 // What you can do on the picked hex: orders, buildings and jobs for a unit, each with its cost, confirmed where it stands.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useCloud } from '../cloud/CloudSync';
 import { localDate } from '../model/date';
 import { nowIso, uid } from '../model/factory';
@@ -9,44 +9,17 @@ import type { Campaign, Force, Sector } from '../model/types';
 import { unitName } from '../rules/battle';
 import { aiDefended, ratingFor } from '../rules/difficulty';
 import { GARRISON, RECON } from '../rules/downtimeData';
-import { TASK_LABEL, buildingFunds, buildsHere, guarded, ordersHere, tasksHere, type Blocked, type HexTaskOption } from '../rules/hexActions';
+import { TASK_LABEL, buildingFunds, buildsHere, guarded, ordersHere, tasksHere, type HexTaskOption } from '../rules/hexActions';
 import { factionName } from '../rules/nexus';
 import { PRODUCTION, type Building } from '../rules/nexusData';
 import { build, buildCost, freeSlots, isStation, produces } from '../rules/production';
 import { activeProject, freeUnits, garrison, projectById, projectRewardText, scout, workProject } from '../rules/tasks';
+import { WorkActions } from './GreatWorks';
+import { Act, NotNow } from './HexAct';
 import { Glyph, Icon, type IconName } from './Icon';
 import { OrderMarks, OrderMeans, type MyOrders } from './sealedOrders';
 import { toast, umbraShards } from './ui';
 import { useSetTask } from './unitTask';
-
-/** One thing to do: its name and cost, and, once tapped, what it means and the button that does it. */
-function Act({ id, open, onOpen, icon, tone, label, detail, cost, children }: {
-  id: string; open: string; onOpen: (id: string) => void; icon: ReactNode; tone?: 'move' | 'attack' | 'on'; label: ReactNode; detail?: ReactNode; cost?: ReactNode; children: ReactNode;
-}) {
-  const on = open === id;
-  return (
-    <li className={`hex-act${tone ? ` is-${tone}` : ''}${on ? ' open' : ''}`}>
-      <button className="hex-act-head" aria-expanded={on} onClick={() => onOpen(on ? '' : id)}>
-        <span className="hex-act-icon">{icon}</span>
-        <span className="grow"><b>{label}</b>{detail && <span className="muted small">{detail}</span>}</span>
-        {cost && <span className="hex-act-cost">{cost}</span>}
-        <Icon name={on ? 'l:chevron-down' : 'l:chevron-right'} />
-      </button>
-      {on && <div className="hex-act-body small">{children}</div>}
-    </li>
-  );
-}
-
-/** What can't be done now, folded away with the reasons. */
-function NotNow({ items, label }: { items: Blocked[]; label: string }) {
-  if (!items.length) return null;
-  return (
-    <details className="hex-not small">
-      <summary>{label}</summary>
-      <ul>{items.map((x) => <li key={x.label}><b>{x.label}</b> <span className="muted">{x.why}</span></li>)}</ul>
-    </details>
-  );
-}
 
 const priceOf = (b: Building, s: Sector, c: Campaign) => (
   <>{buildCost(b, s, c)} Materials{b.shards > 0 && <><br />{umbraShards(b.shards)}</>}</>
@@ -206,6 +179,7 @@ export default function HexActions({ c, s, sight, viewer, orders, onOrder }: {
         </div>
       )}
       {mayBuild && <BuildList c={c} s={s} forces={own} />}
+      <WorkActions c={c} s={s} me={viewer} forces={own} ordering={orders?.current ? orders.open : !email} />
       {(tasks.can.length > 0 || tasks.cannot.length > 0) && (
         <div className="hex-group">
           <h4>Send a unit</h4>

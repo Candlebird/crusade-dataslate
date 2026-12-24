@@ -36,6 +36,7 @@ import SectorDanger from './SectorDanger';
 import { localDate } from '../model/date';
 import { Glyph, Icon, SvgIcon, type IconName } from './Icon';
 import { GLYPH, MARK_TIP, MapHexes, MapSky, SIZE, STATION_GLYPH, hasStation, stepHex } from './MapHexes';
+import { WorkMarks, WorkNote } from './GreatWorks';
 import HexActions, { BuildList } from './HexActions';
 import { AskOrder, OrderLayer, SquadBar, SquadDetail, SquadTray, type Choices } from './SquadOrders';
 import { orderChoices, readOrder, type OrderChoice } from '../rules/orderMap';
@@ -473,10 +474,11 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     img.src = url;
   };
 
-  // What a player can do on the picked hex now, orders included.
-  const actions = !gm && viewAs && selSector && (
-    <HexActions key={selSector.id} c={c} s={selSector} sight={selSight!} viewer={viewAs} orders={showOrders ? orders : undefined} onOrder={(f, pick) => { orders!.pick(f.id, pick); setShownId(f.id); setSquadId(''); }} />
-  );
+  // The Great Work on the picked hex, and what a player can do there now, orders included.
+  const actions = selSector && <>
+    <WorkNote c={c} s={selSector} />
+    {!gm && viewAs && <HexActions key={selSector.id} c={c} s={selSector} sight={selSight!} viewer={viewAs} orders={showOrders ? orders : undefined} onOrder={(f, pick) => { orders!.pick(f.id, pick); setShownId(f.id); setSquadId(''); }} />}
+  </>;
 
   const hint = tool === 'move' && moving ? `Moving ${c.sectors.find((s) => s.id === moving)?.name}: now pick its new hex.` : TOOLS.find((t) => t.key === tool)!.hint;
 
@@ -561,6 +563,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
                   </g>
                 );
               })}
+              <WorkMarks c={c} viewAs={viewAs} size={SIZE} />
               {showOrders && <OrderLayer c={c} orders={orders!} squad={squad} choices={choices} size={SIZE} />}
             </svg>
             {ask && squad && <AskOrder choice={ask} onOrder={(pick) => giveOrder(squad, pick, ask)} onClose={() => setAsk(null)} />}
@@ -1225,6 +1228,9 @@ const MAP_EXPORT_CSS = `
   .hex-echo { fill: #e05a4a; font-size: 13px; }
   .hex-force-n { fill: #07080b; font: 700 8px sans-serif; text-anchor: middle; }
   .band-road { fill: none; stroke: #e05a4a; stroke-width: 2px; stroke-dasharray: 5 4; opacity: 0.85; }
+  .hex-work circle { fill: #14110a; stroke-width: 1.4px; }
+  .hex-work { color: #f0cd78; }
+  .star-road { stroke: #f0cd78; stroke-width: 2px; stroke-dasharray: 1 5; stroke-linecap: round; }
 `;
 
 /** A sector the Echoes have marked: who's holding the line, and a way to break the mark with a Battle won against them. */

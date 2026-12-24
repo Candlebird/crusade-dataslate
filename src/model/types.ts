@@ -708,6 +708,38 @@ export interface CampaignFaction {
   /** Supply handed from the bank to another player's detachment, waiting for that player's app to take it in (only a force's
    *  owner can change it). */
   grants?: { id: string; forceId: string; supply: number }[];
+  /** Great Works it raises (rules/greatWorks.ts), by GREAT_WORKS id, and this round's uses of them, by use id. Maps, so the
+   *  sync merges them entry by entry; an older version keeps them as they are. */
+  works?: Record<string, GreatWorkState>;
+  workUses?: Record<string, GreatWorkUse>;
+}
+
+/** A Great Work: where it stands and every stage paid. How far along it is, is worked out from that (rules/greatWorks.ts). */
+export interface GreatWorkState {
+  sectorId: string;
+  /** By payment id. */
+  paid: Record<string, GreatWorkPayment>;
+}
+
+export interface GreatWorkPayment {
+  round: number;
+  /** What each sector's bank gave. */
+  materials: Record<string, number>;
+  /** Out of the faction's Supply bank. */
+  supply?: number;
+  /** Umbra Shards, and the force that gave them. */
+  shards?: number;
+  forceId?: string;
+}
+
+/** The Muster Field: `forceId` came from sector `from` ('' its home). The Crane Fleet: `building` went `from` one sector `to` another. */
+export interface GreatWorkUse {
+  work: string;
+  round: number;
+  forceId?: string;
+  from?: string;
+  to?: string;
+  building?: string;
 }
 
 /** A story thread a faction's journals follow over several rounds: the step it's at, and the rival it names, if any. */

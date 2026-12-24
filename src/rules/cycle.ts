@@ -65,6 +65,11 @@ export function freshCampaign(c: Campaign, at: string, today = localDate()): voi
   delete c.movedOrders;
   delete c.meetings;
   for (const s of c.sectors) if (s.exchanged !== undefined && s.exchanged >= round) delete s.exchanged;
+  // Great Works: what was used may be used again, and what was paid counts to the round before.
+  for (const f of c.factions) {
+    if (f.workUses) f.workUses = Object.fromEntries(Object.entries(f.workUses).filter(([, u]) => u.round < round));
+    for (const w of Object.values(f.works ?? {})) for (const p of Object.values(w.paid)) if (p.round >= round) p.round = round - 1;
+  }
   // A Warlord may have a new journal; one already finished counts to the round before.
   for (const j of c.journals ?? []) if (j.round >= round && j.picked != null) j.round = round - 1;
 }

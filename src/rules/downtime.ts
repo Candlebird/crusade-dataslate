@@ -7,8 +7,10 @@ import { EXPEDITION, OFF_TABLE_XP, SOLO_PATROL, SORTIE, SORTIE_BOONS, SORTIE_QUI
 import { EXPEDITION_SITES } from './expeditionSites';
 import { applyScar, rollScarEntry, levelForXp } from './engine';
 import { awardFeats, type FeatId } from './feats';
+import { hasWork } from './greatWorks';
 import { hexDistance } from './hexmap';
 import { currentRound, markUnitsUsed } from './nexus';
+import { EXPEDITION_DOCK } from './nexusData';
 import { runKey, runPaid, RUNS_KEPT } from './runKey';
 import { depositNearest, depositText, rewardOrigin } from './production';
 import { earnTitles, heldTitles, sortieTitles, titleInfo } from './training/titles';
@@ -313,9 +315,13 @@ export const factionExpeditions = (force: Force, forces: Force[], c: Campaign) =
     .filter((f) => f.id === force.id || (!!force.nexus && f.nexus?.factionId === force.nexus.factionId))
     .reduce((n, f) => n + (f.nexus?.expeditions?.round === currentRound(c) ? f.nexus.expeditions.n : 0) + (f.nexus?.run ? 1 : 0), 0);
 
-/** Expeditions the force's faction can still record this round (EXPEDITION.perFaction, shared by all its forces). */
+/** Expeditions the force's faction can run a round: EXPEDITION.perFaction, more with an Expedition Dock (a Great Work). */
+export const expeditionsAllowed = (force: Force, c: Campaign | undefined) =>
+  EXPEDITION.perFaction + (hasWork(c, force.nexus?.factionId, 'expeditionDock') ? EXPEDITION_DOCK : 0);
+
+/** Expeditions the force's faction can still record this round (shared by all its forces). */
 export const expeditionsLeft = (force: Force, forces: Force[], c: Campaign) =>
-  Math.max(0, EXPEDITION.perFaction - factionExpeditions(force, forces, c));
+  Math.max(0, expeditionsAllowed(force, c) - factionExpeditions(force, forces, c));
 
 /**
  * Pay the haul (the share brought home, broughtHome) and the injuries to the force. Its Materials are banked by the

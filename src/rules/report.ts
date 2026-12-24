@@ -2,6 +2,7 @@ import type { Campaign, CampaignEvent, HeroOffer, Sector, TurnReport, TurnReport
 import { levelForXp } from './engine';
 import { buildingById } from './production';
 import { visibleTo } from './fog';
+import { begunIn, finishedIn } from './greatWorks';
 import type { Rand } from './hexmap';
 import { ECHOES, NEXUS_ROUNDS, eventById, factionName } from './nexus';
 import type { RoundEnd } from './rounds';
@@ -75,6 +76,8 @@ const TEXT = {
     'Work crews at {sector} report the {building} complete and ready.',
     'The {building} at {sector} hums to life.',
   ],
+  workBegun: ['{faction} began a Great Work at {sector}: the {work}.', 'Every sensor in the Nexus sees it: {faction} is raising a {work} at {sector}.'],
+  workStands: ['The {work} of {faction} stands finished at {sector}.', 'After rounds of labour, {faction} opened its {work} at {sector}.'],
   offer: [
     'A wandering hero, {unit} (level {level}{relic}), offers their service for {fee} Umbra Shards.',
     '{unit} (level {level}{relic}) arrived at your camp, looking for a war worth fighting. Their price: {fee} Umbra Shards.',
@@ -254,6 +257,15 @@ export function buildReport(c: Campaign, r: Omit<RoundEnd, 'report'>, x: ReportE
       lines.push({ icon: '🏗', sectorId: b.sector.id, text: say(rand, TEXT.built, { sector: b.sector.name, building: name }), factions: [f.id] });
     }
   }
+  // Great Works are seen by everyone, through the fog too.
+  for (const [works, text] of [[begunIn(c, r.round), TEXT.workBegun], [finishedIn(c, r.round), TEXT.workStands]] as const)
+    for (const w of works) {
+      const line = { icon: w.def.icon, text: say(rand, text, { faction: factionName(c, w.factionId), work: w.def.name, sector: w.site!.name }) };
+      lines.push({ ...line, sectorId: w.site!.id, factions: [w.factionId] });
+      // No sector on this one: it would hide the line from anyone who can't see there.
+      const rest = c.factions.map((f) => f.id).filter((id) => id !== w.factionId);
+      if (rest.length) lines.push({ ...line, factions: rest });
+    }
   for (const o of x.offers?.fresh ?? []) {
     const relic = o.unit.relics[0] ? `, carrying ${o.unit.relics[0].name}` : '';
     lines.push({

@@ -1,7 +1,9 @@
 import type { Campaign, Force } from '../model/types';
 import { href } from '../route';
-import { BUILDINGS } from './nexusData';
+import { BUILDINGS, GREAT_WORKS } from './nexusData';
 import { bankCap, buildBlock, freeSlots, isStation, produces } from './production';
+import { beginBlock, stageBlock } from './greatWorkDeeds';
+import { worksOf } from './greatWorks';
 import { freeUnits } from './tasks';
 import { researchBlock } from './tech';
 import type { RoundTodo } from './roundStatus';
@@ -27,6 +29,7 @@ const STEPS: [kind: string, go: string][] = [
   ['night', 'Answer'],
   ['build', 'Build there'],
   ['research', 'Choose one'],
+  ['work', 'See Great Works'],
   ['full', 'Spend it there'],
   ['send', 'Send them out'],
 ];
@@ -59,6 +62,11 @@ export function roundIdeas(c: Campaign, own: Force[], me: string): RoundTodo[] {
   }
   if (BUILDINGS.some((b) => !researchBlock(f, b.id)))
     out.push({ key: 'research', icon: '🔬', href: href.campaign('warlord', 'research'), text: `You have ${f.research} Research: enough to learn a new building.` });
+  const raising = worksOf(c, me).find((w) => !stageBlock(c, me, w.def.id, richest));
+  if (raising)
+    out.push({ key: `work:${raising.def.id}`, icon: raising.def.icon, href: href.campaign('map', raising.site!.id), text: `You can pay the next stage of your ${raising.def.name}, at ${raising.site!.name}.` });
+  else if (GREAT_WORKS.some((d) => !beginBlock(c, me, d.id, richest)))
+    out.push({ key: 'work', icon: '⚒', href: href.campaign('map', 'faction'), text: 'Your faction can afford to begin a Great Work.' });
   const full = held.find((s) => produces(s) && (s.bank ?? 0) >= bankCap(s, c));
   if (full && full.id !== sites[0]?.id)
     out.push({ key: `full:${full.id}`, icon: '⛁', href: href.campaign('map', full.id), text: `${full.name}'s bank is full: what it makes next is lost.` });
