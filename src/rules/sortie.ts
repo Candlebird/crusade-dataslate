@@ -1372,8 +1372,10 @@ function* sizing(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: 
   // Rounded, so two devices can't differ in a last digit.
   return Math.round(1000 * (boss ? base * (yield* evenOut(party, book, boss, salt)) : base)) / 1000;
 }
+/** What a size-up needs of a run. */
+export type Sizable = Pick<SortieRun, 'boss' | 'even' | 'scale'> & { party: Pick<SortieMember, 'unit'>[] };
 /** What's missing of a run's sizes, in the way that run is sized up. */
-const sizingOf = (run: SortieRun, book: CatalogBook, kind: SortieFightKind): Sizing => {
+const sizingOf = (run: Sizable, book: CatalogBook, kind: SortieFightKind): Sizing => {
   const units = run.party.map((m) => m.unit);
   return run.even ? sizing(units, book, kind, run.boss || undefined) : sizeFight(units, book, kind, kind === 'boss' ? run.boss : undefined, 0, true);
 };
@@ -1391,10 +1393,11 @@ const plain = (units: Unit[]) => units.map((u) => ({ ...u, quirks: undefined, re
 
 const FIGHT_KINDS: SortieFightKind[] = ['fight', 'elite', 'boss'];
 /** Whether the Echoes have the measure of this party yet (fightBudget works out what's missing on the spot). */
-export const isSized = (run: SortieRun) => FIGHT_KINDS.every((k) => run.scale?.[k] !== undefined);
+export const isSized = (run: Sizable) => FIGHT_KINDS.every((k) => run.scale?.[k] !== undefined);
 
-/** Size the party up in slices of about `slice` ms, letting the page breathe in between. Stops when `alive` says so. */
-export async function sizeInSlices(run: SortieRun, book: CatalogBook, alive: () => boolean, slice = 40) {
+/** Size the party up in slices of about `slice` ms, letting the page breathe in between. Stops when `alive` says so.
+ *  (The site does this in a worker, where it can: sortieSizer.ts.) */
+export async function sizeInSlices(run: Sizable, book: CatalogBook, alive: () => boolean, slice = 40) {
   for (const kind of FIGHT_KINDS) {
     if (run.scale?.[kind] !== undefined) continue;
     const g = sizingOf(run, book, kind);
@@ -2642,8 +2645,9 @@ function gunList(models: SortieModel[], melee: boolean): string {
   return [...seen.values()].map(({ g, k }) => `${k > 1 ? `${k}× ` : ''}${g.name} (${weaponText(g)})`).join(', ') || 'none';
 }
 
-/** The skills a party unit can use from where it stands: a volley with every gun, a fight with every melee weapon, and its abilities. */
-function skillsFor(run: SortieRun, me: SortieSquad): SortieSkill[] {
+/** The skills a party unit can use from where it stands: a volley with every gun, a fight with every melee weapon, and
+ *  its abilities. `bare` leaves out the weapon lists, for autopilot (nobody reads them, and trial runs ask a lot). */
+function skillsFor(run: SortieRun, me: SortieSquad, bare = false): SortieSkill[] {
   const c = run.combat;
   if (!c) return [];
   const models = active(me);
@@ -2657,12 +2661,12 @@ function skillsFor(run: SortieRun, me: SortieSquad): SortieSkill[] {
     const reach = Math.max(0, ...guns.map((g) => gunReach(run, me, g)));
     out.push({
       id: 'shoot', kind: 'weapon', name: 'Shoot', melee: false, reach, wait: 0, blocked: reach ? undefined : `Out of range from the ${from}.`,
-      text: `Every model fires all its guns: ${gunList(models, false)}. From the ${from} they reach ${reach ? reachText(reach) : 'nothing'}; a gun that can't reach the target shoots the nearest squad it can, or holds its fire.`,
+      text: bare ? '' : `Every model fires all its guns: ${gunList(models, false)}. From the ${from} they reach ${reach ? reachText(reach) : 'nothing'}; a gun that can't reach the target shoots the nearest squad it can, or holds its fire.`,
     });
   }
   out.push({
     id: 'melee', kind: 'weapon', name: 'Fight', melee: true, reach: front ? 1 : 0, wait: 0, blocked: front ? undefined : 'Only the front unit fights in melee.',
-    text: `Every model fights a squad at Close with all its melee weapons: ${gunList(models, true)}. From the front only.`,
+    text: bare ? '' : `Every model fights a squad at Close with all its melee weapons: ${gunList(models, true)}. From the front only.`,
   });
   if (hasBlade(me) && !statusOn(c, me, 'slow')) {
     const leap = leaps(run, me);
@@ -2705,7 +2709,8 @@ export function skillTargets(run: SortieRun, skill: SortieSkill): string[] {
 export function skillProblem(run: SortieRun, id: string, target?: string): string | null {
   const c = run.combat;
   if (!c || c.over || (c.need !== 'order' && c.need !== 'turn')) return 'Not your move.';
-  const sk = skillsOf(run).find((x) => x.id === id);
+  const me = actingSquad(run);
+  const sk = me && skillsFor(run, me, true).find((x) => x.id === id);
   if (!sk) return 'No such skill.';
   if (sk.blocked) return sk.blocked;
   if (sk.wait) return `Ready in ${sk.wait} round${sk.wait === 1 ? '' : 's'}.`;
@@ -2726,7 +2731,7 @@ export function giveOrder(run: SortieRun, id: string, target?: string) {
   if ((c.need !== 'order' && c.need !== 'turn') || !s) throw new Error('No order needed now.');
   const p = skillProblem(run, id, target);
   if (p) throw new Error(p);
-  const sk = skillsFor(run, s).find((x) => x.id === id)!;
+  const sk = skillsFor(run, s, true).find((x) => x.id === id)!;
   (c.did ??= {})[s.key] = [...(c.did[s.key] ?? []), sk.kind];
   log(c, `▸ ${s.name}: ${sk.name}${target ? ` on ${squadByKey(c, target)?.name}` : ''}${sk.free ? ' (free)' : ''}.`, 'info');
   // A free action happens at once, and the unit still waits on its order.
@@ -2746,7 +2751,7 @@ export function startRound(run: SortieRun) {
 function orderTurn(run: SortieRun, s: SortieSquad, ms: SortieModel[]) {
   const c = run.combat!;
   const o = c.orders[s.key];
-  const sk = o && skillsFor(run, s).find((x) => x.id === o.skill);
+  const sk = o && skillsFor(run, s, true).find((x) => x.id === o.skill);
   if (!sk || sk.kind === 'atwill') return atWill(run, s, ms, !!sk);
   if (sk.kind === 'weapon') return volley(run, s, ms, !!sk.melee, o.target);
   if (sk.kind === 'charge') {
@@ -3337,7 +3342,7 @@ export function autoChoice(run: SortieRun): { id: string; target?: string } | nu
   if (!c?.need || !me) return null;
   const models = active(me);
   const up = models.filter((m) => !m.shaken);
-  const skills = skillsFor(run, me).filter((s) => !s.wait && !s.blocked);
+  const skills = skillsFor(run, me, true).filter((s) => !s.wait && !s.blocked);
   const ok = (id: string) => skills.some((s) => s.id === id);
   const hurt = partyLine(c).reduce((n, p) => n + active(p).reduce((x, m) => x + m.max - m.hp, 0), 0);
   const shaken = models.filter((m) => m.shaken).length;
