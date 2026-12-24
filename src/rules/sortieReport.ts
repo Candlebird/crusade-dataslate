@@ -106,7 +106,8 @@ export function outlook(run: SortieRun, me: SortieSquad, sk: SortieSkill, key: s
   if (!t || !standing(t) || !steady(me).length) return null;
   if (sk.kind === 'charge') {
     if (distOf(t) > chargeReach(run, me)) return null;
-    return about(run, me, t, [...impactGuns(me), ...blades(me)], true, 1);
+    // (As a unit that has charged this round: Jump Packs at Legendary and Onslaught give it +1 to hit.)
+    return about(run, { ...me, chargedAt: c.round }, t, [...impactGuns(me), ...blades(me)], true, 1);
   }
   if (sk.kind !== 'weapon') return null;
   if (sk.melee) return about(run, me, t, blades(me), true, 1);
