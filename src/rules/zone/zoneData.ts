@@ -7,6 +7,11 @@ export const ZONE = {
   squareCap: 2,
   /** From this Tough on, a unit (a big vehicle, monster or titan) fills its square alone. */
   largeTough: 12,
+  /**
+   * How much of its points an AI garrison comes to a zone battle without (models missing from its squads), so battles
+   * stay near even against an AI that plays well. Every 1% moves the odds by about 2 points.
+   */
+  garrisonShort: 0.1,
 };
 
 /** How the AI weighs things, in points of army. */

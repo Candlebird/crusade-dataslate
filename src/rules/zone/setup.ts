@@ -9,6 +9,8 @@ import { teamsOf, type Holder, type TeamKey, type TrackedBattle } from '../track
 import { createBattle, pointsLost, type ZSetup, type ZSetupUnit } from './engine';
 import { setupUnit } from './sim';
 import { maxWoundsOf, unitHooks, woundsOf, type ZProfile } from './profile';
+import { shortHand } from './shortHand';
+import { ZONE } from './zoneData';
 import { BOMBARDMENT, DARK_SHROUD } from '../nexusData';
 import { LORD_PLAY, lordLine, lordOf, playManipulations, spendManipulations } from '../browserBattle';
 import { xy, idx } from './board';
@@ -97,6 +99,16 @@ export function startZoneBattle(b: TrackedBattle, forces: Force[], books: Catalo
   const teams = zoneTeams(b)!;
   const sideOf = (team: TeamKey): SideIx => (team === teams[0] ? 0 : 1);
   const units = zoneUnits(b, forces, books);
+  const effects: string[] = [];
+  // An AI garrison against people comes a little short of its points, which keeps the odds near even.
+  const people = b.sides.some((s) => !s.ai && s.units.length);
+  const echoes = new Set(b.sides.filter((s) => s.ai).map((s) => s.id));
+  const garrison = people ? units.filter((u) => echoes.has(u.owner)) : [];
+  if (garrison.length) {
+    const short = shortHand(garrison, ZONE.garrisonShort);
+    const gone = [short.models ? `${short.models} model${short.models === 1 ? '' : 's'}` : '', short.wounds ? `${short.wounds} wound${short.wounds === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
+    if (gone) effects.push(`Under-strength garrison: it starts ${gone} short (about ${Math.round(ZONE.garrisonShort * 100)}% of its points), to keep the odds near even.`);
+  }
   const points = Math.max(...[0, 1].map((s) => units.filter((u) => u.side === s).reduce((n, u) => n + u.points, 0)));
   const sector = c?.sectors.find((s) => s.id === b.sectorId);
   const setup: ZSetup = {
@@ -105,7 +117,6 @@ export function startZoneBattle(b: TrackedBattle, forces: Force[], books: Catalo
       .map((s) => ({ id: s.id, name: s.name, side: sideOf(s.team), ai: mode === 'quick' || !!s.ai, team: s.team, ...(mode === 'quick' && !s.ai ? { handedOver: true } : {}) })),
     teams, units, smart: [true, true],
   };
-  const effects: string[] = [];
   const later: { ids: string[]; e: Omit<Effect, 'from'>; from: string }[] = [];
   const att = units.filter((u) => u.side === 0);
   const def = units.filter((u) => u.side === 1);

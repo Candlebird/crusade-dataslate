@@ -8,7 +8,9 @@ import { aiTurn } from './ai';
 import { act, attackNow, autoDeploy, autoJoin, createBattle, startDeploy, type ZSetup, type ZSetupUnit } from './engine';
 import { mulberry32, type Rng } from './dice';
 import { profileOf } from './profile';
+import { shortHand } from './shortHand';
 import type { SideIx, ZBattle } from './state';
+import { ZONE } from './zoneData';
 
 // Whole battles with the AI on both sides: Quick battles, the forecast, and the balance sims.
 
@@ -44,7 +46,7 @@ export function randomArmy(book: CatalogBook, points: number, rng: Rng, prefix =
   return out;
 }
 
-export interface SimSide { book: CatalogBook; units: Unit[]; team?: string }
+export interface SimSide { book: CatalogBook; units: Unit[]; team?: string; /** An AI garrison, trimmed as in a campaign battle. */ garrison?: boolean }
 
 /** A battle between two armies, both sides played by the AI. */
 export function simSetup(mission: MissionDef, a: SimSide, d: SimSide, seed: number, smart: [boolean, boolean] = [true, true]): ZSetup {
@@ -56,7 +58,9 @@ export function simSetup(mission: MissionDef, a: SimSide, d: SimSide, seed: numb
     teams: ['A', 'B'] as never,
     units: sides.flatMap((s, i) => {
       const br = bookRules([s.book]);
-      return s.units.map((u) => setupUnit(u, `${i}:${u.id}`, i as SideIx, `s${i}`, s.book, br));
+      const units = s.units.map((u) => setupUnit(u, `${i}:${u.id}`, i as SideIx, `s${i}`, s.book, br));
+      if (s.garrison) shortHand(units, ZONE.garrisonShort);
+      return units;
     }),
   };
 }

@@ -13,13 +13,13 @@ const load = (f: string) => normalizeBook(JSON.parse(readFileSync(f, 'utf8')));
 const ECHOES = load('armies/void-echoes.gf.json');
 const BOOKS: CatalogBook[] = [load('src/data/spears-of-dothea.raw.json'), load('armies/shadow-stalkers.aof.json')];
 
-function sweep(n: number, points: number, sides: (rng: () => number, i: number) => [CatalogBook, () => ReturnType<typeof randomArmy>, CatalogBook, () => ReturnType<typeof randomArmy>]) {
+function sweep(n: number, points: number, sides: (rng: () => number, i: number) => [CatalogBook, () => ReturnType<typeof randomArmy>, CatalogBook, () => ReturnType<typeof randomArmy>], garrison = false) {
   const tally = { a: 0, d: 0, draw: 0 };
   for (let i = 0; i < n; i++) {
     const rng = mulberry32(1000 + i);
     const [ab, au, db, du] = sides(rng, i);
     const mission = MISSIONS[i % MISSIONS.length];
-    const b = quickBattle(mission, { book: ab, units: au() }, { book: db, units: du() }, 7 + i);
+    const b = quickBattle(mission, { book: ab, units: au() }, { book: db, units: du(), garrison }, 7 + i);
     const w = b.result?.winner;
     if (w === 0) tally.a++; else if (w === 1) tally.d++; else tally.draw++;
   }
@@ -33,7 +33,7 @@ describe('zone battle balance', () => {
       const t = sweep(120, points, (rng, i) => {
         const book = BOOKS[i % BOOKS.length];
         return [book, () => randomArmy(book, points, rng, 'p'), ECHOES, () => roleEchoes(ECHOES, points, rng)];
-      });
+      }, true);
       const decided = t.a + t.d;
       expect(t.a / decided).toBeGreaterThan(0.35);
       expect(t.a / decided).toBeLessThan(0.65);
