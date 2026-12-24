@@ -3,24 +3,27 @@ import { SHARD_TYPES } from '../../rules/downtimeData';
 import { defaultsFor, gradeName, perfectsFor, type TrainingRun } from '../../rules/training';
 import type { Combine } from '../../rules/training/combine';
 import { CombineButtons, type CombineActs } from './CombineList';
+import { PinButton } from './GoalStrip';
 import { countable, defaultProgress, kept, slotNote } from './recipeView';
 import { ShardBadge } from './ShardBadge';
 
 export interface DefaultsBookProps extends CombineActs {
   run: TrainingRun;
+  /** The run changed (a pin). */
+  onChange: () => void;
 }
 
 /**
  * The default towers (emplacements.ts): fixed Shard sets of exact grades, any number of each, weaker than a unit and
  * never levelled; and the Perfects, built the same way. Ready ones first with a Build button; the rest folded away. Shards on the map glow in their slots.
  */
-export function DefaultsBook({ run, ...acts }: DefaultsBookProps) {
+export function DefaultsBook({ run, onChange, ...acts }: DefaultsBookProps) {
   const ready = new Map(acts.combos.flatMap((c) => (c.def ? [[c.def, c] as const] : [])));
   const shards = countable(run);
   const all = defaultsFor(run);
   const perfects = perfectsFor(run);
   const row = (d: DefaultRecipeDef) => (
-    <DefaultRow key={d.key} d={d} progress={defaultProgress(d, shards)} c={ready.get(d.key)} {...acts} />
+    <DefaultRow key={d.key} run={run} onChange={onChange} d={d} progress={defaultProgress(d, shards)} c={ready.get(d.key)} {...acts} />
   );
   return (
     <div className="training-defaults">
@@ -41,7 +44,9 @@ export function DefaultsBook({ run, ...acts }: DefaultsBookProps) {
   );
 }
 
-function DefaultRow({ d, progress, c, ...acts }: {
+function DefaultRow({ run, onChange, d, progress, c, ...acts }: {
+  run: TrainingRun;
+  onChange: () => void;
   d: DefaultRecipeDef;
   progress: ReturnType<typeof defaultProgress>;
   /** Its combine, when it is ready. */
@@ -50,6 +55,7 @@ function DefaultRow({ d, progress, c, ...acts }: {
   const met = progress.filter(kept).length;
   return (
     <div className={`training-recipe${c ? ' ready' : ''}${acts.crafting?.c.def === d.key ? ' active' : ''}`}>
+      <PinButton run={run} goalKey={`def:${d.key}`} name={d.name} onChange={onChange} />
       <span className="training-recipe-body">
         <span className="training-recipe-name">{d.name} <span className="muted">· {met}/{d.slots.length}</span></span>
         <span className="training-recipe-slots">

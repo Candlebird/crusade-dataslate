@@ -3,6 +3,7 @@ import { cardText, type KeepOption, type TrainingRun } from '../../rules/trainin
 import { cardTag } from './CardOffer';
 import type { CombineActs } from './CombineList';
 import { DraftPanel } from './DraftPanel';
+import { GoalStrip } from './GoalStrip';
 import { RecipeBook } from './RecipeBook';
 import { ShopPanel } from './ShopPanel';
 import { WaveLine } from './WaveLine';
@@ -55,6 +56,7 @@ export function SidePanel(p: SidePanelProps) {
           </button>
         ))}
       </div>
+      {!over && <GoalStrip run={run} portraits={p.portraits} onChange={p.onChange} {...acts} />}
       {p.undo && build && (
         <div className="training-undo" role="status"><span className="grow">{p.undo.text}</span><button onClick={p.undo.onUndo}>Undo</button></div>
       )}

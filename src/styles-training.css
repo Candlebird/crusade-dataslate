@@ -114,6 +114,21 @@
 @media (max-width: 860px), (max-height: 560px) { .training-combine-acts button, .training-undo button { min-height: 40px; } }
 @media (max-width: 860px) and (orientation: portrait) {
   /* The card keeps off the half of the map its piece stands on. */
-  .training-board .training-info { max-height: 74%; }
+  .training-board .training-info { max-height: 90%; }
   .training-board .training-info.high { top: 6px; bottom: auto; }
 }
+
+/* The pinned recipe: a compact strip under the tabs, and the star that marks what helps it. */
+.training-goal { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel-2); }
+.training-goal.ready { border-color: var(--gold); }
+.training-goal-body { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.25; }
+.training-recipe .training-recipe-name { white-space: normal; line-height: 1.25; }
+.training-goal-need { font-size: 0.8rem; }
+.training-goal .training-recipe-slots { flex: none; gap: 6px; }
+.training-pin { flex: none; width: 36px; min-height: 36px; padding: 0; justify-content: center; border-color: transparent; background: none; box-shadow: none; color: var(--muted-2); }
+.training-pin:hover { color: var(--gold); }
+.training-pin.on { color: var(--gold); }
+.training-pin.on path, .training-star path { fill: currentColor; }
+.training-star { color: #ffe08a; flex: none; }
+.training-keep-cell.helps { border-color: var(--gold); }
+@media (max-width: 860px), (max-height: 560px) { .training-pin { width: 40px; min-height: 40px; } }

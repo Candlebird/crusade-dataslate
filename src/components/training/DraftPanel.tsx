@@ -3,6 +3,7 @@ import { drawSize, pieceById, type KeepOption, type ShardPiece, type TrainingRun
 import { Icon } from '../Icon';
 import { CombineList, type CombineActs } from './CombineList';
 import { KeepTable } from './KeepTable';
+import { goalOf, helpers } from '../../rules/training/goal';
 import { ShardBadge } from './ShardBadge';
 import { WaveLine } from './WaveLine';
 
@@ -58,6 +59,7 @@ export function DraftPanel({ run, pick, sel, onPick, onKeep, onTab, portraits, .
     );
   }
   const { step, hand, placed } = run.draft;
+  const wanted = helpers(run, goalOf(run));
   const down = placed.map((id) => pieceById(run, id)).filter((p): p is ShardPiece => p?.kind === 'shard');
   return (
     <div className="training-draft small">
@@ -82,7 +84,7 @@ export function DraftPanel({ run, pick, sel, onPick, onKeep, onTab, portraits, .
             <span key={p.id} className="training-shard placed">
               <ShardBadge type={p.type} grade={p.grade} size={30} />
               <span className="training-shard-num">{i + 1}</span>
-              <Icon name="g:check-mark" className="training-shard-check" />
+              {wanted.has(p.id) ? <Icon name="l:star" className="training-shard-check training-star" title="Helps your pinned recipe" /> : <Icon name="g:check-mark" className="training-shard-check" />}
             </span>
           ))}
         </div>

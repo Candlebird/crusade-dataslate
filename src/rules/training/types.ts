@@ -327,6 +327,8 @@ export interface TrainingRun {
   mends: number;
   /** A recipe pinned for the next draft (pin.ts), by unit id; the draft uses it up. */
   pin?: string;
+  /** The recipe the player is after (goal.ts): "unit:<id>" or "def:<key>". For show only. */
+  goal?: string;
   /** Enemies that reached the base this wave. */
   leaked: number;
   /** Base HP lost this wave (TRAINING.leak.waveCap). */

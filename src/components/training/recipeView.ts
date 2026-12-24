@@ -4,7 +4,7 @@ import { shardsOnMap, type Recipe, type ShardPiece, type TrainingRun } from '../
 // What the recipe book shows: how far each recipe is along.
 
 /** Each slot's Shard on the map that is exactly it (or null), kept Shards first. */
-export function recipeProgress(recipe: Recipe, shards: ShardPiece[]): (ShardPiece | null)[] {
+export function recipeProgress(recipe: Pick<Recipe, 'slots'>, shards: ShardPiece[]): (ShardPiece | null)[] {
   const free = [...shards].sort((a, b) => a.grade - b.grade || Number(a.draft) - Number(b.draft) || a.id - b.id);
   const used = new Set<number>();
   const out: (ShardPiece | null)[] = recipe.slots.map(() => null);

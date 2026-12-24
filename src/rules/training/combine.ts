@@ -129,7 +129,7 @@ export function rivals(run: TrainingRun, c: Combine, all: Combine[]): Combine[] 
   return all.filter((o) => o.key !== c.key && usedUp(run, o).some((p) => mine.includes(p.id)));
 }
 
-/** Combine `c`, the result standing on Shard `at`. Throws on a problem. */
+/** Combine `c`, the result standing on Shard `at`; a pin on it is done. Throws on a problem. */
 export function combine(run: TrainingRun, units: Unit[], c: Combine, at: number = c.at, role?: SquadRole): void {
   if (c.merge) {
     const o = mergeAt(run, c, at);
@@ -141,6 +141,7 @@ export function combine(run: TrainingRun, units: Unit[], c: Combine, at: number 
     if (!unit) throw new Error('That unit has left the force.');
     craft(run, unit, c.spots, at, role);
   }
+  if (run.goal === c.key) delete run.goal;
 }
 
 /** A key that changes whenever the board does (what is combinable, the route): for memos in the UI. */

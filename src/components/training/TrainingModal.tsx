@@ -39,6 +39,7 @@ import { myBlueprints, newerSave } from '../../rules/training';
 import { useBlueprintHidden, useBlueprintPick } from './blueprintPick';
 import { useCloudRun } from './useCloudRun';
 import { boardKey, combine, combineNow, rewind, type Combine } from '../../rules/training/combine';
+import { goalOf, helpers, settleGoal } from '../../rules/training/goal';
 import { nextSpot, nextStep } from '../../rules/training/nextStep';
 import { play } from '../../sound/sound';
 
@@ -133,6 +134,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   /** Something was done: re-render the panels, saving the run while it is between waves. */
   const refresh = () => {
     undo.current = null;
+    if (run) settleGoal(run, force.units);
     if (run) keep(run, true);
     setTick((n) => n + 1);
   };
@@ -297,6 +299,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const scouting = moveNow?.rule === 'scout' ? moveNow : null;
   const placing = scouting || (build && !craftNow && run.draft.step === 'place' && pick !== null && hand[pick]) ? true : undefined;
   const glow = craftNow ? new Set(craftNow.c.spots) : focus ? new Set(focus.ids) : build ? new Set(combos.flatMap((c) => c.spots)) : undefined;
+  const wanted = build ? helpers(run, goalOf(run)) : undefined;
   const selPiece = sel !== null ? pieceById(run, sel) : undefined;
   const selKeep = selPiece?.kind === 'shard' && selPiece.draft ? keepOptions(run).find((o) => o.pieceId === selPiece.id && !o.with.length && !o.down) : undefined;
   const selFoe = foe !== null && !selPiece ? run.enemies.find((e) => e.id === foe && e.hp > 0) : undefined;
@@ -455,7 +458,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
           />
           <div ref={board} className="training-board">
             {nudge?.on === 'map' && <span key={nudge.n} className="training-nudge" aria-hidden />}
-            <MapView run={run} portraits={portraits} glow={glow} selected={craftNow?.c.at ?? focus?.at ?? sel ?? undefined} placing={placing} placeWhy={scoutWhy} paused={paused} onCell={onCell}
+            <MapView run={run} portraits={portraits} glow={glow} wanted={wanted} selected={craftNow?.c.at ?? focus?.at ?? sel ?? undefined} placing={placing} placeWhy={scoutWhy} paused={paused} onCell={onCell}
               blueprint={blueprint && !bpHidden && run.phase === 'build' ? { spots: blueprint.spots } : undefined} />
             <DamageMeter run={run} />
             {meter && !over && <WaveMeter run={run} />}

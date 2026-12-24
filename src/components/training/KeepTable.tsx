@@ -1,5 +1,7 @@
 import { SHARD_TYPES } from '../../rules/downtimeData';
 import { gradeName, keepOptions, pieceById, type KeepOption, type ShardPiece, type TrainingRun } from '../../rules/training';
+import { goalOf, helpers, helpsGoal } from '../../rules/training/goal';
+import { Icon } from '../Icon';
 import { hintText, keepHints } from './keepHints';
 import { ShardBadge } from './ShardBadge';
 
@@ -19,6 +21,7 @@ export function KeepTable({ run, sel, onFocus, onKeep }: KeepTableProps) {
   const opts = keepOptions(run);
   const rows = run.draft.placed.map((id) => pieceById(run, id)).filter((p): p is ShardPiece => p?.kind === 'shard');
   const num = (id: number) => run.draft.placed.indexOf(id) + 1;
+  const wanted = helpers(run, goalOf(run));
   const anyDown = opts.some((o) => o.down);
   const take = (o: KeepOption) => {
     onFocus?.(null);
@@ -48,6 +51,7 @@ export function KeepTable({ run, sel, onFocus, onKeep }: KeepTableProps) {
               >
                 {num(p.id)} <ShardBadge type={p.type} grade={p.grade} size={20} />
                 <span className="training-keep-type">{SHARD_TYPES[p.type].name}</span>
+                {wanted.has(p.id) && <Icon name="l:star" className="training-star" title="Helps your pinned recipe" />}
               </span>
               {cell(plain, 'Keep', '')}
               {anyDown && cell(down, 'Keep a grade down', 'A Cracked Shard has no grade below.')}
@@ -74,14 +78,17 @@ function KeepCell({ run, piece, opt, verb, none, num, onTake, onFocus }: {
     return <span role="cell" className="training-keep-cell off" data-tip={none || undefined}><span className="muted">—</span></span>;
   }
   const name = `${gradeName(opt.grade)} ${SHARD_TYPES[piece.type].name}`;
-  const hints = keepHints(run, piece.type, opt.grade);
+  const goal = goalOf(run);
+  const helps = helpsGoal(run, goal, piece.type, opt.grade);
+  // The pinned recipe's hint comes first.
+  const hints = keepHints(run, piece.type, opt.grade).sort((a, b) => Number(b.name === goal?.name) - Number(a.name === goal?.name));
   const what = `${verb} #${num(piece.id)} as a ${name}`;
   const tip = `${what}.${hints.length ? ` Moves on ${hints.map(hintText).join(', ')}.` : ''}`;
   const light = () => onFocus?.([opt.pieceId]);
   return (
     <button
       role="cell"
-      className="training-keep-cell"
+      className={`training-keep-cell${helps ? ' helps' : ''}`}
       data-tip={tip}
       aria-label={tip}
       onClick={() => onTake(opt)}
@@ -91,7 +98,7 @@ function KeepCell({ run, piece, opt, verb, none, num, onTake, onFocus }: {
       onBlur={() => onFocus?.(null)}
     >
       <span className="training-keep-text">
-        <span className="training-keep-name">{gradeName(opt.grade)}</span>
+        <span className="training-keep-name">{helps && <Icon name="l:star" className="training-star" title="Your pinned recipe needs it" />} {gradeName(opt.grade)}</span>
         {hints.length > 0 && <span className="training-keep-for">→ {hintText(hints[0])}{hints.length > 1 ? ` +${hints.length - 1}` : ''}</span>}
       </span>
     </button>

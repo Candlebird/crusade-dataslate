@@ -2,7 +2,7 @@ import type { EmblemLayer } from '../../model/types';
 import { SHARD_TYPES, TRAINING } from '../../rules/downtimeData';
 import { centreOf, pieceById, rangeCells, reach, type DrawnShard, type Piece, type SpotState, type Tile, type TrainingRun } from '../../rules/training';
 import { label, roundRect } from './art';
-import { drawCrystal, drawDefault, drawRubble, drawShard, drawUnit } from './drawPieces';
+import { drawCrystal, drawDefault, drawRubble, drawShard, drawStar, drawUnit } from './drawPieces';
 import { drawCover, drawGround, drawPads, drawRoute } from './drawTerrain';
 
 // Canvas drawing for the Training map: the board under the enemies (ground and pads in drawTerrain.ts, pieces in
@@ -17,6 +17,8 @@ export interface Overlay {
   portraits: Record<string, EmblemLayer[]>;
   /** Shard ids that count toward a ready recipe or default. */
   glow: ReadonlySet<number>;
+  /** Draft Shards that help the pinned recipe (a star). */
+  wanted?: ReadonlySet<number>;
   selected?: number;
   /** A placement ghost: what would go down, where, and whether it may. */
   ghost?: { shard?: DrawnShard; at: Tile; ok: boolean };
@@ -35,7 +37,10 @@ export interface BlueprintMark {
 
 /** `num`: a draft Shard's number in the keep table (1 up), or 0. */
 export function drawPiece(ctx: CanvasRenderingContext2D, p: Piece, s: number, o: Overlay, num = 0) {
-  if (p.kind === 'shard') drawShard(ctx, p, s, o.glow.has(p.id), o.time, num);
+  if (p.kind === 'shard') {
+    drawShard(ctx, p, s, o.glow.has(p.id), o.time, num);
+    if (o.wanted?.has(p.id)) drawStar(ctx, p, s);
+  }
   else if (p.kind === 'rubble') drawRubble(ctx, p, s);
   else if (p.kind === 'default') drawDefault(ctx, p, s);
   else drawUnit(ctx, p, s, o.portraits[p.unitId], o.time);

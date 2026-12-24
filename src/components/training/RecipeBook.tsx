@@ -2,6 +2,7 @@ import type { EmblemLayer, Unit } from '../../model/types';
 import { SHARD_TYPES } from '../../rules/downtimeData';
 import { gradeName, pinCost, pinProblem, pinRecipe, unitTower, type Recipe, type TrainingRun } from '../../rules/training';
 import type { Combine } from '../../rules/training/combine';
+import { PinButton } from './GoalStrip';
 import { rolesFor, SIGNATURES } from '../../rules/training/specs';
 import { ROLES } from '../../rules/warpath/data';
 import { describe } from '../../rules/abilities';
@@ -31,16 +32,17 @@ export function RecipeBook({ run, units, portraits, onChange, ...acts }: RecipeB
   const ready = new Map(acts.combos.flatMap((c) => (c.unitId ? [[c.unitId, c] as const] : [])));
   const shards = countable(run);
   const open = run.recipes.filter((r) => !run.crafted.includes(r.unitId));
-  // Ready ones first, then the closest (fewest Shards to go).
+  // The pinned one first, ready ones, then the closest (fewest Shards to go).
   const toGo = (r: Recipe) => r.slots.length - recipeProgress(r, shards).filter(kept).length;
-  const sorted = [...open].sort((a, b) => Number(ready.has(b.unitId)) - Number(ready.has(a.unitId)) || toGo(a) - toGo(b));
+  const pinned = (r: Recipe) => Number(run.goal === `unit:${r.unitId}`);
+  const sorted = [...open].sort((a, b) => pinned(b) - pinned(a) || Number(ready.has(b.unitId)) - Number(ready.has(a.unitId)) || toGo(a) - toGo(b));
   const done = run.recipes.filter((r) => run.crafted.includes(r.unitId));
   return (
     <div className="training-recipes small">
       <div className="training-panel-title">
         <b>Recipes</b> <span className="muted">· {run.crafted.length}/{run.recipes.length} crafted</span>
       </div>
-      <div className="muted">Bright Shards are on the map. The grade must match exactly.</div>
+      <div className="muted">Bright Shards are on the map. The grade must match exactly. Tap a star to pin the one you want.</div>
       {sorted.map((r) => (
         <RecipeRow
           key={r.unitId}
@@ -59,7 +61,7 @@ export function RecipeBook({ run, units, portraits, onChange, ...acts }: RecipeB
           <Icon name="g:check-mark" /> Crafted: {done.map((r) => r.name).join(', ')}
         </div>
       )}
-      <DefaultsBook run={run} {...acts} />
+      <DefaultsBook run={run} onChange={onChange} {...acts} />
     </div>
   );
 }
@@ -79,6 +81,7 @@ function RecipeRow({ run, recipe, portrait, progress, c, onChange, unit, ...acts
   const missing = recipe.slots.filter((_, i) => !kept(progress[i]));
   return (
     <div className={`training-recipe${c ? ' ready' : ''}${acts.crafting?.c.unitId === recipe.unitId ? ' active' : ''}`}>
+      <PinButton run={run} goalKey={`unit:${recipe.unitId}`} name={recipe.name} onChange={onChange} />
       {portrait ? <EmblemBadge emblem={portrait} size={24} /> : <span className="swatch" />}
       <span className="training-recipe-body">
         <span className="training-recipe-name">{recipe.name} <span className="muted">· {recipe.points} pts · {met}/{recipe.slots.length}</span>{c ? <span className="training-recipe-go"> · ready</span> : missing.length === 1 ? <span className="training-recipe-go"> · 1 to go</span> : null}</span>
@@ -96,14 +99,14 @@ function RecipeRow({ run, recipe, portrait, progress, c, onChange, unit, ...acts
         {unit && <UnitPreview unit={unit} />}
       </span>
       {!c && (run.pin === recipe.unitId
-        ? <span className="tag next" data-tip="The next draft holds one of its missing Shards">Pinned</span>
+        ? <span className="tag next" data-tip="The next draft holds one of its missing Shards">Sure Shard</span>
         : (
           <button
             disabled={!!pinProblem(run, recipe.unitId)}
             data-tip={pinProblem(run, recipe.unitId) ?? `${pinCost(run)} credits: the next draft holds one of the Shards it still needs (one draft).`}
             onClick={() => act(() => pinRecipe(run, recipe.unitId), onChange)}
           >
-            Pin · {pinCost(run)}
+            Sure Shard · {pinCost(run)}
           </button>
         ))}
       {c && <CombineButtons c={c} {...acts} />}
