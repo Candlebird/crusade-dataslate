@@ -107,6 +107,8 @@ function CatalogTab({ onAdd, budget }: { onAdd: (u: Unit[]) => void; budget?: nu
                 if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
                 e.preventDefault();
                 pick(u);
+                // On to its options, not through the rest of the list.
+                setTimeout(() => chosen.current?.focus());
               }}>
               <div style={{ flex: 1 }}>
                 <b>{u.name}</b> <span className="muted small">[{u.size}] Q{u.quality}+ D{u.defense}+</span>
@@ -120,7 +122,7 @@ function CatalogTab({ onAdd, budget }: { onAdd: (u: Unit[]) => void; budget?: nu
         </div>
       </div>
 
-      <div ref={chosen}>
+      <div ref={chosen} tabIndex={-1}>
         {!unit && <p className="muted">Pick a datasheet to configure it.</p>}
         {unit && loadout && (
           <>
