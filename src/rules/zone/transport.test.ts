@@ -75,6 +75,21 @@ describe('riding', () => {
   });
 });
 
+describe('a transport lost at the end of a round', () => {
+  it('puts its passengers out before the battle can end: a Bombardment on a side\'s last vehicle', () => {
+    const b = mockBattle({ t: { ...CARRIER, tough: 1, defense: 6 }, squad: { side: 0, sq: -1, models: 10 }, foe: FOE });
+    by(b, 'squad').aboard = 't';
+    b.bombard = [1, 1, 1];
+    for (const u of b.units) u.activated = u.id !== 'foe';
+    b.turn = 1;
+    act(b, { unit: 'foe', action: 'hold' });
+    expect(by(b, 't').destroyed).toBe(true);
+    expect(by(b, 'squad').aboard).toBeUndefined();
+    expect(by(b, 'squad').sq).toBeGreaterThanOrEqual(0);
+    expect([b.phase, b.round]).toEqual(['battle', 2]);
+  });
+});
+
 describe('deploying aboard', () => {
   it('starts in a transport already down', () => {
     const b = mockBattle({ t: { ...CARRIER, sq: -1 }, squad: { side: 0, models: 5 }, foe: { ...FOE, sq: -1 } }, { deploy: true });

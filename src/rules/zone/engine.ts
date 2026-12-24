@@ -467,6 +467,7 @@ function endRound(c: Ctx) {
   missionRoundEnd(c);
   b.history.push([...b.control]);
   for (const u of b.units) {
+  sweep(c); // a transport lost to the bombardment or a trap
     u.effects = u.effects.filter((e) => !(e.until === 'round' && e.round <= b.round) && !((e.until === 'next' || e.until === 'once') && e.round < b.round));
   }
   if (b.round >= b.rounds || !onTable(b).some((u) => u.side === 0) && !hasReserves(b, 0) || !onTable(b).some((u) => u.side === 1) && !hasReserves(b, 1)) {
