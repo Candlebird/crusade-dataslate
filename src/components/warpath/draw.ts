@@ -830,6 +830,8 @@ export function drawWarpath(ctx: CanvasRenderingContext2D, run: WarpathRun, v: V
     else if (f.kind === 'fall') bossFall(ctx, f, sx(f.x), sy(f.y), ppi, w, h);
   }
   ctx.restore();
+  // (The restore took the font with it.)
+  fontNow = 0;
   ctx.globalAlpha = FX;
   lowHp(ctx, run, w, h, now);
   ctx.globalAlpha = 1;
