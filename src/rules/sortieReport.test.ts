@@ -79,6 +79,31 @@ describe('forecasts', () => {
     expect(said / did).toBeLessThan(1.15);
   });
 
+  it('an Echo’s ability says what the rest of its squad does too, and it does that', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const run = createRun(party(), seed);
+      run.scale = { fight: 1.5 };
+      startCombat(run, book, 'fight');
+      const c = run.combat!;
+      for (const e of c.enemies) e.abilities = [...e.abilities, { source: 'Ward', effects: [{ kind: 'shield', n: 1, every: 1 }] }];
+      for (let i = 0; i < 400 && !c.over; i++) {
+        const e = c.need === 'next' ? squadByKey(c, c.queue[0].key) : undefined;
+        if (!e?.echo) { autoStep(run, book); continue; }
+        const f = foresee(run, e);
+        const from = c.fxSeq ?? 0;
+        nextTurn(run);
+        const fx = (c.fx ?? []).filter((x) => x.n > from && x.from === e.key && !x.sure && !x.mended);
+        // (A barrage strikes on its own account.)
+        if (f.kind !== 'ability' || f.text.includes(' hits on ')) continue;
+        if (f.text.endsWith('fight the Front')) { seen.add('melee'); expect(fx.length > 0 && fx.every((x) => x.melee)).toBe(true); }
+        else if (f.text.endsWith('rest shoot')) { seen.add('shoot'); expect(fx.length > 0 && fx.every((x) => !x.melee)).toBe(true); }
+        else expect(fx).toHaveLength(0);
+      }
+    }
+    expect([...seen].sort()).toEqual(['melee', 'shoot']);
+  });
+
   it('reading a fight changes nothing in it', () => {
     const a = play(7, 1);
     const b = play(7, 1, (run) => {

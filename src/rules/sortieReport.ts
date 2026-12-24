@@ -1,6 +1,6 @@
 import { SORTIE } from './downtimeData';
 import {
-  active, barrageOf, boonCover, bossOf, drawsFire, chargeReach, distOf, echoAbility, echoShots, expect, fieldOf, frontOf, fury, gunReach, hpOf, intentOf, listText, maxOf,
+  active, barrageOf, boonCover, bossOf, drawsFire, chargeReach, distOf, echoAbility, echoBest, echoShots, expect, fieldOf, frontOf, fury, gunReach, hpOf, intentOf, listText, maxOf,
   retarget, slotOf, SLOTS, sourceOf, squadByKey, standing, strikeMul,
   type SortieBlow, type SortieCombat, type SortieFx, type SortieIntentKind, type SortieModel, type SortieRun, type SortieSkill, type SortieSquad,
 } from './sortie';
@@ -44,6 +44,7 @@ function about(run: SortieRun, att: SortieSquad, def: SortieSquad, guns: Gun[], 
 }
 /** The models that would act: shaken ones only steady themselves. */
 export const steady = (s: SortieSquad) => active(s).filter((m) => !m.shaken);
+const bladesOf = (ms: SortieModel[]) => ms.flatMap((m) => m.guns.filter((g) => g.melee));
 const blades = (s: SortieSquad) => steady(s).flatMap((m) => m.guns.filter((g) => g.melee));
 
 export interface Foresight { kind: SortieIntentKind; /** What it means to do, and to whom. */ text: string; /** About how many wounds it would do. */ dmg?: number; /** The party unit it means, or most likely means. */ at?: string }
@@ -59,18 +60,31 @@ export function foresee(run: SortieRun, e: SortieSquad): Foresight {
   if (kind === 'ability') {
     const ab = echoAbility(run, e)!;
     const src = sourceOf(e, ab);
-    if (ab === 'heal') return { kind, text: `${src}: mends itself` };
-    if (ab === 'shield') return { kind, text: `${src}: raises a shield` };
-    if (ab === 'field') return { kind, text: `${src}: ${fieldOf(e) === 'slow' ? 'slows' : 'dazes'} one of your units` };
-    return { kind, text: `${src}: ${barrageOf(e).hits} hits on one of your units` };
+    const does = ab === 'heal' ? 'mends itself' : ab === 'shield' ? 'raises a shield'
+      : ab === 'field' ? `${fieldOf(e) === 'slow' ? 'slows' : 'dazes'} one of your units` : `${barrageOf(e).hits} hits on one of your units`;
+    // One model sees to it; the others attack as well.
+    const b = echoBest(run, e, steady(e).slice(1));
+    if (!b || !front) return { kind, text: `${src}: ${does}` };
+    if (b.melee) return { kind, text: `${src}: ${does}, and the rest fight the Front`, dmg: about(run, e, front, bladesOf(steady(e).slice(1)), true, 1), at: front.key };
+    const rest = volleyOf(run, e, steady(e).slice(1));
+    return { kind, text: `${src}: ${does}, and the rest shoot`, dmg: rest.dmg };
   }
   if ((kind === 'melee' || kind === 'charge') && front) {
     const guns = blades(e);
     return { kind, text: `${kind === 'charge' ? 'Charges' : 'Fights'} the Front`, dmg: about(run, e, front, guns, true, 1), at: front.key };
   }
-  // Shooting: each model picks a unit in reach, the Front most often.
+  const { list, dmg } = volleyOf(run, e, steady(e));
+  if (!list.length) return { kind, text: 'Shoots' };
+  return {
+    kind, at: list[0].t.key, dmg,
+    text: list.length === 1 ? `Shoots the ${SLOTS[slotOf(list[0].t)]}` : `Shoots, most likely the ${SLOTS[slotOf(list[0].t)]}`,
+  };
+}
+
+/** Where some of an Echo squad's models would shoot, likeliest first: each picks a unit in reach, the Front most often. */
+function volleyOf(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
   const by = new Map<SortieSquad, { odds: number; dmg: number }>();
-  for (const m of steady(e)) {
+  for (const m of ms) {
     const reached = echoShots(run, e, m);
     const drawn = reached.filter((x) => drawsFire(run, x.t));
     const shots = drawn.length ? drawn : reached;
@@ -81,12 +95,8 @@ export function foresee(run: SortieRun, e: SortieSquad): Foresight {
       by.set(x.t, { odds: b.odds + p, dmg: b.dmg + p * about(run, e, x.t, x.guns, false, distOf(e) + slotOf(x.t)) });
     }
   }
-  const list = [...by].sort((a, b) => b[1].odds - a[1].odds);
-  if (!list.length) return { kind, text: 'Shoots' };
-  return {
-    kind, at: list[0][0].key, dmg: list.reduce((n, [, x]) => n + x.dmg, 0),
-    text: list.length === 1 ? `Shoots the ${SLOTS[slotOf(list[0][0])]}` : `Shoots, most likely the ${SLOTS[slotOf(list[0][0])]}`,
-  };
+  const list = [...by].map(([t, x]) => ({ t, ...x })).sort((x, y) => y.odds - x.odds);
+  return { list, dmg: list.reduce((n, x) => n + x.dmg, 0) };
 }
 
 /** About how many wounds an order would do to a target (null for one that does none). */

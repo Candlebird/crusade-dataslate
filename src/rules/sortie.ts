@@ -2879,7 +2879,7 @@ export function echoShots(run: SortieRun, e: SortieSquad, m: SortieModel): { t: 
 
 /** What an Echo squad does best, all its models together: fight the front unit in melee, or shoot (each model at a
  *  party unit picked at random as it fires). */
-function echoBest(run: SortieRun, e: SortieSquad, ms: SortieModel[]): { melee: boolean; v: number } | null {
+export function echoBest(run: SortieRun, e: SortieSquad, ms: SortieModel[]): { melee: boolean; v: number } | null {
   const front = frontOf(run.combat!);
   let best: { melee: boolean; v: number } | null = null;
   const melee = ms.flatMap((m) => m.guns.filter((g) => g.melee));

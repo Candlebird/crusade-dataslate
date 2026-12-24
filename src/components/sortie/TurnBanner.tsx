@@ -29,7 +29,7 @@ export function TurnBanner({ run }: { run: SortieRun }) {
   } else {
     who = next;
     head = next ? `Round ${c.round}. First up: ${next.name}` : `Round ${c.round}`;
-    sub = did ? `Just now: ${did}` : 'See what each Echo means to do, then start.';
+    sub = did ? `Just now: ${did}` : 'See what each Echo means to do, then start. They may change their minds as units move, fall or act first.';
   }
   const side = c.need === 'start' ? 'wait' : who?.echo ? 'foe' : 'mine';
   return (
