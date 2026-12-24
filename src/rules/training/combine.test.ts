@@ -65,6 +65,17 @@ describe('what can be combined now', () => {
     expect(rivals(run, all[0], all)).toHaveLength(2);
   });
 
+  it('does not warn when a spare alike Shard would do for the other', () => {
+    const run = atKeep([['swift', 1]], [['blast', 6], ['breach', 6], ['swift', 6], ['blast', 6], ['breach', 6]]);
+    const all = combineNow(run, []).filter((c) => c.kind === 'defence');
+    const bb = all.find((c) => c.def === 'combined-breach-blast' || c.def === 'combined-blast-breach')!;
+    // Another Blast and another Breach are left for the two that want one.
+    expect(rivals(run, bb, all)).toEqual([]);
+    // The one Swift is wanted by both of its own.
+    const swift = all.filter((c) => c.def!.includes('swift'));
+    expect(rivals(run, swift[0], all).map((c) => c.key)).toEqual([swift[1].key]);
+  });
+
   it('is empty during a wave', () => {
     expect(combineNow({ ...atKeep([['swift', 1], ['swift', 1]]), phase: 'wave' }, [])).toEqual([]);
   });

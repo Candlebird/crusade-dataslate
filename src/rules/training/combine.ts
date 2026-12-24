@@ -122,11 +122,15 @@ export function usedUp(run: TrainingRun, c: Combine, at: number = c.at): ShardPi
 const mergeAt = (run: TrainingRun, c: Combine, at: number) =>
   keepOptions(run).find((o) => o.pieceId === at && o.grade === c.merge!.grade && o.with.length === c.merge!.n - 1);
 
-/** Other things ready now that want one of the same kept Shards: combining `c` puts them out of reach. (Draft Shards go
- *  either way, only one of them being kept.) */
+/** Other things ready now that couldn't be made any more without the kept Shards `c` uses up (a spare alike one does
+ *  as well). (Draft Shards go either way, only one of them being kept.) */
 export function rivals(run: TrainingRun, c: Combine, all: Combine[]): Combine[] {
   const mine = usedUp(run, c).filter((p) => !p.draft).map((p) => p.id);
-  return all.filter((o) => o.key !== c.key && usedUp(run, o).some((p) => mine.includes(p.id)));
+  const others = all.filter((o) => o.key !== c.key && usedUp(run, o).some((p) => mine.includes(p.id)));
+  if (!others.length) return [];
+  const left = { ...run, pieces: run.pieces.filter((p) => !mine.includes(p.id)) };
+  const still = new Set([...readyRecipes(left).map((r) => `unit:${r.unitId}`), ...readyDefaults(left).map((d) => `def:${d.key}`)]);
+  return others.filter((o) => !still.has(o.key));
 }
 
 /** Combine `c`, the result standing on Shard `at`; a pin on it is done. Throws on a problem. */
