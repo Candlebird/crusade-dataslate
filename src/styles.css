@@ -1712,7 +1712,7 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .warpath-hp > span { position: relative; display: block; text-align: center; font-size: 0.78rem; line-height: 18px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; }
 .warpath-stat { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #f0ead8; text-shadow: 0 1px 3px #000; font-variant-numeric: tabular-nums; }
 .warpath-time { font-size: 1.05rem; color: #ffe08a; }
-.warpath-pause { margin-left: auto; padding: 4px 10px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 255, 255, 0.3); }
+.warpath-pause { margin: -6px 0 -6px auto; min-width: 40px; min-height: 40px; padding: 4px 10px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 255, 255, 0.3); }
 .warpath-boss { align-self: center; width: min(520px, 92vw); text-align: center; font-weight: 700; color: #ffc94d; text-shadow: 0 1px 3px #000; font-size: 0.85rem; }
 .warpath-boss.lord { color: #ff7ae6; }
 .warpath-boss > div { height: 8px; margin-top: 2px; border-radius: 4px; background: rgba(0, 0, 0, 0.7); border: 1px solid currentColor; overflow: hidden; }
@@ -1844,7 +1844,7 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
   .warpath-hud .warpath-stat { padding: 1px 6px; }
   .warpath-hud .warpath-role > span { display: none; }
   .warpath-hp { flex-basis: 100%; }
-  .warpath-pause { position: absolute; right: 10px; top: max(28px, calc(env(safe-area-inset-top) + 20px)); }
+  .warpath-pause { position: absolute; margin: 0; right: 10px; top: max(28px, calc(env(safe-area-inset-top) + 20px)); }
   .warpath-cards .training-cards-row { flex-direction: column; align-items: center; gap: 10px; overflow: visible; scroll-snap-type: none; padding: 8px 0; }
   .warpath-cards .training-card { flex: 0 0 auto; width: min(320px, 90vw); min-height: 0; padding: 10px 12px; gap: 4px; margin: 0; }
   .warpath-cards .training-cards-row { display: flex; }
@@ -1856,6 +1856,25 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
   .warpath-slot-pips { gap: 1px; }
   .warpath-slot-pips i { width: 4px; height: 4px; }
   .warpath-cards .training-cards-title h2 { font-size: 1.4rem; }
+}
+/* Held sideways (a short screen): the level-up cards shrink and sit in one row, so every choice shows at once. A long one
+   still scrolls. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .warpath-cards { gap: 5px; padding: 4px 12px; }
+  .warpath-cards .training-cards-title h2 { font-size: 1.2rem; line-height: 1.2; }
+  .warpath-cards .training-cards-sub { display: none; }
+  .warpath-cards .training-cards-row { display: grid; grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 210px); justify-content: center; gap: 4px 10px; width: 100%; padding: 0; }
+  .warpath-cards .warpath-card-slot { display: grid; row-gap: 4px; }
+  .warpath-cards .training-card { width: auto; min-height: 0; margin: 0; padding: 8px 10px; gap: 3px; }
+  .warpath-cards .training-card-name { font-size: 1rem; }
+  .warpath-cards .training-card-text { font-size: 0.8rem; line-height: 1.25; }
+  .warpath-cards .warpath-card-icon { font-size: 1.3rem; }
+  .warpath-cards .warpath-card-pair { width: auto; gap: 1px; padding: 3px 6px; font-size: 0.7rem; line-height: 1.2; }
+  .warpath-slots { gap: 4px; }
+  .warpath-slots li { width: 38px; min-height: 0; padding: 3px 2px; }
+  .warpath-slot-name { display: none; }
+  .warpath-slot-pips { gap: 1px; }
+  .warpath-slot-pips i { width: 4px; height: 4px; }
 }
 
 /* Training build panel (B): over the game, scrolling; one column on a phone. */
