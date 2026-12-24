@@ -331,6 +331,9 @@ export const TRAINING = {
     eliteFrom: 6,
     eliteEvery: 6,
     eliteHp: 2,
+    /** The middle of a run: from wave `from`, one entry a wave, everything but a Lord has this many times its wounds, so
+     *  the maze leaks now and then (rising and falling gently, so no wave is a step). Not in the Weekly Siege. */
+    mid: { from: 8, hp: [1.3, 1.6, 2, 2.5, 2.6, 2.4, 1.9, 1.35] as number[] },
     /** A wide force's waves (waves.ts wideMul), from wave `fromWave`: `per` more budget for each unit that can train
      *  past `from`, up to `max`. */
     wide: { from: 3, per: 0.04, max: 8, fromWave: 4 },

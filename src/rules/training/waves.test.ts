@@ -13,6 +13,8 @@ import { costOf, countFor } from './waveKinds';
 // Waves: planning, spawning, walking and leaks.
 
 const W = TRAINING.wave;
+/** The middle waves' extra wounds (wave.mid), on all but a Lord. */
+const midHp = (w: number) => W.mid.hp[w - W.mid.from] ?? 1;
 /** A force big enough to be met as 2000 points (wavePoints). */
 const BIG = W.fullPoints + (2000 - W.fullPoints) / W.overRate;
 
@@ -93,7 +95,7 @@ describe('planWave', () => {
   it('sends Scouts in on pad 1 and Ambushers from the spawn, both with less HP', () => {
     // One kind a wave, so it takes more seeds to meet both.
     const plans = Array.from({ length: 60 }, (_, i) => planWave({ ...blankRun(i + 1), power: BIG }, 9)).flat();
-    const base = (k: Enemy['kind']) => TRAINING_ENEMIES[k].hp * TRAINING.enemyHp * countFor(k, waveBudget(2000, 9), W.maxCount).hpMul * lateHp(9) * groundHpAt(9) * minionHpAt(9);
+    const base = (k: Enemy['kind']) => TRAINING_ENEMIES[k].hp * TRAINING.enemyHp * countFor(k, waveBudget(2000, 9), W.maxCount).hpMul * lateHp(9) * groundHpAt(9) * minionHpAt(9) * midHp(9);
     const scout = plans.find((s) => s.kind === 'outrider' && !s.elite)!;
     const amb = plans.find((s) => s.kind === 'stalker' && !s.elite)!;
     expect(scout.leg).toBe(TRAINING.route.scoutAt);
@@ -111,7 +113,24 @@ describe('planWave', () => {
     // A boss wave's escorts take `escorts` of the budget, and leave the boss a place.
     const boss = isBossWave(w);
     const { hpMul } = countFor(plain.kind, waveBudget(2000, w) * (boss ? W.escorts : 1), W.maxCount - (boss ? 1 : 0));
-    expect(plain.hp).toBeCloseTo(TRAINING_ENEMIES[plain.kind].hp * TRAINING.enemyHp * hpMul * lateHp(w) * groundHpAt(w) * minionHpAt(w));
+    expect(plain.hp).toBeCloseTo(TRAINING_ENEMIES[plain.kind].hp * TRAINING.enemyHp * hpMul * lateHp(w) * groundHpAt(w) * minionHpAt(w) * midHp(w));
+  });
+
+  it('toughens all but the Lord in the middle waves only, and never in a Weekly Siege', () => {
+    const planned = (w: number, siege?: string) => planWave({ ...blankRun(), ...(siege ? { siege } : {}) }, w);
+    const hpAt = (w: number, mid: number[], siege?: string) => {
+      const was = W.mid.hp;
+      W.mid.hp = mid;
+      try { return planned(w, siege).map((s) => ({ lord: s.kind === 'lord', hp: s.hp })); } finally { W.mid.hp = was; }
+    };
+    const none = W.mid.hp.map(() => 1);
+    const twice = W.mid.hp.map(() => 2);
+    for (const w of [W.mid.from - 1, W.mid.from, 10, W.mid.from + W.mid.hp.length]) {
+      const on = w >= W.mid.from && w < W.mid.from + W.mid.hp.length;
+      const plain = hpAt(w, none);
+      hpAt(w, twice).forEach((s, i) => expect(s.hp).toBeCloseTo(plain[i].hp * (on && !s.lord ? 2 : 1)));
+    }
+    expect(hpAt(10, twice, '2026-W52')).toEqual(hpAt(10, none, '2026-W52'));
   });
 
   it('grows wounds hpGrowth a wave from hpFrom to hpTo, lateGrowth after', () => {
