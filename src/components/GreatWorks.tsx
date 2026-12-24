@@ -142,7 +142,7 @@ function BeginList({ c, me, forces, site }: { c: Campaign; me: string; forces: F
   );
 }
 
-/** Uses made this round, each with a way back while there is one. */
+/** Uses made this round, each with a way back while there is one. A called detachment goes back from the map, where it shows whether orders are locked in. */
 function UsesNow({ c, me, forces, only }: { c: Campaign; me: string; forces: Force[]; only?: string }) {
   const deed = useDeed();
   const { state } = useStore();
@@ -181,7 +181,7 @@ export function WorksBox({ c, me }: { c: Campaign; me: string }) {
           {own.length > 0 && <StageButtons c={c} me={me} w={w} forces={own} />}
           {own.length > 0 && w.status === 'stands' && w.def.id === 'musterField' && <p>Use it from <a href={href.campaign('map', w.site!.id)}>its sector on the map</a>.</p>}
           {own.length > 0 && w.status === 'stands' && w.def.id === 'craneFleet' && <p>Use it on the map: open the sector the building should go to.</p>}
-          <UsesNow c={c} me={me} forces={own} only={w.def.id} />
+          <UsesNow c={c} me={me} forces={w.def.id === 'musterField' ? [] : own} only={w.def.id} />
         </div>
       ))}
       {own.length > 0 && works.filter((w) => w.status !== 'lost').length < GREAT_WORKS.length && <BeginList c={c} me={me} forces={own} />}

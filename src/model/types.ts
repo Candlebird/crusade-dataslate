@@ -714,6 +714,8 @@ export interface CampaignFaction {
    *  sync merges them entry by entry; an older version keeps them as they are. */
   works?: Record<string, GreatWorkState>;
   workUses?: Record<string, GreatWorkUse>;
+  /** Umbra Shards given back for a stage, by payment id, waiting for their force to take them in (only its owner can change it). */
+  workBack?: Record<string, { forceId: string; shards: number; work: string }>;
 }
 
 /** A Great Work: where it stands and every stage paid. How far along it is, is worked out from that (rules/greatWorks.ts). */
@@ -727,6 +729,8 @@ export interface GreatWorkPayment {
   round: number;
   /** What each sector's bank gave. */
   materials: Record<string, number>;
+  /** What each of those banks held just before: two players paying from one bank at once can't be given back more than it had. */
+  had?: Record<string, number>;
   /** Out of the faction's Supply bank. */
   supply?: number;
   /** Umbra Shards, and the force that gave them. */
@@ -742,6 +746,8 @@ export interface GreatWorkUse {
   from?: string;
   to?: string;
   building?: string;
+  /** What the bank of the sector it went to held then: once something was bought there, it can't go back. */
+  bank?: number;
 }
 
 /** A story thread a faction's journals follow over several rounds: the step it's at, and the rival it names, if any. */

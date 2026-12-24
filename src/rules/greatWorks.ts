@@ -1,4 +1,4 @@
-import type { Campaign, CampaignFaction, GreatWorkState, Sector } from '../model/types';
+import type { Campaign, CampaignFaction, GreatWorkPayment, GreatWorkState, Sector } from '../model/types';
 import { GREAT_WORKS, type GreatWork, type GreatWorkId } from './nexusData';
 
 // Great Works (Nexus Wars): what a faction has raised and what stands. A Work is paid for in stages, one a round, and
@@ -11,12 +11,37 @@ export const workById = (id: string): GreatWork | undefined => GREAT_WORKS.find(
 const roundOf = (c: Campaign) => c.round ?? 1;
 export const factionIn = (c: Campaign, factionId: string | undefined): CampaignFaction | undefined => c.factions.find((f) => f.id === factionId);
 
-/** Stages paid. Two players who paid at the same moment both count. */
-export const stagesPaid = (def: GreatWork, w: GreatWorkState) => Math.min(def.stages, Object.keys(w.paid).length);
-const lastPaid = (w: GreatWorkState) => Math.max(0, ...Object.values(w.paid).map((p) => p.round));
+export interface PaidStage { workId: string; payId: string; p: GreatWorkPayment }
 
-/** Every stage is paid and the round of the last one is over. */
-export const finished = (c: Campaign, def: GreatWork, w: GreatWorkState) => stagesPaid(def, w) >= def.stages && lastPaid(w) < roundOf(c);
+/**
+ * A faction's payments: the ones that count, and the surplus. Two players who pay at the same moment (the sync keeps both)
+ * have paid one stage, not two: one payment a round counts, over all the faction's Works, and no more than a Work has
+ * stages. Which one it is depends only on the payments, so every device picks the same. settleWorks gives the rest back.
+ */
+export function payments(f: CampaignFaction | undefined): { counted: PaidStage[]; surplus: PaidStage[] } {
+  const counted: PaidStage[] = [], surplus: PaidStage[] = [];
+  const all = Object.entries(f?.works ?? {}).flatMap(([workId, w]) => (workById(workId) ? Object.entries(w.paid ?? {}).map(([payId, p]) => ({ workId, payId, p })) : []))
+    .sort((a, b) => a.p.round - b.p.round || (a.payId < b.payId ? -1 : 1));
+  for (const x of all) {
+    const over = counted.some((y) => y.p.round === x.p.round) || counted.filter((y) => y.workId === x.workId).length >= workById(x.workId)!.stages;
+    (over ? surplus : counted).push(x);
+  }
+  return { counted, surplus };
+}
+
+/** The rounds a Work's stages were paid in, first to last. */
+const stageRounds = (f: CampaignFaction | undefined, id: string) => payments(f).counted.filter((x) => x.workId === id).map((x) => x.p.round);
+
+/**
+ * The round starts afresh (rules/cycle.ts): what was paid in it counts to an earlier one, so a stage can be paid again. To
+ * one the faction paid nothing in, or the two would count as one stage.
+ */
+export function paidBefore(f: CampaignFaction, round: number) {
+  const all = Object.values(f.works ?? {}).flatMap((w) => Object.values(w.paid ?? {}));
+  let to = round - 1;
+  while (all.some((p) => p.round === to)) to--;
+  for (const p of all) if (p.round >= round) p.round = to;
+}
 
 /** `lost`: the faction doesn't hold its sector, so it does nothing (and can't be paid for) until it does again. */
 export type WorkStatus = 'raising' | 'stands' | 'lost';
@@ -35,9 +60,11 @@ function read(c: Campaign, factionId: string, id: string, w: GreatWorkState): Ra
   const def = workById(id);
   if (!def || !w?.paid) return undefined;
   const site = c.sectors.find((s) => s.id === w.sectorId);
-  const paid = stagesPaid(def, w);
-  const status = site?.owner !== factionId ? 'lost' : finished(c, def, w) ? 'stands' : 'raising';
-  return { def, factionId, site, paid, status, ready: paid >= def.stages };
+  const rounds = stageRounds(factionIn(c, factionId), id);
+  const ready = rounds.length >= def.stages;
+  // Every stage is paid and the round of the last one is over.
+  const status = site?.owner !== factionId ? 'lost' : ready && rounds[rounds.length - 1] < roundOf(c) ? 'stands' : 'raising';
+  return { def, factionId, site, paid: rounds.length, status, ready };
 }
 
 /** A faction's Great Works, in the order of the list. */
@@ -70,12 +97,12 @@ export function starRoad(c: Campaign, factionId: string): [Sector, Sector] | und
 
 /** Works whose first stage was paid in this round, in a sector their faction still holds. */
 export const begunIn = (c: Campaign, round: number): RaisedWork[] => allWorks(c)
-  .filter((w) => w.status !== 'lost' && Math.min(...Object.values(factionIn(c, w.factionId)!.works![w.def.id].paid).map((p) => p.round)) === round);
+  .filter((w) => w.status !== 'lost' && stageRounds(factionIn(c, w.factionId), w.def.id)[0] === round);
 
 /** Works whose last stage was paid in this round, in a sector their faction still holds: they stand once it ends. */
 export const finishedIn = (c: Campaign, round: number): RaisedWork[] => allWorks(c)
-  .filter((w) => w.ready && w.status !== 'lost' && lastPaid(factionIn(c, w.factionId)!.works![w.def.id]) === round);
+  .filter((w) => w.ready && w.status !== 'lost' && stageRounds(factionIn(c, w.factionId), w.def.id)[w.paid - 1] === round);
 
 /** Uses a faction has made of its Works this round, by use id. */
 export const usesNow = (c: Campaign, factionId: string) =>
-  Object.entries(factionIn(c, factionId)?.workUses ?? {}).filter(([, u]) => u.round === roundOf(c)).map(([id, u]) => ({ id, ...u }));
+  Object.entries(factionIn(c, factionId)?.workUses ?? {}).filter(([, u]) => u.round === roundOf(c)).map(([id, u]) => ({ id, ...u })).sort((a, b) => (a.id < b.id ? -1 : 1));

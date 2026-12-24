@@ -7,7 +7,7 @@ import { expeditionsLeft } from './downtime';
 import { EXPEDITION } from './downtimeData';
 import { allWorks, hasWork, workAt, worksOf } from './greatWorks';
 import {
-  beginBlock, beginWork, callToMuster, musterBlock, payStage, paymentBack, shipBlock, shipBuilding, shipsTo, stageBlock, takeBackStage, takeBackUse, useBackBlock,
+  beginBlock, beginWork, callToMuster, claimWorkBack, musterBlock, payStage, paymentBack, settleWorks, shipBlock, shipBuilding, shipsTo, stageBlock, takeBackStage, takeBackUse, useBackBlock,
 } from './greatWorkDeeds';
 import { positionOf, reach } from './movement';
 import { EXPEDITION_DOCK, GREAT_WORKS, type GreatWorkId } from './nexusData';
@@ -129,6 +129,94 @@ describe('raising a Great Work', () => {
     expect(A(both).bank).toBe(A(mine).bank);
   });
 
+  /** Two teammates act on the same campaign at once, and the sync puts it together. */
+  const atOnce = (c: Campaign, ...deeds: ((c: Campaign) => void)[]) => deeds.reduce((server, deed, i) => {
+    const mine = structuredClone(c);
+    deed(mine);
+    mine.updatedAt = `${i + 1}`;
+    return JSON.parse(mergeCampaignJson(JSON.stringify(c), JSON.stringify(mine), JSON.stringify(server), false).json) as Campaign;
+  }, structuredClone(c));
+  const second = (w: ReturnType<typeof war>) => ({ ...structuredClone(w.f), id: 'f2', name: 'Second' }) as Force;
+
+  it('two teammates paying one stage at once have paid one: the other gets everything back, once', () => {
+    const w = war();
+    const g = second(w);
+    beginWork(w.c, 'A', 'starRoad', 'world', w.f, '', w.id);
+    w.c.round!++;
+    const alone = structuredClone(w.c);
+    payStage(alone, 'A', 'starRoad', structuredClone(w.f), '', () => 'a');
+    const both = atOnce(w.c, (c) => payStage(c, 'A', 'starRoad', w.f, '', () => 'a'), (c) => payStage(c, 'A', 'starRoad', g, '', () => 'b'));
+    expect(Object.keys(A(both).works!.starRoad.paid)).toHaveLength(3);
+    expect(worksOf(both, 'A')[0].paid).toBe(2);
+    // Both devices put it right before either hears of it from the other.
+    const settled = atOnce(both, (c) => settleWorks(c, 'A'), (c) => settleWorks(c, 'A'));
+    expect(settleWorks(settled, 'A')).toBe(false);
+    expect(A(settled).bank).toBe(A(alone).bank);
+    expect(settled.sectors).toEqual(alone.sectors);
+    expect(worksOf(settled, 'A')[0].paid).toBe(2);
+    expect(claimWorkBack(settled, w.f, '', w.id)).toBe(false);
+    const stale = structuredClone(settled);
+    expect(claimWorkBack(settled, g, '', w.id)).toBe(true);
+    expect(g.umbraShards).toBe(200);
+    expect(A(settled).workBack).toBeUndefined();
+    claimWorkBack(stale, g, '', w.id);
+    expect(g.umbraShards).toBe(200);
+  });
+
+  it('gives back no more Materials than the banks held, however many paid at once', () => {
+    const w = war();
+    const cost = GREAT_WORKS.find((x) => x.id === 'starRoad')!.cost.materials;
+    for (const s of w.c.sectors) delete s.bank;
+    at(w.c, 'home').bank = cost + 10;
+    const pays = ['a', 'b', 'c'].map((id) => (c: Campaign) => void beginWork(c, 'A', 'starRoad', 'world', second(w), '', () => id));
+    const all = atOnce(w.c, ...pays);
+    expect(Object.keys(A(all).works!.starRoad.paid)).toHaveLength(3);
+    settleWorks(all, 'A');
+    expect(at(all, 'home').bank).toBe(10);
+    expect(worksOf(all, 'A')[0].paid).toBe(1);
+  });
+
+  it('two teammates beginning two Works at once have begun one', () => {
+    const w = war();
+    const all = atOnce(w.c, (c) => void beginWork(c, 'A', 'starRoad', 'world', w.f, '', () => 'b'), (c) => void beginWork(c, 'A', 'deepArray', 'lab', second(w), '', () => 'a'));
+    settleWorks(all, 'A');
+    expect(worksOf(all, 'A').map((x) => x.def.id)).toEqual(['deepArray']);
+  });
+
+  it('a stage taken back on two devices is given back once, past a full bank, and from a lost sector to the home', () => {
+    const w = war();
+    beginWork(w.c, 'A', 'starRoad', 'world', w.f, '', w.id);
+    const p = Object.values(A(w.c).works!.starRoad.paid)[0];
+    const total = () => w.c.sectors.reduce((n, s) => n + (s.bank ?? 0), 0);
+    const left = total();
+    const twice = atOnce(w.c, ...[1, 2].map(() => (c: Campaign) => void takeBackStage(c, 'A', 'starRoad', [structuredClone(w.f)], '', w.id)));
+    expect(A(twice).bank).toBe(2000);
+    expect(twice.sectors.reduce((n, s) => n + (s.bank ?? 0), 0)).toBe(6000);
+    at(w.c, Object.keys(p.materials)[0]).owner = 'B';
+    takeBackStage(w.c, 'A', 'starRoad', [w.f], '', w.id);
+    expect(total()).toBe(left + GREAT_WORKS.find((x) => x.id === 'starRoad')!.cost.materials);
+  });
+
+  it('two uses of a Work at once: the second is undone, and no building stands twice', () => {
+    const w = war();
+    at(w.c, 'near').buildings = ['depot'];
+    raise(w, 'craneFleet', 'lab');
+    const to = (sector: string, id: string) => (c: Campaign) => void shipBuilding(c, 'A', 'near', sector, 'depot', () => id);
+    const both = atOnce(w.c, to('world', 'a'), to('home', 'b'));
+    expect([at(both, 'world').buildings, at(both, 'home').buildings]).toEqual([['depot'], ['depot']]);
+    expect(settleWorks(both, 'A')).toBe(true);
+    expect([at(both, 'near').buildings, at(both, 'world').buildings, at(both, 'home').buildings]).toEqual([undefined, ['depot'], undefined]);
+    expect(Object.keys(A(both).workUses!)).toEqual(['a']);
+
+    const v = war();
+    const g = second(v);
+    v.c.positions!.f2 = { sectorId: 'near', factionId: 'A' };
+    raise(v, 'musterField', 'world');
+    const called = atOnce(v.c, (c) => void callToMuster(c, v.f, () => 'a'), (c) => void callToMuster(c, g, () => 'b'));
+    settleWorks(called, 'A');
+    expect([positionOf(called, v.f)?.id, positionOf(called, g)?.id]).toEqual(['world', 'near']);
+  });
+
   it('is told to everyone at round end, with no sector to hide it behind', () => {
     const w = war();
     beginWork(w.c, 'A', 'craneFleet', 'world', w.f, '', w.id);
@@ -145,6 +233,15 @@ describe('raising a Great Work', () => {
     freshCampaign(w.c, '2027-01-01T00:00:00Z', '2027-01-01');
     expect(worksOf(w.c, 'A')[0].status).toBe('stands');
     expect(A(w.c).workUses).toEqual({});
+    // Paid last round and this one: both still count.
+    const v = war();
+    beginWork(v.c, 'A', 'starRoad', 'world', v.f, '', v.id);
+    v.c.round!++;
+    payStage(v.c, 'A', 'starRoad', v.f, '', v.id);
+    freshCampaign(v.c, '2027-01-01T00:00:00Z', '2027-01-01');
+    expect(worksOf(v.c, 'A')[0].paid).toBe(2);
+    expect(settleWorks(v.c, 'A')).toBe(false);
+    expect(stageBlock(v.c, 'A', 'starRoad', v.f)).toBeUndefined();
   });
 });
 
@@ -209,6 +306,10 @@ describe('what a Great Work does', () => {
     expect(takeBackUse(w.c, 'A', Object.keys(A(w.c).workUses!)[0], [])).toBe(true);
     expect([at(w.c, 'near').buildings, at(w.c, 'world').buildings]).toEqual([['depot'], undefined]);
     expect(shipBlock(w.c, 'A', 'near', 'theirs', 'depot')).toContain('another of your sectors');
+    // Not once it was used there: ship, buy, take back, ship again.
+    shipBuilding(w.c, 'A', 'near', 'world', 'depot', w.id);
+    at(w.c, 'world').bank! -= 50;
+    expect(useBackBlock(w.c, 'A', Object.keys(A(w.c).workUses!)[0], [])).toContain('spent there');
   });
 
   it('is never better odds or income: the words say what it opens', () => {

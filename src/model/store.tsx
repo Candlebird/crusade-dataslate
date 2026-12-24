@@ -11,6 +11,7 @@ import { localDate } from './date';
 import { clawbackDuplicateFeats, clawbackFeats } from '../rules/feats';
 import { canWriteForce } from './owner';
 import { claimGrants, sweepCap } from '../rules/fieldCap';
+import { claimWorkBack, settleWorks } from '../rules/greatWorkDeeds';
 import { setSyncBase, syncBase } from './syncBase';
 import { distrustForces } from '../cloud/savedBases';
 
@@ -145,8 +146,12 @@ function useStoreApi(initial: () => AppState, persist: boolean, signedIn?: strin
       // The field cap: take in bank Supply handed to this detachment, then send anything past its cap to the bank.
       // Both change the force and the campaign; stamp them so the sync uploads the change.
       const moved = claimGrants(draft.campaign, f, localDate()) + sweepCap(draft.campaign, f, localDate(), uid);
-      if (moved && draft.campaign) {
-        f.updatedAt = draft.campaign.updatedAt = nowIso();
+      // Great Works: a stage or a use two teammates paid at once is put right, and this force takes in the shards it's owed.
+      const settled = settleWorks(draft.campaign, f.nexus?.factionId);
+      const back = claimWorkBack(draft.campaign, f, localDate(), uid);
+      if ((moved || settled || back) && draft.campaign) {
+        draft.campaign.updatedAt = nowIso();
+        if (moved || back) f.updatedAt = draft.campaign.updatedAt;
       }
     });
     tidy();
