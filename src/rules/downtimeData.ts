@@ -924,6 +924,11 @@ export const TRAINING = {
     bossWave: { 15: 0.9 } as Record<number, number>,
     hard: { name: 'Hard', siege: 3.5, train: 4.5, reward: 1.5 },
     insane: { name: 'Insane', siege: 6.5, train: 9, reward: 2 },
+    /** New siege multipliers from a week on (ISO week keys compare as strings), latest last: earlier weeks keep what they
+     *  had, so scores on their boards stay comparable. A run keeps the multiplier it started with (run.modeHp).
+     *  2026-W53: Insane x6.5 to x9.5, so about 10% of attempts meet the last check, not 21-24% (the bot at half, 152
+     *  attempts over 8 weeks: 24% at x6.5, 14% at x8, 11% at x9.5; single weeks range from 0% to 26%). */
+    siegeFrom: [{ week: '2026-W53', insane: 9.5 }] as { week: string; hard?: number; insane?: number }[],
   },
   /**
    * Final waves (training/finale.ts, veterancy.ts). A run has a Final wave: `from` at first, `step` more for each step

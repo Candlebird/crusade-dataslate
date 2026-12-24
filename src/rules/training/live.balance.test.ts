@@ -32,7 +32,7 @@ describe.skipIf(!FILE)('live forces (bot)', () => {
     const cases: Case[] = forces.flatMap((f) => MODES.flatMap((mode): Case[] => {
       if (mode === 'siege') return WEEKS.map((w) => ({ f: f.name, mode, job: { units: f.units, seed: weekSeed(w), siege: w, maxWaves: 30, maze } }));
       const m = mode === 'normal' ? undefined : (mode as 'hard' | 'insane');
-      return Array.from({ length: N }, (_, i) => ({ f: f.name, mode, job: { units: f.units, seed: 1000 + i * 7919, maxWaves: 26, modeHp: m === 'hard' && process.env.LIVE_HARD ? Number(process.env.LIVE_HARD) : modeHpOf(m, false), maze, probe: false } }));
+      return Array.from({ length: N }, (_, i) => ({ f: f.name, mode, job: { units: f.units, seed: 1000 + i * 7919, maxWaves: 26, modeHp: m === 'hard' && process.env.LIVE_HARD ? Number(process.env.LIVE_HARD) : modeHpOf(m), maze, probe: false } }));
     })).map((c) => (KNOBS ? { ...c, job: { ...c.job, knobs: KNOBS } } : c));
     const outs = await runBots(cases.map((c) => c.job));
     const res: Record<string, Record<string, { median: number; mean: number; won?: number; vals: number[] }>> = {};

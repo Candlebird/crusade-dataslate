@@ -6,7 +6,7 @@ import { levelForXp } from '../../rules/engine';
 import { unitName } from '../../rules/battle';
 import { OFF_TABLE_XP, TRAINING } from '../../rules/downtimeData';
 import { offTableKey, offTableLeft } from '../../rules/downtime';
-import { bestOf, canTrain, finaleOpen, finalWon, nexusLines, MODES, modeName, modesOpen, nexusOf, pickNemesis, type RunMode, type SavedRun } from '../../rules/training';
+import { bestOf, canTrain, finaleOpen, finalWon, nexusLines, MODES, modeHpOf, modeName, modesOpen, nexusOf, pickNemesis, type RunMode, type SavedRun } from '../../rules/training';
 import { FeatList } from '../Feats';
 import { DrillTrack } from './DrillTrack';
 import { FinaleTrack } from './FinaleTrack';
@@ -74,7 +74,7 @@ export function StartScreen({ force, c, saved, other, cleared, siege, onSiege, m
             <button className={siege ? 'on' : ''} aria-pressed={!!siege} onClick={() => onSiege(true)}>Weekly Siege · {week}</button>
           </div>
         )}
-        {onMode && modes && <ModePicker mode={mode} onMode={onMode} siege={!!siege} />}
+        {onMode && modes && <ModePicker mode={mode} onMode={onMode} siege={siege ? week : undefined} />}
         <div className="training-launch-facts small">{launchFacts(force, siege)}</div>
         {siege && <div className="small"><WeekCountdown /></div>}
         {cleared && !saved && <div className="small training-cleared">Training was updated; your saved run was cleared.</div>}
@@ -212,11 +212,11 @@ function RouteThumb() {
 }
 
 /** Normal, Hard or Insane for the next run, and what the one picked does to the waves and is worth. */
-function ModePicker({ mode, onMode, siege }: { mode?: RunMode; onMode: (mode: RunMode | undefined) => void; siege: boolean }) {
+function ModePicker({ mode, onMode, siege }: { mode?: RunMode; onMode: (mode: RunMode | undefined) => void; siege?: string }) {
   const M = TRAINING.modes;
   const about = (m?: RunMode) => {
     if (!m) return siege ? 'The siege as everyone plays it.' : 'The waves as they come.';
-    const hp = `Waves rise to ×${M[m][siege ? 'siege' : 'train']} wounds by wave ${M.rampTo}`;
+    const hp = `Waves rise to ×${modeHpOf(m, siege)} wounds by wave ${M.rampTo}`;
     const worth = siege ? `own boards, ×${M[m].reward} Umbra Shards and Requisition (RP)` : 'its own feats';
     return `${hp}; ${worth}. ${m === 'insane' ? 'Next to impossible: for the very strongest forces.' : 'For a force that already crushes Normal.'}`;
   };

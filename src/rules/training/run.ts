@@ -42,7 +42,7 @@ export function createRun(forceId: string, units: Unit[], seed: number, story?: 
   if (opts.siege) run.siege = opts.siege;
   if (opts.mode && modesOpen(opts.siege)) run.mode = opts.mode;
   // The mode's multiplier is fixed on the run (a test may set its own), so a saved run keeps its waves.
-  const hp = opts.modeHp ?? modeHpOf(run.mode, !!run.siege);
+  const hp = opts.modeHp ?? modeHpOf(run.mode, run.siege);
   if (hp !== 1) run.modeHp = hp;
   if (opts.hpFlat) run.hpFlat = opts.hpFlat;
   run.credits += purseOf(run);

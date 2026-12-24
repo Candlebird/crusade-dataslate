@@ -48,8 +48,8 @@ const median = (xs: number[]) => {
 export function benchRun(units: Unit[], seed: number, opts: { mode?: RunMode; final?: number; maxWaves?: number; siege?: string } = {}): BenchRun {
   const p = prober();
   const run = opts.siege
-    ? playRun(units, seed, { maze, maxWaves: siegeFinal(opts.siege), siege: opts.siege, modeHp: modeHpOf(opts.mode, true), watch: p.watch })
-    : playRun(units, seed, { maze, maxWaves: opts.maxWaves ?? 60, final: opts.final, modeHp: modeHpOf(opts.mode, false), watch: p.watch });
+    ? playRun(units, seed, { maze, maxWaves: siegeFinal(opts.siege), siege: opts.siege, modeHp: modeHpOf(opts.mode, opts.siege), watch: p.watch })
+    : playRun(units, seed, { maze, maxWaves: opts.maxWaves ?? 60, final: opts.final, modeHp: modeHpOf(opts.mode), watch: p.watch });
   const probe = p.done(run);
   let all = 0;
   let own = 0;

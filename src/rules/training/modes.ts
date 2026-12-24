@@ -15,8 +15,12 @@ export const modeName = (mode?: RunMode) => (mode ? M[mode].name : 'Normal');
 /** Whether a run of this kind may pick a mode: any run but a siege before the damage checks. */
 export const modesOpen = (siege?: string) => !siege || hasChecks(siege);
 
-/** The multiplier a mode puts on the waves at full ramp, a siege's or another run's. */
-export const modeHpOf = (mode: RunMode | undefined, siege: boolean) => (mode ? M[mode][siege ? 'siege' : 'train'] : 1);
+/** The multiplier a mode puts on the waves at full ramp: week `siege`'s Weekly Siege's, or (none) another run's. */
+export function modeHpOf(mode: RunMode | undefined, siege?: string): number {
+  if (!mode) return 1;
+  if (!siege) return M[mode].train;
+  return M.siegeFrom.reduce((x, s) => (siege >= s.week ? s[mode] ?? x : x), M[mode].siege);
+}
 
 /** The run's wave-wounds multiplier at wave `w`: 1 at wave 1, growing by the same factor each wave to the whole of
  *  run.modeHp at M.rampTo, so the first waves (a Shard or two on the map) are only a little tougher than Normal's. */

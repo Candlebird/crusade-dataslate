@@ -51,12 +51,26 @@ describe('mode multipliers', () => {
   // The siege's Insane was twice Hard; since 2026-11-29 each is tuned to its own win rate (about 50% and 10% of
   // attempts reach the last check), which isn't linear in the multiplier, so the siege's only needs to be above Hard's.
   it('are tuned apart for the siege and other runs, Insane twice Hard in Training and above it in the siege', () => {
-    expect(modeHpOf(undefined, true)).toBe(1);
-    expect(modeHpOf('hard', true)).toBe(M.hard.siege);
-    expect(modeHpOf('insane', false)).toBe(M.insane.train);
+    expect(modeHpOf(undefined, NEW)).toBe(1);
+    expect(modeHpOf('hard', NEW)).toBe(M.hard.siege);
+    expect(modeHpOf('insane')).toBe(M.insane.train);
     expect(M.insane.siege).toBeGreaterThan(M.hard.siege);
     expect(M.hard.siege).toBeGreaterThan(1);
     expect(M.insane.train).toBe(2 * M.hard.train);
+  });
+
+  it('make the siege\'s Insane harder from its new week on, and leave earlier weeks and runs as they were', () => {
+    const [next] = M.siegeFrom;
+    expect(next.week).toBe('2026-W53');
+    expect(next.insane).toBeGreaterThan(M.insane.siege);
+    expect(modeHpOf('insane', '2026-W52')).toBe(M.insane.siege);
+    expect(modeHpOf('insane', next.week)).toBe(next.insane);
+    expect(modeHpOf('insane', '2027-W01')).toBe(next.insane);
+    expect(modeHpOf('hard', next.week)).toBe(M.hard.siege);
+    expect(modeHpOf('insane')).toBe(M.insane.train);
+    const run = (siege: string) => createRun('f', [], 1, undefined, undefined, { siege, mode: 'insane' });
+    expect(run('2026-W52').modeHp).toBe(M.insane.siege);
+    expect(run(next.week).modeHp).toBe(next.insane);
   });
 
   it('are open to any run but an old-format siege', () => {
