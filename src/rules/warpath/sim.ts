@@ -7,7 +7,7 @@ import { rand, seedOf } from '../training/rng';
 import { fireAll, hurtEnemy } from './combat';
 import { DOCTRINE_IDS, WARPATH } from './data';
 import { doctrineStep } from './doctrines';
-import { Grid, unblock } from './field';
+import { Grid, keep, unblock } from './field';
 import { enemyStep, feared, missileStep, spawnStep, bossStep, hurtHero } from './enemies';
 import { gainXp, openLevelUp, choose, candidates, pairOf } from './levels';
 import { collect } from './loot';
@@ -156,16 +156,19 @@ export function step(run: WarpathRun, input: Input, dt = W.step): void {
   collect(run, dt);
   // Stragglers left far behind come round again ahead of the hero (a boss a little closer, so it can't be outrun).
   const far = (W.spawn.ring * 1.6) ** 2;
+  const { hx, hy } = run;
   for (const e of run.enemies) {
-    if (e.hp <= 0 || e.guard !== undefined || (e.x - run.hx) ** 2 + (e.y - run.hy) ** 2 < (e.boss ? far / 2.56 : far)) continue;
+    const dx = e.x - hx;
+    const dy = e.y - hy;
+    if (dx * dx + dy * dy < (e.boss ? far / 2.56 : far) || e.hp <= 0 || e.guard !== undefined) continue;
     const a = run.face + (rand(run) - 0.5) * 1.8;
     const r = e.boss ? W.spawn.ring * 0.7 : W.spawn.ring;
     e.x = run.hx + Math.cos(a) * r;
     e.y = run.hy + Math.sin(a) * r;
   }
-  run.enemies = run.enemies.filter((e) => e.hp > 0);
+  run.enemies = keep(run.enemies, (e) => e.hp > 0);
   for (const f of run.fx) f.t -= dt;
-  run.fx = run.fx.filter((f) => f.t > 0);
+  run.fx = keep(run.fx, (f) => f.t > 0);
   // Second Wind: once a run, the killing blow leaves the hero standing.
   if (run.hp <= 0 && has(run, 'secondWind') && !run.tree?.wind) {
     (run.tree ??= {}).wind = true;
@@ -190,9 +193,10 @@ export function step(run: WarpathRun, input: Input, dt = W.step): void {
 export function botInput(run: WarpathRun): Input {
   let dx = 0;
   let dy = 0;
+  const { hx, hy } = run;
   for (const e of run.enemies) {
-    const ex = run.hx - e.x;
-    const ey = run.hy - e.y;
+    const ex = hx - e.x;
+    const ey = hy - e.y;
     const d2 = ex * ex + ey * ey;
     if (d2 > 225) continue;
     const w = (e.boss ? 6 : 1) / Math.max(1, d2);

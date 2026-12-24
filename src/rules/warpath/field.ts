@@ -6,15 +6,27 @@ import type { Enemy, Terrain, TerrainKind } from './types';
 // spatial hash over the enemies so targeting and crowding stay cheap with a thousand on the field.
 
 const C = WARPATH.chunk;
-const chunkCache = new Map<string, Terrain[]>();
+/** The chunks of the field in play (one run's seed at a time), keyed by a number, and the last one asked for: a crowd
+ *  stands in the same chunk or two, and asks for it thousands of times a step. */
+const chunkCache = new Map<number, Terrain[]>();
+let cacheSeed = NaN;
+let lastX = NaN;
+let lastY = NaN;
+let lastChunk: Terrain[] = [];
 
 /** The terrain in one chunk: 2–4 features of full OPR kinds, kept off the spawn point and far enough inside the chunk
  *  (7.6") that no feature reaches into the next, so a body only ever checks its own chunk. */
 export function chunkTerrain(seed: number, cx: number, cy: number): Terrain[] {
-  const key = `${seed}:${cx}:${cy}`;
+  if (seed !== cacheSeed) {
+    chunkCache.clear();
+    cacheSeed = seed;
+  } else if (cx === lastX && cy === lastY) return lastChunk;
+  const key = cx * 0x2000000 + cy;
+  lastX = cx;
+  lastY = cy;
   const hit = chunkCache.get(key);
-  if (hit) return hit;
-  const r = { rng: seedOf(key) };
+  if (hit) return (lastChunk = hit);
+  const r = { rng: seedOf(`${seed}:${cx}:${cy}`) };
   const out: Terrain[] = [];
   const n = 2 + Math.floor(rand(r) * 3);
   for (let i = 0; i < n; i++) {
@@ -28,7 +40,7 @@ export function chunkTerrain(seed: number, cx: number, cy: number): Terrain[] {
   }
   if (chunkCache.size > 4000) chunkCache.clear();
   chunkCache.set(key, out);
-  return out;
+  return (lastChunk = out);
 }
 
 /** Terrain within `pad` inches of a box. */
@@ -41,12 +53,19 @@ export function terrainNear(seed: number, x0: number, y0: number, x1: number, y1
 
 /** The terrain at a point (the first feature it stands in), if any. */
 export function terrainAt(seed: number, x: number, y: number): Terrain | undefined {
-  for (const t of chunkTerrain(seed, Math.floor(x / C), Math.floor(y / C))) if ((x - t.x) ** 2 + (y - t.y) ** 2 < t.r * t.r) return t;
+  for (const t of chunkTerrain(seed, Math.floor(x / C), Math.floor(y / C))) {
+    const dx = x - t.x;
+    const dy = y - t.y;
+    if (dx * dx + dy * dy < t.r * t.r) return t;
+  }
   return undefined;
 }
 
 /** Is (x, y) in cover? */
 export const inCover = (seed: number, x: number, y: number) => terrainAt(seed, x, y)?.kind === 'cover';
+
+/** Squared distances are compared with this much to spare before the exact (slower) distance settles a close one. */
+export const NEAR = 1 + 1e-9;
 
 /** Push a body of radius `br` out of blocking terrain. */
 export function unblock(seed: number, p: { x: number; y: number }, br: number): void {
@@ -54,8 +73,10 @@ export function unblock(seed: number, p: { x: number; y: number }, br: number): 
     if (t.kind !== 'block') continue;
     const dx = p.x - t.x;
     const dy = p.y - t.y;
-    const d = Math.hypot(dx, dy);
     const min = t.r + br;
+    // Clear of it by a hair or more: no need for the exact distance.
+    if (dx * dx + dy * dy > min * min * NEAR) continue;
+    const d = Math.hypot(dx, dy);
     if (d < min) {
       const k = d > 1e-6 ? min / d : 1;
       p.x = t.x + (d > 1e-6 ? dx * k : min);
@@ -78,31 +99,49 @@ export function blocked(seed: number, ax: number, ay: number, bx: number, by: nu
   return false;
 }
 
-/** A spatial hash over the enemies, rebuilt each step: linked lists in typed arrays, keyed by cell. */
+/** The ones that stay: the same list when none goes (most steps), so nothing is copied for nothing. */
+export const keep = <T,>(xs: T[], ok: (x: T) => boolean): T[] => (xs.every(ok) ? xs : xs.filter(ok));
+
+/** Buckets in the grid's table (a power of two). */
+const BUCKETS = 4096;
+
+/** A spatial hash over the enemies, rebuilt each step: linked lists in typed arrays. Two cells may share a bucket, so each
+ *  body keeps its cell too. */
 export class Grid {
   readonly cell: number;
-  private heads = new Map<number, number>();
-  private next = new Int32Array(256);
+  private heads = new Int32Array(BUCKETS);
+  private next = new Int32Array(1024);
+  private cellX = new Int32Array(1024);
+  private cellY = new Int32Array(1024);
   private list: Enemy[] = [];
 
   constructor(cell = 4) {
     this.cell = cell;
+    this.heads.fill(-1);
   }
 
-  private key(cx: number, cy: number) {
-    return ((cx + 32768) << 16) | ((cy + 32768) & 0xffff);
+  private bucket(cx: number, cy: number) {
+    return (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & (BUCKETS - 1);
   }
 
   build(enemies: Enemy[]): void {
-    this.heads.clear();
+    this.heads.fill(-1);
     this.list = enemies;
-    if (this.next.length < enemies.length) this.next = new Int32Array(enemies.length * 2);
+    if (this.next.length < enemies.length) {
+      this.next = new Int32Array(enemies.length * 2);
+      this.cellX = new Int32Array(enemies.length * 2);
+      this.cellY = new Int32Array(enemies.length * 2);
+    }
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.hp <= 0 || e.emerge) continue;
-      const k = this.key(Math.floor(e.x / this.cell), Math.floor(e.y / this.cell));
-      this.next[i] = this.heads.get(k) ?? -1;
-      this.heads.set(k, i);
+      const cx = Math.floor(e.x / this.cell);
+      const cy = Math.floor(e.y / this.cell);
+      const b = this.bucket(cx, cy);
+      this.cellX[i] = cx;
+      this.cellY[i] = cy;
+      this.next[i] = this.heads[b];
+      this.heads[b] = i;
     }
   }
 
@@ -110,16 +149,53 @@ export class Grid {
   near(x: number, y: number, r: number, f: (e: Enemy, d2: number) => boolean | void): void {
     const c = this.cell;
     const r2 = r * r;
-    for (let cx = Math.floor((x - r) / c); cx <= Math.floor((x + r) / c); cx++) {
-      for (let cy = Math.floor((y - r) / c); cy <= Math.floor((y + r) / c); cy++) {
-        let i = this.heads.get(this.key(cx, cy)) ?? -1;
-        while (i >= 0) {
-          const e = this.list[i];
-          if (e.hp > 0) {
-            const d2 = (e.x - x) ** 2 + (e.y - y) ** 2;
-            if (d2 <= r2 && f(e, d2)) return;
+    const { heads, next, cellX, cellY, list } = this;
+    const x1 = Math.floor((x + r) / c);
+    const y0 = Math.floor((y - r) / c);
+    const y1 = Math.floor((y + r) / c);
+    for (let cx = Math.floor((x - r) / c); cx <= x1; cx++) {
+      for (let cy = y0; cy <= y1; cy++) {
+        for (let i = heads[this.bucket(cx, cy)]; i >= 0; i = next[i]) {
+          if (cellX[i] !== cx || cellY[i] !== cy) continue;
+          const e = list[i];
+          if (e.hp <= 0) continue;
+          const dx = e.x - x;
+          const dy = e.y - y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= r2 && f(e, d2)) return;
+        }
+      }
+    }
+  }
+
+  /** Push `e` apart from the bodies it overlaps (the first `most` near it, to keep it cheap). */
+  jostle(e: Enemy, most: number): void {
+    const c = this.cell;
+    const { x, y, size: r } = e;
+    const r2 = r * r;
+    const { heads, next, cellX, cellY, list } = this;
+    const x1 = Math.floor((x + r) / c);
+    const y0 = Math.floor((y - r) / c);
+    const y1 = Math.floor((y + r) / c);
+    let n = 0;
+    for (let cx = Math.floor((x - r) / c); cx <= x1; cx++) {
+      for (let cy = y0; cy <= y1; cy++) {
+        for (let i = heads[this.bucket(cx, cy)]; i >= 0; i = next[i]) {
+          if (cellX[i] !== cx || cellY[i] !== cy) continue;
+          const o = list[i];
+          if (o === e || o.hp <= 0) continue;
+          const dx = o.x - x;
+          const dy = o.y - y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 > r2 || d2 < 1e-6) continue;
+          const dd = Math.sqrt(d2);
+          const min = (r + o.size) / 2;
+          if (dd < min) {
+            const push = ((min - dd) / dd) * 0.25;
+            e.x += (e.x - o.x) * push;
+            e.y += (e.y - o.y) * push;
           }
-          i = this.next[i];
+          if (++n >= most) return;
         }
       }
     }

@@ -1,3 +1,4 @@
+import { shaped } from './enemies';
 import { WARPATH_VERSION } from './sim';
 import type { SavedWarpath, WarpathRun } from './types';
 
@@ -38,7 +39,7 @@ export function saveWarpath(run: WarpathRun): SavedWarpath | null {
 export function readSaved(x: unknown): SavedWarpath | null {
   const s = x as Partial<SavedWarpath> | null;
   if (!s || s.v !== WARPATH_VERSION || !isWarpath(s.run) || s.run.phase === 'over') return null;
-  return { v: s.v, savedAt: s.savedAt ?? '', run: { ...s.run, fx: [] } };
+  return { v: s.v, savedAt: s.savedAt ?? '', run: { ...s.run, enemies: s.run.enemies.map(shaped), fx: [] } };
 }
 
 export function loadWarpath(forceId: string): SavedWarpath | null {
