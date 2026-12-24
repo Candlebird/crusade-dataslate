@@ -467,9 +467,9 @@ function endRound(c: Ctx) {
   if (b.round === 1) bombard(c);
   seize(c);
   missionRoundEnd(c);
+  sweep(c); // a transport lost to the bombardment or a trap
   b.history.push([...b.control]);
   for (const u of b.units) {
-  sweep(c); // a transport lost to the bombardment or a trap
     u.effects = u.effects.filter((e) => !(e.until === 'round' && e.round <= b.round) && !((e.until === 'next' || e.until === 'once') && e.round < b.round));
   }
   if (b.round >= b.rounds || !onTable(b).some((u) => u.side === 0) && !hasReserves(b, 0) || !onTable(b).some((u) => u.side === 1) && !hasReserves(b, 1)) {
@@ -1316,7 +1316,9 @@ const edgeSquares = (b: ZBattle) => {
   for (let sq = 0; sq < b.board.w * b.board.h; sq++) if (onEdge(b, sq)) out.push(sq);
   return out;
 };
-const onEdge = (b: ZBattle, sq: number) => { const [x, y] = xy(b.board, sq); return x === 0 || y === 0 || x === b.board.w - 1 || y === b.board.h - 1; };
+/** Squares from the nearest table edge: 0 on it. */
+export const edgeDist = (b: Pick<ZBattle, 'board'>, sq: number) => { const [x, y] = xy(b.board, sq); return Math.min(x, y, b.board.w - 1 - x, b.board.h - 1 - y); };
+const onEdge = (b: ZBattle, sq: number) => edgeDist(b, sq) === 0;
 
 /** VIP Escort: the edge opposite the one the VIP started nearest, as 'x0', 'x1', 'y0', 'y1'. */
 function vipGoal(b: ZBattle): string {

@@ -25,6 +25,8 @@ export const ZONE_AI = {
   early: [0.7, 0.45, 0.35],
   /** Each further activation it takes to get to a marker leaves this much of its worth. */
   far: 0.6,
+  /** Getting what it carries to the table edge (The Rescue, Smash & Grab), as so many markers. */
+  escape: 3,
   /** What the tree's own order is worth over another: it only strays for something clearly better. */
   tree: 0.02,
   /** Wounds short of killing it (as a share of what it has left) before a target may well fall. */

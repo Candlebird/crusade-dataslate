@@ -1,7 +1,7 @@
 import { dist, SQUARE, zoneOf, zoneSquares } from './board';
 import { atHalf, canShoot, gunRange, has, mainKit, rulesOf, woundsLeft } from './combat';
 import { average, resume } from './dice';
-import { actions, arriveSquares, castable, chargeTargets, choiceOf, hasGuns, moves, ready, speed, type Action, type Order } from './engine';
+import { actions, arriveSquares, castable, chargeTargets, choiceOf, edgeDist, hasGuns, kindOf, moves, ready, speed, type Action, type Order } from './engine';
 import { alive, toughOf } from './profile';
 import { rideOf } from './transport';
 import { onTable, other, unitById, type SideIx, type ZBattle, type ZUnit } from './state';
@@ -250,6 +250,8 @@ function ground(b: ZBattle, u: ZUnit): (sq: number) => number {
   const v = markerWorth(b, u.side);
   const step = Math.max(1, speed(b, u).rush);
   const left = b.rounds - b.round;
+  // The Rescue, Smash & Grab: what the attacker carries has to end the battle on a table edge.
+  if (b.carried.includes(u.id) && ['rescue', 'smash'].includes(kindOf(b))) return (sq) => v * ZONE_AI.escape * ZONE_AI.far ** Math.ceil(edgeDist(b, sq) / step);
   const marks = b.board.objectives.map((o, i) => ({ squares: zoneSquares(b.board, zoneOf(b.board, o.sq)), w: holdWorth(b, u, i, v) })).filter((m) => m.w > 0);
   return (sq) => marks.reduce((best, m) => {
     const d = Math.min(...m.squares.map((s) => dist(b.board, sq, s)));
