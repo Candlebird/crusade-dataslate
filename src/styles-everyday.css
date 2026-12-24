@@ -15,3 +15,23 @@
   .force-card .stats { margin-top: 0.35rem; }
   .force-card .stat b { font-size: 1.1rem; }
 }
+
+/* ---- Play ---- */
+.play-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.play-jump .btn { min-height: 3rem; }
+/* Each way to play has its own colour, so they tell apart at a glance. */
+.play-card { --m: var(--muted-2); border-top: 3px solid var(--m); }
+.play-card .play-icon { color: var(--m); }
+.play-card.mode-battle { --m: var(--gold); }
+.play-card.mode-patrol { --m: var(--cyan); }
+.play-card.mode-training { --m: #8fbf6a; }
+.play-card.mode-sortie { --m: #e07a5f; }
+.play-card.mode-warpath { --m: #b294e0; }
+.play-card.mode-expedition { --m: #6fb4e8; }
+.play-card.mode-muster { --m: #d9a05b; }
+.play-card.mode-bastion { --m: #9aa7b8; }
+.play-card.mode-skirmish { --m: #d276a0; }
+.play-time { display: block; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); }
+.play-act button, .play-act .btn { min-height: 2.6rem; min-width: 5rem; justify-content: center; }
+.play-xp { margin: -0.25rem 0 0.75rem; }
+.play-xp p { margin: 0; }
