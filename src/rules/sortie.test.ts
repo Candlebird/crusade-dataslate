@@ -409,6 +409,23 @@ describe('sortie', () => {
     expect(sizeUp([{ ...a, quirks: ['eagle', 'hardy'], relics: [{ id: 'r', name: relic.name, tier: relic.tier }] }, ...rest], book, 'fight')).toBe(base);
   });
 
+  it('sizes a party the same whatever order it was picked in, or stands in by then, but not in a week before that', async () => {
+    const [a, b, c] = PARTIES.line();
+    const lines = [[a, b, c], [b, c, a], [c, a, b], [a, c, b], [b, a, c], [c, b, a]];
+    const scales = async (weekly?: string) => {
+      const out = [];
+      for (const line of lines) {
+        const run = createRun(line, 9, 'free', 'short', { weekly });
+        // Each with a copy of the book, so no line is handed another's answer.
+        await sizeInSlices(run, { ...book }, () => true);
+        out.push(JSON.stringify(run.scale));
+      }
+      return new Set(out).size;
+    };
+    expect(await scales()).toBe(1);
+    expect(await scales('2026-W52')).toBeGreaterThan(1);
+  }, 60_000);
+
   it('sizes a weekly run of a week before the change, and a run saved before it, the way they began', async () => {
     const [before, first] = [createRun(PARTIES.guns(), 5, 'free', 'long', { weekly: '2026-W52' }), createRun(PARTIES.guns(), 5, 'free', 'long', { weekly: SORTIE.sizeUp.weekly })];
     expect(before.even).toBeUndefined();
@@ -561,9 +578,12 @@ describe('sortie', () => {
       let xp = 0;
       let depth = 0;
       for (let seed = 1; seed <= N; seed++) {
-        const run = play(mk(), seed * 7919, 'free', length);
+        // A party is sized up for the average of its lines (a good one is the player's edge), so each takes its turn.
+        const units = mk();
+        const line = units.map((_, i) => units[(i + seed) % units.length]);
+        const run = play(line, seed * 7919, 'free', length);
         if (run.over === 'won') won++;
-        if (spam(mk(), seed * 7919, length).over === 'won') lazy++;
+        if (spam(line, seed * 7919, length).over === 'won') lazy++;
         xp += runXp(run);
         depth += run.depth;
       }

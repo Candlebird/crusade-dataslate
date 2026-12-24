@@ -1354,8 +1354,9 @@ function outcome(run: SortieRun, o: SortieOutcome): string {
  * each kind of fight, trial fights at a few sizes settle on the one the party comes out of with about
  * `SORTIE.sizeUp.left` of the wounds it went in with (sizeFight). Then whole runs on autopilot against the run's lord
  * move every size alike to where about `SORTIE.sizeUp.wins` of them are won (evenOut): some parties shrug off single
- * fights but fall apart over a run, and others grow into their boons. The same party always gets the same answer for
- * the same lord, so it's cached. What a force earned on Sorties isn't counted (see plain).
+ * fights but fall apart over a run, and others grow into their boons. The trials go through every line the party can
+ * stand in (lineFor), so the order it was picked in doesn't matter. The same party always gets the same answer for the
+ * same lord, so it's cached. What a force earned on Sorties isn't counted (see plain).
  * (`salt` picks other dice for the trials: the evenness probe sizes each party up several times over.) Without a lord
  * it is the first step alone. A run without `even` (SortieRun) is sized up the way it was before all this.
  */
@@ -1388,8 +1389,21 @@ function drain(g: Sizing): number {
 
 const SORTIE_RELICS = new Set(RELICS.filter((r) => r.sortie).map((r) => r.name));
 /** The party as the Echoes size it up: without the quirks and relics it brought home from earlier Sorties, or a good one
- *  would only make the Echoes bigger (and a bad quirk smaller). */
-const plain = (units: Unit[]) => units.map((u) => ({ ...u, quirks: undefined, relics: (u.relics ?? []).filter((r) => !SORTIE_RELICS.has(r.name)) }));
+ *  would only make the Echoes bigger (and a bad quirk smaller), and in an order of its own, whatever the player's. */
+const plain = (units: Unit[]) => units
+  .map((u) => ({ ...u, quirks: undefined, relics: (u.relics ?? []).filter((r) => !SORTIE_RELICS.has(r.name)) }))
+  .map((u) => ({ u, key: `${u.unitType}|${u.points}|${unitText(u)}` }))
+  .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map((x) => x.u);
+/** All of a unit that counts in a fight, as text: its name doesn't. */
+const unitText = (u: Unit) => JSON.stringify({ ...u, id: '', name: '' });
+
+/**
+ * The line for one trial: each takes the next of the six ways a party of three can stand. The line can be changed
+ * before every fight, so it's the player's to get right (a good one is an edge) and no way to smaller Echoes. The first
+ * three put each unit in front once, as a trial may stop there.
+ */
+const LINES = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [0, 2, 1], [1, 0, 2], [2, 1, 0]];
+const lineFor = (units: Unit[], trial: number): Unit[] => (units.length === 3 ? LINES[trial % LINES.length].map((i) => units[i]) : units);
 
 const FIGHT_KINDS: SortieFightKind[] = ['fight', 'elite', 'boss'];
 /** Whether the Echoes have the measure of this party yet (fightBudget works out what's missing on the spot). */
@@ -1417,7 +1431,7 @@ export async function sizeInSlices(run: Sizable, book: CatalogBook, alive: () =>
 function* sized(units: Unit[], book: CatalogBook, what: string, work: () => Sizing): Sizing {
   const cache = sizedUp.get(book) ?? new Map<string, number>();
   sizedUp.set(book, cache);
-  const key = JSON.stringify({ units: units.map((u) => ({ ...u, id: '', name: '' })), what });
+  const key = JSON.stringify([units.map(unitText), what]);
   const known = cache.get(key);
   if (known !== undefined) return known;
   const n = yield* work();
@@ -1436,7 +1450,7 @@ function sizeFight(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss
       let sum = 0;
       let squares = 0;
       while (n < tries) {
-        const t = createRun(units, 104729 + 7919 * n + 15485863 * salt);
+        const t = createRun(old ? units : lineFor(units, n), 104729 + 7919 * n + 15485863 * salt);
         t.even = !old;
         t.scale = { [kind]: Math.exp(mid) };
         if (boss) t.boss = boss;
@@ -1480,7 +1494,7 @@ function evenOut(units: Unit[], book: CatalogBook, boss: string, salt: number): 
       const f = Math.exp(by);
       let won = 0;
       for (let i = 0; i < runs; i++) {
-        const t = createRun(units, 15485863 + 104729 * (k * runs + i) + 32452843 * salt);
+        const t = createRun(lineFor(units, k * runs + i), 15485863 + 104729 * (k * runs + i) + 32452843 * salt);
         t.boss = boss;
         t.scale = { fight: base.fight * f, elite: base.elite * f, boss: base.boss * f };
         for (let n = 0; n < 40000 && !t.over; n++) autoStep(t, book);
