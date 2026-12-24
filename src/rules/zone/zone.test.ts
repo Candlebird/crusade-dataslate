@@ -439,6 +439,20 @@ describe('ambush and fortifications', () => {
     expect(enemy.has(fort.sq)).toBe(false);
   });
 
+  it('a unit held in reserve can\'t be put down with the rest: it waits in Ambush', () => {
+    expect(resolve('Held in Reserve')?.hooks).toContainEqual({ k: 'ambush', must: true });
+    const b = battle();
+    const u = b.units.find((x) => x.side === 0 && !x.destroyed && !isHeroUnit(x))!;
+    u.ambush = u.mustWait = true;
+    u.ai = 'shooting';
+    startDeploy(b);
+    b.turn = 0;
+    expect(deploySquares(b, u)).toEqual([]);
+    deployAll(b);
+    expect(b.phase).toBe('battle');
+    expect(!!u.used.ambushing && u.sq < 0).toBe(true);
+  });
+
   it('plays out every mission with Ambushers and Fortifications on both sides', () => {
     for (const m of [STANDARD_MISSION, ...ATTACK_DEFEND_MISSIONS]) {
       const b = battle(m, 21);

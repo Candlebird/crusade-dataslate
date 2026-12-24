@@ -308,7 +308,7 @@ export const NEXUS_TEXT = {
     `A faction far ahead (${R.runaway.lead} or more sectors more than the faction holding the fewest, homes not counted) pays for it: Increase Supply costs ${R.runaway.supplyRp}× the RP and Forced Expansion ${R.runaway.expansion}× the Umbra Shards (rounded up), the ${ECHOES.name} mark ${R.runaway.echoMarks === 1 ? 'one more' : `${R.runaway.echoMarks} more`} of its sectors each round once the opening rounds are over, and Marauders find its worlds ${R.runaway.marauderWeight}× as tempting. The round panel shows who is far ahead.`,
   ],
   refits: [
-    `Refits: for ${REFIT_COST.us} Umbra Shards and ${REFIT_COST.rp} RP, a unit of a force in the campaign takes one of ${REFITS.length} refits, bought with Spend. Each gives it a new way to be used and takes something away. One refit to a unit.`,
+    `Refits: for ${REFIT_COST.us} Umbra Shards and ${REFIT_COST.rp} RP, a unit of a force in the campaign takes one of ${REFITS.length} refits, bought with Spend. Each gives it a new way to be used and takes something away. One refit to a unit, and only one whose price it would feel: a unit that never shoots can't give up its aim.`,
     'A refit is a normal trait that takes no level: it counts toward the most normal traits a unit can have, and the unit gives battle points for it as for any trait. Its rule prints on the unit and its lists.',
     'It can be taken back for its full price in the round it was bought, until the unit has fought or been out that round. After that, removing it from the unit gives nothing back.',
   ],

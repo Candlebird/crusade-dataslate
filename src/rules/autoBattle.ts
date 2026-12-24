@@ -314,7 +314,8 @@ export function fighter(u: Unit | undefined, t: { id: string; name: string; woun
   const level = u ? levelForXp(u.xp) : 0;
   if (level) { atkBonus += level * AUTO_BATTLE.perLevel; defBonus += level * AUTO_BATTLE.perLevel; notes.push(`Level ${level}: +${Math.round(level * AUTO_BATTLE.perLevel * 100)}%`); }
   if (u && hasRule(u.rules, 'Hero')) { atkBonus += AUTO_BATTLE.hero; defBonus += AUTO_BATTLE.hero; notes.push(`Hero: +${AUTO_BATTLE.hero * 100}%`); }
-  const other = (u?.upgrades ?? []).filter((x) => !known.includes(x.name) && !modelled(abilities, x.name) && !hasRule(['Fast', 'Swift', 'Impact +3', 'Impact +6', 'Momentum'], x.name));
+  // A refit trades one thing for another, and this battle is too short to play either: no bonus.
+  const other = (u?.upgrades ?? []).filter((x) => !x.refit && !known.includes(x.name) && !modelled(abilities, x.name) && !hasRule(['Fast', 'Swift', 'Impact +3', 'Impact +6', 'Momentum'], x.name));
   if (other.length) {
     const add = other.reduce((n, x) => n + (x.unique ? AUTO_BATTLE.uniqueTrait : AUTO_BATTLE.trait), 0);
     atkBonus += add / 2; defBonus += add / 2;

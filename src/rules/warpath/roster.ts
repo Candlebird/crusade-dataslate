@@ -68,7 +68,7 @@ function wgun(g: Gun, u: Unit, advance: number, hitShoot: number, hitMelee: numb
 const TIMED: Effect['kind'][] = ['heal', 'shield', 'barrage', 'frenzy'];
 
 /** Most levels a unit reaches: 5, +1 a trait, −1 a scar (at least 1). */
-export const maxLevelOf = (u: Unit) => Math.max(1, W.levels.max + u.upgrades.length - u.scars.length);
+export const maxLevelOf = (u: Unit) => Math.max(1, W.levels.max + u.upgrades.filter((x) => !x.refit).length - u.scars.length);
 
 /** A unit as a Warpath squad, at the hero's side (not yet placed). */
 export function squadOf(u: Unit, hero = false, books?: CatalogBook[]): Squad {
@@ -86,7 +86,8 @@ export function squadOf(u: Unit, hero = false, books?: CatalogBook[]): Squad {
     }
   }
   // Rules with no Warpath effect at all: a generic one by category (a little faster), listed for review.
-  const guessed = [...u.rules, ...u.upgrades.map((x) => x.name)].filter((r) => !handled(r) && !effectsOf(r, true));
+  // Not a refit: it trades one thing for another, and neither is played here.
+  const guessed = [...u.rules, ...u.upgrades.filter((x) => !x.refit).map((x) => x.name)].filter((r) => !handled(r) && !effectsOf(r, true));
   const caster = ruleRating(u.rules, 'Caster') ?? 0;
   // Self-Destruct: a small blast where the squad falls.
   const fuse = ruleRating(allRules(u), 'Self-Destruct');

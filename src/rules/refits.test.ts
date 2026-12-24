@@ -3,10 +3,13 @@ import { newForce, newUnit } from '../model/factory';
 import { DEFAULT_SETTINGS as S, type Campaign, type Force } from '../model/types';
 import { traitDesc } from '../model/unitSheet';
 import { effectsOf } from './abilities';
+import { fighter } from './autoBattle';
 import { battlePoints, forceTotals, pendingLevels, upgradesUsed, validateUnit } from './engine';
 import { glossary } from './lists';
 import { REFIT_COST, REFITS } from './nexusData';
 import { resolve } from './oprRules';
+import { recordOf } from './training/veterans';
+import { maxLevelOf } from './warpath/roster';
 import { buyRefit, refitBackBlock, refitBlock, refitOf, refitsFor, takeBackRefit } from './refits';
 
 function war() {
@@ -47,6 +50,48 @@ describe('refits', () => {
     const full = war();
     full.u().upgrades = Array.from({ length: 5 }, (_, i) => ({ id: `${i}`, name: `T${i}`, unique: false }));
     expect(buy(full)).toBe(false);
+  });
+
+  it('only for a unit that would miss what it gives up', () => {
+    const w = war();
+    const why = (n: string) => refitBlock(w.u(), REFITS.find((r) => r.name === n)!);
+    // Five rifles: it shoots.
+    expect(why('Blood Oath')).toBeUndefined();
+    const blade = (attacks: number) => ({ id: 'b', name: 'Blade', count: 5, range: 0, attacks, rules: [], traits: [] });
+    w.u().weapons = [w.u().weapons[0], blade(3)];
+    expect(why('Blood Oath')).toContain('melee');
+    expect(why('Grav Harness')).toContain('melee');
+    expect(why('Patient Blades')).toBeUndefined();
+    w.u().weapons[0].attacks = 9;
+    expect(why('Patient Blades')).toContain('hardly ever charges');
+    w.u().rules = ['Slow'];
+    expect(why('Vanguard Packs')).toContain('Slow already');
+    expect(why('Braced Barrels')).toContain('Slow already');
+    w.u().rules = ['Immobile'];
+    expect(why('Vanguard Packs')).toContain('hardly moves');
+    w.u().rules = [];
+    w.u().defense = 6;
+    expect(why('Stripped Plating')).toContain('no armour');
+  });
+
+  it('are no plain bonus in the games that play neither side of them', () => {
+    const w = war();
+    const read = () => {
+      const f = fighter(w.u(), { id: 'u', name: 'u', wounds: 5, maxWounds: 5, points: 150 }, 's', 'A');
+      return [f.atkBonus, f.defBonus, maxLevelOf(w.u()), recordOf(w.u()).length];
+    };
+    const before = read();
+    buy(w, 'Blood Oath');
+    expect(refitOf(w.u())?.name).toBe('Blood Oath');
+    expect(read()).toEqual(before);
+  });
+
+  it('taken back on two devices at once, the price comes back once', () => {
+    const w = war();
+    buy(w);
+    const back = () => { const f = structuredClone(w.f); takeBackRefit(f, w.c, 'u', '', '', () => 'z'); return f; };
+    expect(back().nexus!.duelsPaid).toEqual(back().nexus!.duelsPaid);
+    expect(back().nexus!.duelsPaid).toHaveLength(1);
   });
 
   it('can be taken back for its price, until the unit has been out or the round ends', () => {
