@@ -65,7 +65,7 @@ export const WARPATH = {
     /** Ambusher: off the field `ambushWait` s, then deploys on the flank of a pack within `deployLeash` for `ambushStay` s, its first blows `firstBlows` s charged.
      *  It lands `flank` off the pack's middle, hunts within `ambushHunt`, and with nobody left there is back after `ambushAgain` of the wait. */
     ambushWait: 3, ambushStay: 10, firstBlows: 1.5, flank: 2.5, ambushHunt: 8, ambushAgain: 0.4,
-    /** Ambushers and Reavers break off at `breakOff` of their strength: an Ambusher off the field (its models come back `ambushMend` times as fast there), a Reaver to the hero's side until it's back to `fit`. */
+    /** Ambushers and Reavers break off at `breakOff` of their strength: an Ambusher off the field (its models come back `ambushMend` times as fast there), a Reaver to the hero's side until it's back to `fit`. With every model standing, its wounds close instead, one model's worth in the time a model takes. */
     breakOff: 0.5, fit: 0.8, ambushMend: 3,
     /** Reaver: wades into packs within `skirmishLeash`; with `crowdFew` or `crowdMany` bodies within `crowdR` a hit has this chance of another. */
     crowdR: 4, crowdFew: 5, crowdMany: 10, crowdFewOdds: 0.28, crowdManyOdds: 0.55,

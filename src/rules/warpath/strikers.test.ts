@@ -7,6 +7,7 @@ import { WARPATH } from './data';
 import { spawnEnemy } from './enemies';
 import { Grid, unblock } from './field';
 import { callIn } from './levels';
+import { woundsPer } from './mods';
 import { heroesOf, newRun } from './sim';
 import { squadStep } from './squads';
 import type { SquadRole, WarpathRun } from './types';
@@ -93,5 +94,42 @@ describe('Reavers', () => {
     s.alive = 5;
     go(run, 0.1);
     expect(s.mending).toBeUndefined();
+  });
+});
+
+describe('A lone big body', () => {
+  /** One Tough(6) model, cut to just under half. */
+  const lone = (role: SquadRole) => {
+    const f = field(role);
+    Object.assign(f.s, { size: 1, alive: 1, tough: 6 });
+    f.s.wounds = woundsPer(f.s) * 0.55;
+    return f;
+  };
+
+  it('closes its wounds off the field as an Ambusher, and is back in the fight for a proper stay', () => {
+    const { run, s } = lone('ambusher');
+    pack(run, 12, 6, 0);
+    let on = 0;
+    let secs = 0;
+    go(run, 20, () => { secs++; if (!s.reserve) on++; return false; });
+    expect(s.wounds).toBe(0);
+    expect(on / secs).toBeGreaterThan(0.6);
+  });
+
+  it('gets fit again by the hero as a Reaver, and wades back in', () => {
+    const { run, s } = lone('reaver');
+    pack(run, 12, 14, 0);
+    go(run, 0.1);
+    expect(s.mending).toBe(true);
+    go(run, WARPATH.losses.regen);
+    expect(s.mending).toBeUndefined();
+  });
+
+  it('keeps its wounds while it fights on', () => {
+    const { run, s } = lone('reaver');
+    s.wounds = 1;
+    pack(run, 12, 6, 0);
+    go(run, 5);
+    expect(s.wounds).toBe(1);
   });
 });

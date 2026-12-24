@@ -413,15 +413,20 @@ export function squadStep(run: WarpathRun, grid: Grid, dt: number): void {
     tick(s, dt);
     if (si === 0) return;
     // Lost models come back one at a time; a wiped squad regroups all at once.
-    if (s.alive < s.size && s.kind !== 'fort') {
-      const ferry = ferries.some((f) => f !== s && dist2(f, s.x, s.y) < R.ferryReach ** 2);
-      s.regen -= dt * (ferry ? R.ferryRate : 1) * (s.reserve && s.alive > 0 ? R.ambushMend : 1);
+    const short = s.alive < s.size && s.kind !== 'fort';
+    // One that has broken off with every model standing (a lone big body, say) closes its wounds, as fast as a model comes back.
+    const patching = !short && s.wounds > 0 && !!(s.reserve || s.mending);
+    const ferry = (short || patching) && ferries.some((f) => f !== s && dist2(f, s.x, s.y) < R.ferryReach ** 2);
+    const rate = (ferry ? R.ferryRate : 1) * (s.reserve && s.alive > 0 ? R.ambushMend : 1);
+    if (short) {
+      s.regen -= dt * rate;
       if (s.regen <= 0) {
         if (s.alive <= 0) standUp(run, s);
         else s.alive += 1;
         s.regen = W.losses.regen * m.modelRegen;
       }
     } else s.regen = W.losses.regen * m.modelRegen;
+    if (patching) s.wounds = Math.max(0, s.wounds - (woundsPer(s) * dt * rate) / (W.losses.regen * m.modelRegen));
     if (s.kind === 'fort') return fortStep(run, grid, s, si, dt);
     if (s.alive <= 0) return;
     const role = roleOf(s);
