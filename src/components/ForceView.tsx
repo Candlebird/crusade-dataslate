@@ -33,6 +33,7 @@ import { localDate } from '../model/date';
 import { EmblemButton } from './Emblem';
 import { defaultEmblem, emblemLayers } from '../model/emblem';
 import { Icon } from './Icon';
+import { UNIT_SORTS, findUnits, sortUnits, toNextLevel, weaponsLine, type UnitSort } from './unitList';
 import UndoReport from './UndoReport';
 import { capFor, fieldCap, heldOver, isLean } from '../rules/fieldCap';
 import { FIELD_CAP } from '../rules/nexusData';
@@ -71,6 +72,11 @@ function TransferForce({ f }: { f: Force }) {
   );
 }
 
+/** More units than this and the list gets its search and order controls. */
+const LONG_LIST = 8;
+/** Level-up buttons shown at the top; the rest are found in the list, which sorts them first. */
+const LEVEL_CHIPS = 6;
+
 export default function ForceView({ forceId }: { forceId: string }) {
   const { state, update, updateForce } = useStore();
   const cloud = useCloud();
@@ -80,6 +86,8 @@ export default function ForceView({ forceId }: { forceId: string }) {
   const [claiming, setClaiming] = useState(false);
   const [more, setMore] = useState(false);
   const [tagFilter, setTagFilter] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<UnitSort>('added');
   const [practice, setPractice] = useState<TrackedBattle | null>(null);
   const zoneOn = useZoneBattles();
   const practiceSave = useZoneSave(practiceId(forceId));
@@ -101,7 +109,10 @@ export default function ForceView({ forceId }: { forceId: string }) {
   const t = forceTotals(f, s);
   const set = (fn: Parameters<typeof updateForce>[1]) => updateForce(f.id, fn);
   const listed = f.units.filter((u) => showRemoved || u.status !== 'removed');
-  const units = listed.filter((u) => matchesTags(unitTags(u, state.books), tagFilter));
+  // A long list gets a search box and a choice of order.
+  const long = listed.length > LONG_LIST;
+  const tagged = listed.filter((u) => matchesTags(unitTags(u, state.books), tagFilter));
+  const units = long ? sortUnits(findUnits(tagged, query), sort) : tagged;
   const removedCount = f.units.filter((u) => u.status === 'removed').length;
   const levelling = f.units.filter((u) => pendingLevels(u) > 0);
   // Round income waiting for this force's faction: shown at the top, so it isn't missed at the bottom of the page.
@@ -208,25 +219,51 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
               <a className={`btn${gold === 'claim' ? ' primary' : ''}`} href={href.battle(f.id, claim.battle, claim.side)} data-tip={`Filled in from ${claim.name}`}><Icon name="g:crossed-swords" /> Claim battle rewards</a>
             </div>
           )}
-          {toLevel.map((u, i) => {
-            const k = pendingLevels(u);
-            return (
-              <div key={u.id} className="list-item">
-                <span className="grow">
-                  <b>{u.name || u.unitType}</b>{' '}
-                  <span className="muted small">level {levelForXp(u.xp)} · {k} upgrade{k > 1 ? 's' : ''} to pick</span>
-                </span>
-                <a className={`btn${gold === 'level' && i === 0 ? ' primary' : ''}`} href={href.unit(f.id, u.id)}>Level up</a>
-              </div>
-            );
-          })}
+          {toLevel.length > 0 && (
+            <div className="list-item level-ups">
+              <span className="grow"><b>Level up</b> <span className="muted small">pick a unit's upgrades</span></span>
+              <span className="level-chips">
+                {toLevel.slice(0, LEVEL_CHIPS).map((u, i) => {
+                  const k = pendingLevels(u);
+                  return (
+                    <a key={u.id} className={`btn${gold === 'level' && i === 0 ? ' primary' : ''}`} href={href.unit(f.id, u.id)}
+                      aria-label={`Level up ${unitName(u)}: ${k} upgrade${k > 1 ? 's' : ''} to pick`}>
+                      {unitName(u)} <span className="level-n">{k}</span>
+                    </a>
+                  );
+                })}
+                {toLevel.length > LEVEL_CHIPS && (
+                  <button onClick={() => {
+                    setSort('level');
+                    document.getElementById('force-units')?.scrollIntoView({ block: 'start' });
+                  }}>+{toLevel.length - LEVEL_CHIPS} more in the list</button>
+                )}
+              </span>
+            </div>
+          )}
         </div>
       )}
+
+      <div className="panel force-totals">
+        <div className="stats" style={{ marginTop: 0 }}>
+          <div className={`stat${t.pointsUsed > t.supplyLimit ? ' over' : ''}`}><b>{t.pointsUsed} / {t.supplyLimit}</b><span>Points / Supply limit</span></div>
+          <div className="stat"><b>{t.activeUnits}</b><span>Units</span></div>
+          <div className="stat"><b>{t.rp}</b><span>Requisition</span></div>
+          <div className="stat"><b>{t.bp}</b><span>Battle points</span></div>
+          <div className="stat"><b>{f.umbraShards}</b><span>Umbra shards</span></div>
+        </div>
+        {t.pointsUsed > t.supplyLimit && (
+          <ul className="issues" style={{ marginTop: '0.75rem' }}>
+            <li className="error">{t.pointsUsed - t.supplyLimit} pts over the Supply limit.</li>
+          </ul>
+        )}
+      </div>
 
       <div className="cols-main">
         <div>
           <Panel
             id="force.units"
+            domId="force-units"
             title="Order of Battle"
             empty={!listed.length && <>No units yet. {edit ? <button onClick={() => setAdding(true)}>+ Add the first one</button> : <>Produce them at your planets, on the <a href={href.campaign('map', 'faction')}>War page</a>.</>}</>}
             extra={removedCount > 0 && (
@@ -236,9 +273,20 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
               </label>
             )}
           >
+            {long && (
+              <div className="unit-find">
+                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a unit, rule or weapon" aria-label="Find a unit" />
+                <label className="row small muted">
+                  Order
+                  <select value={sort} onChange={(e) => setSort(e.target.value as UnitSort)}>
+                    {Object.entries(UNIT_SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </label>
+              </div>
+            )}
             <TagFilter tags={tagsIn(listed.map((u) => unitTags(u, state.books)))} value={tagFilter} onChange={setTagFilter} />
             {units.length === 0 ? (
-              <div className="empty">No units carry all of those tags.</div>
+              <div className="empty">No unit matches. Clear the search or the tags.</div>
             ) : (
               <ul className="unit-rows">
                 {units.map((u) => {
@@ -253,8 +301,13 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
                         </a>
                         <span className="unit-row-pts">{u.points} pts</span>
                       </div>
+                      {/* The essentials, so picking a unit doesn't take opening every sheet. */}
+                      <div className="unit-row-stats">
+                        <span><b>Q{u.quality}+ D{u.defense}+</b>{u.size > 1 ? ` · ${u.size} models` : u.tough > 1 ? ` · Tough ${u.tough}` : ''}</span>
+                        {u.weapons.length > 0 && <span className="unit-row-arms muted">{weaponsLine(u.weapons)}</span>}
+                      </div>
                       <div className="unit-row-line small muted">
-                        <span>{u.category} · Lvl {levelForXp(u.xp)} · {xpShown(u.xp)} XP · {battlePoints(u, s)} BP</span>
+                        <span>{u.category} · Lvl {levelForXp(u.xp)} · {toNextLevel(u.xp) ?? `${xpShown(u.xp)} XP`} · {battlePoints(u, s)} BP</span>
                         <XpBar xp={u.xp} mini />
                         {pendingLevels(u) > 0 && <span className="tag next" data-tip="Level-ups waiting to be picked"><Icon name="g:upgrade" /> Level up</span>}
                         {u.status === 'comatose' && <span className="tag cyan">Comatose</span>}
@@ -270,21 +323,6 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
               </ul>
             )}
           </Panel>
-
-          <div className="panel">
-            <div className="stats" style={{ marginTop: 0 }}>
-              <div className={`stat${t.pointsUsed > t.supplyLimit ? ' over' : ''}`}><b>{t.pointsUsed} / {t.supplyLimit}</b><span>Points / Supply limit</span></div>
-              <div className="stat"><b>{t.activeUnits}</b><span>Units</span></div>
-              <div className="stat"><b>{t.rp}</b><span>Requisition</span></div>
-              <div className="stat"><b>{t.bp}</b><span>Battle points</span></div>
-              <div className="stat"><b>{f.umbraShards}</b><span>Umbra shards</span></div>
-            </div>
-            {t.pointsUsed > t.supplyLimit && (
-              <ul className="issues" style={{ marginTop: '0.75rem' }}>
-                <li className="error">Order of Battle exceeds the Supply limit by {t.pointsUsed - t.supplyLimit} pts.</li>
-              </ul>
-            )}
-          </div>
 
           {!other && f.units.length > 0 && <DowntimePanel f={f} />}
 

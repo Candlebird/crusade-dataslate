@@ -39,22 +39,30 @@ export default function ForceList() {
   const theirs = state.forces.filter(isTheirs);
   const steps = firstSteps(state.books.length, mine);
   const create = useCreateForce();
+  // The first steps offer a new force themselves: one button for it is enough.
+  const offered = steps.next === 'force';
 
   return (
     <>
       <div className="page-head">
-        <div>
-          <h1>Forces</h1>
-        </div>
+        <h1>Forces</h1>
+        {!offered && (
+          <div className="row">
+            <button className={!steps.next && local.length < 2 ? 'primary' : ''} onClick={create}>+ New force</button>
+            {/* The import box is at the foot of a long page: bring it up and open its file picker. */}
+            <button onClick={() => {
+              const box = document.getElementById('force-import');
+              box?.scrollIntoView({ block: 'center' });
+              box?.querySelector<HTMLInputElement>('input[type="file"]')?.click();
+            }}>Import…</button>
+          </div>
+        )}
       </div>
 
       {steps.next && <FirstStepsPanel steps={steps} create={create} />}
 
       {theirs.length > 0 && mine.length > 0 && <h2 className="force-group">Your forces</h2>}
       {mine.length > 0 && <div className="grid grid-cards">{mine.map((f) => <ForceCard key={f.id} f={f} />)}</div>}
-      <div className="row force-new">
-        <button className={!steps.next && local.length < 2 ? 'primary' : ''} onClick={create}>+ New force</button>
-      </div>
 
       {local.length > 0 && (
         <div className="panel notice">
@@ -138,8 +146,9 @@ export function ForceCard({ f, owner }: { f: Force; owner?: string }) {
   const t = forceTotals(f, state.settings);
   const levelling = f.units.filter((u) => pendingLevels(u) > 0).length;
   const color = state.campaign && factionColor(state.campaign, f.nexus?.factionId);
+  const over = t.pointsUsed - t.supplyLimit;
   return (
-    <a className="card" href={href.force(f.id)} style={{ '--fc': color } as CSSProperties}>
+    <a className="card force-card" href={href.force(f.id)} style={{ '--fc': color } as CSSProperties}>
       {f.image && <img src={f.image} alt="" style={{ width: '100%', height: 110, objectFit: 'cover', marginBottom: 8 }} />}
       <h3 className="with-emblem"><EmblemBadge emblem={forceEmblem(f)} size={28} />{f.name}</h3>
       {owner && <div className="tag">{owner}'s force</div>}
@@ -151,9 +160,9 @@ export function ForceCard({ f, owner }: { f: Force; owner?: string }) {
         {f.player && <> · {f.player}</>}
       </div>
       <div className="stats">
-        <div className={`stat${t.pointsUsed > t.supplyLimit ? ' over' : ''}`}>
+        <div className={`stat${over > 0 ? ' over' : ''}`} data-tip={over > 0 ? `${over} pts over the Supply limit` : undefined}>
           <b>{t.pointsUsed}</b>
-          <span>/ {t.supplyLimit} pts</span>
+          <span>/ {t.supplyLimit} pts{over > 0 && ', over'}</span>
         </div>
         <div className="stat"><b>{t.activeUnits}</b><span>Units</span></div>
         <div className="stat"><b>{t.rp}</b><span>RP</span></div>

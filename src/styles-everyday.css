@@ -35,3 +35,18 @@
 .play-act button, .play-act .btn { min-height: 2.6rem; min-width: 5rem; justify-content: center; }
 .play-xp { margin: -0.25rem 0 0.75rem; }
 .play-xp p { margin: 0; }
+
+/* ---- Forces and a force ---- */
+.force-totals .stats { margin-top: 0; }
+.force-totals .issues { margin-top: 0.75rem; }
+.force-totals .issues li { margin: 0; }
+.level-ups { flex-wrap: wrap; }
+.level-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.level-chips .btn { min-height: 2.6rem; text-align: left; }
+.level-n { min-width: 1.35rem; border-radius: 999px; background: rgba(208, 169, 79, 0.2); color: var(--gold); font-size: 0.82rem; text-align: center; }
+.btn.primary .level-n { background: rgba(0, 0, 0, 0.22); color: inherit; }
+.unit-find { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin-bottom: 0.6rem; }
+.unit-find input { flex: 1 1 12rem; min-width: 0; min-height: 2.5rem; }
+.unit-find select { min-height: 2.5rem; }
+.unit-row-stats { display: flex; flex-wrap: wrap; column-gap: 0.75rem; font-size: 0.92rem; margin-top: 0.15rem; }
+.unit-row-arms { min-width: 0; overflow-wrap: anywhere; }
