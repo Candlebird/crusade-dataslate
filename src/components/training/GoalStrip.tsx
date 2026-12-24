@@ -1,6 +1,7 @@
 import type { EmblemLayer } from '../../model/types';
 import { SHARD_TYPES } from '../../rules/downtimeData';
 import { gradeName, type TrainingRun } from '../../rules/training';
+import { usedUp } from '../../rules/training/combine';
 import { goalNeeds, goalOf, setGoal } from '../../rules/training/goal';
 import { EmblemBadge } from '../Emblem';
 import { Icon } from '../Icon';
@@ -16,7 +17,8 @@ export function GoalStrip({ run, portraits, onChange, ...acts }: { run: Training
   const portrait = goal.unitId ? portraits[goal.unitId] : undefined;
   const slots = recipeProgress(goal, countable(run));
   const need = goalNeeds(run, goal);
-  const c = acts.combos.find((x) => x.key === goal.key);
+  // Like the list of what can be combined, its button waits for the draft's keep, unless it takes two of the draft's Shards.
+  const c = acts.combos.find((x) => x.key === goal.key && (run.draft.step === 'done' || usedUp(run, x).filter((p) => p.draft).length > 1));
   return (
     <div className={`training-goal${c ? ' ready' : ''}`} aria-label="Pinned recipe">
       <button className="training-pin on" aria-label={`Unpin ${goal.name}`} data-tip="Unpin it" onClick={() => { setGoal(run, undefined); onChange(); }}><Icon name="l:star" /></button>

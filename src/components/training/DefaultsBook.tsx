@@ -54,7 +54,7 @@ function DefaultRow({ run, onChange, d, progress, c, ...acts }: {
 } & CombineActs) {
   const met = progress.filter(kept).length;
   return (
-    <div className={`training-recipe${c ? ' ready' : ''}${acts.crafting?.c.def === d.key ? ' active' : ''}`}>
+    <div className={`training-recipe${c ? ' ready' : ''}`}>
       <PinButton run={run} goalKey={`def:${d.key}`} name={d.name} onChange={onChange} />
       <span className="training-recipe-body">
         <span className="training-recipe-name">{d.name} <span className="muted">· {met}/{d.slots.length}</span></span>

@@ -1021,7 +1021,6 @@ fieldset.fields:disabled { opacity: 0.6; }
 .training-record-fold > summary::-webkit-details-marker { display: none; }
 .training-record .shard-badge { display: inline-flex; vertical-align: -1px; }
 .training-cleared { color: #9cc274; }
-.training-recipe-crafting { color: var(--muted-2); font-style: italic; white-space: nowrap; }
 .training-shop-row { display: flex; align-items: center; gap: 6px; }
 .training-shop-row.lit .training-shop-unit { border-color: var(--gold); }
 .training-shop-unit { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 3px 6px; text-align: left; }

@@ -17,8 +17,8 @@ export interface DraftPanelProps extends CombineActs {
   /** Portraits by unit id, for the units ready to craft. */
   portraits: Record<string, EmblemLayer[]>;
   onKeep: (o: KeepOption) => void;
-  /** Open another side tab (the done step points at the Shop). */
-  onTab?: (t: 'shop') => void;
+  /** Open another side tab (the done step points at the Shop, the keep step at the Recipes). */
+  onTab?: (t: 'shop' | 'units') => void;
 }
 
 /** The build phase in three steps, the current one lit: place the draft, keep one, then get ready and start. */
@@ -46,8 +46,8 @@ export function UnknownShard({ size = 30 }: { size?: number }) {
   return <span className="shard-unknown" style={{ width: size, height: size + 4, fontSize: size * 0.6 }} aria-hidden>?</span>;
 }
 
-/** The build phase's draft: the unknown Shards still to place, then what can be combined and the keep table, then a
- *  done note. What can be combined from kept Shards alone shows at every step. */
+/** The build phase's draft: the unknown Shards still to place, then the keep table, then what can be combined with a
+ *  done note. (The Recipes tab has every ready craft at any step.) */
 export function DraftPanel({ run, pick, sel, onPick, onKeep, onTab, portraits, ...acts }: DraftPanelProps) {
   if (run.phase === 'over') return null;
   // Mid-wave the draft keeps its place, so the panels under it don't jump when the wave starts.
@@ -92,8 +92,8 @@ export function DraftPanel({ run, pick, sel, onPick, onKeep, onTab, portraits, .
       {step === 'place' && (
         <div className="muted">{pick === null ? 'Pick a Shard, then tap the map.' : 'Tap a free spot on the map. The route must stay open.'}</div>
       )}
-      <CombineList run={run} portraits={portraits} {...acts} />
-      {step === 'keep' && <KeepTable run={run} sel={sel} onFocus={acts.onFocus} onKeep={onKeep} />}
+      {step === 'keep' && <KeepTable run={run} sel={sel} onFocus={acts.onFocus} onKeep={onKeep} combos={acts.combos} onRecipes={onTab && (() => onTab('units'))} />}
+      {step === 'done' && <CombineList run={run} portraits={portraits} {...acts} />}
       {step === 'done' && <ReadyNote run={run} onTab={onTab} />}
     </div>
   );

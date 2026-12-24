@@ -12,18 +12,12 @@ import { Icon } from '../Icon';
 import { hintText, keepHints } from './keepHints';
 import { ShardBadge } from './ShardBadge';
 
-/** A combine whose spot is being chosen on the map. */
-export interface Crafting { c: Combine }
-
 /** What the lists of combines need from the shell. */
 export interface CombineActs {
   /** Everything that can be combined now (combine.ts). */
   combos: Combine[];
-  crafting: Crafting | null;
-  /** Combine it at once, on its preselected Shard. */
+  /** Combine it at once, on its preselected Shard. (Tapping one of its Shards on the map offers it there: CombineHere.) */
   onCombine: (c: Combine, role?: SquadRole) => void;
-  /** Choose its spot on the map instead (null: never mind). */
-  onSpot: (c: Crafting | null) => void;
   /** Light these pieces on the map, and mark the one it would stand on (null: none). */
   onFocus?: (ids: number[] | null, at?: number) => void;
 }
@@ -31,7 +25,7 @@ export interface CombineActs {
 /** More rows than this fold away. */
 const SHOWN = 4;
 
-/** Everything that can be combined right now, each with what it uses up and one button that does it. */
+/** Everything that can be combined once this draft's keep is made, each with what it uses up and one button that does it. */
 export function CombineList({ run, portraits, ...acts }: { run: TrainingRun; portraits: Record<string, EmblemLayer[]> } & CombineActs) {
   const goal = goalOf(run);
   const wanted = (c: Combine) => Number(isWanted(run, goal, c));
@@ -42,7 +36,6 @@ export function CombineList({ run, portraits, ...acts }: { run: TrainingRun; por
   return (
     <div className="training-combine" aria-label="Can be combined now">
       <div className="training-panel-title"><b>Combine now</b> <span className="muted">· {combos.length} ready, glowing on the map</span></div>
-      {combos.some((c) => c.keeps) && <div className="training-combine-note muted">Using a numbered Shard is your keep: the draft’s others turn to rubble.</div>}
       {combos.slice(0, SHOWN).map(row)}
       {combos.length > SHOWN && (
         <details className="training-fold">
@@ -59,7 +52,7 @@ const isWanted = (run: TrainingRun, goal: Goal | undefined, c: Combine) =>
   !!goal && (goal.key === c.key || (!!c.merge && helpsGoal(run, goal, c.merge.type, c.merge.grade)));
 
 function CombineRow({ run, c, portrait, ...acts }: { run: TrainingRun; c: Combine; portrait?: EmblemLayer[] } & CombineActs) {
-  const { crafting, combos, onFocus } = acts;
+  const { combos, onFocus } = acts;
   const uses = usedUp(run, c);
   const clash = rivals(run, c, combos);
   const hint = c.merge ? keepHints(run, c.merge.type, c.merge.grade)[0] : undefined;
@@ -68,7 +61,7 @@ function CombineRow({ run, c, portrait, ...acts }: { run: TrainingRun; c: Combin
   const costs = goal && goal.key !== c.key && setsBack(run, goal, uses.filter((p) => !p.draft));
   const light = () => onFocus?.(uses.map((p) => p.id), c.at);
   return (
-    <div className={`training-combine-row${crafting?.c.key === c.key ? ' active' : ''}`} onMouseEnter={light} onMouseLeave={() => onFocus?.(null)}>
+    <div className="training-combine-row" onMouseEnter={light} onMouseLeave={() => onFocus?.(null)}>
       <span className="training-combine-what">
         <span className="training-combine-name">
           {portrait ? <EmblemBadge emblem={portrait} size={22} /> : c.merge && <ShardBadge type={c.merge.type} grade={c.merge.grade} size={20} quiet />}
@@ -95,20 +88,18 @@ function CombineRow({ run, c, portrait, ...acts }: { run: TrainingRun; c: Combin
   );
 }
 
-/** Combine in one tap on the preselected Shard, or choose the spot first. A hybrid has a button a class. */
-export function CombineButtons({ c, crafting, onCombine, onSpot }: { c: Combine } & CombineActs): ReactNode {
-  if (crafting?.c.key === c.key) return <span className="training-recipe-crafting">Pick its spot…</span>;
+/** Combine in one tap on the preselected Shard. A hybrid has a button a class. */
+export function CombineButtons({ c, onCombine }: { c: Combine } & CombineActs): ReactNode {
   const verb = c.kind === 'unit' ? 'Craft' : c.kind === 'defence' ? 'Build' : 'Combine';
   const roles: (SquadRole | undefined)[] = c.roles ?? [undefined];
   return (
     <span className={`training-combine-acts${c.roles ? ' many' : ''}`}>
       {roles.map((role) => (
         <button key={role ?? 'go'} className="primary" onClick={() => onCombine(c, role)}
-          data-tip={role ? `${SIGNATURES[role].name}. ${SIGNATURES[role].text}` : 'Stands on the Shard that covers the most of the enemies’ way. You can undo it.'}>
+          data-tip={role ? `${SIGNATURES[role].name}. ${SIGNATURES[role].text}` : 'Stands on the Shard that covers the most of the enemies’ way. To build it on another, tap that Shard on the map. You can undo it.'}>
           {role ? `${verb}: ${ROLES[role].name}` : verb}
         </button>
       ))}
-      {c.spots.length > 1 && <button onClick={() => onSpot({ c })} data-tip="Choose which of its Shards it stands on">Spot</button>}
     </span>
   );
 }

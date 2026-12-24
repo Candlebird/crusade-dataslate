@@ -6,7 +6,6 @@ import {
   type KeepOption, type Phase, type RunMode, type SavedRun, type SaveSlot, type Tile, type TrainingRun,
 } from '../../rules/training';
 import { SHARD_TYPES, TRAINING } from '../../rules/downtimeData';
-import { ROLES } from '../../rules/warpath/data';
 import type { SquadRole } from '../../rules/warpath/types';
 import { botCard } from '../../rules/training/bot';
 import { confirmAction, toast } from '../ui';
@@ -23,7 +22,7 @@ import { HudBar, type Speed } from './HudBar';
 import { MapView } from './MapView';
 import type { MoveRule } from './PieceActions';
 import { PieceInfo } from './PieceInfo';
-import { CombineHere, type Crafting } from './CombineList';
+import { CombineHere } from './CombineList';
 import { endReason, RunSummary } from './RunSummary';
 import { SidePanel, wideSide, type Tab } from './SidePanel';
 import { StartScreen } from './StartScreen';
@@ -43,9 +42,6 @@ import { goalOf, helpers, settleGoal } from '../../rules/training/goal';
 import { nextSpot, nextStep, tooSoon } from '../../rules/training/nextStep';
 import { play } from '../../sound/sound';
 
-/** Do most of these pieces stand on the map's lower half? (The banner over the map then keeps to its top.) */
-const mostlyLow = (run: TrainingRun, ids: number[]) =>
-  ids.filter((id) => (pieceById(run, id)?.y ?? 0) > TRAINING.mapSize / 2).length > ids.length / 2;
 
 /**
  * The Training sim: draft Shards into a maze, craft units from them and hold the base against endless waves. The run
@@ -108,7 +104,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const [peek, setPeek] = useState(false);
   // The hand Shard the next tap places; a combine waiting for its spot; pieces a hovered row lights (`at`: where it would stand); the piece picked.
   const [pick, setPick] = useState<number | null>(0);
-  const [crafting, setCrafting] = useState<Crafting | null>(null);
   const [focus, setFocus] = useState<{ ids: number[]; at?: number } | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   // An enemy tapped during a wave (its id), for its short card.
@@ -157,7 +152,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     setPick(0);
     setSel(null);
     setFoe(null);
-    setCrafting(null);
     setMoving(null);
     setFocus(null);
     setPeek(false);
@@ -218,7 +212,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     } else if (r.phase === 'over') {
       bank.finish(r, true);
       forget(r);
-      setCrafting(null);
       setSel(null);
       setFocus(null);
       setAuto(false);
@@ -234,7 +227,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const start = () => {
     if (!run) return;
     undo.current = null;
-    setCrafting(null);
     setMoving(null);
     setFocus(null);
     setPaused(false);
@@ -296,17 +288,15 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   }
 
   const build = run.phase === 'build';
-  // A combine whose Shards have gone (kept over, crumbled, the wave began) is none any more.
-  const craftCombo = crafting && build ? combos.find((c) => c.key === crafting.c.key) : undefined;
-  const craftNow = crafting && craftCombo ? { ...crafting, c: craftCombo } : null;
   const hand = run.draft.hand;
   // A hand Shard is unknown until it is down: the ghost is a bare footprint.
   // A move whose unit has gone, or whose build phase ended, is no move any more.
   const moverKind = moving ? pieceById(run, moving.id)?.kind : undefined;
-  const moveNow = moving && build && !craftNow && (moverKind === 'unit' || (moving.rule === 'swap' && moverKind === 'default')) ? moving : null;
+  const moveNow = moving && build && (moverKind === 'unit' || (moving.rule === 'swap' && moverKind === 'default')) ? moving : null;
   const scouting = moveNow?.rule === 'scout' ? moveNow : null;
-  const placing = scouting || (build && !craftNow && run.draft.step === 'place' && pick !== null && hand[pick]) ? true : undefined;
-  const glow = craftNow ? new Set(craftNow.c.spots) : focus ? new Set(focus.ids) : build ? new Set(combos.flatMap((c) => c.spots)) : undefined;
+  const placing = scouting || (build && run.draft.step === 'place' && pick !== null && hand[pick]) ? true : undefined;
+  // What can be combined glows once the draft's keep is made, as its list shows (CombineList).
+  const glow = focus ? new Set(focus.ids) : build && run.draft.step === 'done' ? new Set(combos.flatMap((c) => c.spots)) : undefined;
   const wanted = build ? helpers(run, goalOf(run)) : undefined;
   const selPiece = sel !== null ? pieceById(run, sel) : undefined;
   const selKeep = selPiece?.kind === 'shard' && selPiece.draft ? keepOptions(run).find((o) => o.pieceId === selPiece.id && !o.with.length && !o.down) : undefined;
@@ -322,15 +312,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
       if (moveNow.rule === 'scout') act(() => scoutMove(run, moveNow.id, place.x, place.y), done);
       else if (!p || p.id === moveNow.id) toast('Tap another piece to swap with (or Cancel).', 'error');
       else act(() => (moveNow.rule === 'swap' ? towerSwap : ambushSwap)(run, moveNow.id, p.id), done);
-      return;
-    }
-    if (craftNow) {
-      if (p && craftNow.c.spots.includes(p.id)) {
-        // A hybrid still has its class to choose: that Shard's card has a button for each.
-        if (craftNow.c.roles) { setCrafting(null); setSel(p.id); }
-        else onCombine(craftNow.c, undefined, p.id);
-      }
-      else toast('Tap one of the glowing Shards (or Cancel).', 'error');
       return;
     }
     if (p) {
@@ -362,7 +343,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     lastTap.current = performance.now();
     undo.current = { text, id, back };
     play('merge');
-    setCrafting(null);
     setFocus(null);
     return true;
   };
@@ -393,7 +373,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     else if (next.kind === 'victory') show('map');
     else if (next.kind === 'keep') { setTab('draft'); show('side', true); }
     else if (next.kind === 'place') {
-      setCrafting(null);
       if (spot) setDown(pick ?? 0, spot);
       else { setPick(pick ?? 0); setSel(null); show('map', true); }
     }
@@ -406,12 +385,10 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
       run.auto = true;
       refresh();
     }
-    setCrafting(null);
     setAuto(!auto);
   };
   const quit = () => {
     end(run, true);
-    setCrafting(null);
     setSel(null);
     refresh();
   };
@@ -420,11 +397,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     setPeek(false);
   };
   const again = () => begin(freshRun(force, c, !!run.siege, run.mode));
-  /** Start (or cancel) a craft; the floating piece card makes way for the craft banner. */
-  const craftMode = (cr: Crafting | null) => {
-    setCrafting(cr);
-    if (cr) { setSel(null); setMoving(null); }
-  };
   const over = run.phase === 'over';
   // The Final boss fell: bank the Victory (the run ends, the loop banks it) or go on into Endless.
   const victory = build && run.finale?.victory === 'pending';
@@ -474,7 +446,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
           />
           <div ref={board} className="training-board">
             {nudge?.on === 'map' && <span key={nudge.n} className="training-nudge" aria-hidden />}
-            <MapView run={run} portraits={portraits} glow={glow} wanted={wanted} selected={craftNow?.c.at ?? focus?.at ?? sel ?? undefined} placing={placing} placeWhy={scoutWhy} paused={paused} onCell={onCell}
+            <MapView run={run} portraits={portraits} glow={glow} wanted={wanted} selected={focus?.at ?? sel ?? undefined} placing={placing} placeWhy={scoutWhy} paused={paused} onCell={onCell}
               blueprint={blueprint && !bpHidden && run.phase === 'build' ? { spots: blueprint.spots } : undefined} />
             <DamageMeter run={run} />
             {meter && !over && <WaveMeter run={run} />}
@@ -493,15 +465,6 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
               </div>
             </PieceInfo>}
             {selFoe && !over && <FoeInfo foe={selFoe} onClose={() => setFoe(null)} />}
-            {craftNow && (
-              <div className={`training-map-banner small${mostlyLow(run, craftNow.c.spots) ? ' high' : ''}`} role="status">
-                <span className="grow"><b>{craftNow.c.name}</b>: tap the glowing Shard it should stand on.</span>
-                {(craftNow.c.roles ?? [undefined]).map((role) => (
-                  <button key={role ?? 'go'} className="primary" onClick={() => onCombine(craftNow.c, role)}>Marked one{role ? `, as ${ROLES[role].name}` : ''}</button>
-                ))}
-                <button onClick={() => setCrafting(null)}>Cancel</button>
-              </div>
-            )}
             {moveNow && (
               <div className="training-map-banner small" role="status">
                 <span className="grow">{moveNow.rule === 'scout' ? `Tap an open spot: ${moverName} moves there (the route must stay open).` : `Tap a defence, Shard or rubble: ${moverName} swaps places with it.`}</span>
@@ -532,7 +495,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
         </div>
         <SidePanel
           run={run} units={force.units} portraits={portraits} tab={tab} onTab={setTab} pick={pick} onPick={setPick} sel={sel} onFocus={(ids, at) => setFocus(ids && { ids, at })}
-          combos={combos} crafting={craftNow} onCombine={onCombine} onSpot={(cr) => { craftMode(cr); if (cr && !wideSide()) show('map'); }}
+          combos={combos} onCombine={onCombine}
           onKeep={onKeep} undo={undo.current ? { text: undo.current.text, onUndo } : undefined} peek={peek} onUnpeek={() => setPeek(false)} onChange={refresh}
           hpLost={hpLost.current} nudge={nudge?.on === 'side' ? nudge.n : 0}
         />

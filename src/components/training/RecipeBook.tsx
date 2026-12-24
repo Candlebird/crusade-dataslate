@@ -80,7 +80,7 @@ function RecipeRow({ run, recipe, portrait, progress, c, onChange, unit, ...acts
   const met = progress.filter(kept).length;
   const missing = recipe.slots.filter((_, i) => !kept(progress[i]));
   return (
-    <div className={`training-recipe${c ? ' ready' : ''}${acts.crafting?.c.unitId === recipe.unitId ? ' active' : ''}`}>
+    <div className={`training-recipe${c ? ' ready' : ''}`}>
       <PinButton run={run} goalKey={`unit:${recipe.unitId}`} name={recipe.name} onChange={onChange} />
       {portrait ? <EmblemBadge emblem={portrait} size={24} /> : <span className="swatch" />}
       <span className="training-recipe-body">
