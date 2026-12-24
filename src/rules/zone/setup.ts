@@ -9,7 +9,7 @@ import { teamsOf, type Holder, type TeamKey, type TrackedBattle } from '../track
 import { createBattle, pointsLost, type ZSetup, type ZSetupUnit } from './engine';
 import { setupUnit } from './sim';
 import { maxWoundsOf, unitHooks, woundsOf, type ZProfile } from './profile';
-import { shortHand } from './shortHand';
+import { garrisonShare, shortHand } from './shortHand';
 import { ZONE } from './zoneData';
 import { BOMBARDMENT, DARK_SHROUD } from '../nexusData';
 import { LORD_PLAY, lordLine, lordOf, playManipulations, spendManipulations } from '../browserBattle';
@@ -107,10 +107,13 @@ export function startZoneBattle(b: TrackedBattle, forces: Force[], books: Catalo
   const echoes = new Set(b.sides.filter((s) => s.ai && !s.forceId && !manned.has(s.team)).map((s) => s.id));
   const garrison = manned.size ? units.filter((u) => echoes.has(u.owner)) : [];
   if (garrison.length) {
-    const short = shortHand(garrison, ZONE.garrisonShort);
+    const share = garrisonShare(b.mission.id);
+    const short = shortHand(garrison, share);
     const gone = [short.models ? `${short.models} model${short.models === 1 ? '' : 's'}` : '', short.wounds ? `${short.wounds} wound${short.wounds === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
-    if (gone) effects.push(`Under-strength garrison: it starts ${gone} short (about ${Math.round(ZONE.garrisonShort * 100)}% of its points), to keep the odds near even.`);
+    if (gone) effects.push(`Under-strength garrison: it starts ${gone} short (about ${Math.round(share * 100)}% of its points), to keep the odds near even.`);
   }
+  const rounds = ZONE.missions[b.mission.id]?.rounds;
+  if (rounds && rounds < b.mission.rounds) effects.push(`${b.mission.name}: ${rounds} rounds in a zone battle, not ${b.mission.rounds}, to keep the odds near even.`);
   const points = Math.max(...[0, 1].map((s) => units.filter((u) => u.side === s).reduce((n, u) => n + u.points, 0)));
   const sector = c?.sectors.find((s) => s.id === b.sectorId);
   const setup: ZSetup = {

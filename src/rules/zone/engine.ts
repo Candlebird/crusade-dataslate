@@ -81,7 +81,7 @@ export function createBattle(s: ZSetup): ZBattle {
   const n = board.objectives.length;
   const b: ZBattle = {
     v: 1, id: s.id, mission: s.mission, board, units, members: s.members, teams: s.teams,
-    round: 1, rounds: s.mission.rounds || 4, phase: 'join', turn: 0, first: 0, rng: rng.saved(), log: [],
+    round: 1, rounds: ZONE.missions[s.mission.id]?.rounds ?? (s.mission.rounds || 4), phase: 'join', turn: 0, first: 0, rng: rng.saved(), log: [],
     control: Array(n).fill(''), history: [], carried: Array(n).fill(null), gone: Array(n).fill(false), counters: [{}, {}], smart: s.smart,
     ...(s.practice ? { practice: true } : {}),
   };

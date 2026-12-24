@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { STANDARD_MISSION } from '../missions';
+import { BUILTIN_MISSIONS, STANDARD_MISSION } from '../missions';
 import { aiTurn, bestShot, orderFor } from './ai';
 import { zoneOf } from './board';
-import { act } from './engine';
+import { act, edgeDist } from './engine';
 import type { ZBattle } from './state';
 import { mockBattle } from './testKit';
 
@@ -56,6 +56,16 @@ describe('the AI picks', () => {
     const o = orderFor(b, b.units[0], false);
     expect(o.target).toBe('foe');
     expect(o.choice).toBeUndefined();
+  });
+});
+
+describe('the AI on a mission', () => {
+  it('takes what it carries to the table edge (The Rescue)', () => {
+    const rescue = BUILTIN_MISSIONS.find((m) => m.id === 'opr-the-rescue')!;
+    const b = mockBattle({ me: { side: 0, sq: 27, models: 5, points: 150 }, foe: { side: 1, sq: 39, models: 5, points: 150 } }, { mission: rescue, markers: [27] });
+    b.turn = 0; b.control = [0]; b.carried = ['me'];
+    const o = orderFor(b, b.units[0]);
+    expect(edgeDist(b, o.to ?? 27)).toBeLessThan(edgeDist(b, 27));
   });
 });
 

@@ -15,6 +15,20 @@ export const ZONE = {
    * stay near even against an AI that plays well. Every 1% moves the odds by about 2 points.
    */
   garrisonShort: 0.1,
+  /**
+   * Missions that don't play near even with that: the share the garrison starts short there (`short`), and the rounds
+   * a zone battle of one runs where that alone isn't enough. The first four already favour the attacker (VIP Escort
+   * still does, about 7 in 10: a marker is easier to contest on a board of zones). In the last
+   * two OPR gives the attacker 25% more points, which a zone battle's garrison makes up for by starting shorter.
+   */
+  missions: {
+    'opr-the-raid': { short: 0 },
+    'opr-ambush': { short: 0 },
+    'opr-vip-escort': { short: 0 },
+    'opr-last-stand': { short: 0, rounds: 4 },
+    'opr-the-rescue': { short: 0.2 },
+    'opr-smash-and-grab': { short: 0.2 },
+  } as Record<string, { short?: number; rounds?: number }>,
 };
 
 /** How the AI weighs things, in points of army. */

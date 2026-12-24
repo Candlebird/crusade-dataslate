@@ -1,4 +1,8 @@
 import { alive, type ZProfile } from './profile';
+import { ZONE } from './zoneData';
+
+/** The share of its points an AI garrison starts short of on a mission. */
+export const garrisonShare = (missionId: string) => ZONE.missions[missionId]?.short ?? ZONE.garrisonShort;
 
 /**
  * Trims an army by a share of its points, spread over its units: whole models from squads first (never a unit's last

@@ -30,6 +30,14 @@ describe('table map', () => {
     expect(map.shapes.some((s) => s.kind === 'dim' && s.text === '24"')).toBe(true);
   });
 
+  it('sends the VIP across the short way on a table deeper than wide', () => {
+    const vip = BUILTIN_MISSIONS.find((m) => m.id === 'opr-vip-escort')!;
+    const map = deploymentMap(vip, 2000, { w: 48, h: 72, label: '', why: '' })!;
+    const goal = map.shapes.find((s) => s.kind === 'rect')!, marker = map.shapes.find((s) => s.kind === 'marker')!;
+    expect(goal).toMatchObject({ x: 0, w: 6, h: 72 });
+    expect(marker.kind === 'marker' && marker.x - 6).toBeCloseTo(36, 0);
+  });
+
   it('skips a custom deployment it cannot read', () => {
     expect(deploymentMap({ ...STANDARD_MISSION, id: 'x', deployment: 'Diagonal corners, 9" from the centre.' }, 800)).toBeUndefined();
   });

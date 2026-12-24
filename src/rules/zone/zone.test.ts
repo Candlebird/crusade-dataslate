@@ -86,6 +86,14 @@ describe('board', () => {
     expect(at(2100, 2000)).toMatchObject({ shape: 'large', w: 10, h: 16 });
     expect(at(4100, 2000)).toMatchObject({ shape: 'huge', w: 12, h: 20 });
   });
+  it('keeps the VIP Escort attacker over 12" from the defender, with room to deploy', () => {
+    const m = BUILTIN_MISSIONS.find((x) => x.id === 'opr-vip-escort')!;
+    for (const shape of ['small', 'wide', 'deep', 'large', 'huge'] as const) {
+      const b = makeBoard({ points: 2000, mission: m, shape, rng: mulberry32(7) });
+      expect(b.deploy[0].length, shape).toBeGreaterThanOrEqual(20);
+      expect(b.deploy[0].every((s) => b.deploy[1].every((d) => dist(b, s, d) > 2)), shape).toBe(true);
+    }
+  });
   it('measures, sees and moves', () => {
     const b = makeBoard({ points: 2000, mission: STANDARD_MISSION, shape: 'wide', rng: mulberry32(1) });
     expect(b.w).toBe(12);

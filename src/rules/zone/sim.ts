@@ -8,9 +8,8 @@ import { aiTurn } from './ai';
 import { act, attackNow, autoDeploy, autoJoin, createBattle, startDeploy, type ZSetup, type ZSetupUnit } from './engine';
 import { mulberry32, type Rng } from './dice';
 import { profileOf } from './profile';
-import { shortHand } from './shortHand';
+import { garrisonShare, shortHand } from './shortHand';
 import type { SideIx, ZBattle } from './state';
-import { ZONE } from './zoneData';
 
 // Whole battles with the AI on both sides: Quick battles, the forecast, and the balance sims.
 
@@ -59,7 +58,7 @@ export function simSetup(mission: MissionDef, a: SimSide, d: SimSide, seed: numb
     units: sides.flatMap((s, i) => {
       const br = bookRules([s.book]);
       const units = s.units.map((u) => setupUnit(u, `${i}:${u.id}`, i as SideIx, `s${i}`, s.book, br));
-      if (s.garrison) shortHand(units, ZONE.garrisonShort);
+      if (s.garrison) shortHand(units, garrisonShare(mission.id));
       return units;
     }),
   };
