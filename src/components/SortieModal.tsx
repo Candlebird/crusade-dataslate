@@ -1030,8 +1030,8 @@ function BoonHead({ run, d, price }: { run: SortieRun; d: SortieBoonDraw; price?
   return (
     <b>
       {b.name} {!b.curse && <BoonTier tier={d.tier} />}
-      {isUpgrade(run, d) && <span className="sortie-rare"> · upgrade</span>}
-      {d.unit !== undefined && run.party[d.unit] && <span className="sortie-rare"> · for {memberName(run.party[d.unit])}</span>}
+      {isUpgrade(run, d) && <span className="sortie-rare"> upgrade</span>}
+      {d.unit !== undefined && run.party[d.unit] && <span className="sortie-rare"> for {memberName(run.party[d.unit])}</span>}
       {price && <> <span className="sortie-price">{price}</span></>}
       {b.pair && <span className="sortie-chip strat">Stratagem</span>}
       {b.spoil && <span className="sortie-chip trophy">Trophy</span>}

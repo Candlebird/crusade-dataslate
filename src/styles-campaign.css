@@ -1,7 +1,7 @@
 /* The Nexus Wars campaign page: the next step, what can be done on a hex, the round recap and the realm projects. */
 
 /* ── The next step ── */
-.next-step { display: grid; gap: 0.25rem 1.25rem; margin-bottom: 0.75rem; padding: 0.75rem 1rem; background: var(--panel); border: 1px solid var(--line-2); border-left: 4px solid var(--edge); border-radius: var(--radius); }
+.next-step { display: grid; gap: 0.25rem 1.25rem; margin-bottom: 0.75rem; padding: 0.75rem 1rem; background: var(--panel); border: 1px solid var(--line-2); border-left: 4px solid var(--edge); border-radius: 10px; }
 .next-step.urgent { border-left-color: var(--gold); }
 .next-now { display: flex; align-items: center; gap: 0.9rem; min-width: 0; }
 .next-now p { margin: 0; min-width: 0; font-size: 1.15rem; line-height: 1.35; }
@@ -75,9 +75,9 @@ button.next-more { min-height: 40px; color: var(--link); }
 @media (max-width: 900px) and (max-height: 480px) { .sector-sheet.open { max-height: 72dvh; } }
 
 /* ── The round recap ── */
-.round-recap { margin-bottom: 0.75rem; padding: 0.6rem 1rem 0.5rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.round-recap { margin-bottom: 0.75rem; padding: 0.6rem 1rem 0.5rem; background: var(--panel); border: 1px solid transparent; border-radius: 10px; }
 .recap-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.recap-head h2 { margin: 0; font-size: 1.05rem; }
+.recap-head h2 { margin: 0; font-size: 1.3rem; }
 .recap-half h3 { margin: 0.25rem 0 0.1rem; color: var(--muted-2); font-size: 0.85rem; }
 .recap-half ul { list-style: none; margin: 0; padding: 0; }
 .recap-half li > * { display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 40px; padding: 0.25rem 0.4rem; text-align: left; line-height: 1.3; }

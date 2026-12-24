@@ -66,12 +66,12 @@ export default function FactionPanel({ c, me }: { c: Campaign; me: string }) {
           <div className="span-all row wrap">
             <span className="grow small" style={{ minWidth: '12em' }}>
               {toClaim.length
-                ? <><b>Income ready</b> for {toClaim.length === 1 ? `round ${toClaim[0].round}` : `${toClaim.length} rounds`}.</>
+                ? <><b>Round income</b> ready for {toClaim.length === 1 ? `round ${toClaim[0].round}` : `${toClaim.length} rounds`}.</>
                 : <span className="muted">Income claimed{claimedThrough ? ` through round ${claimedThrough}` : ''}. More arrives when the round ends.</span>}
             </span>
             {mine && toClaim.length > 0 && <>
               <ClaimAll force={f} c={c} onPick={() => setClaiming(true)} />
-              <button onClick={() => setClaiming(true)}>See it first…</button>
+              <button onClick={() => setClaiming(true)}>Choose…</button>
             </>}
           </div>
         )}

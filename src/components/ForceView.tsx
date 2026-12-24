@@ -256,7 +256,7 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
           <div className="stat"><b>{t.activeUnits}</b><span>Units</span></div>
           <div className="stat"><b>{t.rp}</b><span>Requisition</span></div>
           <div className="stat"><b>{t.bp}</b><span>Battle points</span></div>
-          <div className="stat"><b>{f.umbraShards}</b><span>Umbra shards</span></div>
+          <div className="stat"><b>{f.umbraShards}</b><span>Umbra Shards</span></div>
         </div>
         {t.pointsUsed > t.supplyLimit && (
           <ul className="issues" style={{ marginTop: '0.75rem' }}>
@@ -426,14 +426,14 @@ Lean: fielding ${FIELD_CAP.lean} pts or less, it moves ${FIELD_CAP.leanMove} mor
                   <label className="field span-all">Starting supply<Stepper value={f.startingSupply} step={50} min={0} onChange={(n) => set((d) => void (d.startingSupply = n))} /></label>
                   <label className="field">Battles<Stepper value={f.battles} min={0} onChange={(n) => set((d) => void (d.battles = n))} /></label>
                   <label className="field">Wins<Stepper value={f.wins} min={0} onChange={(n) => set((d) => void (d.wins = n))} /></label>
-                  <label className="field span-all">Umbra shards<Stepper value={f.umbraShards} min={0} onChange={(n) => set((d) => void (d.umbraShards = n))} /></label>
+                  <label className="field span-all">Umbra Shards<Stepper value={f.umbraShards} min={0} onChange={(n) => set((d) => void (d.umbraShards = n))} /></label>
                 </>
               ) : (
                 <>
                   <label className="field span-all">Starting supply<Fixed>{f.startingSupply}</Fixed></label>
                   <label className="field">Battles<Fixed>{f.battles}</Fixed></label>
                   <label className="field">Wins<Fixed>{f.wins}</Fixed></label>
-                  <label className="field span-all">Umbra shards<Fixed>{f.umbraShards}</Fixed></label>
+                  <label className="field span-all">Umbra Shards<Fixed>{f.umbraShards}</Fixed></label>
                 </>
               )}
               {theirs
