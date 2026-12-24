@@ -2520,7 +2520,7 @@ body:has(.game-bar) .toasts { bottom: calc(4.75rem + var(--bar)); }
   .zb-side { order: 1; }
   /* Its pop-ups come up from the foot of the screen: the board is too low to hold them. */
   .zb-pop-back { position: fixed; z-index: 30; align-items: flex-end; padding: 8px; }
-  .zb-pop { max-width: none; max-height: 44vh; }
+  .zb-pop { max-width: none; max-height: 46vh; }
   .zb-field { scroll-margin-top: 8.5rem; }
   .zb-info { order: 2; padding-top: 8px; border-top: 1px solid var(--line); }
 }
@@ -2528,7 +2528,9 @@ body:has(.game-bar) .toasts { bottom: calc(4.75rem + var(--bar)); }
 .zb-score.mine { color: var(--gold); }
 .zb-score.foe { color: #e08a80; }
 .zb-pop:focus { outline: none; }
-.zb-modes button.on { border-color: var(--text); background: var(--fill); }
+/* Cancel and Back stay in reach when the list above them is longer than the pop-up. */
+.zb-pop > button.ghost:last-child { position: sticky; bottom: -0.7rem; z-index: 1; flex: none; min-height: 40px; margin-bottom: -0.7rem; background: var(--panel); box-shadow: 0 0.7rem 0 var(--panel), 0 -1px 0 var(--line); }
+.zb-modes button.on { border-color: var(--text); background: var(--wash); }
 .zb-modes + details { margin-top: 14px; }
 /* c: battle setup, one screen: over what, sides, mission, points, then Start */
 .setup { display: grid; gap: 1rem; }
