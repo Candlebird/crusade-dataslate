@@ -88,6 +88,31 @@ describe('forecasts', () => {
     if (process.env.SORTIE_PROBE) console.log(`charges ${n}: forecast ${(said / n).toFixed(2)}, without impact ${(fists / n).toFixed(2)}, dealt ${(did / n).toFixed(2)}`);
   });
 
+  it('a charge’s forecast counts what only a charging unit gets: Jump Packs at Legendary and Onslaught', () => {
+    const told = (give: (run: SortieRun) => void) => {
+      const run = createRun(party(), 5);
+      run.scale = { fight: 3 };
+      give(run);
+      startCombat(run, book, 'fight');
+      const c = run.combat!;
+      const me = c.party[0];
+      const at = onField(c)[0];
+      at.dist = 2;
+      const of = (id: string, kind: 'charge' | 'weapon') => outlook(run, me, { id, kind, name: id, melee: true, reach: 1, wait: 0, text: '' }, at.key)!;
+      return { charge: of('charge', 'charge'), fight: of('melee', 'weapon') };
+    };
+    const plain = told(() => {});
+    for (const give of [
+      (run: SortieRun) => { run.boons = ['packs']; run.boonTier = { packs: 'Legendary' }; },
+      (run: SortieRun) => { run.party[0].spec = 'onslaught'; },
+    ]) {
+      const with1 = told(give);
+      expect(with1.charge).toBeGreaterThan(plain.charge * 1.05);
+      // Not in a round it only fights.
+      expect(with1.fight).toBe(plain.fight);
+    }
+  });
+
   it('an Echo does what its card says, for about as many wounds', () => {
     let said = 0;
     let did = 0;
