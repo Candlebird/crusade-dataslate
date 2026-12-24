@@ -43,7 +43,7 @@
 .level-ups { flex-wrap: wrap; }
 .level-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .level-chips .btn { min-height: 2.6rem; text-align: left; }
-.level-n { min-width: 1.35rem; border-radius: 999px; background: rgba(208, 169, 79, 0.2); color: var(--gold); font-size: 0.82rem; text-align: center; }
+.level-n { min-width: 1.35rem; border-radius: 999px; background: rgba(208, 169, 79, 0.14); color: var(--gold); font-size: 0.82rem; text-align: center; }
 .btn.primary .level-n { background: rgba(0, 0, 0, 0.22); color: inherit; }
 .unit-find { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin-bottom: 0.6rem; }
 .unit-find input { flex: 1 1 12rem; min-width: 0; min-height: 2.5rem; }
