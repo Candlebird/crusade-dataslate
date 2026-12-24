@@ -2424,6 +2424,13 @@ function meter(run: SortieRun, s: SortieSquad, k: 'dealt' | 'taken', n: number) 
   ((c.meter ??= {})[s.key] ??= { dealt: 0, taken: 0 })[k] += n;
 }
 
+/** The whole attacks a party unit's boons add to a weapon, on top of any multiplier: Bayonets and Signature Weapon. */
+export function moreAttacks(run: SortieRun, att: SortieSquad, g: Gun, melee: boolean): number {
+  if (att.echo) return 0;
+  const bayonets = melee ? lv(run, 'bayonets') : 0;
+  return (bayonets >= 3 ? 2 : bayonets ? 1 : 0) + (ulv(run, att, 'signature') >= 2 && signed(run, att, g) ? 1 : 0);
+}
+
 /** One model's attack on a squad, dice by dice. Returns wounds dealt. */
 function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): number {
   const c = run.combat!;
@@ -2445,8 +2452,7 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
   /** Echo-Ward stepped in: the rest of this attack is lost on it. */
   let held = false;
   for (const g of a.guns) {
-    const bayonets = a.melee && mine ? lv(run, 'bayonets') : 0;
-    let n = stoch(run, g.attacks * mul + (bayonets >= 3 ? 2 : bayonets ? 1 : 0) + (mine && ulv(run, att, 'signature') >= 2 && signed(run, att, g) ? 1 : 0));
+    let n = stoch(run, g.attacks * mul + moreAttacks(run, att, g, a.melee));
     const mod = hitMod(run, att, def, g, a);
     const again = rerollHit(run, att, a);
     const rounds = mine && !a.melee ? lv(run, 'rounds') : 0;

@@ -113,6 +113,54 @@ describe('forecasts', () => {
     }
   });
 
+  it('a fight’s forecast counts Bayonets, and Finish Them on a squad at half strength', () => {
+    const said = (boon: 'bayonets' | 'finisher' | null, tier: 'Common' | 'Legendary', hurt: boolean) => {
+      const run = createRun(party(), 5);
+      run.scale = { fight: 3 };
+      if (boon) { run.boons = [boon]; run.boonTier = { [boon]: tier }; }
+      startCombat(run, book, 'fight');
+      const c = run.combat!;
+      const at = onField(c)[0];
+      at.dist = 1;
+      at.defense = 3;
+      if (hurt) at.models.forEach((m, i) => { if (i >= Math.floor(at.models.length / 2)) m.hp = 0; });
+      if (hurt && at.models.length < 2) at.models[0].hp = Math.floor(at.models[0].max / 2);
+      return outlook(run, c.party[0], { id: 'melee', kind: 'weapon', name: 'm', melee: true, reach: 1, wait: 0, text: '' }, at.key)!;
+    };
+    expect(said('bayonets', 'Legendary', false)).toBeGreaterThan(said('bayonets', 'Common', false));
+    expect(said('bayonets', 'Common', false)).toBeGreaterThan(said(null, 'Common', false) * 1.05);
+    expect(said('finisher', 'Legendary', true)).toBeGreaterThan(said(null, 'Common', true) * 1.05);
+    expect(said('finisher', 'Legendary', false)).toBe(said(null, 'Common', false));
+    expect(said('finisher', 'Common', true)).toBeGreaterThan(said(null, 'Common', true));
+  });
+
+  it('forecasts with Bayonets come out about as the dice do', () => {
+    let told = 0;
+    let did = 0;
+    for (let seed = 1; seed <= 250; seed++) {
+      const run = createRun(party(), seed);
+      run.scale = { fight: 3 };
+      run.boons = ['bayonets'];
+      run.boonTier = { bayonets: 'Legendary' };
+      startCombat(run, book, 'fight');
+      const c = run.combat!;
+      for (let i = 0; i < 200 && !c.over; i++) {
+        const me = c.need === 'order' && actingSquad(run);
+        const sk = me ? skillsOf(run).find((s) => s.kind === 'weapon' && s.melee && s.reach && !s.wait && !s.blocked) : undefined;
+        const key = sk && skillTargets(run, sk)[0];
+        if (!me || !sk || !key) { autoStep(run, book); continue; }
+        told += outlook(run, me, sk, key)!;
+        const from = c.fxSeq ?? 0;
+        giveOrder(run, sk.id, key);
+        did += (c.fx ?? []).filter((f) => f.n > from && f.from === me.key && f.to === key && !f.sure).reduce((x, f) => x + f.dmg, 0);
+      }
+    }
+    if (process.env.SORTIE_PROBE) console.log(`bayonets: forecast ${told.toFixed(0)}, dealt ${did.toFixed(0)}`);
+    expect(did).toBeGreaterThan(200);
+    expect(told / did).toBeGreaterThan(0.8);
+    expect(told / did).toBeLessThan(1.15);
+  });
+
   it('an Echo does what its card says, for about as many wounds', () => {
     let said = 0;
     let did = 0;

@@ -1,6 +1,6 @@
 import { SORTIE } from './downtimeData';
 import {
-  active, barrageOf, boonCover, bossOf, drawsFire, chargeReach, distOf, echoAbility, echoBest, echoShots, expect, fieldOf, frontOf, fury, gunReach, hpOf, impactGuns, intentOf, listText, maxOf,
+  active, barrageOf, boonCover, bossOf, drawsFire, chargeReach, distOf, echoAbility, echoBest, echoShots, expect, fieldOf, frontOf, fury, gunReach, hpOf, impactGuns, intentOf, listText, maxOf, moreAttacks,
   retarget, slotOf, SLOTS, sourceOf, squadByKey, standing, strikeMul,
   type SortieBlow, type SortieCombat, type SortieFx, type SortieIntentKind, type SortieModel, type SortieRun, type SortieSkill, type SortieSquad,
 } from './sortie';
@@ -32,13 +32,18 @@ function about(run: SortieRun, att: SortieSquad, def: SortieSquad, guns: Gun[], 
   // The target as it stands: Deadly is wasted on models nearly dead, shaken models save worse, and boons save better.
   const up = active(def);
   const mean = (of: (m: SortieModel) => number) => up.reduce((x, m) => x + of(m), 0) / Math.max(1, up.length);
+  const left = mean((m) => m.hp);
   const now: SortieSquad = {
-    ...def, models: up.map((m) => ({ ...m, max: mean((x) => x.hp) })),
+    // (Its fallen models and full wounds stay in the count: Finish Them asks if it is at half strength.)
+    ...def, models: def.models.map((m) => ({ ...m, max: Math.max(m.max, left) })),
     defense: def.defense + mean((m) => (m.shaken ? 1 : 0) - (def.echo ? 0 : boonCover(run, def, m, melee))),
   };
   // (`expect` counts the party's melee cut already.)
   const mul = fury(c, att) * (att.echo ? 1 : strikeMul(run, att, { melee, guns, dist }) / (melee ? SORTIE.meleeCut : 1));
-  const n = expect(run, att, guns, now, dist, melee) * mul;
+  // Extra attacks from boons are added after every multiplier, so take the multipliers off them first.
+  const each = Math.max(0.01, att.atkBonus * mul * (melee && !att.echo ? SORTIE.meleeCut : 1));
+  const all = guns.map((g) => ({ ...g, deadly: Math.min(g.deadly, left), attacks: g.attacks + moreAttacks(run, att, g, melee) / each }));
+  const n = expect(run, att, all, now, dist, melee) * mul;
   const cap = att.echo ? Math.max(1, Math.floor(maxOf(def) * SORTIE.burstCap)) : Infinity;
   return capped(n, Math.min(cap, hpOf(def) + def.shield));
 }
