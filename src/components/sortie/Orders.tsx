@@ -6,7 +6,7 @@ import { toast } from '../ui';
 
 const SKILL_ICON: Record<SortieSkillKind, IconName> = {
   atwill: 'g:archery-target', weapon: 'g:high-shot', charge: 'g:charging-bull', regroup: 'g:medical-pack', heal: 'g:crowned-heart',
-  shield: 'g:shield', barrage: 'g:missile-swarm', field: 'g:static-waves', outflank: 'l:arrow-left-right',
+  shield: 'g:shield', barrage: 'g:missile-swarm', field: 'g:static-waves', outflank: 'l:arrow-left-right', stand: 'g:roman-shield',
 };
 const ATTACKS: SortieSkillKind[] = ['weapon', 'atwill', 'charge'];
 

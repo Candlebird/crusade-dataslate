@@ -125,7 +125,7 @@ export interface SortieLine {
 
 export type SortieFightKind = 'fight' | 'elite' | 'boss';
 
-export type SortieSkillKind = 'weapon' | 'atwill' | 'charge' | 'regroup' | 'heal' | 'shield' | 'barrage' | 'field' | 'outflank';
+export type SortieSkillKind = 'weapon' | 'atwill' | 'charge' | 'regroup' | 'heal' | 'shield' | 'barrage' | 'field' | 'outflank' | 'stand';
 
 export interface SortieSkill {
   id: string;
@@ -204,10 +204,16 @@ export interface SortieCombat {
   /** The latest blows, for the view's trails and damage numbers (newest last). */
   fx?: SortieFx[];
   fxSeq?: number;
-  /** A party model fell this fight (Momentum). */
+  /** A party model fell this fight. */
   lostModel?: boolean;
-  /** The party unit that stepped up to the Front this round (Rotation Drill). */
+  /** The Front unit that stood fast into this round (Rotation Drill). */
   upFront?: string;
+  /** Rotation Drill: the round the Front unit was told to stand fast in (the line doesn't turn after it). */
+  stand?: number;
+  /** Echo-Ward: the units it has saved this fight. Momentum: the round a unit last fought on. Riposte: the round of the last one. */
+  warded?: string[];
+  followed?: number;
+  riposted?: number;
   /** The Front unit holding the line against a charge (Hold the Line), and the boon's level. */
   holding?: { key: string; lv: number };
   /** Wounds each squad dealt and took this fight, by squad key (the damage meter). */
@@ -1564,7 +1570,9 @@ export function gunReach(run: SortieRun, s: SortieSquad, g: Gun): number {
   const band = SORTIE.ranges.find(([r]) => g.range <= r)?.[1] ?? SORTIE.ranks;
   if (s.echo) return band;
   // Any gun reaches Close from the Middle, so a 12" one isn't dead weight there.
-  const more = (lv(run, 'cells') && slotOf(s) >= 3 - lv(run, 'cells') ? 1 : 0) + (spec(s, 'overwatch') ? 1 : 0);
+  const salvo = !!c && lv(run, 'salvo') > 0 && c.round >= 1 && c.round <= (lv(run, 'salvo') >= 3 ? 2 : 1);
+  if (salvo && lv(run, 'salvo') >= 2) return SORTIE.ranks;
+  const more = (salvo ? 1 : 0) + (lv(run, 'cells') && slotOf(s) >= 3 - lv(run, 'cells') ? 1 : 0) + (spec(s, 'overwatch') ? 1 : 0);
   return clamp(Math.max(slotOf(s) === 1 ? 1 : 0, band + more - slotOf(s)), 0, SORTIE.ranks);
 }
 export const chargeReach = (run: SortieRun, s: SortieSquad) => SORTIE.chargeReach + (!s.echo && has(run, 'packs') ? 1 : 0);
@@ -1576,6 +1584,10 @@ function bestGun(s: SortieSquad): Gun | undefined {
 }
 const signed = (run: SortieRun, s: SortieSquad, g: Gun) => ulv(run, s, 'signature') > 0 && g.name === bestGun(s)?.name;
 /** A party unit with Lord-Hunter, against an elite fight's Echoes or the lord. */
+/** Jump Packs (Rare on): the Middle unit may charge too, taking the Front as it goes. A Fortification never does. */
+const leaps = (run: SortieRun, s: SortieSquad) => !s.echo && lv(run, 'packs') >= 2 && slotOf(s) === 1 && !isFort(s.unit);
+/** Finish Them: the attack is on a squad at half strength or less. */
+const finishing = (run: SortieRun, att: SortieSquad, def: SortieSquad) => !att.echo && has(run, 'finisher') && atHalf(def);
 const hunting = (run: SortieRun, att: SortieSquad, def: SortieSquad) => ulv(run, att, 'hunter') > 0 && (run.combat?.kind === 'elite' || def.key === run.combat?.lord);
 
 /** A weapon's AP on a target, boons and Fortified counted. */
@@ -1589,6 +1601,7 @@ function apOf(run: SortieRun, att: SortieSquad, def: SortieSquad, g: Gun, melee:
     + (spec(att, 'marksman') && (c?.kind === 'elite' || def.key === c?.lord) ? 1 : 0)
     + (mine && signed(run, att, g) ? (ulv(run, att, 'signature') >= 3 ? 2 : 1) : 0)
     + (mine && hunting(run, att, def) ? (ulv(run, att, 'hunter') >= 3 ? 2 : 1) : 0)
+    + (finishing(run, att, def) ? lv(run, 'finisher') - 1 : 0)
     - (def.fortified ? 1 : 0);
 }
 
@@ -1624,13 +1637,13 @@ function rotate(run: SortieRun, c: SortieCombat) {
   }
   line.forEach((p, i) => (p.slot = i));
   closeRanks(c);
-  c.upFront = partyLine(c)[0]?.key;
   log(c, `The line turns: ${partyLine(c).map((p, i) => `${p.name} ${SLOTS[i].toLowerCase()}`).join(', ')}.`, 'info');
 }
 
 /** The slot each unit standing will hold once the line next turns, by squad key. */
 export function nextSlots(c: SortieCombat): Record<string, number> {
   const line = partyLine(c);
+  if (c.stand === c.round) return Object.fromEntries(line.map((p, i) => [p.key, i]));
   const turn = line.filter((p) => !isFort(p.unit));
   const order = turn.length < 2 ? line : [...turn.slice(1), turn[0], ...line.filter((p) => isFort(p.unit))];
   return Object.fromEntries(order.map((p, i) => [p.key, i]));
@@ -1844,7 +1857,11 @@ function newRound(run: SortieRun) {
   c.upFront = undefined;
   if (c.round > 1) {
     for (const p of c.party) if ((p.shieldUntil ?? 0) < c.round) { p.shield = 0; p.shieldUntil = undefined; }
-    rotate(run, c);
+    const f = frontOf(c);
+    if (c.stand === c.round - 1 && f) {
+      c.upFront = f.key;
+      log(c, `${f.name} stand fast: the line doesn't turn.`, 'good');
+    } else rotate(run, c);
   }
   // Bodyguard: extra wounds on every model while the unit holds the Front, gone once it falls back.
   const guard = frontOf(c);
@@ -1894,9 +1911,9 @@ function newRound(run: SortieRun) {
   const turns: SortieTurn[] = [];
   for (const s of [...partyLine(c), ...onField(c)]) {
     if (refusing(c, s)) continue;
-    const mod = (s.fast ? SORTIE.fast : 0) - (s.slow || statusOn(c, s, 'slow') ? SORTIE.slow : 0) + (s.echo ? 0 : lv(run, 'drill') + (has(run, 'adrenal') ? 3 : 0) + (has(run, 'momentum') ? Math.min(run.streak ?? 0, lv(run, 'momentum') + 1) : 0))
+    const mod = (s.fast ? SORTIE.fast : 0) - (s.slow || statusOn(c, s, 'slow') ? SORTIE.slow : 0) + (!s.echo && has(run, 'adrenal') ? 3 : 0)
       + (quirk(s, 'quick') ? 1 : 0) - (quirk(s, 'jumpy') && c.round === 1 ? 2 : 0) + (s.echo && c.ambush && c.round === 1 ? SORTIE.ambush.init : 0)
-      + (s.echo ? 0 : (has(run, 'quick') ? 1 : 0) + (has(run, 'blitz') && c.round === 1 ? 2 : 0))
+      + (!s.echo && has(run, 'quick') ? 1 : 0) + (actsFirst(run, s) ? 100 : 0)
       + (spec(s, 'deepStrike') ? 2 : 0) + (spec(s, 'outrider') ? 1 : 0);
     if (standing(s)) turns.push({ key: s.key, init: d6(run) + mod + rand(run) * 0.1 });
   }
@@ -1907,6 +1924,14 @@ function newRound(run: SortieRun) {
   // The round waits on the player, so the turn order and the Echoes' intents can be read first.
   c.need = 'start';
   c.acting = undefined;
+}
+
+/** Battle Drill and Blitz: a party unit that goes before every Echo this round. */
+function actsFirst(run: SortieRun, s: SortieSquad): boolean {
+  const c = run.combat!;
+  if (s.echo) return false;
+  const drill = lv(run, 'drill');
+  return (c.round === 1 && has(run, 'blitz')) || (slotOf(s) === 0 && (drill >= 2 || (drill === 1 && c.round === 1))) || (drill >= 3 && slotOf(s) === 1);
 }
 
 /** The Echo lord joins the fight at Close, late, as its omens foretold. */
@@ -2037,9 +2062,36 @@ function squadTurn(run: SortieRun, s: SortieSquad) {
   if (shaken.length) log(c, shaken.length === active(s).length ? `${s.name} steady themselves.` : `${shaken.length} model${shaken.length === 1 ? '' : 's'} of ${s.name} steady ${shaken.length === 1 ? 'itself' : 'themselves'}.`, 'info');
   const ms = active(s).filter((m) => !shaken.includes(m));
   if (!ms.length) return;
-  if (!s.echo) return orderTurn(run, s, ms);
+  if (!s.echo) {
+    const foes = onField(c);
+    orderTurn(run, s, ms);
+    // Momentum: a unit that finished a squad off fights on, at will.
+    const lvl = lv(run, 'momentum');
+    const more = ms.filter((m) => m.hp > 0 && !m.routed);
+    if (!lvl || !more.length || !onField(c).length || foes.every(standing) || (lvl === 1 ? c.followed !== undefined : c.followed === c.round)) return;
+    c.followed = c.round;
+    log(c, `Momentum: ${s.name} fight on!`, 'good');
+    if (lvl >= 3) c.holding = { key: s.key, lv: 2 };
+    atWill(run, s, more);
+    c.holding = undefined;
+    return;
+  }
   burst = { by: s.key, dealt: new Map() };
   try { echoTurn(run, s, ms); } finally { burst = undefined; }
+}
+
+/** Echo-Ward: whether it keeps this party unit's last model up now. The first time it does it is spent (for that unit, at Legendary). */
+function warded(run: SortieRun, s: SortieSquad): boolean {
+  const c = run.combat;
+  const lvl = lv(run, 'ward');
+  if (!c || s.echo || !lvl || alive(s).length !== 1 || (lvl >= 3 ? c.warded?.includes(s.key) : c.warded?.length)) return false;
+  (c.warded ??= []).push(s.key);
+  if (lvl >= 2) {
+    s.shield += SORTIE.wardShield;
+    s.shieldUntil = Math.max(s.shieldUntil ?? 0, c.round + 1);
+  }
+  log(c, `Echo-Ward: the last of ${s.name} stay${s.models.length === 1 ? 's' : ''} up on 1 wound.`, 'good');
+  return true;
 }
 
 /** Wounds that skip the dice (bleeding, thorns, blasts), most hurt model first. */
@@ -2052,6 +2104,7 @@ function wound(run: SortieRun, s: SortieSquad, n: number, why: string) {
     const m = pickHurt(s);
     if (!m) break;
     if (s.shield > 0) { s.shield--; continue; }
+    if (m.hp === 1 && warded(run, s)) break;
     m.hp--;
     lost++;
     meter(run, s, 'taken', 1);
@@ -2163,13 +2216,12 @@ function hitMod(run: SortieRun, att: SortieSquad, def: SortieSquad, g: Gun, a: S
   mod -= def.evasive + (a.melee ? (def.meleeEvasion ? 1 : 0) : def.stealth && a.dist >= 2 ? 1 : 0);
   if (!att.echo) {
     if (!a.melee && lv(run, 'scope') >= 2 && a.dist >= 3) mod += 1;
-    if (lv(run, 'relay') >= 2 && (slotOf(att) === 1 || (lv(run, 'relay') >= 3 && slotOf(att) === 2))) mod += 1;
-    if (lv(run, 'salvo') >= 2 && c.round <= lv(run, 'salvo') - 1) mod += 1;
+    if (finishing(run, att, def)) mod += 1;
     if (has(run, 'pact')) mod += 1;
     if (ulv(run, att, 'veteran') >= 2) mod += 1;
     if (ulv(run, att, 'hunter') >= 2 && hunting(run, att, def)) mod += 1;
-    if (lv(run, 'rotation') >= 2 && c.upFront === att.key) mod += 1;
-    if (lv(run, 'packs') >= 2 && att.chargedAt === c.round) mod += 1;
+    if (lv(run, 'rotation') >= 3 && c.upFront === att.key) mod += 1;
+    if (lv(run, 'packs') >= 3 && att.chargedAt === c.round) mod += 1;
     if (lv(run, 'rally') >= 3 && att.rallied === c.round) mod += 1;
     if (c.holding && c.holding.key === att.key && c.holding.lv >= 2) mod += 1;
     if (!a.melee && spec(att, 'firingLine') && slotOf(att) >= 1) mod += 1;
@@ -2190,23 +2242,22 @@ function hitMod(run: SortieRun, att: SortieSquad, def: SortieSquad, g: Gun, a: S
 
 /** A party unit re-rolls its 1s to hit: the Common (and Legendary) steps of its to-hit boons. */
 function rerollHit(run: SortieRun, att: SortieSquad, a: Strike): boolean {
-  const c = run.combat!;
   if (att.echo) return false;
   const odd = (n: number) => n === 1 || n === 3;
-  return (!a.melee && a.dist >= 3 && odd(lv(run, 'scope'))) || (lv(run, 'salvo') === 1 && c.round === 1) || (lv(run, 'relay') === 1 && slotOf(att) === 1)
-    || (a.melee && lv(run, 'bayonets') === 2) || odd(ulv(run, att, 'veteran')) || (lv(run, 'rotation') === 1 && c.upFront === att.key)
-    || (lv(run, 'packs') >= 3 && att.chargedAt === c.round) || (!a.melee && spec(att, 'harrier'));
+  return (!a.melee && a.dist >= 3 && odd(lv(run, 'scope')))
+    || (a.melee && lv(run, 'bayonets') === 2) || odd(ulv(run, att, 'veteran'))
+    || (!a.melee && spec(att, 'harrier'));
 }
 
 /** The Defense a party unit's boons add to one model's save (Berserk Rite takes one off). */
 export function boonCover(run: SortieRun, def: SortieSquad, target: SortieModel, melee = false): number {
   const c = run.combat!;
   const half = target.hp * 2 <= target.max;
-  return (lv(run, 'ward') >= 2 && c.round <= lv(run, 'ward') - 1 ? 1 : 0)
-    + (lv(run, 'wall') >= 2 && (slotOf(def) === 0 || (lv(run, 'wall') >= 3 && slotOf(def) === 1)) ? 1 : 0)
+  return (lv(run, 'wall') >= 2 && (slotOf(def) === 0 || (lv(run, 'wall') >= 3 && slotOf(def) === 1)) ? 1 : 0)
     + (half && lv(run, 'grit') >= 2 ? lv(run, 'grit') - 1 : 0)
     + (ulv(run, def, 'bodyguard') >= 3 && slotOf(def) === 0 ? 1 : 0)
-    + (lv(run, 'rotation') >= 3 && c.upFront === def.key ? 1 : 0)
+    + (lv(run, 'rotation') >= 2 && c.upFront === def.key ? 1 : 0)
+    + (!melee && lv(run, 'decoy') >= 2 && slotOf(def) === 0 ? 1 : 0)
     + (melee && has(run, 'ironwall') && slotOf(def) === 0 ? 1 : 0)
     + (has(run, 'plate') && slotOf(def) === 2 ? 1 : 0)
     + (spec(def, 'shieldWall') && slotOf(def) === 0 ? 1 : 0)
@@ -2214,9 +2265,9 @@ export function boonCover(run: SortieRun, def: SortieSquad, target: SortieModel,
 }
 
 /** A party model re-rolls a save of 1: the Common steps of its Defense boons, a Bodyguard at Rare, and Hold the Line at Legendary. */
-function rerollSave(run: SortieRun, def: SortieSquad, target: SortieModel): boolean {
+function rerollSave(run: SortieRun, def: SortieSquad, target: SortieModel, melee: boolean): boolean {
   const c = run.combat!;
-  return (lv(run, 'ward') === 1 && c.round === 1) || (lv(run, 'wall') === 1 && slotOf(def) === 0) || (lv(run, 'grit') === 1 && target.hp * 2 <= target.max)
+  return (!melee && (lv(run, 'decoy') === 1 || lv(run, 'decoy') >= 3) && slotOf(def) === 0) || (lv(run, 'wall') === 1 && slotOf(def) === 0) || (lv(run, 'grit') === 1 && target.hp * 2 <= target.max)
     || (ulv(run, def, 'bodyguard') === 2 && slotOf(def) === 0) || (!!c.holding && c.holding.key === def.key && c.holding.lv >= 3);
 }
 
@@ -2256,6 +2307,8 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
   const sixes = effects(att.abilities, 'sixes');
   /** Wounds dealt by each weapon, for its marks. */
   const byGun = new Map<string, number>();
+  /** Echo-Ward stepped in: the rest of this attack is lost on it. */
+  let held = false;
   for (const g of a.guns) {
     const bayonets = a.melee && mine ? lv(run, 'bayonets') : 0;
     let n = stoch(run, g.attacks * mul + (bayonets >= 3 ? 2 : bayonets ? 1 : 0) + (mine && ulv(run, att, 'signature') >= 2 && signed(run, att, g) ? 1 : 0));
@@ -2264,7 +2317,7 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
     const rounds = mine && !a.melee ? lv(run, 'rounds') : 0;
     const pin = mine && !a.melee && def.echo ? lv(run, 'pinning') : 0;
     for (let i = 0; i < n; i++) {
-      if (!standing(def) || !burstRoom(att, def)) break;
+      if (held || !standing(def) || !burstRoom(att, def)) break;
       // A fractional bonus (Elite, Surge, Faulty Aim…) counts as a whole +1 that often, so it neither vanishes nor rounds up.
       const need = g.reliable ? 2 : clamp(att.quality - whole(run, mod), 2, 6);
       let r = hitRoll(run);
@@ -2277,7 +2330,7 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
       const extra = six6.reduce((x, e) => x + (e.dmg ?? 0), 0) + (six && mine && a.melee && has(run, 'redharvest') ? 1 : 0);
       const blast = blastOn(spec(att, 'creeping') && g.blast > 1 ? { ...g, blast: g.blast + 1 } : g, def);
       for (let b = 0; b < blast; b++) {
-        const target = pickHurt(def);
+        const target = held ? undefined : pickHurt(def);
         if (!target) break;
         hits++;
         const ap = apOf(run, att, def, g, a.melee, a.dist) + (rend ? 4 : 0);
@@ -2285,7 +2338,7 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
         const save = clamp(def.defense + whole(run, Math.max(0, ap) - def.defMod) - cover, 2, 7);
         if (save < 7) {
           let roll = d6(run);
-          if (roll === 1 && !def.echo && rerollSave(run, def, target)) roll = d6(run);
+          if (roll === 1 && !def.echo && rerollSave(run, def, target, a.melee)) roll = d6(run);
           if (roll >= save) continue;
         }
         const ignore = g.bane ? Math.min(def.ignore, 1 / 6) : def.ignore;
@@ -2295,7 +2348,11 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
         w = Math.min(w, target.hp + def.shield);
         const soak = Math.min(def.shield, w);
         def.shield -= soak;
-        const lost = Math.min(target.hp, w - soak, burstRoom(att, def));
+        let lost = Math.min(target.hp, w - soak, burstRoom(att, def));
+        if (lost >= target.hp && warded(run, def)) {
+          held = true;
+          lost = target.hp - 1;
+        }
         burstTake(att, def, lost);
         target.hp -= lost;
         dealt += lost;
@@ -2309,6 +2366,9 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
   if (dealt) meter(run, att, 'dealt', dealt);
   if (dealt && mine && def.echo) {
     if (!a.melee && spec(att, 'suppressing') && !statusOn(c, def, 'slow')) afflict(run, def, 'slow');
+    // Vox Relay: a squad the Middle (then the Back, then any) unit's fire wounds is called out to the rest of the party.
+    const relay = lv(run, 'relay');
+    if (relay >= 3 || (relay && !a.melee && (slotOf(att) === 1 || (relay >= 2 && slotOf(att) === 2)))) def.status.mark = Math.max(def.status.mark ?? 0, c.round + 1);
     if (spec(att, 'spotter')) def.status.mark = Math.max(def.status.mark ?? 0, c.round);
   }
   if (dealt && att.echo && a.melee && spec(def, 'retribution') && standing(att)) wound(run, att, SORTIE.hpMul, 'Retribution');
@@ -2392,7 +2452,7 @@ function procs(run: SortieRun, att: SortieSquad, def: SortieSquad, melee: boolea
     if (e.status === 'execute') {
       if (def.key === c.lord) continue;
       const hurt = active(def).filter((m) => m.hp < m.max * SORTIE.executeAt).sort((a, b) => a.hp - b.hp)[0];
-      if (!hurt || hurt.hp > burstRoom(att, def)) continue;
+      if (!hurt || hurt.hp > burstRoom(att, def) || warded(run, def)) continue;
       burstTake(att, def, hurt.hp);
       hurt.hp = 0;
       fell(run, def, def.echo ? distOf(def) === 1 : true, att);
@@ -2487,13 +2547,18 @@ function skillsFor(run: SortieRun, me: SortieSquad): SortieSkill[] {
     text: `Every model fights a squad at Close with all its melee weapons: ${gunList(models, true)}. From the front only.`,
   });
   if (hasBlade(me) && !statusOn(c, me, 'slow')) {
-    const reach = front ? chargeReach(run, me) : 0;
+    const leap = leaps(run, me);
+    const reach = front || leap ? chargeReach(run, me) : 0;
     out.push({
-      id: 'charge', kind: 'charge', name: 'Charge', melee: true, reach, wait: waitOf(c, me, 'charge'), blocked: front ? undefined : 'Only the front unit can charge.',
-      text: `From the front, bring a squad at ${reachText(chargeReach(run, me))} range in Close${me.impact ? ` with ${+(me.impact * active(me).length).toFixed(1)} impact hits` : ''}, then every model fights it in melee. Cooldown ${me.fast ? 1 : SORTIE.cooldown.charge}.`,
+      id: 'charge', kind: 'charge', name: 'Charge', melee: true, reach, wait: waitOf(c, me, 'charge'), blocked: front || leap ? undefined : 'Only the front unit can charge.',
+      text: `${leap ? 'Leap to the Front (the unit there drops to the Middle), and' : 'From the front,'} bring a squad at ${reachText(chargeReach(run, me))} range in Close${me.impact ? ` with ${+(me.impact * active(me).length).toFixed(1)} impact hits` : ''}, then every model fights it in melee. Cooldown ${me.fast ? 1 : SORTIE.cooldown.charge}.`,
     });
   }
   out.push({ id: 'regroup', kind: 'regroup', name: 'Regroup', reach: 0, wait: waitOf(c, me, 'regroup'), text: `Catch a breath: every model mends a third of its wounds and steadies if shaken, and the unit shakes off slows, dazes and bleeding. Cooldown ${SORTIE.cooldown.regroup}.` });
+  if (front && lv(run, 'rotation') && c.stand !== c.round && !isFort(me.unit) && partyLine(c).filter((p) => !isFort(p.unit)).length > 1) {
+    const r = lv(run, 'rotation');
+    out.push({ id: 'stand', kind: 'stand', name: 'Stand fast', reach: 0, wait: 0, free: true, text: `The line doesn't turn next round: this unit keeps the Front${r >= 3 ? ', with +1 Defense and +1 to hit' : r >= 2 ? ', with +1 Defense' : ''}. A free action: the unit still takes its order after.` });
+  }
   const b = barrageOf(me);
   const abil: [SortieSkillKind, string | undefined, string, number][] = [
     ['heal', sourceOf(me, 'heal'), `Mend ${healOf(me)} wounds across the party, most hurt models first.`, 0],
@@ -2567,8 +2632,15 @@ function orderTurn(run: SortieRun, s: SortieSquad, ms: SortieModel[]) {
   if (!sk || sk.kind === 'atwill') return atWill(run, s, ms, !!sk);
   if (sk.kind === 'weapon') return volley(run, s, ms, !!sk.melee, o.target);
   if (sk.kind === 'charge') {
-    const t = slotOf(s) === 0 ? retarget(run, o.target, chargeReach(run, s)) : undefined;
+    const leap = leaps(run, s);
+    const t = slotOf(s) === 0 || leap ? retarget(run, o.target, chargeReach(run, s)) : undefined;
     if (!t) return atWill(run, s, ms);
+    const f = frontOf(c);
+    if (leap && f) {
+      [f.slot, s.slot] = [s.slot, f.slot];
+      log(c, `${s.name} leap past ${f.name} to the Front.`, 'info');
+      c.tells = tellsFor(run);
+    }
     charge(run, s, t);
     if (standing(t) && standing(s)) volley(run, s, ms.filter((m) => m.hp > 0 && !m.routed), true, t.key);
     return;
@@ -2685,6 +2757,10 @@ function useAbility(run: SortieRun, me: SortieSquad, sk: SortieSkill, target?: s
       for (const e of onField(c)) if (distOf(e) <= 2) afflict(run, e, st);
       return log(c, `${sk.name}: the squads at Close and Mid are ${STATUS_TEXT[st]}.`, 'good');
     }
+    case 'stand':
+      c.stand = c.round;
+      c.tells = tellsFor(run);
+      return log(c, `${me.name} will stand fast at the Front next round.`, 'good');
     case 'outflank':
       cool(c, me, 'outflank', SORTIE.cooldown.outflank);
       c.outflank[me.key] = c.round;
@@ -2806,10 +2882,27 @@ function echoTurn(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
       if (standing(e) && standing(front)) strike(run, e, front, { melee: true, dist: 1, guns: ms.filter((m) => m.hp > 0 && !m.routed).flatMap((m) => m.guns.filter((g) => g.melee)) });
     }
     c.holding = undefined;
+    riposte(run, front, e);
     return;
   }
   echoAttack(run, e, ms);
 }
+
+/** Riposte: once a round, the Front unit strikes back at a squad that has just fought it (with half its attacks at Common). */
+function riposte(run: SortieRun, front: SortieSquad, e: SortieSquad) {
+  const c = run.combat!;
+  const lvl = lv(run, 'riposte');
+  if (!lvl || c.over || c.riposted === c.round || !standing(front) || !standing(e)) return;
+  const guns = active(front).filter((m) => !m.shaken).flatMap((m) => m.guns.filter((g) => g.melee)).map((g) => (lvl === 1 ? { ...g, attacks: g.attacks / 2 } : g));
+  if (!guns.length) return;
+  c.riposted = c.round;
+  if (lvl >= 3) c.holding = { key: front.key, lv: 2 };
+  strike(run, front, e, { melee: true, dist: 1, guns, label: 'riposte' });
+  c.holding = undefined;
+}
+
+/** Bright Colours: an Echo shot that can reach the Front unit always goes at it. */
+export const drawsFire = (run: SortieRun, t: SortieSquad) => has(run, 'decoy') && slotOf(t) === 0;
 
 /** Echo models fight or shoot together; shooting, each picks its party unit (the front most often) and the guns aimed
  *  at the same unit fire as one. With nothing in reach the squad moves up a distance. */
@@ -2818,7 +2911,10 @@ function echoAttack(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
   const front = frontOf(c);
   if (!front) return;
   const b = echoBest(run, e, ms);
-  if (b?.melee) return void strike(run, e, front, { melee: true, dist: 1, guns: ms.flatMap((m) => m.guns.filter((g) => g.melee)) });
+  if (b?.melee) {
+    strike(run, e, front, { melee: true, dist: 1, guns: ms.flatMap((m) => m.guns.filter((g) => g.melee)) });
+    return riposte(run, front, e);
+  }
   if (b) {
     const by = new Map<SortieSquad, Gun[]>();
     for (const m of ms) {
@@ -2826,7 +2922,7 @@ function echoAttack(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
       if (!shots.length) continue;
       const w = shots.map((x) => SORTIE.aim[slotOf(x.t)] ?? 1);
       let r = rand(run) * w.reduce((n, x) => n + x, 0);
-      const shot = shots.find((_, i) => (r -= w[i]) < 0) ?? shots[shots.length - 1];
+      const shot = shots.find((x) => drawsFire(run, x.t)) ?? shots.find((_, i) => (r -= w[i]) < 0) ?? shots[shots.length - 1];
       by.set(shot.t, [...(by.get(shot.t) ?? []), ...shot.guns]);
     }
     for (const [t, guns] of by) if (standing(t) && !c.over) strike(run, e, t, { melee: false, dist: gap(e, t), guns });
@@ -3069,7 +3165,7 @@ export function unitSheet(run: SortieRun, i: number): SortieSheet {
   const wall = lv(run, 'wall');
   const cover = (wall >= 2 && (slot === 0 || (wall >= 3 && slot === 1)) ? 1 : 0) + (ulv(run, s, 'bodyguard') >= 3 && slot === 0 ? 1 : 0)
     + (has(run, 'plate') && slot === 2 ? 1 : 0) + (spec(s, 'shieldWall') && slot === 0 ? 1 : 0) - (has(run, 'fury') ? 1 : 0) + (quirkHere(run, s, 'native') ? 1 : 0);
-  const init = (s.fast ? SORTIE.fast : 0) - (s.slow ? SORTIE.slow : 0) + lv(run, 'drill') + (has(run, 'adrenal') ? 3 : 0) + (has(run, 'quick') ? 1 : 0)
+  const init = (s.fast ? SORTIE.fast : 0) - (s.slow ? SORTIE.slow : 0) + (has(run, 'adrenal') ? 3 : 0) + (has(run, 'quick') ? 1 : 0)
     + (spec(s, 'deepStrike') ? 2 : 0) + (spec(s, 'outrider') ? 1 : 0) + (quirk(s, 'quick') ? 1 : 0);
   const target = { ...s, echo: true, fortified: false, key: '' };
   const guns = new Map<string, SortieSheetGun>();
@@ -3143,6 +3239,11 @@ export function autoChoice(run: SortieRun): { id: string; target?: string } | nu
   if (ok('shield') && incoming >= 2) return { id: 'shield' };
   // Outflanking is free, so it's worth it whenever some squad stands beyond the unit's guns.
   if (ok('outflank') && models.some((m) => m.guns.some((g) => !g.melee && onField(c).some((e) => gap(e, me) > gunReach(run, me, g))))) return { id: 'outflank' };
+  // Standing fast is free too: a hale unit keeps the Front from one that fights worse there.
+  if (ok('stand')) {
+    const next = partyLine(c)[1];
+    if (next && !isFort(next.unit) && hpOf(me) >= maxOf(me) * 0.6 && output(me, true) > output(next, true)) return { id: 'stand' };
+  }
   // Attacks: what the unit's volley would do this round.
   let best: { id: string; target?: string; v: number } = { id: 'atwill', v: bestVolley(run, me, up, true)?.v ?? 0 };
   for (const sk of skills) {

@@ -1,6 +1,6 @@
 import { SORTIE } from './downtimeData';
 import {
-  active, barrageOf, boonCover, bossOf, chargeReach, distOf, echoAbility, echoShots, expect, fieldOf, frontOf, fury, gunReach, hpOf, intentOf, listText, maxOf,
+  active, barrageOf, boonCover, bossOf, drawsFire, chargeReach, distOf, echoAbility, echoShots, expect, fieldOf, frontOf, fury, gunReach, hpOf, intentOf, listText, maxOf,
   retarget, slotOf, SLOTS, sourceOf, squadByKey, standing, strikeMul,
   type SortieBlow, type SortieCombat, type SortieFx, type SortieIntentKind, type SortieModel, type SortieRun, type SortieSkill, type SortieSquad,
 } from './sortie';
@@ -71,7 +71,9 @@ export function foresee(run: SortieRun, e: SortieSquad): Foresight {
   // Shooting: each model picks a unit in reach, the Front most often.
   const by = new Map<SortieSquad, { odds: number; dmg: number }>();
   for (const m of steady(e)) {
-    const shots = echoShots(run, e, m);
+    const reached = echoShots(run, e, m);
+    const drawn = reached.filter((x) => drawsFire(run, x.t));
+    const shots = drawn.length ? drawn : reached;
     const all = shots.reduce((n, x) => n + (SORTIE.aim[slotOf(x.t)] ?? 1), 0);
     for (const x of shots) {
       const p = (SORTIE.aim[slotOf(x.t)] ?? 1) / all;
