@@ -22,6 +22,8 @@ export interface View {
   dpr?: number;
   /** Draw fewer sparks, motes and glows: the device can't keep up with them all (quality.ts). */
   lean?: boolean;
+  /** How far down the HUD reaches: the banner is drawn below it. */
+  top?: number;
 }
 
 /** Colours, and the emblems the player made for each unit (by unit id), drawn in place of the stock icons. */
@@ -919,7 +921,7 @@ export function drawWarpath(ctx: CanvasRenderingContext2D, run: WarpathRun, v: V
   if (run.banner) {
     const b = run.banner;
     ctx.globalAlpha = Math.min(1, b.t * 2);
-    plate(ctx, b.text, w / 2, Math.min(150, h * 0.22), Math.max(17, Math.min(26, w / 38)), b.tone === 'warn' ? '#ff8a6a' : '#c9f5a0', Math.min(w - 48, 680));
+    plate(ctx, b.text, w / 2, Math.max(Math.min(150, h * 0.22), (v.top ?? 0) + 6), Math.max(17, Math.min(26, w / 38)), b.tone === 'warn' ? '#ff8a6a' : '#c9f5a0', Math.min(w - 48, 680));
     ctx.globalAlpha = 1;
   }
 }

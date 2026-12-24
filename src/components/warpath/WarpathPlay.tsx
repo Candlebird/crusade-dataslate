@@ -62,6 +62,8 @@ export interface PlayProps {
 
 export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeave, onPaused }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  /** The HUD over the canvas: the banner is drawn under it. */
+  const hudBox = useRef<HTMLDivElement>(null);
   const keys = useRef(new Set<string>());
   const actRef = useRef(false);
   const stick = useRef<{ id: number; ox: number; oy: number; dx: number; dy: number } | null>(null);
@@ -149,6 +151,7 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
     let last = performance.now();
     let acc = 0;
     let hudAt = 0;
+    let top = 0;
     let saveAt = run.t + WARPATH.cloudEvery;
     const listen = warpathEar(run);
     const quality = (look.current ??= new Quality());
@@ -219,11 +222,12 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
       cam.x += (run.hx - cam.x) * k;
       cam.y += (run.hy - cam.y) * k;
       if (Math.hypot(run.hx - cam.x, run.hy - cam.y) > 20) { cam.x = run.hx; cam.y = run.hy; }
-      const view: View = { cx: cam.x, cy: cam.y, ppi: Math.max(w, h) / zoom.current, w, h, dpr, lean };
+      const view: View = { cx: cam.x, cy: cam.y, ppi: Math.max(w, h) / zoom.current, w, h, dpr, lean, top };
       drawWarpath(ctx, run, view, palette, now / 1000);
       if (now - hudAt > 100) {
         hudAt = now;
         checkSprites();
+        top = hudBox.current?.offsetHeight ?? 0;
         setHud(hudOf(run));
       }
     };
@@ -299,7 +303,7 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
           <div className="warpath-stick-knob" style={{ transform: `translate(${stickView.dx}px, ${stickView.dy}px)` }} />
         </div>
       )}
-      <div className="warpath-hud">
+      <div ref={hudBox} className="warpath-hud">
         <div className="warpath-xp" title={`Level ${hud.level}: ${Math.floor(hud.xp)}/${hud.need} XP`}>
           <div style={{ width: `${Math.min(100, (hud.xp / hud.need) * 100)}%` }} />
           <span>Level {hud.level}</span>
