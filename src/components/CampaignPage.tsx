@@ -12,7 +12,8 @@ import { lateOrdersFor } from '../rules/lateOrders';
 import OrdersPanel, { YourBattles } from './NexusOrders';
 import FactionPanel from './FactionPanel';
 import RoundPanel, { CampaignSettingsPanel } from './RoundPanel';
-import { RoundChecklist, ThisRound } from './RoundTodo';
+import { RoundChecklist } from './RoundTodo';
+import NextStep from './NextStep';
 import TechTreePanel from './TechTree';
 import WarlordsPanel from './Warlords';
 import DuelsPanel from './Duels';
@@ -21,6 +22,7 @@ import ChroniclePanel from './Chronicle';
 import GameNightPanel from './GameNight';
 import WarRoomPanel from './WarRoom';
 import type { Focus } from './HexMap';
+import type { RoundTodo } from '../rules/roundStatus';
 import { useMyOrders } from './sealedOrders';
 import { useImporter } from './importer';
 import { isTheirs } from './editMode';
@@ -79,15 +81,32 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
     }, 50);
   };
   // A panel a link points at (the turn report, your faction): opened and flashed.
-  const showPanel = (id: string) => setTimeout(() => {
+  // A panel further down a tab that has just opened draws a moment later (Later), so it is looked for a few times.
+  const showPanel = (id: string, tries = 12) => setTimeout(() => {
     const el = document.getElementById(id);
-    if (!el) return;
+    if (!el) return void (tries > 0 && showPanel(id, tries - 1));
     if (el.classList.contains('collapsed')) el.querySelector<HTMLButtonElement>('.fold')?.click();
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     el.classList.remove('flash');
     void el.offsetWidth;
     el.classList.add('flash');
   }, 50);
+  /** The next step's own links: what is on this page already is shown, not opened again. False: follow the link. */
+  const goTo = (t: RoundTodo): boolean => {
+    const kind = t.key.split(':')[0];
+    if (kind === 'orders') {
+      setTab('map');
+      setFocus((p) => ({ sectorId: '', orders: true, n: (p?.n ?? 0) + 1 }));
+    } else if (kind === 'attack' || kind === 'meeting' || kind === 'assets') {
+      setTab('map');
+      showPanel(kind === 'assets' ? 'war-round' : 'your-battles');
+    } else {
+      const at = c?.sectors.find((s) => t.href === href.campaign('map', s.id))?.id;
+      if (!at) return false;
+      showSector(at);
+    }
+    return true;
+  };
   const jump = (e: ChronicleEntry) => (e.eventId ? showGame(e.eventId) : e.sectorId && showSector(e.sectorId));
   // A link to a tab (#/campaign/:tab[/:at]): a game to show on the log, a sector on the map.
   useEffect(() => {
@@ -104,6 +123,9 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
       }
       setTab(news ? 'chronicle' : 'warlord');
       showPanel(news ? 'turn-report' : 'war-faction');
+    } else if (t === 'warlord' && at === 'research') {
+      setTab(t);
+      showPanel('war-research');
     } else if (t === 'map' && at) showSector(at);
     else setTab(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -226,13 +248,14 @@ export default function CampaignPage({ gm = false, tab: openTab, at, visit }: { 
             {canGm && <a className="btn" href={href.campaignGm()}>GM controls <Icon name="l:arrow-right" /></a>}
           </div>
         </div>
-        <CampaignTabs groups={GROUPS} tab={tab} setTab={setTab} />
+        {viewAs && <NextStep key={tab === 'map' ? 'map' : 'other'} c={c} me={side} onGo={goTo} slim={tab !== 'map'} />}
+        {/* Leaving the map forgets what a link pointed at, so coming back doesn't jump there again. */}
+        <CampaignTabs groups={GROUPS} tab={tab} setTab={(t) => { if (t !== 'map') setFocus(undefined); setTab(t); }} />
         {tab === 'map' && (
           <>
             <PlayerMap c={c} setC={setC} viewAs={viewAs} focus={focus} />
             <Later>
               <div className="war-below">
-                {side && <ThisRound c={c} me={side} />}
                 <RoundPanel c={c} gm={false} viewer={fog} />
                 <OrdersPanel c={c} onMap={!!c.map} />
               </div>

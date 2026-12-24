@@ -5,6 +5,7 @@ import type { Campaign } from '../model/types';
 import { currentRound } from '../rules/nexus';
 import { autoRounds, roundEndsAt } from '../rules/rounds';
 import { roundStart, foughtFor, myDetachments, revealOrders } from '../rules/orders';
+import { meetingState, meetings } from '../rules/meetings';
 import { factionStatus, gmTodos, roundTodos, type RoundTodo } from '../rules/roundStatus';
 import { href } from '../route';
 import { lockedIn, useSealedOrders } from './sealedOrders';
@@ -48,6 +49,14 @@ export function useRoundItems(c: Campaign, me: string): RoundTodo[] {
       out.unshift({ key: `attack:${a.sectorId}:${a.forceId ?? ''}`, icon: '⚔', href: href.campaign('map', a.sectorId),
         text: `Your attack on ${s?.name ?? 'a sector'} is waiting to be fought.` });
     }
+    // Two detachments ran into each other: this side hasn't said whether it fights.
+    const start = roundStart(c, current.round);
+    for (const m of meetings(start, { moves: revealOrders(start, counting, current.round, state.forces).moves }, state.forces)) {
+      const side = mine.find((f) => m.sides.includes(f.id));
+      if (!side || meetingState(c, m, current.round) !== 'open' || (c.meetings?.round === current.round && c.meetings.calls[m.key]?.[side.id])) continue;
+      out.unshift({ key: `meeting:${m.key}`, icon: '⚔', urgent: true, href: href.campaign('map', m.sectorId),
+        text: `${side.name} runs into another detachment at ${c.sectors.find((x) => x.id === m.sectorId)?.name ?? 'open space'}: fight or pass?` });
+    }
     if (!revealed) {
       const { isDeclared } = lockedIn(c, state.forces, declared, current.round);
       const left = mine.filter((f) => !isDeclared(f));
@@ -57,18 +66,6 @@ export function useRoundItems(c: Campaign, me: string): RoundTodo[] {
     }
     return out;
   }, [c, state.forces, me, current, revealed, declared, counting, cloud.email]);
-}
-
-/** A player's "This round" panel on the war page. */
-export function ThisRound({ c, me }: { c: Campaign; me: string }) {
-  const items = useRoundItems(c, me);
-  return (
-    <Panel id="campaign.todo" fold={false} title="This round" extra={items.length > 0 && <span className="muted small">{items.length} thing{items.length === 1 ? '' : 's'} to do</span>}>
-      {items.length === 0
-        ? <p className="muted small">Nothing is waiting on you. Play a game, or send units out on a patrol, expedition or task.</p>
-        : <TodoList items={items} />}
-    </Panel>
-  );
 }
 
 const JOURNAL: Record<string, string> = { none: '—', deal: 'Can take one', play: 'To play', offer: 'Pick an ending', done: 'Done' };

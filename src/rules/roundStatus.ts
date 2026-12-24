@@ -4,6 +4,8 @@ import { factionForces } from './detachments';
 import { duelReady } from './duels';
 import { comingTonight } from './gameNight';
 import { openOffers } from './heroes';
+import { owesBand } from './marauders';
+import { MARAUDERS } from './nexusData';
 import { journalBlock, journalOf, journalStatus } from './journalStatus';
 import { ECHOES, activeCrisis, activeEvent, crisisUntil, currentRound, lordById } from './nexus';
 import { assetsOf, claimableRounds } from './rounds';
@@ -46,13 +48,18 @@ export function roundTodos(c: Campaign, forces: Force[], me: string): RoundTodo[
     out.push({ key: `mark:${s.id}`, icon: '⚠', urgent: true, href: href.campaign('map', s.id),
       text: `The ${ECHOES.name} take ${s.name} when the round ends, unless one of your detachments stands there.` });
   const breaks = breaksLeft(c, me);
+  const breakAt = openMarks(c, forces, me)[0]?.id ?? echoMarks(c).find((m) => !m.brokenBy)?.sectorId;
   if (breaks > 0)
-    out.push({ key: 'breaks', icon: '⚠', urgent: true, href: href.campaign('map'),
+    out.push({ key: 'breaks', icon: '⚠', urgent: true, href: href.campaign('map', breakAt),
       text: `You can break ${plural(breaks, 'Echo mark')}: open a marked sector on the map. One left unused goes to your own marked sector.` });
   const assets = assetsOf(c, me).left;
   if (assets > 0)
     out.push({ key: 'assets', icon: '✦', urgent: true, href: href.campaign('map'),
       text: `Spend ${plural(assets, 'Strategic Asset')} (in the Round panel below). Unspent ones are lost at round end.` });
+  for (const m of c.marauders ?? [])
+    if (owesBand(m, me))
+      out.push({ key: `band:${m.id}`, icon: '🏴', urgent: true, href: href.campaign('map', m.sectorId),
+        text: `${m.name} turned on you for barring their road: fight them or pay ${MARAUDERS.toll} Materials.` });
   const crisis = activeCrisis(c);
   if (crisis && crisis.result !== 'won')
     out.push({ key: 'crisis', icon: '☄', urgent: round >= crisisUntil(crisis), href: href.crisis(),

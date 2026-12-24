@@ -95,7 +95,9 @@ export default function HexMapPanel({ c, setC, onRecord, gm = true, fog, focus, 
   return <MapEditor c={c} setC={setC} onRecord={onRecord} gm={gm} fog={fog} focus={focus} orders={orders} />;
 }
 
-export interface Focus { sectorId: string; n: number }
+export interface Focus { sectorId: string; n: number;
+  /** Not a sector: pick the first detachment still without an order. */
+  orders?: boolean }
 
 function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign; setC: SetC; onRecord?: (sectorId: string) => void; gm: boolean; fog?: string; focus?: Focus; orders?: MyOrders }) {
   const map = c.map!;
@@ -162,6 +164,7 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
   useEffect(resetView, [viewAs, map.cols, map.rows]);
   // A sector a link points at. After the view is set, so a phone's close-up lands on it.
   useEffect(() => {
+    if (focus?.orders) return;
     const s = focus?.n ? c.sectors.find((x) => x.id === focus.sectorId) : undefined;
     if (!s || !isPlaced(s)) return;
     setSel({ q: s.q!, r: s.r! });
@@ -225,6 +228,16 @@ function MapEditor({ c, setC, onRecord, gm, fog, focus, orders }: { c: Campaign;
     const spots = [at, ...(siegeOf(c, f.id) ? [] : [...orderChoices(c, f).values()].map((o) => o.sector))];
     frame(spots.filter((s): s is Sector => !!s && isPlaced(s)) as Hex[]);
   };
+  // Asked to give orders (the next step's button): the first detachment without one, once the orders have loaded.
+  const asked = useRef(0);
+  useEffect(() => {
+    if (!focus?.orders || asked.current === focus.n) return;
+    document.getElementById('sector-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!giving) return;
+    asked.current = focus.n;
+    const next = orders!.idle[0];
+    if (next && next.id !== squad?.id) pickCard(next);
+  }, [focus?.n, giving]);
   const giveOrder = (f: Force, pick: string, choice?: OrderChoice) => {
     // The same order again keeps the marks it carries (raid, fight apart, ally).
     const now = readOrder(c, f, orders!.pickFor(f));
