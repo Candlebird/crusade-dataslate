@@ -282,7 +282,7 @@ export const TRAINING = {
    * as tough (thinner as the maze grows). Every enemy but the Lord is `minionGrowth` times tougher again a wave from wave 1
    * (waves.ts minionHpAt; the Lord's wounds go by `bossHp` alone). Every `bossEvery`th brings an Echo Lord with `escorts` of its budget as escorts
    * (the rest toughens the boss, never below `bossMin` of its wounds), the Lord `bossHp` times tougher again (one entry a
-   * boss wave, the last holding on). A boss wave never flies (since 2026-11-10: every Lord walks, the damage checks too).
+   * boss wave, the last holding on; `midLord` on top in the middle waves). A boss wave never flies (since 2026-11-10: every Lord walks, the damage checks too).
    * Scouts come in with `scoutHp` of their wounds, Ambushers with `ambushHp`. Enemies come in `gap` seconds apart
    * (about). Every enemy (the Lord too) costs the budget its `cost` / `crowd`, so a wave is `crowd` times as thick as
    * its costs say (towers fire as much faster); a kill pays `crowd` times less, bar the Lord's. Each wave is one kind (a boss wave the boss and one kind of escort), drawn by `kinds` weight from those that
@@ -331,9 +331,10 @@ export const TRAINING = {
     eliteFrom: 6,
     eliteEvery: 6,
     eliteHp: 2,
-    /** The middle of a run: from wave `from`, one entry a wave, everything but a Lord has this many times its wounds, so
-     *  the maze leaks now and then (rising and falling gently, so no wave is a step). Not in the Weekly Siege. */
-    mid: { from: 8, hp: [1.3, 1.6, 2, 2.5, 2.6, 2.4, 1.9, 1.35] as number[] },
+    /** The Echo Lord on these waves has this many times its wounds besides `bossHp`, so the maze leaks now and then in the
+     *  middle of a run: a hurt Lord that gets through costs the base some HP, seldom the run. (More wounds on the rest don't
+     *  do it: a wide force slays them a sixth of the way in, and a narrow one then falls.) Not in the Weekly Siege. */
+    midLord: { 10: 1.6, 15: 1.6 } as Record<number, number>,
     /** A wide force's waves (waves.ts wideMul), from wave `fromWave`: `per` more budget for each unit that can train
      *  past `from`, up to `max`. */
     wide: { from: 3, per: 0.04, max: 8, fromWave: 4 },

@@ -29,7 +29,8 @@ describe('veteran balance (bot)', () => {
 describe('Endless (bot)', () => {
   it('a strong force that wins its Final ends within about 5-8 waves of Endless, even with credits banked', async () => {
     // The Final wave hands the run a big purse, as a player who saved up for Endless would carry.
-    const cases = FORCES.filter((x) => x.name.endsWith(' A')).flatMap((f) => SEEDS.map((seed) => ({ f, seed })));
+    // Twelve seeds a force: the mean sits near its limit, and three seeds move it by most of a wave on luck alone.
+    const cases = FORCES.filter((x) => x.name.endsWith(' A')).flatMap((f) => Array.from({ length: 12 }, (_, i) => ({ f, seed: i + 1 })));
     const outs = await runBots(cases.map(({ f, seed }) => ({ units: f.units.map(veteran), seed, maxWaves: 80, bankAtFinal: 1000 })));
     const depths: number[] = [];
     const rows: string[] = [];
@@ -39,6 +40,7 @@ describe('Endless (bot)', () => {
       depths.push(endless);
       rows.push(`${f.name.padEnd(22)} seed ${seed}: Endless ${endless} waves past ${cleared - endless}`);
     });
+    rows.push(`mean ${mean(depths).toFixed(2)}, deepest ${Math.max(...depths)}, ${depths.length} of ${cases.length} runs`);
     console.log(rows.join('\n'));
     expect(depths.length).toBeGreaterThan(0);
     expect(mean(depths)).toBeGreaterThanOrEqual(3);

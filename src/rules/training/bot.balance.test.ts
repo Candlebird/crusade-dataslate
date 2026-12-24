@@ -64,11 +64,19 @@ describe('training balance (bot)', () => {
     expect(early.filter((l) => l[0] + l[1] === 0).length).toBeGreaterThanOrEqual((runs.length * 2) / 3);
   });
 
-  it('leaks now and then in waves 8-15, but not every wave', () => {
-    const mid = runs.map((p) => p.leaks.slice(8, 16).filter((l) => l > 0).length);
-    expect(mid.filter((n) => n > 0).length / runs.length).toBeGreaterThanOrEqual(0.3);
+  // Its own runs, stopped after wave 15: 18 runs miss the true share by some 10 points on the luck of the seeds, these
+  // 144 by about 4, in a few seconds.
+  it('leaks now and then in waves 8-15, but not every wave, and hardly any run ends there', async () => {
+    const jobs = FORCES.flatMap((f) => Array.from({ length: 24 }, (_, i) => ({ units: f.units, seed: 101 + i, maxWaves: 15, probe: true })));
+    const early = (await runBots(jobs)).map((o) => o.probe!);
+    const mid = early.map((p) => p.leaks.slice(8, 16).filter((l) => l > 0).length);
+    const share = mid.filter((n) => n > 0).length / early.length;
+    const fell = early.filter((p) => p.fell >= 8 && p.fell <= 15).length / early.length;
+    console.log(`waves 8-15: ${Math.round(share * 100)}% of ${early.length} runs leak, on ${(mean(mid) / 8 * 100).toFixed(1)}% of the waves; ${(fell * 100).toFixed(1)}% of runs end there`);
+    expect(share).toBeGreaterThanOrEqual(0.3);
     expect(mean(mid) / 8).toBeLessThanOrEqual(0.6);
-  });
+    expect(fell).toBeLessThanOrEqual(0.1);
+  }, 300_000);
 
   // Since Training got about a fifth harder (enemyHp, wave.crowd, wave.wide), a narrow, pricey force (Spears of Dothea:
   // 3-5 units) may fall as early as wave 8; that's accepted. The floor only catches a force that can't get going at all.
