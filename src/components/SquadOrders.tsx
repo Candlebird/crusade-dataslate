@@ -120,6 +120,19 @@ export function SquadDetail({ c, f, orders, choices, onOrder, onSector }: {
   );
 }
 
+/** Phones: the picked detachment over the foot of the map, since its own panel is further down. */
+export function SquadBar({ c, f, orders, onHold, onMore, onClose }: { c: Campaign; f: Force; orders: MyOrders; onHold: () => void; onMore: (s: Sector) => void; onClose: () => void }) {
+  const here = positionOf(c, f);
+  return (
+    <div className="order-ask squad-bar" role="group" aria-label={`Order for ${orders.label(f)}`}>
+      <b className="grow">{orders.label(f)}</b>
+      {!siegeOf(c, f.id) && <button className={orders.pickFor(f) === HOLD ? 'on' : ''} onClick={onHold}><Icon name="g:shield" /> Hold</button>}
+      {here && <button onClick={() => onMore(here)} aria-label={`What you can do at ${here.name}`}>More here</button>}
+      <button className="ghost" aria-label="Put the detachment down" onClick={onClose}><Icon name="l:x" /></button>
+    </div>
+  );
+}
+
 /** Open space takes a move or an attack (which claims it): ask which, over the foot of the map. */
 export function AskOrder({ choice, onOrder, onClose }: { choice: OrderChoice; onOrder: (pick: string) => void; onClose: () => void }) {
   return (
