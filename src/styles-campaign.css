@@ -101,3 +101,10 @@
 .work-others { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
 .work-note { display: flex; gap: 0.6rem; margin: 0.6rem 0; padding: 0.5rem 0.7rem; background: var(--panel-2); border-left: 3px solid var(--gold); border-radius: var(--radius); }
 .work-note > svg { flex: none; font-size: 1.4rem; color: var(--gold); }
+
+/* ── Refits, in the Spend window ── */
+.refit-list { display: grid; gap: 0.35rem; }
+.refit { display: flex; align-items: flex-start; gap: 0.6rem; min-height: 44px; padding: 0.5rem 0.7rem; background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--line-2); border-radius: var(--radius); cursor: pointer; }
+.refit.on { border-color: var(--gold); }
+.refit input { flex: none; margin-top: 0.2rem; }
+.refit span { display: grid; min-width: 0; }

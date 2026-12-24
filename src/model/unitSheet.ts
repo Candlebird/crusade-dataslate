@@ -9,6 +9,7 @@ import {
   type TableEntry,
 } from '../rules/data';
 import { xpProgress } from '../rules/engine';
+import { REFITS } from '../rules/nexusData';
 
 const find = (tables: TableEntry[][], name: string): string | undefined => {
   const key = name.trim().toLowerCase();
@@ -18,7 +19,7 @@ const find = (tables: TableEntry[][], name: string): string | undefined => {
 
 /** What a unit trait does, from the trait tables (undefined for a homebrew name). */
 export function traitDesc(name: string): string | undefined {
-  return find([...Object.values(TRAIT_TABLES), ...Object.values(UNIQUE_TRAIT_TABLES), ...Object.values(NEXUS_TRAITS)], name);
+  return find([...Object.values(TRAIT_TABLES), ...Object.values(UNIQUE_TRAIT_TABLES), ...Object.values(NEXUS_TRAITS), REFITS], name);
 }
 
 /** What a weapon trait does, from the weapon trait tables. */

@@ -4,7 +4,7 @@ import {
   TRAIT_TABLES, UNIQUE_TRAIT_TABLES, UNIQUE_WEAPON_TRAIT_TABLES, WEAPON_TRAIT_TABLES, type RewardTableKey,
 } from '../rules/data';
 import {
-  ANOMALY_TABLE, BENEFITS, BUILDINGS, COMBAT_MANIPULATIONS, ECHO_LORDS, GALACTIC_EVENTS, GREAT_WORKS, SECTOR_MODIFIERS, STRATEGIC_ASSETS,
+  ANOMALY_TABLE, BENEFITS, BUILDINGS, COMBAT_MANIPULATIONS, ECHO_LORDS, GALACTIC_EVENTS, GREAT_WORKS, REFITS, SECTOR_MODIFIERS, STRATEGIC_ASSETS,
   UMBRA_SHOP, VOID_TABLE, WARLORDS,
 } from '../rules/nexusData';
 import { CRUSADE_TEXT, NEXUS_TEXT } from '../rules/rulesText';
@@ -83,6 +83,7 @@ const NEXUS_SECTIONS: Record<keyof typeof NEXUS_TEXT, [string, string]> = {
   warRoom: ['n-warroom', 'War Room'],
   catchUp: ['n-catchup', 'Catching up'],
   shop: ['n-shop', 'Spending Umbra Shards'],
+  refits: ['n-shop', 'Refits'],
 };
 
 type Named = { name: string; desc?: string };
@@ -140,6 +141,7 @@ export function rulesIndex(): RuleHit[] {
   for (const [section, list] of [['Anomaly table', ANOMALY_TABLE], ['Void table', VOID_TABLE]] as const)
     for (const e of list) out.push({ page: 'nexus', anchor: 'n-tables', section, text: e.text, entry: entryId('n-tables', `${section}: ${e.text}`) });
   out.push(...named('nexus', 'n-shop', 'Spending Umbra Shards', UMBRA_SHOP));
+  out.push(...named('nexus', 'n-shop', 'Refits', REFITS));
   out.push(...named('nexus', 'n-shop', 'Combat manipulations', COMBAT_MANIPULATIONS));
   cache = out.map((h) => ({ ...h, entry: h.entry ?? entryId(h.anchor, h.title ?? h.text) }));
   return cache;

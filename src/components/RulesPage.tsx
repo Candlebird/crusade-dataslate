@@ -8,7 +8,7 @@ import {
   SUPPLY_BUY,
 } from '../rules/data';
 import {
-  ANOMALY_TABLE, BENEFITS, BUILDINGS, GUARDIAN_LOOT, NEXUS_TECH, TECH_BRANCHES, COMBAT_MANIPULATIONS, ECHOES, ECHO_LORDS, GALACTIC_EVENTS, GREAT_WORKS, NEXUS_ROUNDS, SECTOR_MODIFIERS, SECTOR_TYPES, STRATEGIC_ASSETS, UMBRA_SHOP, VOID_TABLE, WARLORDS,
+  ANOMALY_TABLE, BENEFITS, BUILDINGS, GUARDIAN_LOOT, NEXUS_TECH, TECH_BRANCHES, COMBAT_MANIPULATIONS, ECHOES, ECHO_LORDS, GALACTIC_EVENTS, GREAT_WORKS, REFITS, NEXUS_ROUNDS, SECTOR_MODIFIERS, SECTOR_TYPES, STRATEGIC_ASSETS, UMBRA_SHOP, VOID_TABLE, WARLORDS,
 } from '../rules/nexusData';
 import { CRUSADE_TEXT, NEXUS_TEXT } from '../rules/rulesText';
 import { EXPEDITION_SITES } from '../rules/expeditionSites';
@@ -621,6 +621,8 @@ function NexusRules() {
 
       <Section folded id="n-shop" title="Spending Umbra Shards">
         <Prose lines={NEXUS_TEXT.shop} />
+        <Prose lines={NEXUS_TEXT.refits} />
+        <Entries title="Refits" entries={REFITS.map((r) => ({ name: r.name, desc: `${r.desc} (${r.for.join(', ')}${r.guns ? '; needs a ranged weapon' : ''})` }))} />
         <table className="compact small">
           <tbody>
             {UMBRA_SHOP.map((s) => (

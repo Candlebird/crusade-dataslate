@@ -1,5 +1,6 @@
 import type { ArmyList, CatalogBook, Force, RuleText, Settings, Unit, Weapon } from '../model/types';
 import { NEXUS_TRAITS, RELIC_WEAPON_RULES, RELICS, SCAR_TABLE, TRAIT_TABLES, UNIQUE_TRAIT_TABLES, UNIQUE_WEAPON_TRAIT_TABLES, WEAPON_TRAIT_TABLES, type TableEntry } from './data';
+import { REFITS } from './nexusData';
 import { battlePoints, hasRule, type Issue } from './engine';
 
 export function newList(f: Force, id: string): ArmyList {
@@ -135,7 +136,7 @@ export function glossary(units: Unit[], books: CatalogBook[], coreRules: RuleTex
   const tables: TableEntry[][] = [
     ...Object.values(TRAIT_TABLES), ...Object.values(UNIQUE_TRAIT_TABLES),
     ...Object.values(WEAPON_TRAIT_TABLES), ...Object.values(UNIQUE_WEAPON_TRAIT_TABLES), SCAR_TABLE,
-    RELIC_WEAPON_RULES, ...Object.values(NEXUS_TRAITS),
+    RELIC_WEAPON_RULES, ...Object.values(NEXUS_TRAITS), REFITS,
   ];
   for (const t of tables) t.forEach((e) => add(ruleName(e.name), e.desc));
   RELICS.forEach((r) => add(r.name, r.desc));

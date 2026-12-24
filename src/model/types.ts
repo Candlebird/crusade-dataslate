@@ -37,6 +37,8 @@ export interface Upgrade {
   nexus?: boolean;
   free?: boolean;
   note?: string;
+  /** A refit (rules/refits.ts): the round it was bought in and the unit's battles then, for taking it back. */
+  refit?: { round: number; battles: number };
 }
 
 export interface Scar {

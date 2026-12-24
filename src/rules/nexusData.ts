@@ -1,5 +1,5 @@
 import type { SectorType } from '../model/types';
-import type { RelicTier } from './data';
+import type { Category, RelicTier } from './data';
 
 // Nexus Wars homebrew values: sector types, benefits, the Anomaly / Void tables, Combat Manipulations
 // and the Umbra Shard shop. Tweak them here; the logic in nexus.ts reads everything from this file.
@@ -585,6 +585,41 @@ export const NEXUS_TECH = {
   perObservatory: 1,
   cost: { 1: 0, 2: 3, 3: 6 } as Record<1 | 2 | 3, number>,
 };
+
+/** What a refit costs: Umbra Shards, which pile up for everyone once a faction is grown, and a little RP. */
+export const REFIT_COST = { rp: 2, us: 12 };
+
+export interface Refit {
+  /** Saved on units as a trait; don't rename one that players may have. */
+  name: string;
+  /** The rule as it prints on the unit: what it gets, in OPR's words, and what it gives up. */
+  desc: string;
+  for: Category[];
+  /** The OPR rule it gives: no use to a unit that has it. */
+  rule?: string;
+  /** Only for a unit with ranged weapons. */
+  guns?: boolean;
+}
+
+/** Refits (rules/refits.ts): sideways changes to one unit, each a real OPR rule with a price in play. How a battle reads them is in oprRules.ts. */
+export const REFITS: Refit[] = [
+  { name: 'Held in Reserve', rule: 'Ambush', for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Ambush, and must be set aside before deployment: at the start of any round after the first, it may be deployed anywhere over 9" away from enemy units. It never starts the battle on the table.' },
+  { name: 'Vanguard Packs', rule: 'Scout', for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Scout and Slow: may be set aside before deployment, and after all other units are deployed, may be deployed anywhere fully within 12" of its deployment zone. It moves -2" when using Advance, and -4" when using Rush/Charge.' },
+  { name: 'Stripped Plating', rule: 'Fast', for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Fast, and -1 to Defense rolls: it moves +2" when using Advance, and +4" when using Rush/Charge.' },
+  { name: 'Braced Barrels', rule: 'Relentless', guns: true, for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Relentless and Slow: when it shoots at enemies over 9" away, unmodified results of 6 to hit deal 1 extra hit. It moves -2" when using Advance, and -4" when using Rush/Charge.' },
+  { name: 'Blood Oath', rule: 'Furious', guns: true, for: ['Hero', 'Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Furious, and -1 to hit rolls when shooting: when it charges, unmodified results of 6 to hit in melee deal 1 extra hit.' },
+  { name: 'Patient Blades', rule: 'Counter', for: ['Hero', 'Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Counter with its melee weapons, and -1 to hit rolls when it charges: it strikes first when charged, getting +1 to hit rolls when it does, and the charging unit gets -1 total Impact rolls per model with Counter.' },
+  { name: 'Grav Harness', rule: 'Flying', guns: true, for: ['Infantry', 'Elite', 'Vehicle/Monster'],
+    desc: 'Gets Flying, and -1 to hit rolls when shooting: it may move through all obstacles, and ignores terrain effects when moving.' },
+  { name: 'Ranging Guns', guns: true, for: ['Vehicle/Monster', 'Aircraft', 'Fortification'],
+    desc: 'Its ranged weapons get +6" range, and -1 to hit rolls when shooting at enemies within 12".' },
+];
 
 export type GreatWorkId = 'starRoad' | 'deepArray' | 'musterField' | 'expeditionDock' | 'craneFleet';
 
