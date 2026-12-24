@@ -2,6 +2,7 @@ import { drawSize, pieceById, readyDefaults, readyRecipes, type ShardPiece, type
 import { Icon } from '../Icon';
 import { KeepTable } from './KeepTable';
 import { ShardBadge } from './ShardBadge';
+import { WaveLine } from './WaveLine';
 
 export interface DraftPanelProps {
   run: TrainingRun;
@@ -59,6 +60,7 @@ export function DraftPanel({ run, pick, sel, onPick, onFocus, onChange, onTab }:
   const down = placed.map((id) => pieceById(run, id)).filter((p): p is ShardPiece => p?.kind === 'shard');
   return (
     <div className="training-draft small">
+      {step !== 'done' && <WaveLine run={run} />}
       <BuildSteps run={run} />
       {step === 'place' && (
         <div className="training-draft-row" role="listbox" aria-label="Draft Shards">

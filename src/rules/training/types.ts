@@ -398,6 +398,8 @@ export interface TrainingRun {
   /** One note a wave played, oldest first (run.ts): what came, what got through, the base HP it cost. For the GM's
    *  review of finished runs (rules/runLog.ts); an older save has none. */
   history?: WaveNote[];
+  /** How the last wave went, in words, for the player (waveReport.ts); written by the game screen, read by no rule. */
+  report?: import('./waveReport').WaveReport;
 }
 
 /** A wave played, for the run's history (run.ts startWave opens it, the wave's end fills it in). */

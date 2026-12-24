@@ -78,3 +78,10 @@
 .training-game .training-tabs > button, .training-go { justify-content: center; text-align: center; }
 /* The main button says which step it is, so on a phone the steps line gives its room to the panels. */
 @media (max-width: 860px), (max-height: 560px) { .training-phase-steps { display: none; } }
+
+/* How the last wave went. */
+.training-waveline { display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line-2); border-left: 3px solid var(--green); background: rgba(111, 154, 74, 0.08); line-height: 1.35; }
+.training-waveline.bad { border-left-color: #e0524a; background: rgba(224, 82, 74, 0.09); }
+.training-waveline .icon { flex: none; margin-top: 3px; color: #a5cb7e; }
+.training-waveline.bad .icon { color: #ff9d92; }
+.training-waveline b { font-weight: 600; }

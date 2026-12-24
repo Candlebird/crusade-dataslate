@@ -4,6 +4,7 @@ import { cardTag } from './CardOffer';
 import { DraftPanel } from './DraftPanel';
 import { RecipeBook, type Crafting } from './RecipeBook';
 import { ShopPanel } from './ShopPanel';
+import { WaveLine } from './WaveLine';
 import { WaveStatus } from './WavePreview';
 
 /** The side panel's tabs. A wide screen keeps the wave line and the log in view and tabs the rest (Build, Recipes,
@@ -66,6 +67,7 @@ export function SidePanel(p: SidePanelProps) {
       </div>
       <div className={sec('wave')}>
         <WaveStatus run={run} open={!wideSide()} />
+        {run.phase === 'build' && !wideSide() && <WaveLine run={run} />}
         {run.cards.length > 0 && (
           <details className="training-fold training-held">
             <summary>Cards held ({run.cards.length})</summary>

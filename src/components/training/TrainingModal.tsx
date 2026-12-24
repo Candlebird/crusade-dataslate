@@ -26,6 +26,7 @@ import { glowIds } from './recipeView';
 import { endReason, RunSummary } from './RunSummary';
 import { SidePanel, wideSide, type Tab } from './SidePanel';
 import { StartScreen } from './StartScreen';
+import { WaveLine } from './WaveLine';
 import { useBank, type BankNews } from './useBank';
 import { useRunLoop } from './useRunLoop';
 import { useAuto } from './useAuto';
@@ -399,6 +400,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
         <button className="primary" onClick={onClose}>Done</button>
       </>}
     >
+      {run.baseHp <= 0 && <WaveLine run={run} />}
       {news?.late && <p className="training-late">{news.late}</p>}
     </ResultPage>
   ) : undefined;
