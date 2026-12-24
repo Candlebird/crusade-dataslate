@@ -6,8 +6,6 @@
 .sortie-chip.strat { color: var(--gold); border-color: var(--gold); margin-left: 6px; }
 .sortie-chip.trophy { color: #d68cf0; border-color: #a05ac0; margin-left: 6px; }
 .sortie-chip.affix { color: #d68cf0; border-color: #a05ac0; }
-.sortie-chip.status { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 50%, transparent); }
-.sortie-chip.meter { font-variant-numeric: tabular-nums; }
 .sortie-gold { color: var(--gold); }
 
 /* Build panel: over the whole Sortie, scrolls on short screens. */
@@ -51,7 +49,6 @@
 .sortie-meter-bars .dealt { background: var(--gold); }
 .sortie-meter-bars .taken { background: #c0392b; }
 .sortie-meter-num { font-variant-numeric: tabular-nums; }
-.sortie-meter-row { display: flex; flex-wrap: wrap; gap: 2px; }
 
 /* Echo squads tinted by how hard the fight is: plain, elite magenta, the lord red. */
 .sortie-echo { border-left-width: 3px; }
@@ -59,13 +56,3 @@
 .sortie-echo.elite { border-left-color: #b04fd0; background: color-mix(in srgb, #b04fd0 8%, var(--bg-2)); }
 .sortie-echo.boss { border-left-color: #d8322a; background: color-mix(in srgb, #d8322a 10%, var(--bg-2)); }
 .sortie-affix-line { margin: 4px 0; }
-
-/* Intents and telegraphs at full strength, with their words visible. */
-.sortie-intent { opacity: 1; color: var(--warn); }
-.sortie-intent-text { color: var(--warn); font-weight: 600; }
-.sortie-tell { opacity: 1; }
-
-/* Effects toned down so the field stays readable. */
-.sortie-fx { opacity: 0.8; }
-.sortie-trail.mine, .sortie-trail.foe { filter: none; }
-.sortie-dmg { font-size: 1rem; }

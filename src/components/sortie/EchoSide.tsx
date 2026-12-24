@@ -1,9 +1,9 @@
-import { DISTANCES, active, distOf, hpOf, onField, type SortieIntentKind, type SortieRun, type SortieSquad } from '../../rules/sortie';
-import { foresee } from '../../rules/sortieReport';
+import { DISTANCES, active, distOf, hpOf, onField, standing, type SortieIntentKind, type SortieRun, type SortieSquad } from '../../rules/sortie';
+import { foresee, lastTurn } from '../../rules/sortieReport';
 import { Icon, type IconName } from '../Icon';
-import { Token, statusesOf } from './bits';
 import { Exchange } from './Exchange';
 import { Face } from './Face';
+import { Marks, Troop } from './Troop';
 
 const INTENT_ICON: Record<SortieIntentKind, IconName> = {
   melee: 'g:crossed-swords', shoot: 'g:high-shot', charge: 'g:charging-bull', ability: 'g:diamonds', advance: 'l:arrow-left', shaken: 'g:knocked-out-stars', waiting: 'l:pause',
@@ -23,15 +23,21 @@ export function EchoSide({ run, aiming, targets, guess, onTarget }: {
   const c = run.combat!;
   const field = onField(c);
   const waiting = c.enemies.filter((e) => e.arrives && active(e).length);
+  // The squads the latest turn finished stay a moment as a line where they stood, so it is seen who went.
+  const gone = new Map((lastTurn(run)?.fx ?? []).filter((f) => f.gone || f.routed).map((f) => [f.to, f.gone ? 'destroyed' : 'broke and fled']));
   return (
     <div className="sortie-ranks">
       {[1, 2, 3].map((d) => {
         const here = field.filter((e) => distOf(e) === d);
+        const left = c.enemies.filter((e) => gone.has(e.key) && !standing(e) && distOf(e) === d);
         return (
-          <div key={d} className={`sortie-band d${d}${here.length ? '' : ' vacant'}`}>
+          <div key={d} className={`sortie-band d${d}${here.length || left.length ? '' : ' vacant'}`}>
             <div className="sortie-band-head">{DISTANCES[d]}</div>
-            {!here.length && <div className="muted small sortie-band-none">No one</div>}
+            {!here.length && !left.length && <div className="muted small sortie-band-none">No one</div>}
             {here.map((e) => <Echo key={e.key} run={run} e={e} aiming={aiming} can={targets.includes(e.key)} guess={guess} onTarget={onTarget} />)}
+            {left.map((e) => (
+              <div key={e.key} data-sq={e.key} className="sortie-gone"><Icon name={gone.get(e.key) === 'destroyed' ? 'g:death-skull' : 'g:run'} /> {e.name} {gone.get(e.key)}</div>
+            ))}
           </div>
         );
       })}
@@ -48,7 +54,6 @@ export function EchoSide({ run, aiming, targets, guess, onTarget }: {
 
 function Echo({ run, e, aiming, can, guess, onTarget }: { run: SortieRun; e: SortieSquad; aiming: boolean; can: boolean; guess: (e: SortieSquad) => number | null; onTarget: (e: SortieSquad) => void }) {
   const c = run.combat!;
-  const statuses = statusesOf(e, c.round);
   const dmg = can ? guess(e) : null;
   const left = hpOf(e) + e.shield;
   return (
@@ -58,17 +63,12 @@ function Echo({ run, e, aiming, can, guess, onTarget }: { run: SortieRun; e: Sor
       disabled={!aiming}
       onClick={() => onTarget(e)}
     >
-      <Face s={e} size={30} />
-      <span className="sortie-echo-body">
-        <span className="small"><b>{e.name}</b>{e.hero ? ' (Hero)' : ''} <span className="muted">Q{e.quality}+ D{e.defense}+</span></span>
+      <span className="sortie-piece"><Face s={e} size={38} /></span>
+      <span className="sortie-piece-body">
+        <span className="sortie-piece-name"><b>{e.name}</b>{e.hero ? ' (Hero)' : ''} <span className="muted">Q{e.quality}+ D{e.defense}+</span></span>
         {e.raider && <span className="small sortie-raider">Marauder · {e.raider}</span>}
-        <span className="sortie-models">{e.models.map((m, i) => <Token key={i} face={null} m={m} />)}</span>
-        {(statuses.length > 0 || e.shield > 0) && (
-          <span className="small">
-            {e.shield > 0 && <span className="sortie-chip status">shield {e.shield}</span>}
-            {statuses.map((x) => <span key={x} className="sortie-chip status">{x}</span>)}
-          </span>
-        )}
+        <Troop s={e} />
+        <Marks s={e} round={c.round} />
         {can && dmg !== null ? (
           <span className="small sortie-guess">Would do {wounds(dmg)} of {left}</span>
         ) : <Intent run={run} e={e} />}

@@ -1,0 +1,138 @@
+/* Sortie's battlefield: the ground, the squads standing on it, and what a blow looks like. */
+
+/* The ground: a dim grid, the party's side lit cool and the Echoes' side lit by how near they stand. */
+.sortie-fight .sortie-field {
+  gap: 14px; padding: 10px; border: 1px solid var(--line-2); border-radius: 8px;
+  background:
+    radial-gradient(ellipse 60% 90% at 0% 50%, rgba(95, 179, 179, 0.09), transparent 70%),
+    radial-gradient(ellipse 60% 90% at 100% 40%, rgba(224, 83, 63, 0.09), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 28px),
+    #0b0d10;
+}
+.sortie-fight.boss .sortie-field { border-color: color-mix(in srgb, #d8322a 45%, var(--line-2)); }
+.sortie-fight.elite .sortie-field { border-color: color-mix(in srgb, #b04fd0 45%, var(--line-2)); }
+
+/* A squad's piece: its emblem on a base, its models, what's on it. */
+.sortie-fight .sortie-slot, .sortie-fight .sortie-echo {
+  border: 1px solid var(--line-2); border-radius: 6px; background: linear-gradient(180deg, #20252c, #171a1f); box-shadow: 0 2px 0 #060708, inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.sortie-fight .sortie-slot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; padding: 5px 10px 8px; }
+.sortie-slot-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 0.8rem; line-height: 1.3; color: var(--muted-2); }
+.sortie-slot-head b { color: var(--text); letter-spacing: 0.03em; }
+.sortie-slot-head .sortie-next { margin-left: auto; color: var(--muted); }
+.sortie-slot-head .sortie-ordered { margin-left: 4px; }
+.sortie-fight .sortie-slot > .sortie-band-none { grid-column: 1 / -1; }
+.sortie-fight .sortie-slot.vacant { box-shadow: none; background: none; border-style: dashed; }
+.sortie-fight .sortie-slot.acting { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 14px rgba(208, 169, 79, 0.35), 0 2px 0 #060708; }
+.sortie-fight .sortie-echo { align-items: flex-start; gap: 10px; padding: 8px 10px; border-left-width: 3px; }
+.sortie-fight .sortie-echo.fight { border-left-color: #8a8f98; }
+.sortie-fight .sortie-echo.elite { border-left-color: #b04fd0; background: linear-gradient(180deg, color-mix(in srgb, #b04fd0 13%, #20252c), #171a1f); }
+.sortie-fight .sortie-echo.boss { border-left-color: #d8322a; background: linear-gradient(180deg, color-mix(in srgb, #d8322a 17%, #20252c), #1a1718); }
+.sortie-fight .sortie-echo.target { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 12px rgba(208, 169, 79, 0.3), 0 2px 0 #060708; }
+.sortie-fight .sortie-echo.target:hover { background: linear-gradient(180deg, #353022, #211e17); }
+.sortie-piece { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #323943, #14171b 72%); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 3px 5px rgba(0, 0, 0, 0.55); }
+.sortie-piece-body { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
+.sortie-piece-name { line-height: 1.2; font-size: 0.95rem; font-weight: 500; }
+.sortie-piece-name .muted { font-size: 0.82rem; white-space: nowrap; }
+.sortie-piece-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.sortie-nerves { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-2); font-size: 0.78rem; line-height: 1; }
+
+/* The models: each fills with the wounds it has left, and turns from green to amber to red. */
+.sortie-troop { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.sortie-fig { position: relative; display: grid; place-items: center; width: 15px; height: 20px; overflow: hidden; border: 1px solid #4c5561; border-radius: 6px 6px 2px 2px; background: #0a0c0e; }
+.sortie-fig > i { position: absolute; inset: auto 0 0; background: linear-gradient(180deg, #9ccb6c, #5f8a3c); transition: height 0.25s ease-out, width 0.25s ease-out; }
+.sortie-fig.hurt > i { background: linear-gradient(180deg, #edb75a, #b97a22); }
+.sortie-fig.low > i { background: linear-gradient(180deg, #f0705c, #a9322a); }
+.sortie-fig.down { border-color: #33383f; color: #6c5552; font-size: 0.72rem; }
+.sortie-fig.shaken { border-color: var(--warn); }
+.sortie-fig.routed { opacity: 0.45; border-style: dashed; }
+.sortie-troop.many .sortie-fig { width: 10px; height: 15px; border-radius: 4px 4px 1px 1px; }
+.sortie-troop.many .sortie-fig.down { font-size: 0.55rem; }
+.sortie-troop.lone { flex-wrap: nowrap; }
+.sortie-troop.lone .sortie-fig { flex: 1; max-width: 170px; height: 12px; border-radius: 3px; }
+.sortie-troop.lone .sortie-fig > i { inset: 0 auto 0 0; }
+.sortie-troop-n { margin-left: 4px; font-size: 0.85rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.sortie-troop-n span { color: var(--muted); font-weight: 500; }
+.sortie-marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.sortie-marks > span { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: 3px; background: color-mix(in srgb, var(--cyan) 18%, transparent); color: #8fd6d6; font-size: 0.78rem; font-weight: 600; line-height: 1.5; }
+.sortie-marks > .bad { background: color-mix(in srgb, var(--warn) 20%, transparent); color: #efb469; }
+.sortie-fight .sortie-intent { color: #efa648; }
+.sortie-fight .sortie-intent.mild { color: var(--muted-2); }
+.sortie-fight .sortie-intent.done { color: var(--muted); }
+
+/* A squad the last turn finished: a line where it stood. */
+.sortie-gone { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px dashed var(--line-2); border-radius: 6px; color: var(--muted); font-size: 0.88rem; animation: sortie-gone 0.45s ease-out 0.15s both; }
+@keyframes sortie-gone { from { padding-block: 22px; background: rgba(224, 83, 63, 0.35); color: var(--text); } }
+
+/* Blows. A shot flies, a slash cuts, a hit bursts. Gold is the party's, red the Echoes'. */
+.sortie-fight .mine { --blow: #ffd76a; }
+.sortie-fight .foe { --blow: #ff6b57; }
+.sortie-shot { stroke: var(--blow); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.22 1.3; stroke-dashoffset: 0.22; opacity: 0; animation: sortie-shot 0.2s linear both; }
+.sortie-shot.miss { stroke-width: 1.5; }
+@keyframes sortie-shot { 0% { opacity: 1; stroke-dashoffset: 0.22; } 90% { opacity: 1; } 100% { opacity: 0; stroke-dashoffset: -1; } }
+.sortie-slash { fill: none; stroke: var(--blow); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0; animation: sortie-slash 0.32s ease-out both; }
+.sortie-slash.miss { stroke-width: 1.5; }
+@keyframes sortie-slash { 0% { opacity: 1; stroke-dashoffset: 1; } 45% { opacity: 1; stroke-dashoffset: 0; } 100% { opacity: 0; stroke-dashoffset: 0; } }
+.sortie-burst { fill: none; stroke: var(--blow); transform-box: fill-box; transform-origin: center; opacity: 0; animation: sortie-burst 0.32s ease-out both; }
+@keyframes sortie-burst { 0% { opacity: 0.95; transform: scale(0.25); stroke-width: 9; } 100% { opacity: 0; transform: scale(1.15); stroke-width: 1; } }
+.sortie-fight .sortie-dmg { font-size: 1.35rem; font-weight: 800; -webkit-text-stroke: 3px rgba(0, 0, 0, 0.75); paint-order: stroke fill; }
+.sortie-fight .sortie-dmg.big { font-size: 1.8rem; }
+.sortie-fight .sortie-dmg.heal { color: #9fdc74; }
+.sortie-fight .sortie-dmg.miss { font-size: 0.92rem; }
+.sortie-fight .sortie-rout { display: inline-flex; align-items: center; gap: 6px; font: 800 1.1rem var(--sans); border-width: 2px; border-style: solid; background: rgba(8, 9, 11, 0.85); animation-duration: 1.1s; }
+
+/* Orders: an icon says which is which. */
+.sortie-fight .sortie-skill { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 44px; }
+.sortie-fight .sortie-skill > svg { grid-row: 1 / span 2; font-size: 1.35rem; color: var(--muted-2); }
+.sortie-fight .sortie-skill > b, .sortie-fight .sortie-skill > .muted { grid-column: 2; line-height: 1.2; }
+.sortie-fight .sortie-skill > .muted:empty { display: none; }
+.sortie-fight .sortie-skill:not(:disabled) { background: linear-gradient(180deg, #2b3139, #1f2329); }
+.sortie-fight .sortie-skill:not(:disabled).atwill > svg { color: var(--text); }
+.sortie-fight .sortie-skill:not(:disabled).weapon > svg { color: var(--cyan); }
+.sortie-fight .sortie-skill:not(:disabled).melee > svg { color: var(--warn); }
+.sortie-fight .sortie-skill:not(:disabled).charge > svg { color: #ff7d6b; }
+.sortie-fight .sortie-skill:not(:disabled):is(.regroup, .heal, .shield, .barrage, .field, .outflank) > svg { color: #9ccb6c; }
+.sortie-fight .sortie-skill.chosen { background: linear-gradient(180deg, #423920, #2a251a); }
+
+@media (max-width: 640px) {
+  .sortie-fight .sortie-field { padding: 6px; gap: 6px; }
+  /* No room beside the words: the small emblem sits in the first line. */
+  .sortie-fight .sortie-piece { width: 22px; height: 22px; }
+  .sortie-fight .sortie-piece > * { width: 20px; height: 20px; }
+  .sortie-fight .sortie-slot { gap: 2px 6px; padding: 4px 6px 6px; align-items: center; }
+  .sortie-fight .sortie-slot-head { grid-area: 1 / 2; }
+  .sortie-fight .sortie-slot .sortie-piece { grid-area: 1 / 1; }
+  .sortie-fight .sortie-slot .sortie-piece-body { grid-area: 2 / 1 / auto / span 2; }
+  .sortie-fight .sortie-slot.vacant .sortie-slot-head { grid-column: 1 / -1; }
+  .sortie-fight .sortie-echo { display: block; padding: 5px 6px; }
+  .sortie-fight .sortie-echo .sortie-piece { float: left; margin: 0 6px 3px 0; }
+  .sortie-fight .sortie-echo .sortie-piece-body { display: block; }
+  .sortie-fight .sortie-echo .sortie-piece-body > * + * { clear: left; margin-top: 3px; }
+  .sortie-slot-head .muted { display: none; }
+  .sortie-piece-name { font-size: 0.9rem; }
+  .sortie-piece-name .muted { font-size: 0.76rem; }
+  .sortie-fight .sortie-ranks { gap: 4px; }
+  .sortie-fight .sortie-band { padding: 2px 0 2px 5px; }
+  .sortie-fight .sortie-skill > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sortie-fig { width: 13px; height: 17px; }
+}
+/* A phone on its side: the fight and its orders take the whole width (the boons are under Build), the board first. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .sortie:has(.sortie-fight) { grid-template-columns: minmax(0, 1fr); }
+  .sortie:has(.sortie-fight) > .sortie-side { display: none; }
+  .game-frame .sortie-fight { grid-template-columns: minmax(0, 1fr) 19rem; }
+  .sortie-fight .sortie-field { gap: 8px; padding: 6px; }
+  .sortie-fight .sortie-slot { padding: 3px 8px 5px; gap: 2px 8px; }
+  .sortie-fight .sortie-echo { padding: 5px 8px; }
+  .sortie-fight .sortie-piece { width: 32px; height: 32px; }
+  .sortie-fight .sortie-piece > * { width: 28px; height: 28px; }
+  .sortie-fight .sortie-tell { order: 1; }
+  .sortie-fight > .sortie-meter, .sortie-fight > .sortie-log { order: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sortie-shot, .sortie-slash, .sortie-burst { animation: none; }
+  .sortie-gone { animation: none; }
+  .sortie-fight .sortie-dmg { animation-name: sortie-still; }
+}
+@keyframes sortie-still { 0%, 85% { opacity: 1; transform: translate(-50%, -80%); } 100% { opacity: 0; transform: translate(-50%, -80%); } }

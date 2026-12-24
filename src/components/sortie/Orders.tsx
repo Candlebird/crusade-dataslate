@@ -1,8 +1,13 @@
 import { SORTIE } from '../../rules/downtimeData';
 import { active, bossOf, omensRead, reachText, skillProblem, type SortieRun, type SortieSkill, type SortieSkillKind, type SortieSquad } from '../../rules/sortie';
 import { SORTIE_BOSSES, type SortieSignature } from '../../rules/sortieStory';
+import { Icon, type IconName } from '../Icon';
 import { toast } from '../ui';
 
+const SKILL_ICON: Record<SortieSkillKind, IconName> = {
+  atwill: 'g:archery-target', weapon: 'g:high-shot', charge: 'g:charging-bull', regroup: 'g:medical-pack', heal: 'g:crowned-heart',
+  shield: 'g:shield', barrage: 'g:missile-swarm', field: 'g:static-waves', outflank: 'l:arrow-left-right',
+};
 const ATTACKS: SortieSkillKind[] = ['weapon', 'atwill', 'charge'];
 
 /** The bar under the fight: start the round, give an order, brace for a signature, or go on when it is over. */
@@ -74,6 +79,7 @@ export function Orders({ run, me, skills, chosen, targets, setSkill, onUse, onAu
                 data-tip-touch={sk.reach && !sk.wait && !sk.blocked ? 'off' : undefined}
                 aria-description={sk.text}
               >
+                <Icon name={sk.kind === 'weapon' && sk.melee ? 'g:crossed-swords' : SKILL_ICON[sk.kind]} />
                 <b>{sk.name}</b>
                 <span className="muted">{sk.blocked ? sk.blocked : sk.wait ? `ready in ${sk.wait}` : sk.free ? 'free action' : sk.reach ? reachText(sk.reach) : sk.kind === 'atwill' ? 'nearest squad in reach' : ''}</span>
               </button>

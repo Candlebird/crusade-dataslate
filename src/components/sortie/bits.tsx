@@ -1,6 +1,6 @@
 import { IconText } from '../Icon';
 import { SORTIE } from '../../rules/downtimeData';
-import type { SortieModel, SortieSquad } from '../../rules/sortie';
+import type { SortieModel } from '../../rules/sortie';
 
 // Small pieces the Sortie screens share.
 
@@ -43,9 +43,6 @@ export function Stress({ v }: { v?: number }) {
     </span>
   );
 }
-
-/** The statuses on a squad this round. */
-export const statusesOf = (s: SortieSquad, round: number) => Object.entries(s.status).filter(([, r]) => (r ?? -1) >= round).map(([k]) => k);
 
 /** Wounds each party unit dealt and took, as bars. */
 export function Meter({ rows, title }: { rows: { name: string; dealt: number; taken: number }[]; title: string }) {

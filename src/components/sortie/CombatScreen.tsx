@@ -12,6 +12,7 @@ import { Orders } from './Orders';
 import { PartySide } from './PartySide';
 import { TurnBanner, TurnOrder } from './TurnBanner';
 import './fight.css';
+import './board.css';
 
 /** The fight: whose turn it is, the party's line on the left, the Echo squads by distance on the right, the orders below. */
 export function CombatScreen({ run, skill, setSkill, onUse, onAuto, onStart, onBrace, onLeave }: {
