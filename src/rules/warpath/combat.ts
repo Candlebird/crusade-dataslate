@@ -123,7 +123,7 @@ const wardFx = (run: WarpathRun, e: Enemy) => {
 };
 
 /** Bodies within `crowdR` of a point, up to `crowdMany`. */
-function crowd(grid: Grid, x: number, y: number): number {
+export function crowd(grid: Grid, x: number, y: number): number {
   let n = 0;
   grid.near(x, y, R.crowdR, () => ++n >= R.crowdMany);
   return n;
@@ -485,17 +485,23 @@ function castStep(run: WarpathRun, grid: Grid, si: number, dt: number, m: Mods):
 }
 
 /** The thickest knot of bodies within `R` of a point (at most 12 bodies sampled), with at least `min` round it. */
-export function densest(grid: Grid, cx: number, cy: number, radius: number, min = 1): { x: number; y: number; n: number } | undefined {
+export function densest(grid: Grid, cx: number, cy: number, radius: number, min = 1, cost?: (e: Enemy) => number): { x: number; y: number; n: number } | undefined {
   const all: Enemy[] = [];
   grid.near(cx, cy, radius, (e) => { all.push(e); });
   if (!all.length) return undefined;
   const stride = Math.max(1, Math.floor(all.length / 12));
   let best: { x: number; y: number; n: number } | undefined;
+  let score = -Infinity;
   for (let i = 0; i < all.length; i += stride) {
     const e = all[i];
     let n = 0;
     grid.near(e.x, e.y, R.knotR, () => ++n >= 40);
-    if (n >= min && (!best || n > best.n)) best = { x: e.x, y: e.y, n };
+    if (n < min) continue;
+    const worth = n - (cost?.(e) ?? 0);
+    if (worth > score) {
+      score = worth;
+      best = { x: e.x, y: e.y, n };
+    }
   }
   return best;
 }
