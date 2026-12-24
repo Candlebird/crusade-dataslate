@@ -153,6 +153,8 @@ h3 { font-size: 1.1rem; }
 .cols-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 @media (max-width: 800px) {
   .cols-2, .cols-main { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked panels bring their own space below. */
+  .cols-main, .cols-2:has(> .panel) { row-gap: 0; }
 }
 .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .spacer { flex: 1; }
@@ -2348,6 +2350,8 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .game-ask .modal-back { align-items: center; padding: 12px; }
 .game-ask .modal-back > .modal { min-height: 0; margin: auto; max-width: 28rem; border: 1px solid var(--line-2); border-radius: 10px; }
 .game-ask .modal-foot { border-radius: 0 0 10px 10px; }
+/* On a phone the note beside the buttons gets its own row, not a sliver. */
+@media (max-width: 480px) { .modal-foot .grow:not(:empty) { flex: 1 1 100%; } }
 @media (max-height: 560px) { .modal-head, .modal-foot { padding-top: 0.35rem; padding-bottom: 0.35rem; } }
 
 /* === Kit: the game window (GameFrame). Title bar, one part that scrolls or fills, one bar at the bottom === */
@@ -2380,7 +2384,14 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
   .game-fill { padding: 4px 8px max(8px, env(safe-area-inset-bottom, 0px)); }
   .game-bar { padding: 0.4rem 0.75rem max(0.4rem, env(safe-area-inset-bottom, 0px)); }
 }
-@media (max-width: 480px) { .start-main { flex: 1 1 9rem; } }
+@media (max-width: 480px) {
+  .start-main { flex: 1 1 9rem; }
+  /* The name of the game in full: on two lines rather than cut short. */
+  .game-head { column-gap: 0.25rem; }
+  .game-tools { gap: 0; }
+  .game-head h2 { font-size: 0.95rem; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .game-head button { padding-inline: 0.5rem; }
+}
 
 /* === Kit: the result page (ResultPage) === */
 .result-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
