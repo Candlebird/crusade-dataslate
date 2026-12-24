@@ -4,6 +4,7 @@ import { newSide, score, type Holder, type TeamKey, type TrackedBattle } from '.
 import type { AiStyle } from '../aiTrees';
 import { BOMBARDMENT } from '../nexusData';
 import { ZONE_DRAW_MARGIN } from './rewards';
+import { ZONE } from './zoneData';
 import { dist, los, makeBoard, moveSquares, neighbours, reachable, xy, zoneOf, type BoardShape, type MoveOpts } from './board';
 import {
   atHalf, attack, canShoot, defendRaw, has, heal, holds, inches, morale, rulesOf, settle, shootable, sum, woundsLeft, type Ctx,
@@ -18,7 +19,7 @@ import {
 // result. Every change goes through here and leaves the battle as plain data, ready to save.
 
 /** Most a side can crowd into one zone: a squad takes 1, a big model 2, a titan 3 or 4. */
-export const ZONE_CAP = 4;
+export const ZONE_CAP = ZONE.zoneCap;
 
 export interface ZSetupUnit {
   id: string;
@@ -136,12 +137,26 @@ export function zoneLoad(b: ZBattle, side: SideIx, zone: number, except?: ZUnit)
   return onTable(b).reduce((s, u) => (u.side === side && u !== except && zoneOf(b.board, u.sq) === zone ? s + slots(u) : s), 0);
 }
 
-/** Can the unit stand on this square: no enemy on it, not Blocking, and room in its zone. */
-export function canStand(b: ZBattle, u: ZUnit, sq: number): boolean {
-  if (sq < 0 || b.board.terrain[sq]?.blocking) return false;
-  if (onTable(b).some((x) => x.side !== u.side && x.sq === sq)) return false;
-  return zoneLoad(b, u.side, zoneOf(b.board, sq), u) + slots(u) <= ZONE_CAP;
+/** A big vehicle, monster or titan: it fills its square alone. */
+export const isLarge = (u: ZUnit) => toughOf(u.p) >= ZONE.largeTough;
+
+/** Room on the square itself: at most two units of a side on it, or one large one. */
+export function roomOn(b: ZBattle, u: ZUnit, sq: number): boolean {
+  const mates = onTable(b).filter((x) => x.sq === sq && x.side === u.side && x !== u);
+  if (!mates.length) return true;
+  return !isLarge(u) && !mates.some(isLarge) && mates.length < ZONE.squareCap;
 }
+
+/** No enemy on the square, not Blocking, and room in its zone (its own crowding aside). */
+const canFit = (b: ZBattle, u: ZUnit, sq: number) => sq >= 0 && !b.board.terrain[sq]?.blocking
+  && !onTable(b).some((x) => x.side !== u.side && x.sq === sq)
+  && zoneLoad(b, u.side, zoneOf(b.board, sq), u) + slots(u) <= ZONE_CAP;
+
+/**
+ * Can the unit stand on this square: no enemy on it, not Blocking, and room on the square and in its zone. A unit
+ * already on a fuller square (an older save) may stay there; it just can't be added to.
+ */
+export const canStand = (b: ZBattle, u: ZUnit, sq: number) => canFit(b, u, sq) && roomOn(b, u, sq);
 
 // ---- Heroes joining ----
 
@@ -250,7 +265,23 @@ export function deploySquares(b: ZBattle, u: ZUnit): number[] {
     for (const z of zone) for (const [sq] of reachable(b.board, z, 2, { flying: true })) set.add(sq);
     squares = [...set].filter((sq) => !enemyZone.has(sq) || zone.includes(sq));
   }
-  return squares.filter((sq) => canStand(b, u, sq));
+  const free = squares.filter((sq) => canStand(b, u, sq));
+  return free.length ? free : overflow(b, u, squares, enemyZone);
+}
+
+/**
+ * Its zone is full: the unit sets up on the nearest free squares beside it (up to 3 out), outside the enemy's zone
+ * and over 6" from any enemy. With no room there either, the limit on a square gives way (the limit on a zone doesn't).
+ */
+function overflow(b: ZBattle, u: ZUnit, squares: number[], enemyZone: Set<number>): number[] {
+  const foes = onTable(b).filter((x) => x.side !== u.side);
+  let edge = squares;
+  for (let step = 0; step < 3; step++) {
+    edge = [...new Set(edge.flatMap((sq) => [sq, ...neighbours(b.board, sq)]))];
+    const out = edge.filter((sq) => !squares.includes(sq) && !enemyZone.has(sq) && foes.every((f) => dist(b.board, sq, f.sq) >= 2) && canStand(b, u, sq));
+    if (out.length) return out;
+  }
+  return squares.filter((sq) => canFit(b, u, sq));
 }
 
 const all = (b: Pick<ZBattle['board'], 'w' | 'h'>) => Array.from({ length: b.w * b.h }, (_, i) => i);

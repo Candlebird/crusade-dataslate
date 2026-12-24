@@ -6,6 +6,7 @@ import { nowIso } from '../model/factory';
 import { ZONE_REWARDS, type ZoneMode } from '../rules/zone/rewards';
 import { savedBattle, type ZoneCtx, type ZoneSave } from '../rules/zone/save';
 import { notCountedIn, startZoneBattle } from '../rules/zone/setup';
+import { ZONE } from '../rules/zone/zoneData';
 import type { ZBattle } from '../rules/zone/state';
 import type { TrackedBattle } from '../rules/tracker';
 import { GameFrame, StartBar } from './GameFrame';
@@ -105,6 +106,7 @@ export default function ZoneFight({ id, title, tracked, ctx, modes = ['command',
         <p>
           A battle on a board of 12" zones, each split into four 6" squares. Units move a square to Advance and two to Rush or Charge,
           and shoot in squares (24" is 4). Both sides take turns to deploy and to activate a unit, as at the table.
+          A square holds {ZONE.squareCap} units of a side, or one large one (Tough({ZONE.largeTough}) or more).
         </p>
       </details>
       {skipped.length > 0 && (
