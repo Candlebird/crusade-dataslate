@@ -317,6 +317,8 @@ export interface SortieRun {
   /** Points-based power (levels included), and how far the Echoes' size-up of the party bends it (see sizeUp). */
   power: number;
   scale?: Partial<Record<SortieFightKind, number>>;
+  /** Sized up for an even run (see sizeUp). Runs begun before that, and weekly ones before SORTIE.sizeUp.weekly, aren't. */
+  even?: boolean;
   /** Rows of nodes; the last row is the boss alone. */
   map: SortieNode[][];
   /** Where the party is; row -1 before the first node. */
@@ -524,6 +526,7 @@ export function createRun(
   const tier = clamp(Math.floor(opts.tier ?? 0), 0, SORTIE.tiers.length - 1);
   if (tier) run.tier = tier;
   if (opts.weekly) run.weekly = opts.weekly;
+  if (!opts.weekly || opts.weekly >= SORTIE.sizeUp.weekly) run.even = true;
   const asc = tier === SORTIE.tiers.length - 1 ? clamp(Math.floor(opts.ascension ?? 0), 0, SORTIE.ascension.curses.length) : 0;
   if (asc) run.ascension = asc;
   const marks = opts.weekly ? [] : SORTIE.marks.list.filter((m) => opts.marks?.includes(m.id)).map((m) => m.id);
@@ -1349,11 +1352,12 @@ function outcome(run: SortieRun, o: SortieOutcome): string {
  * Points misjudge how a party fares here (brawlers do better than on a table, long guns worse, and a lone monster has
  * a hard time against a lord with escorts), so before its first fight the Echoes size it up, in two steps. First, for
  * each kind of fight, trial fights at a few sizes settle on the one the party comes out of with about
- * `SORTIE.sizeUp.left` of the wounds it went in with (sizeFight). Then a few whole runs on autopilot against the run's
- * lord nudge every size alike until about `SORTIE.sizeUp.wins` of them are won (evenOut): some parties shrug off single
+ * `SORTIE.sizeUp.left` of the wounds it went in with (sizeFight). Then whole runs on autopilot against the run's lord
+ * move every size alike to where about `SORTIE.sizeUp.wins` of them are won (evenOut): some parties shrug off single
  * fights but fall apart over a run, and others grow into their boons. The same party always gets the same answer for
- * the same lord, so it's cached. (`salt` picks other dice for the trials: the evenness probe sizes each party up several
- * times over.) Without a lord it is the first step alone.
+ * the same lord, so it's cached. What a force earned on Sorties isn't counted (see plain).
+ * (`salt` picks other dice for the trials: the evenness probe sizes each party up several times over.) Without a lord
+ * it is the first step alone. A run without `even` (SortieRun) is sized up the way it was before all this.
  */
 const sizedUp = new WeakMap<CatalogBook, Map<string, number>>();
 export function sizeUp(units: Unit[], book: CatalogBook, kind: SortieFightKind = 'fight', boss?: string, salt = 0): number {
@@ -1362,16 +1366,28 @@ export function sizeUp(units: Unit[], book: CatalogBook, kind: SortieFightKind =
 
 /** A size-up in small steps, stopping after every trial fight or run, so a screen can work on it without freezing. */
 type Sizing = Generator<void, number>;
-function* sizing(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: string | undefined, salt: number): Sizing {
-  const base = yield* sizeFight(units, book, kind, kind === 'boss' ? boss : undefined, salt);
-  return boss ? base * (yield* evenOut(units, book, boss, salt)) : base;
+function* sizing(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: string | undefined, salt = 0): Sizing {
+  const party = plain(units);
+  const base = yield* sizeFight(party, book, kind, kind === 'boss' ? boss : undefined, salt);
+  // Rounded, so two devices can't differ in a last digit.
+  return Math.round(1000 * (boss ? base * (yield* evenOut(party, book, boss, salt)) : base)) / 1000;
 }
+/** What's missing of a run's sizes, in the way that run is sized up. */
+const sizingOf = (run: SortieRun, book: CatalogBook, kind: SortieFightKind): Sizing => {
+  const units = run.party.map((m) => m.unit);
+  return run.even ? sizing(units, book, kind, run.boss || undefined) : sizeFight(units, book, kind, kind === 'boss' ? run.boss : undefined, 0, true);
+};
 function drain(g: Sizing): number {
   for (;;) {
     const x = g.next();
     if (x.done) return x.value;
   }
 }
+
+const SORTIE_RELICS = new Set(RELICS.filter((r) => r.sortie).map((r) => r.name));
+/** The party as the Echoes size it up: without the quirks and relics it brought home from earlier Sorties, or a good one
+ *  would only make the Echoes bigger (and a bad quirk smaller). */
+const plain = (units: Unit[]) => units.map((u) => ({ ...u, quirks: undefined, relics: (u.relics ?? []).filter((r) => !SORTIE_RELICS.has(r.name)) }));
 
 const FIGHT_KINDS: SortieFightKind[] = ['fight', 'elite', 'boss'];
 /** Whether the Echoes have the measure of this party yet (fightBudget works out what's missing on the spot). */
@@ -1381,7 +1397,7 @@ export const isSized = (run: SortieRun) => FIGHT_KINDS.every((k) => run.scale?.[
 export async function sizeInSlices(run: SortieRun, book: CatalogBook, alive: () => boolean, slice = 40) {
   for (const kind of FIGHT_KINDS) {
     if (run.scale?.[kind] !== undefined) continue;
-    const g = sizing(run.party.map((m) => m.unit), book, kind, run.boss || undefined, 0);
+    const g = sizingOf(run, book, kind);
     let x = g.next();
     for (let t = performance.now(); !x.done; x = g.next()) {
       if (performance.now() - t < slice) continue;
@@ -1406,29 +1422,38 @@ function* sized(units: Unit[], book: CatalogBook, what: string, work: () => Sizi
   return n;
 }
 
-function sizeFight(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: string | undefined, salt: number): Sizing {
-  return sized(units, book, `${kind}|${boss ?? ''}|${salt}`, function* () {
-    const { tries, steps, min, max, wear } = SORTIE.sizeUp;
+function sizeFight(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: string | undefined, salt: number, old = false): Sizing {
+  return sized(units, book, `${kind}|${boss ?? ''}|${salt}${old ? '|old' : ''}`, function* () {
+    const { tries, few, sure, steps, min, max, wear, left } = old ? { ...SORTIE.sizeUp, ...SORTIE.sizeUp.old } : SORTIE.sizeUp;
     let lo = Math.log(min);
     let hi = Math.log(max);
     for (let step = 0; step < steps; step++) {
       const mid = (lo + hi) / 2;
-      let kept = 0;
-      for (let i = 0; i < tries; i++) {
-        const t = createRun(units, 104729 + 7919 * i + 15485863 * salt);
+      let n = 0;
+      let sum = 0;
+      let squares = 0;
+      while (n < tries) {
+        const t = createRun(units, 104729 + 7919 * n + 15485863 * salt);
+        t.even = !old;
         t.scale = { [kind]: Math.exp(mid) };
         if (boss) t.boss = boss;
         // As late in the run as such a fight comes: worn down, against Echoes at their last climb.
-        t.row = kind === 'boss' ? 0 : t.map.length - 2;
+        t.row = kind === 'boss' || old ? 0 : t.map.length - 2;
         for (const m of allModels(t)) m.hp = Math.max(1, Math.round(m.max * (1 - wear[kind])));
-        const from = allModels(t).reduce((n, m) => n + m.hp, 0);
+        const from = allModels(t).reduce((x, m) => x + m.hp, 0);
         startCombat(t, book, kind);
-        for (let n = 0; n < 3000 && !t.combat!.over; n++) autoMove(t);
+        for (let k = 0; k < 3000 && !t.combat!.over; k++) autoMove(t);
         const c = t.combat!;
-        if (c.over === 'won') kept += c.party.reduce((n, p) => n + hpOf(p), 0) / from;
+        const kept = c.over === 'won' ? c.party.reduce((x, p) => x + hpOf(p), 0) / (old ? c.party.reduce((x, p) => x + maxOf(p), 0) : from) : 0;
+        n++;
+        sum += kept;
+        squares += kept * kept;
         yield;
+        // Plain enough already: the rest of the fights wouldn't change the answer.
+        const off = Math.abs(sum / n - left[kind]);
+        if (n >= few && off > 0.05 + sure * Math.sqrt(Math.max(0, squares / n - (sum / n) ** 2) / n)) break;
       }
-      if (kept / tries > SORTIE.sizeUp.left[kind]) lo = mid;
+      if (sum / n > left[kind]) lo = mid;
       else hi = mid;
     }
     // The last size it came through, not the midpoint: a few points more can let a bigger lord in.
@@ -1436,24 +1461,40 @@ function sizeFight(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss
   });
 }
 
-/** How much bigger (or smaller) than its trial fights say every fight should be, for about SORTIE.sizeUp.wins of runs won. */
+/**
+ * How much bigger (or smaller) than its trial fights say every fight should be, for about SORTIE.sizeUp.wins of runs
+ * won. Each batch of runs is played at the best guess so far, and the guess is made afresh from every run yet played:
+ * the odds of a win fall by `slope` (in log-odds) as the sizes grow e times, a slope much alike for every party.
+ */
 function evenOut(units: Unit[], book: CatalogBook, boss: string, salt: number): Sizing {
   return sized(units, book, `runs|${boss}|${salt}`, function* () {
-    const { runs, nudge, wins } = SORTIE.sizeUp;
+    const { runs, batches, wins, slope, prior } = SORTIE.sizeUp;
     const base = { fight: yield* sizeFight(units, book, 'fight', undefined, salt), elite: yield* sizeFight(units, book, 'elite', undefined, salt), boss: yield* sizeFight(units, book, 'boss', boss, salt) };
+    const played: { by: number; won: number }[] = [];
+    const goal = Math.log(wins / (1 - wins));
     let by = 0;
-    for (const [k, step] of nudge.entries()) {
+    for (let k = 0; k < batches; k++) {
+      const f = Math.exp(by);
       let won = 0;
       for (let i = 0; i < runs; i++) {
         const t = createRun(units, 15485863 + 104729 * (k * runs + i) + 32452843 * salt);
-        const f = Math.exp(by);
         t.boss = boss;
         t.scale = { fight: base.fight * f, elite: base.elite * f, boss: base.boss * f };
         for (let n = 0; n < 40000 && !t.over; n++) autoStep(t, book);
         if (t.over === 'won') won++;
         yield;
       }
-      by += step * (won / runs - wins);
+      played.push({ by, won });
+      // The likeliest answer (halving in on it), held near the trial fights' own by `prior` while the runs are few.
+      let lo = -4;
+      let hi = 4;
+      for (let n = 0; n < 24; n++) {
+        const mid = (lo + hi) / 2;
+        const pull = played.reduce((x, p) => x + p.won - runs / (1 + Math.exp(slope * (p.by - mid) - goal)), 0);
+        if (pull * slope > mid / prior ** 2) lo = mid;
+        else hi = mid;
+      }
+      by = (lo + hi) / 2;
     }
     return Math.exp(by);
   });
@@ -1462,7 +1503,7 @@ function evenOut(units: Unit[], book: CatalogBook, boss: string, salt: number): 
 /** What a fight of this kind on this row may spend on Echoes. The boss was sized up as it stands, so it doesn't climb. */
 export function fightBudget(run: SortieRun, book: CatalogBook, kind: SortieFightKind, row = run.row): number {
   run.scale ??= {};
-  const scale = (run.scale[kind] ??= sizeUp(run.party.map((m) => m.unit), book, kind, run.boss || undefined));
+  const scale = (run.scale[kind] ??= drain(sizingOf(run, book, kind)));
   const climb = kind === 'boss' ? 0 : (SORTIE.ramp * Math.max(0, row)) / Math.max(1, run.map.length - 2);
   const t = tierOf(run);
   const twist = (t >= 1 && kind === 'elite' ? SORTIE.tierTwist.elite : 1) * (t >= 4 ? SORTIE.tierTwist.fights : 1)
@@ -1474,7 +1515,7 @@ export function fightBudget(run: SortieRun, book: CatalogBook, kind: SortieFight
  * Echo squads to `budget` points, trimmed model by model; a boss fight is led by a hero or a big monster. A named lord
  * leads it whatever it costs (the fight scales its wounds to fit, see lordScale), and the rest of the budget is escorts.
  */
-export function echoSquads(book: CatalogBook, budget: number, kind: SortieFightKind, r: Rand, lord?: string): Unit[] {
+export function echoSquads(book: CatalogBook, budget: number, kind: SortieFightKind, r: Rand, lord?: string, most: number = SORTIE.swell): Unit[] {
   const out: { u: Unit; n: number }[] = [];
   let left = budget;
   const take = (cu: CatalogUnit, max = left, from = book) => {
@@ -1493,7 +1534,7 @@ export function echoSquads(book: CatalogBook, budget: number, kind: SortieFightK
   if (named) {
     take(named, named.cost, own ? book : builtinEchoes());
     // Its escorts keep their share even when the lord's wounds can shrink no further, so it never fights alone.
-    left = Math.max(budget * SORTIE.escortShare, budget - named.cost * lordScale(budget, named.cost));
+    left = Math.max(budget * SORTIE.escortShare, budget - named.cost * lordScale(budget, named.cost, most));
   } else if (kind === 'boss') {
     const leads = units.filter((cu) => hasRule(cu.rules, 'Hero') || (ruleRating(cu.rules, 'Tough') ?? 1) >= 6).sort((a, b) => b.cost - a.cost);
     const lead = leads.find((cu) => cu.cost <= budget * 0.7) ?? leads[leads.length - 1];
@@ -1531,12 +1572,12 @@ export const fightTitle: Record<SortieFightKind, string> = { fight: 'Echo pack',
  * budget, so the Echoes swell to it. Every squad but the lord (its wounds have lordScale) takes more wounds and
  * attacks, each the square root of the budget left over (so its worth grows with it), up to SORTIE.swell times.
  */
-function swell(enemies: SortieSquad[], budget: number, lord?: SortieSquad) {
+function swell(enemies: SortieSquad[], budget: number, most: number, lord?: SortieSquad) {
   const rest = enemies.filter((e) => e !== lord);
   const spent = rest.reduce((n, e) => n + e.points, 0);
   if (!rest.length || spent <= 0) return;
-  const room = lord ? Math.max(budget * SORTIE.escortShare, budget - lord.points * lordScale(budget, lord.points)) : budget;
-  const k = Math.sqrt(clamp(room / spent, 1, SORTIE.swell));
+  const room = lord ? Math.max(budget * SORTIE.escortShare, budget - lord.points * lordScale(budget, lord.points, most)) : budget;
+  const k = Math.sqrt(clamp(room / spent, 1, most));
   if (k <= 1) return;
   for (const e of rest) {
     for (const m of e.models) m.hp = m.max = Math.max(1, Math.round(m.max * k));
@@ -1545,7 +1586,9 @@ function swell(enemies: SortieSquad[], budget: number, lord?: SortieSquad) {
 }
 
 /** How far a named lord's worth stretches or shrinks to take its share of the boss fight's budget (see lordSwell). */
-const lordScale = (budget: number, cost: number) => clamp((budget * SORTIE.lordShare) / Math.max(1, cost), 0.3, SORTIE.lordWounds * SORTIE.swell);
+const lordScale = (budget: number, cost: number, most: number) => clamp((budget * SORTIE.lordShare) / Math.max(1, cost), 0.3, SORTIE.lordWounds * most);
+/** How far a run's fights may swell: a run sized up the old way keeps the old limit. */
+const mostSwell = (run: SortieRun) => (run.even ? SORTIE.swell : SORTIE.sizeUp.old.swell);
 /** A lord's worth as wounds and blows: wounds up to SORTIE.lordWounds times; past that it swells like any squad,
  *  the rest going half into more wounds and half into harder blows. */
 const lordSwell = (scale: number) => {
@@ -1739,7 +1782,7 @@ export function startCombat(run: SortieRun, book: CatalogBook, kind: SortieFight
   // Marauders: a band out of the other armies in the app instead of the Echoes (never the lord's fight).
   const band = raid && kind !== 'boss' && run.raiders?.length ? raidBand(run.raiders, budget, SORTIE.squads, () => rand(run)) : [];
   const dice = seed === undefined ? () => rand(run) : nodeDice(seed);
-  const echoes = band.length ? band.map((b) => b.unit) : echoSquads(book, budget, kind, dice, boss?.unit);
+  const echoes = band.length ? band.map((b) => b.unit) : echoSquads(book, budget, kind, dice, boss?.unit, mostSwell(run));
   const party = run.party.map((mem, i) => {
     const s = squadOf(mem.unit, `p${i}`, { extraTough: run.tough + (mem.scars?.includes('survivor') ? SORTIE.hpMul : 0) });
     if (mem.scars?.includes('headhunter')) s.atkBonus *= SORTIE.scars.headhunter.mul!;
@@ -1756,7 +1799,7 @@ export function startCombat(run: SortieRun, book: CatalogBook, kind: SortieFight
     if (marked(run, 'fierce')) s.atkBonus *= SORTIE.marks.fierce;
     return s;
   });
-  swell(enemies, budget, boss && enemies[0]?.unit.unitType === boss.unit ? enemies[0] : undefined);
+  swell(enemies, budget, mostSwell(run), boss && enemies[0]?.unit.unitType === boss.unit ? enemies[0] : undefined);
   // Where they stand: Scouts and brawlers Close, short guns Mid, long guns Far.
   for (const s of enemies) {
     const longest = Math.max(0, ...s.models.flatMap((m) => m.guns.filter((g) => !g.melee).map((g) => g.range)));
@@ -1772,7 +1815,7 @@ export function startCombat(run: SortieRun, book: CatalogBook, kind: SortieFight
   if (boss && lord) {
     // The lord takes its share of the budget in wounds, less what the party's story choices took off it.
     // A nemesis comes back tougher for every party of the force it has beaten, and a Hardened rematch tougher still.
-    const grown = lordSwell(lordScale(budget, echoes[0].points));
+    const grown = lordSwell(lordScale(budget, echoes[0].points, mostSwell(run)));
     lord.atkBonus *= grown.blows;
     const mul = grown.wounds * (1 + SORTIE.nemesis.tough * (run.nemesis ?? 0)) * (cursed(run, 'grim') ? SORTIE.ascension.lord : 1)
       * ((run.rematch ?? 0) >= 1 ? 1 + SORTIE.rematch.hp : 1);

@@ -1174,16 +1174,23 @@ export const SORTIE = {
    */
   budget: 1,
   /**
-   * Sizing the party up (sortie.ts sizeUp). Trial fights per step, halving steps and the range of scales; how worn down
-   * the party goes into them, and the share of those wounds it should keep on average (a loss keeps none), in each kind
-   * of fight. Then whole runs on autopilot: `runs` of them at each step of `nudge`, which moves every size by that much
-   * (on a log scale) for each run in one won over or under `wins`.
+   * Sizing the party up (sortie.ts sizeUp). The most trial fights per step (a step ends from `few` on, once the answer
+   * is `sure` standard errors clear), halving steps and the range of scales; how worn down the party goes into them, and
+   * the share of those wounds it should keep on average (a loss keeps none), in each kind of fight. Then `batches` of
+   * `runs` whole runs on autopilot, to win `wins` of them: `slope` is how fast the log-odds of a win fall as the sizes
+   * grow, `prior` how far (on a log scale) the trial fights tend to be out. `old` is how it was before; the weekly
+   * challenge keeps that until the week `weekly`, so a week's runs are all sized up alike.
    */
   sizeUp: {
-    tries: 16, steps: 6, min: 0.2, max: 30,
+    tries: 16, few: 4, sure: 1.5, steps: 6, min: 0.2, max: 30,
     wear: { fight: 0.25, elite: 0.2, boss: 0.15 } as Record<'fight' | 'elite' | 'boss', number>,
     left: { fight: 0.72, elite: 0.56, boss: 0.5 } as Record<'fight' | 'elite' | 'boss', number>,
-    runs: 12, nudge: [0.8, 0.5, 0.3], wins: 0.6,
+    runs: 12, batches: 6, wins: 0.6, slope: 4, prior: 0.6,
+    weekly: '2026-W53',
+    old: {
+      tries: 30, few: 30, max: 8, swell: 8, wear: { fight: 0, elite: 0, boss: 0 } as Record<'fight' | 'elite' | 'boss', number>,
+      left: { fight: 0.85, elite: 0.72, boss: 0.5 } as Record<'fight' | 'elite' | 'boss', number>,
+    },
   },
   ramp: 0.5,
   /** At most this many Echo squads in a fight. */

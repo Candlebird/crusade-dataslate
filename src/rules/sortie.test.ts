@@ -402,6 +402,32 @@ describe('sortie', () => {
     expect(isSized(shut)).toBe(false);
   });
 
+  it('doesn’t size a party’s own Sortie quirks and relics away', () => {
+    const relic = RELICS.find((r) => r.sortie)!;
+    const [a, ...rest] = PARTIES.guns();
+    const base = sizeUp([a, ...rest], book, 'fight');
+    expect(sizeUp([{ ...a, quirks: ['eagle', 'hardy'], relics: [{ id: 'r', name: relic.name, tier: relic.tier }] }, ...rest], book, 'fight')).toBe(base);
+  });
+
+  it('sizes a weekly run of a week before the change, and a run saved before it, the way they began', async () => {
+    const [before, first] = [createRun(PARTIES.guns(), 5, 'free', 'long', { weekly: '2026-W52' }), createRun(PARTIES.guns(), 5, 'free', 'long', { weekly: SORTIE.sizeUp.weekly })];
+    expect(before.even).toBeUndefined();
+    expect(first.even).toBe(true);
+    expect(createRun(PARTIES.guns(), 5).even).toBe(true);
+    await sizeInSlices(before, book, () => true);
+    await sizeInSlices(first, book, () => true);
+    // What the version before the change gave this party (worked out with its own code).
+    expect(before.scale!.fight).toBeCloseTo(0.5979179005576465, 6);
+    expect(before.scale!.elite).toBeCloseTo(0.9481980427127271, 6);
+    expect(before.scale).not.toEqual(first.scale);
+    // One already under way when the change came keeps the sizes it had, and gets the rest the old way too.
+    const saved = JSON.parse(JSON.stringify(createRun(PARTIES.guns(), 5))) as SortieRun;
+    delete saved.even;
+    saved.boss = before.boss;
+    saved.scale = { fight: before.scale!.fight };
+    expect(fightBudget(saved, book, 'elite', 0) / saved.power).toBeCloseTo(before.scale!.elite! * SORTIE.budget, 6);
+  });
+
   it('auto-plays every kind of party to an end', () => {
     for (const [name, mk] of Object.entries(PARTIES)) for (let seed = 1; seed <= 4; seed++) {
       const run = play(mk(), seed);
