@@ -3314,10 +3314,11 @@ export function autoChoice(run: SortieRun): { id: string; target?: string } | nu
   if (ok('shield') && incoming >= 2) return { id: 'shield' };
   // Outflanking is free, so it's worth it whenever some squad stands beyond the unit's guns.
   if (ok('outflank') && models.some((m) => m.guns.some((g) => !g.melee && onField(c).some((e) => gap(e, me) > gunReach(run, me, g))))) return { id: 'outflank' };
-  // Standing fast is free too: a hale unit keeps the Front from one that fights worse there.
+  // Standing fast is free too, but whoever holds the Front takes the most blows: only a unit still nearly whole does it,
+  // and only for one that fights far worse there.
   if (ok('stand')) {
     const next = partyLine(c)[1];
-    if (next && !isFort(next.unit) && hpOf(me) >= maxOf(me) * 0.6 && output(me, true) > output(next, true)) return { id: 'stand' };
+    if (next && !isFort(next.unit) && hpOf(me) >= maxOf(me) * 0.85 && output(me, true) > 2 * output(next, true)) return { id: 'stand' };
   }
   // Attacks: what the unit's volley would do this round.
   let best: { id: string; target?: string; v: number } = { id: 'atwill', v: bestVolley(run, me, up, true)?.v ?? 0 };
