@@ -39,6 +39,7 @@ import { endingFor, useCaptures, useEnding } from '../sound/games';
 export const ACTION_PAUSE = 600;
 /** How long the board stays up after the last blow, before the result covers it. */
 const END_PAUSE = 1200;
+const NO_PREVIEWS: Map<string, ZPreview> = new Map();
 
 const ACTION_TIP: Record<Action, string> = {
   hold: 'Stay put, then shoot',
@@ -184,7 +185,23 @@ export default function ZoneBattleModal({ battle, mode: mode0, effects = [], tit
   const targetable = new Set(targets.map((t) => t.id));
   // What each attack would likely do, once the player is choosing between them.
   const choosing = attacking || (canAct && order === 'charge');
-  const previews = useMemo(() => new Map<string, ZPreview>(choosing ? targets.map((t) => [t.id, previewAttack(z, (pend ?? unit)!, t, kind)]) : []), [z, sel, choosing, kind]);
+  // One enemy at a time after the list is on screen: on a phone a long list takes a second or two to work out.
+  const [previews, setPreviews] = useState<Map<string, ZPreview>>(NO_PREVIEWS);
+  useEffect(() => {
+    setPreviews(NO_PREVIEWS);
+    if (!choosing) return;
+    const left = [...targets];
+    const done = new Map<string, ZPreview>();
+    const next = () => {
+      const t = left.shift();
+      if (!t) return;
+      done.set(t.id, previewAttack(z, (pend ?? unit)!, t, kind));
+      setPreviews(new Map(done));
+      timer = window.setTimeout(next);
+    };
+    let timer = window.setTimeout(next);
+    return () => window.clearTimeout(timer);
+  }, [z, sel, choosing, kind]);
 
   // Picks the unit to deploy when it's the player's turn and nothing is picked, and the unit that's to shoot. In the
   // battle the player picks the unit to activate (a tap on it once picked holds it, so it isn't picked for them).

@@ -1510,6 +1510,7 @@ table.ledger td:first-child { white-space: nowrap; }
 .zb-panel h3 { margin: 0; }
 .zb-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: 160px; overflow-y: auto; }
 .zb-list button.on { border-color: var(--edge); color: var(--text); }
+@media (pointer: coarse) { .zb-list button, .zb-panel button.small { min-height: 2.5rem; } }
 .zb-effects { margin: 0; padding-left: 1.1rem; }
 .zb-log { border-top: 1px solid var(--line); padding-top: 4px; max-height: max(320px, 50vh); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .zb-line { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); align-items: start; }
@@ -1696,6 +1697,14 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
 .zb-riders { position: absolute; left: -10%; bottom: -8%; z-index: 2; pointer-events: none; display: inline-flex; align-items: center; gap: 1px; padding: 0 0.25em; border-radius: 0.7em;
   font-size: clamp(0.55rem, 0.85vw, 0.7rem); font-weight: 800; line-height: 1.4em; background: #0c1a20; color: #9fe8ff; border: 1px solid #4fb9d8; }
 .zb-ambush.riding { border-color: var(--line); background: rgba(79, 185, 216, 0.07); }
+/* The gold ring says what to tap here; the chevron would cover the words above and the row above it. */
+.zb-ambush .zb-aim { display: none; }
+/* A phone on its side: one row that scrolls, so the board stays in sight. */
+@media (max-height: 500px) {
+  .zb-ambush { padding: 4px 8px; gap: 2px; }
+  .zb-ambush-row { flex-wrap: nowrap; overflow-x: auto; padding: 4px 2px; }
+  .zb-ambush-unit { flex: none; }
+}
 
 /* Warpath: a full-screen canvas with the HUD over it. */
 .warpath-screen { position: fixed; inset: 0; z-index: 60; background: #16171c; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
