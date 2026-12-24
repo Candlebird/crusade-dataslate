@@ -281,8 +281,13 @@ function orders(run: WarpathRun, grid: Grid, s: Squad, si: number, dt: number): 
     case 'gunline': return stayPut(R.holdLeash);
     case 'artillery': return stayPut(R.deployLeash);
     case 'reaver': {
-      const k = look(run, s, () => densest(grid, run.hx, run.hy, R.skirmishLeash));
-      return k ?? anchor;
+      // Cut down, it fights at the hero's side until it's most of a unit again, rather than dying alone out there.
+      const left = strength(s);
+      s.mending = left <= (s.mending ? R.fit : R.breakOff) || undefined;
+      if (s.mending) return grid.pick(run.hx, run.hy, R.guard) ?? anchor;
+      // In the thick of it already: the crowd comes to it. Otherwise the best pack for the walk.
+      if (dist2(s, run.hx, run.hy) < R.skirmishLeash ** 2 && crowd(grid, s.x, s.y) >= R.crowdMany) return { x: s.x, y: s.y };
+      return look(run, s, () => densest(grid, run.hx, run.hy, R.skirmishLeash, 1, (e) => Math.sqrt(dist2(e, s.x, s.y)) * R.walkCost)) ?? anchor;
     }
     case 'charger': case 'phantom': {
       // Between rushes it fights whatever's closest.

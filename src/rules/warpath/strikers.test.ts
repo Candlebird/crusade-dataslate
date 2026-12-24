@@ -11,7 +11,7 @@ import { heroesOf, newRun } from './sim';
 import { squadStep } from './squads';
 import type { SquadRole, WarpathRun } from './types';
 
-// Ambushers: when they strike, when they stay, and when they break off.
+// Ambushers and Reavers: when they strike, when they stay, and when they break off.
 
 const R = WARPATH.roles;
 const echoes = normalizeBook(JSON.parse(readFileSync('armies/void-echoes.gf.json', 'utf8')));
@@ -70,5 +70,28 @@ describe('Ambushers', () => {
     const [regen, wait] = [s.regen, s.reserve!];
     go(run, 1);
     expect(regen - s.regen).toBeCloseTo((wait - s.reserve!) * R.ambushMend, 1);
+  });
+});
+
+describe('Reavers', () => {
+  it('take the pack close by over a slightly bigger one a long walk off', () => {
+    const { run, s } = field('reaver');
+    pack(run, 8, 5, 0);
+    pack(run, 10, -13, 0);
+    go(run, 1);
+    expect(s.x).toBeGreaterThan(run.hx);
+  });
+
+  it('come back to the hero when cut to half, and wade in again once fit', () => {
+    const { run, s } = field('reaver');
+    pack(run, 12, 14, 0);
+    s.x += 14;
+    s.alive = 2;
+    s.regen = 1e9;
+    go(run, 0.1);
+    expect(s.mending).toBe(true);
+    s.alive = 5;
+    go(run, 0.1);
+    expect(s.mending).toBeUndefined();
   });
 });

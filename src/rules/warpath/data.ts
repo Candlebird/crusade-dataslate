@@ -65,12 +65,12 @@ export const WARPATH = {
     /** Ambusher: off the field `ambushWait` s, then deploys on the flank of a pack within `deployLeash` for `ambushStay` s, its first blows `firstBlows` s charged.
      *  It lands `flank` off the pack's middle, hunts within `ambushHunt`, and with nobody left there is back after `ambushAgain` of the wait. */
     ambushWait: 3, ambushStay: 10, firstBlows: 1.5, flank: 2.5, ambushHunt: 8, ambushAgain: 0.4,
-    /** An Ambusher breaks off at `breakOff` of its strength (its models come back `ambushMend` times as fast off the field), and counts as ready to go again from `fit`. */
+    /** Ambushers and Reavers break off at `breakOff` of their strength: an Ambusher off the field (its models come back `ambushMend` times as fast there), a Reaver to the hero's side until it's back to `fit`. */
     breakOff: 0.5, fit: 0.8, ambushMend: 3,
     /** Reaver: wades into packs within `skirmishLeash`; with `crowdFew` or `crowdMany` bodies within `crowdR` a hit has this chance of another. */
     crowdR: 4, crowdFew: 5, crowdMany: 10, crowdFewOdds: 0.28, crowdManyOdds: 0.55,
     /** Skirmisher: `ahead` in front of the hero, backing off foes within `kite` of it. Hunter: after elites and bosses within `huntR`, hitting them `huntMul` as hard. */
-    /** What an inch from the hero costs in an Ambusher's choice of pack, in bodies. */
+    /** What an inch of walking costs a Reaver's choice of pack, in bodies. */
     walkCost: 0.6,
     skirmishLeash: 16, ahead: 10, kite: 5, huntR: 26, huntMul: 1.1,
     /** Bulwark: `guardOut` from the hero on the side of the nearest foe within `guard`, stomping every `stompEvery` s, foes within `taunt` go for it first; Counter hits back. */
@@ -183,7 +183,7 @@ export const ROLES = {
   hunter: { name: 'Hunter', icon: 'g:archery-target', color: '#ffd166', text: 'Ignores the swarm and goes after elites and bosses.' },
   skirmisher: { name: 'Skirmisher', icon: 'g:running-ninja', color: '#6fd3ff', text: 'Ranges ahead of the hero, shooting on the move and pulling Shards in.' },
   bulwark: { name: 'Bulwark', icon: 'g:checked-shield', color: '#9fb4ff', text: 'Guards the hero: foes go for it first, and it stomps them back.' },
-  reaver: { name: 'Reaver', icon: 'g:crossed-swords', color: '#ff6a6a', text: 'Wades into the thickest crowd; the more around it, the more it hits.' },
+  reaver: { name: 'Reaver', icon: 'g:crossed-swords', color: '#ff6a6a', text: 'Wades into the thickest crowd close by; the more around it, the more it hits. Cut to half, it fights by the hero until it\'s fit.' },
   gunline: { name: 'Gunline', icon: 'g:bullets', color: '#d8d8d8', text: 'Stands and shoots; a steady aim fires faster.' },
 } as const;
 
