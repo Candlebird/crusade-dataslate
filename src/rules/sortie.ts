@@ -125,7 +125,7 @@ export interface SortieLine {
 
 export type SortieFightKind = 'fight' | 'elite' | 'boss';
 
-export type SortieSkillKind = 'weapon' | 'atwill' | 'charge' | 'regroup' | 'heal' | 'shield' | 'barrage' | 'field' | 'outflank';
+export type SortieSkillKind = 'weapon' | 'atwill' | 'charge' | 'regroup' | 'heal' | 'shield' | 'barrage' | 'field' | 'outflank' | 'stand';
 
 export interface SortieSkill {
   id: string;
@@ -204,23 +204,54 @@ export interface SortieCombat {
   /** The latest blows, for the view's trails and damage numbers (newest last). */
   fx?: SortieFx[];
   fxSeq?: number;
-  /** A party model fell this fight (Momentum). */
+  /** A party model fell this fight. */
   lostModel?: boolean;
-  /** The party unit that stepped up to the Front this round (Rotation Drill). */
+  /** The Front unit that stood fast into this round (Rotation Drill). */
   upFront?: string;
+  /** Rotation Drill: the round the Front unit was told to stand fast in (the line doesn't turn after it). */
+  stand?: number;
+  /** Echo-Ward: the units it has saved this fight. Momentum: the round a unit last fought on. Riposte: the round of the last one. */
+  warded?: string[];
+  followed?: number;
+  riposted?: number;
   /** The Front unit holding the line against a charge (Hold the Line), and the boon's level. */
   holding?: { key: string; lv: number };
   /** Wounds each squad dealt and took this fight, by squad key (the damage meter). */
   meter?: Record<string, { dealt: number; taken: number }>;
   /** Nerves of Steel has turned a failed morale test this fight. */
   steeled?: boolean;
+  /** Kept for the summary after the fight. (Fights saved before it was kept have none.) */
+  facts?: SortieFacts;
+  /** The squad whose turn it is, or was last, and where its blows (`fx`) and its lines in the log start. */
+  last?: { key: string; fx: number; log: number };
 }
 
 /** A tell: a signature that goes off next round, the party unit it means (if one), and how to answer it. */
 export interface SortieTell { sig: SortieSignature; target?: string; text: string; answer: string }
 
 /** One blow: who struck whom, and how hard. */
-export interface SortieFx { n: number; from: string; to: string; hits: number; dmg: number; melee: boolean; mine: boolean; routed?: boolean }
+export interface SortieFx {
+  n: number; from: string; to: string; hits: number; dmg: number; melee: boolean; mine: boolean; routed?: boolean;
+  /** Models it felled, and whether that was the squad's last. */
+  down?: number; gone?: boolean;
+  /** It left the squad shaken. */
+  shaken?: boolean;
+  /** What it was, if not a plain attack (a signature, a boon); `sure` wounds rolled no dice, and come from no squad. */
+  why?: string; sure?: boolean;
+  /** Not a blow: wounds mended on `to`. */
+  mended?: number;
+}
+
+/** What an after-fight summary is told from (sortieReport.ts), by squad key. */
+export interface SortieFacts {
+  /** The biggest single attack of each side. */
+  best?: { mine?: SortieBlow; foe?: SortieBlow };
+  /** Party models that fell, by what felled them: an Echo squad (`by`), or something else (`why`). */
+  fallen?: { key: string; by?: string; why?: string; n: number }[];
+  /** Squads out of the fight, in order: wiped out, or broken in melee and fled. */
+  out?: { key: string; how: 'down' | 'rout'; round: number; by?: string; why?: string }[];
+}
+export interface SortieBlow { by: string; to: string; dmg: number; round: number; why?: string }
 
 export type SortieNodeKind = 'fight' | 'elite' | 'camp' | 'shrine' | 'cache' | 'shop' | 'boss';
 export interface SortieNode {
@@ -286,6 +317,8 @@ export interface SortieRun {
   /** Points-based power (levels included), and how far the Echoes' size-up of the party bends it (see sizeUp). */
   power: number;
   scale?: Partial<Record<SortieFightKind, number>>;
+  /** Sized up for an even run (see sizeUp). Runs begun before that, and weekly ones before SORTIE.sizeUp.weekly, aren't. */
+  even?: boolean;
   /** Rows of nodes; the last row is the boss alone. */
   map: SortieNode[][];
   /** Where the party is; row -1 before the first node. */
@@ -379,8 +412,8 @@ const pickOf = <T,>(run: SortieRun, xs: readonly T[]): T => xs[Math.floor(rand(r
 export const alive = (s: SortieSquad) => s.models.filter((m) => m.hp > 0);
 export const active = (s: SortieSquad) => s.models.filter((m) => m.hp > 0 && !m.routed);
 export const standing = (s: SortieSquad) => active(s).length > 0;
-const hpOf = (s: SortieSquad) => active(s).reduce((n, m) => n + m.hp, 0);
-const maxOf = (s: SortieSquad) => s.models.reduce((n, m) => n + m.max, 0);
+export const hpOf = (s: SortieSquad) => active(s).reduce((n, m) => n + m.hp, 0);
+export const maxOf = (s: SortieSquad) => s.models.reduce((n, m) => n + m.max, 0);
 
 const FISTS: Gun = { name: 'Fists', melee: true, range: 0, attacks: 1, ap: 0, hitMod: 0, blast: 1, deadly: 1, rending: false, reliable: false, bane: false };
 const countOf = (names: string[], n: string) => names.filter((x) => x === n).length;
@@ -493,6 +526,7 @@ export function createRun(
   const tier = clamp(Math.floor(opts.tier ?? 0), 0, SORTIE.tiers.length - 1);
   if (tier) run.tier = tier;
   if (opts.weekly) run.weekly = opts.weekly;
+  if (!opts.weekly || opts.weekly >= SORTIE.sizeUp.weekly) run.even = true;
   const asc = tier === SORTIE.tiers.length - 1 ? clamp(Math.floor(opts.ascension ?? 0), 0, SORTIE.ascension.curses.length) : 0;
   if (asc) run.ascension = asc;
   const marks = opts.weekly ? [] : SORTIE.marks.list.filter((m) => opts.marks?.includes(m.id)).map((m) => m.id);
@@ -1316,46 +1350,160 @@ function outcome(run: SortieRun, o: SortieOutcome): string {
 
 /**
  * Points misjudge how a party fares here (brawlers do better than on a table, long guns worse, and a lone monster has
- * a hard time against a lord with escorts), so before its first fight of each kind the Echoes size it up: they try
- * fights of that kind against the fresh party at a few sizes and settle on the one it comes out of with about
- * `SORTIE.sizeUp.left` of its wounds. The same party always gets the same answer, so it's cached.
+ * a hard time against a lord with escorts), so before its first fight the Echoes size it up, in two steps. First, for
+ * each kind of fight, trial fights at a few sizes settle on the one the party comes out of with about
+ * `SORTIE.sizeUp.left` of the wounds it went in with (sizeFight). Then whole runs on autopilot against the run's lord
+ * move every size alike to where about `SORTIE.sizeUp.wins` of them are won (evenOut): some parties shrug off single
+ * fights but fall apart over a run, and others grow into their boons. The same party always gets the same answer for
+ * the same lord, so it's cached. What a force earned on Sorties isn't counted (see plain).
+ * (`salt` picks other dice for the trials: the evenness probe sizes each party up several times over.) Without a lord
+ * it is the first step alone. A run without `even` (SortieRun) is sized up the way it was before all this.
  */
 const sizedUp = new WeakMap<CatalogBook, Map<string, number>>();
-export function sizeUp(units: Unit[], book: CatalogBook, kind: SortieFightKind = 'fight', boss?: string): number {
+export function sizeUp(units: Unit[], book: CatalogBook, kind: SortieFightKind = 'fight', boss?: string, salt = 0): number {
+  return drain(sizing(units, book, kind, boss, salt));
+}
+
+/** A size-up in small steps, stopping after every trial fight or run, so a screen can work on it without freezing. */
+type Sizing = Generator<void, number>;
+function* sizing(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: string | undefined, salt = 0): Sizing {
+  const party = plain(units);
+  const base = yield* sizeFight(party, book, kind, kind === 'boss' ? boss : undefined, salt);
+  // Rounded, so two devices can't differ in a last digit.
+  return Math.round(1000 * (boss ? base * (yield* evenOut(party, book, boss, salt)) : base)) / 1000;
+}
+/** What's missing of a run's sizes, in the way that run is sized up. */
+const sizingOf = (run: SortieRun, book: CatalogBook, kind: SortieFightKind): Sizing => {
+  const units = run.party.map((m) => m.unit);
+  return run.even ? sizing(units, book, kind, run.boss || undefined) : sizeFight(units, book, kind, kind === 'boss' ? run.boss : undefined, 0, true);
+};
+function drain(g: Sizing): number {
+  for (;;) {
+    const x = g.next();
+    if (x.done) return x.value;
+  }
+}
+
+const SORTIE_RELICS = new Set(RELICS.filter((r) => r.sortie).map((r) => r.name));
+/** The party as the Echoes size it up: without the quirks and relics it brought home from earlier Sorties, or a good one
+ *  would only make the Echoes bigger (and a bad quirk smaller). */
+const plain = (units: Unit[]) => units.map((u) => ({ ...u, quirks: undefined, relics: (u.relics ?? []).filter((r) => !SORTIE_RELICS.has(r.name)) }));
+
+const FIGHT_KINDS: SortieFightKind[] = ['fight', 'elite', 'boss'];
+/** Whether the Echoes have the measure of this party yet (fightBudget works out what's missing on the spot). */
+export const isSized = (run: SortieRun) => FIGHT_KINDS.every((k) => run.scale?.[k] !== undefined);
+
+/** Size the party up in slices of about `slice` ms, letting the page breathe in between. Stops when `alive` says so. */
+export async function sizeInSlices(run: SortieRun, book: CatalogBook, alive: () => boolean, slice = 40) {
+  for (const kind of FIGHT_KINDS) {
+    if (run.scale?.[kind] !== undefined) continue;
+    const g = sizingOf(run, book, kind);
+    let x = g.next();
+    for (let t = performance.now(); !x.done; x = g.next()) {
+      if (performance.now() - t < slice) continue;
+      await new Promise((ok) => setTimeout(ok, 0));
+      if (!alive()) return;
+      t = performance.now();
+    }
+    // A fight entered meanwhile may have worked it out already: the same answer.
+    (run.scale ??= {})[kind] ??= x.value;
+  }
+}
+
+/** The cached answer for a party, or work it out. */
+function* sized(units: Unit[], book: CatalogBook, what: string, work: () => Sizing): Sizing {
   const cache = sizedUp.get(book) ?? new Map<string, number>();
   sizedUp.set(book, cache);
-  const key = JSON.stringify({ units: units.map((u) => ({ ...u, id: '', name: '' })), kind, boss });
+  const key = JSON.stringify({ units: units.map((u) => ({ ...u, id: '', name: '' })), what });
   const known = cache.get(key);
   if (known !== undefined) return known;
-  const { tries, steps, min, max } = SORTIE.sizeUp;
-  let lo = Math.log(min);
-  let hi = Math.log(max);
-  for (let step = 0; step < steps; step++) {
-    const mid = (lo + hi) / 2;
-    let kept = 0;
-    for (let i = 0; i < tries; i++) {
-      const t = createRun(units, 104729 + 7919 * i);
-      t.scale = { [kind]: Math.exp(mid) };
-      if (boss) t.boss = boss;
-      t.row = 0;
-      startCombat(t, book, kind);
-      for (let n = 0; n < 3000 && !t.combat!.over; n++) autoMove(t);
-      const c = t.combat!;
-      if (c.over === 'won') kept += c.party.reduce((n, p) => n + hpOf(p), 0) / c.party.reduce((n, p) => n + maxOf(p), 0);
+  const n = yield* work();
+  cache.set(key, n);
+  return n;
+}
+
+function sizeFight(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: string | undefined, salt: number, old = false): Sizing {
+  return sized(units, book, `${kind}|${boss ?? ''}|${salt}${old ? '|old' : ''}`, function* () {
+    const { tries, few, sure, steps, min, max, wear, left } = old ? { ...SORTIE.sizeUp, ...SORTIE.sizeUp.old } : SORTIE.sizeUp;
+    let lo = Math.log(min);
+    let hi = Math.log(max);
+    for (let step = 0; step < steps; step++) {
+      const mid = (lo + hi) / 2;
+      let n = 0;
+      let sum = 0;
+      let squares = 0;
+      while (n < tries) {
+        const t = createRun(units, 104729 + 7919 * n + 15485863 * salt);
+        t.even = !old;
+        t.scale = { [kind]: Math.exp(mid) };
+        if (boss) t.boss = boss;
+        // As late in the run as such a fight comes: worn down, against Echoes at their last climb.
+        t.row = kind === 'boss' || old ? 0 : t.map.length - 2;
+        for (const m of allModels(t)) m.hp = Math.max(1, Math.round(m.max * (1 - wear[kind])));
+        const from = allModels(t).reduce((x, m) => x + m.hp, 0);
+        startCombat(t, book, kind);
+        for (let k = 0; k < 3000 && !t.combat!.over; k++) autoMove(t);
+        const c = t.combat!;
+        const kept = c.over === 'won' ? c.party.reduce((x, p) => x + hpOf(p), 0) / (old ? c.party.reduce((x, p) => x + maxOf(p), 0) : from) : 0;
+        n++;
+        sum += kept;
+        squares += kept * kept;
+        yield;
+        // Plain enough already: the rest of the fights wouldn't change the answer.
+        const off = Math.abs(sum / n - left[kind]);
+        if (n >= few && off > 0.05 + sure * Math.sqrt(Math.max(0, squares / n - (sum / n) ** 2) / n)) break;
+      }
+      if (sum / n > left[kind]) lo = mid;
+      else hi = mid;
     }
-    if (kept / tries > SORTIE.sizeUp.left[kind]) lo = mid;
-    else hi = mid;
-  }
-  // The last size it came through, not the midpoint: a few points more can let a bigger lord in.
-  const scale = Math.exp(lo);
-  cache.set(key, scale);
-  return scale;
+    // The last size it came through, not the midpoint: a few points more can let a bigger lord in.
+    return Math.exp(lo);
+  });
+}
+
+/**
+ * How much bigger (or smaller) than its trial fights say every fight should be, for about SORTIE.sizeUp.wins of runs
+ * won. Each batch of runs is played at the best guess so far, and the guess is made afresh from every run yet played:
+ * the odds of a win fall by `slope` (in log-odds) as the sizes grow e times, a slope much alike for every party.
+ */
+function evenOut(units: Unit[], book: CatalogBook, boss: string, salt: number): Sizing {
+  return sized(units, book, `runs|${boss}|${salt}`, function* () {
+    const { runs, batches, wins, slope, prior } = SORTIE.sizeUp;
+    const base = { fight: yield* sizeFight(units, book, 'fight', undefined, salt), elite: yield* sizeFight(units, book, 'elite', undefined, salt), boss: yield* sizeFight(units, book, 'boss', boss, salt) };
+    const played: { by: number; won: number }[] = [];
+    const goal = Math.log(wins / (1 - wins));
+    let by = 0;
+    for (let k = 0; k < batches; k++) {
+      const f = Math.exp(by);
+      let won = 0;
+      for (let i = 0; i < runs; i++) {
+        const t = createRun(units, 15485863 + 104729 * (k * runs + i) + 32452843 * salt);
+        t.boss = boss;
+        t.scale = { fight: base.fight * f, elite: base.elite * f, boss: base.boss * f };
+        for (let n = 0; n < 40000 && !t.over; n++) autoStep(t, book);
+        if (t.over === 'won') won++;
+        yield;
+      }
+      played.push({ by, won });
+      // The likeliest answer (halving in on it), held near the trial fights' own by `prior` while the runs are few.
+      let lo = -4;
+      let hi = 4;
+      for (let n = 0; n < 24; n++) {
+        const mid = (lo + hi) / 2;
+        const pull = played.reduce((x, p) => x + p.won - runs / (1 + Math.exp(slope * (p.by - mid) - goal)), 0);
+        if (pull * slope > mid / prior ** 2) lo = mid;
+        else hi = mid;
+      }
+      by = (lo + hi) / 2;
+    }
+    return Math.exp(by);
+  });
 }
 
 /** What a fight of this kind on this row may spend on Echoes. The boss was sized up as it stands, so it doesn't climb. */
 export function fightBudget(run: SortieRun, book: CatalogBook, kind: SortieFightKind, row = run.row): number {
   run.scale ??= {};
-  const scale = (run.scale[kind] ??= sizeUp(run.party.map((m) => m.unit), book, kind, kind === 'boss' ? run.boss : undefined));
+  const scale = (run.scale[kind] ??= drain(sizingOf(run, book, kind)));
   const climb = kind === 'boss' ? 0 : (SORTIE.ramp * Math.max(0, row)) / Math.max(1, run.map.length - 2);
   const t = tierOf(run);
   const twist = (t >= 1 && kind === 'elite' ? SORTIE.tierTwist.elite : 1) * (t >= 4 ? SORTIE.tierTwist.fights : 1)
@@ -1367,7 +1515,7 @@ export function fightBudget(run: SortieRun, book: CatalogBook, kind: SortieFight
  * Echo squads to `budget` points, trimmed model by model; a boss fight is led by a hero or a big monster. A named lord
  * leads it whatever it costs (the fight scales its wounds to fit, see lordScale), and the rest of the budget is escorts.
  */
-export function echoSquads(book: CatalogBook, budget: number, kind: SortieFightKind, r: Rand, lord?: string): Unit[] {
+export function echoSquads(book: CatalogBook, budget: number, kind: SortieFightKind, r: Rand, lord?: string, most: number = SORTIE.swell): Unit[] {
   const out: { u: Unit; n: number }[] = [];
   let left = budget;
   const take = (cu: CatalogUnit, max = left, from = book) => {
@@ -1386,7 +1534,7 @@ export function echoSquads(book: CatalogBook, budget: number, kind: SortieFightK
   if (named) {
     take(named, named.cost, own ? book : builtinEchoes());
     // Its escorts keep their share even when the lord's wounds can shrink no further, so it never fights alone.
-    left = Math.max(budget * SORTIE.escortShare, budget - named.cost * lordScale(budget, named.cost));
+    left = Math.max(budget * SORTIE.escortShare, budget - named.cost * lordScale(budget, named.cost, most));
   } else if (kind === 'boss') {
     const leads = units.filter((cu) => hasRule(cu.rules, 'Hero') || (ruleRating(cu.rules, 'Tough') ?? 1) >= 6).sort((a, b) => b.cost - a.cost);
     const lead = leads.find((cu) => cu.cost <= budget * 0.7) ?? leads[leads.length - 1];
@@ -1424,12 +1572,12 @@ export const fightTitle: Record<SortieFightKind, string> = { fight: 'Echo pack',
  * budget, so the Echoes swell to it. Every squad but the lord (its wounds have lordScale) takes more wounds and
  * attacks, each the square root of the budget left over (so its worth grows with it), up to SORTIE.swell times.
  */
-function swell(enemies: SortieSquad[], budget: number, lord?: SortieSquad) {
+function swell(enemies: SortieSquad[], budget: number, most: number, lord?: SortieSquad) {
   const rest = enemies.filter((e) => e !== lord);
   const spent = rest.reduce((n, e) => n + e.points, 0);
   if (!rest.length || spent <= 0) return;
-  const room = lord ? Math.max(budget * SORTIE.escortShare, budget - lord.points * lordScale(budget, lord.points)) : budget;
-  const k = Math.sqrt(clamp(room / spent, 1, SORTIE.swell));
+  const room = lord ? Math.max(budget * SORTIE.escortShare, budget - lord.points * lordScale(budget, lord.points, most)) : budget;
+  const k = Math.sqrt(clamp(room / spent, 1, most));
   if (k <= 1) return;
   for (const e of rest) {
     for (const m of e.models) m.hp = m.max = Math.max(1, Math.round(m.max * k));
@@ -1438,7 +1586,9 @@ function swell(enemies: SortieSquad[], budget: number, lord?: SortieSquad) {
 }
 
 /** How far a named lord's worth stretches or shrinks to take its share of the boss fight's budget (see lordSwell). */
-const lordScale = (budget: number, cost: number) => clamp((budget * SORTIE.lordShare) / Math.max(1, cost), 0.3, SORTIE.lordWounds * SORTIE.swell);
+const lordScale = (budget: number, cost: number, most: number) => clamp((budget * SORTIE.lordShare) / Math.max(1, cost), 0.3, SORTIE.lordWounds * most);
+/** How far a run's fights may swell: a run sized up the old way keeps the old limit. */
+const mostSwell = (run: SortieRun) => (run.even ? SORTIE.swell : SORTIE.sizeUp.old.swell);
 /** A lord's worth as wounds and blows: wounds up to SORTIE.lordWounds times; past that it swells like any squad,
  *  the rest going half into more wounds and half into harder blows. */
 const lordSwell = (scale: number) => {
@@ -1447,10 +1597,39 @@ const lordSwell = (scale: number) => {
 };
 
 const log = (c: SortieCombat, text: string, tone: SortieTone = 'info') => c.log.push({ text, tone });
+
+/** The next blow's number. (Taken before the dice, so whatever the blow sets off shows after it.) */
+const nextFx = (c: SortieCombat) => (c.fxSeq = (c.fxSeq ?? 0) + 1);
+/** Show a blow: its trail, its number and its line in the exchange. */
+const show = (c: SortieCombat, f: SortieFx) => {
+  c.fx = [...(c.fx ?? []), f].sort((a, b) => a.n - b.n).slice(-24);
+};
+const showMend = (c: SortieCombat, from: SortieSquad, to: SortieSquad, mended: number) => {
+  if (mended > 0) show(c, { n: nextFx(c), from: from.key, to: to.key, hits: 0, dmg: 0, melee: false, mine: !from.echo, mended });
+};
+/** Heal across some squads, showing what each got back. */
+function mendShown(c: SortieCombat, by: SortieSquad, squads: SortieSquad[], n: number): number {
+  const was = squads.map(hpOf);
+  const done = mendAll(squads, n);
+  squads.forEach((s, i) => showMend(c, by, s, hpOf(s) - was[i]));
+  return done;
+}
+
+/** A model fell: for the summary after the fight. */
+function noteFallen(c: SortieCombat, s: SortieSquad, by?: SortieSquad, why?: string) {
+  if (s.echo) return;
+  const list = ((c.facts ??= {}).fallen ??= []);
+  const x = list.find((f) => f.key === s.key && f.by === by?.key && f.why === why);
+  if (x) x.n++;
+  else list.push({ key: s.key, n: 1, ...(by ? { by: by.key } : {}), ...(why ? { why } : {}) });
+}
+function noteOut(c: SortieCombat, s: SortieSquad, how: 'down' | 'rout', by?: SortieSquad, why?: string) {
+  ((c.facts ??= {}).out ??= []).push({ key: s.key, how, round: c.round, ...(by ? { by: by.key } : {}), ...(why ? { why } : {}) });
+}
 const has = (run: SortieRun, b: SortieBoonId) => run.boons.includes(b);
 /** A party unit with this speciality. */
 const spec = (s: SortieSquad, id: string) => !s.echo && s.spec === id;
-const statusOn = (c: SortieCombat, s: SortieSquad, st: Status) => (s.status[st] ?? -1) >= c.round;
+export const statusOn = (c: SortieCombat, s: SortieSquad, st: Status) => (s.status[st] ?? -1) >= c.round;
 /** Big for the control meter: the lord, or an elite fight's Echoes. */
 const bigFor = (c: SortieCombat, s: SortieSquad) => s.key === c.lord || c.kind === 'elite';
 const CONTROL: Status[] = ['slow', 'daze', 'stun', 'knock'];
@@ -1489,7 +1668,7 @@ export const DISTANCES = ['', 'Close', 'Mid', 'Far'];
 export const SLOTS = ['Front', 'Middle', 'Back'];
 /** "Close", "Close or Mid", "any distance". */
 export const reachText = (reach: number) => (reach >= SORTIE.ranks ? 'any distance' : reach === 1 ? 'Close' : `Close or ${DISTANCES[reach]}`);
-const squadByKey = (c: SortieCombat, key: string) => c.party.find((p) => p.key === key) ?? c.enemies.find((e) => e.key === key);
+export const squadByKey = (c: SortieCombat, key: string) => c.party.find((p) => p.key === key) ?? c.enemies.find((e) => e.key === key);
 /** The party's units still in the fight, front to back. */
 export const partyLine = (c: SortieCombat) => c.party.filter((p) => standing(p) && p.slot !== undefined).sort((a, b) => slotOf(a) - slotOf(b));
 /** The unit at the front of the line. */
@@ -1509,7 +1688,9 @@ export function gunReach(run: SortieRun, s: SortieSquad, g: Gun): number {
   const band = SORTIE.ranges.find(([r]) => g.range <= r)?.[1] ?? SORTIE.ranks;
   if (s.echo) return band;
   // Any gun reaches Close from the Middle, so a 12" one isn't dead weight there.
-  const more = (lv(run, 'cells') && slotOf(s) >= 3 - lv(run, 'cells') ? 1 : 0) + (spec(s, 'overwatch') ? 1 : 0);
+  const salvo = !!c && lv(run, 'salvo') > 0 && c.round >= 1 && c.round <= (lv(run, 'salvo') >= 3 ? 2 : 1);
+  if (salvo && lv(run, 'salvo') >= 2) return SORTIE.ranks;
+  const more = (salvo ? 1 : 0) + (lv(run, 'cells') && slotOf(s) >= 3 - lv(run, 'cells') ? 1 : 0) + (spec(s, 'overwatch') ? 1 : 0);
   return clamp(Math.max(slotOf(s) === 1 ? 1 : 0, band + more - slotOf(s)), 0, SORTIE.ranks);
 }
 export const chargeReach = (run: SortieRun, s: SortieSquad) => SORTIE.chargeReach + (!s.echo && has(run, 'packs') ? 1 : 0);
@@ -1521,6 +1702,10 @@ function bestGun(s: SortieSquad): Gun | undefined {
 }
 const signed = (run: SortieRun, s: SortieSquad, g: Gun) => ulv(run, s, 'signature') > 0 && g.name === bestGun(s)?.name;
 /** A party unit with Lord-Hunter, against an elite fight's Echoes or the lord. */
+/** Jump Packs (Rare on): the Middle unit may charge too, taking the Front as it goes. A Fortification never does. */
+const leaps = (run: SortieRun, s: SortieSquad) => !s.echo && lv(run, 'packs') >= 2 && slotOf(s) === 1 && !isFort(s.unit);
+/** Finish Them: the attack is on a squad at half strength or less. */
+const finishing = (run: SortieRun, att: SortieSquad, def: SortieSquad) => !att.echo && has(run, 'finisher') && atHalf(def);
 const hunting = (run: SortieRun, att: SortieSquad, def: SortieSquad) => ulv(run, att, 'hunter') > 0 && (run.combat?.kind === 'elite' || def.key === run.combat?.lord);
 
 /** A weapon's AP on a target, boons and Fortified counted. */
@@ -1534,6 +1719,7 @@ function apOf(run: SortieRun, att: SortieSquad, def: SortieSquad, g: Gun, melee:
     + (spec(att, 'marksman') && (c?.kind === 'elite' || def.key === c?.lord) ? 1 : 0)
     + (mine && signed(run, att, g) ? (ulv(run, att, 'signature') >= 3 ? 2 : 1) : 0)
     + (mine && hunting(run, att, def) ? (ulv(run, att, 'hunter') >= 3 ? 2 : 1) : 0)
+    + (finishing(run, att, def) ? lv(run, 'finisher') - 1 : 0)
     - (def.fortified ? 1 : 0);
 }
 
@@ -1541,12 +1727,12 @@ function apOf(run: SortieRun, att: SortieSquad, def: SortieSquad, g: Gun, melee:
 const massOf = (s: SortieSquad) => (spec(s, 'massSpell') ? 1.5 : 1);
 const healOf = (s: SortieSquad) => Math.round(SORTIE.hpMul * Math.max(1, effects(s.abilities, 'heal').reduce((n, e) => n + e.n, 0)) * 2 * massOf(s));
 const shieldOf = (s: SortieSquad) => Math.round((SORTIE.hpMul * Math.max(1, effects(s.abilities, 'shield').reduce((n, e) => n + e.n, 0)) + active(s).length) * massOf(s));
-const barrageOf = (s: SortieSquad) => {
+export const barrageOf = (s: SortieSquad) => {
   const list = effects(s.abilities, 'barrage');
   return { hits: Math.round(Math.max(2, 2 * list.reduce((n, e) => n + e.hits, 0)) * massOf(s)), ap: Math.max(0, ...list.map((e) => e.ap)) };
 };
-const fieldOf = (s: SortieSquad): 'slow' | 'daze' => effects(s.abilities, 'field')[0]?.status ?? 'daze';
-const sourceOf = (s: SortieSquad, k: 'heal' | 'shield' | 'barrage' | 'field' | 'redeploy') => effects(s.abilities, k)[0]?.source;
+export const fieldOf = (s: SortieSquad): 'slow' | 'daze' => effects(s.abilities, 'field')[0]?.status ?? 'daze';
+export const sourceOf = (s: SortieSquad, k: 'heal' | 'shield' | 'barrage' | 'field' | 'redeploy') => effects(s.abilities, k)[0]?.source;
 
 /** Give the units still standing their slots front to back, in the order they hold, a Fortification last. */
 function closeRanks(c: SortieCombat) {
@@ -1569,13 +1755,13 @@ function rotate(run: SortieRun, c: SortieCombat) {
   }
   line.forEach((p, i) => (p.slot = i));
   closeRanks(c);
-  c.upFront = partyLine(c)[0]?.key;
   log(c, `The line turns: ${partyLine(c).map((p, i) => `${p.name} ${SLOTS[i].toLowerCase()}`).join(', ')}.`, 'info');
 }
 
 /** The slot each unit standing will hold once the line next turns, by squad key. */
 export function nextSlots(c: SortieCombat): Record<string, number> {
   const line = partyLine(c);
+  if (c.stand === c.round) return Object.fromEntries(line.map((p, i) => [p.key, i]));
   const turn = line.filter((p) => !isFort(p.unit));
   const order = turn.length < 2 ? line : [...turn.slice(1), turn[0], ...line.filter((p) => isFort(p.unit))];
   return Object.fromEntries(order.map((p, i) => [p.key, i]));
@@ -1596,7 +1782,7 @@ export function startCombat(run: SortieRun, book: CatalogBook, kind: SortieFight
   // Marauders: a band out of the other armies in the app instead of the Echoes (never the lord's fight).
   const band = raid && kind !== 'boss' && run.raiders?.length ? raidBand(run.raiders, budget, SORTIE.squads, () => rand(run)) : [];
   const dice = seed === undefined ? () => rand(run) : nodeDice(seed);
-  const echoes = band.length ? band.map((b) => b.unit) : echoSquads(book, budget, kind, dice, boss?.unit);
+  const echoes = band.length ? band.map((b) => b.unit) : echoSquads(book, budget, kind, dice, boss?.unit, mostSwell(run));
   const party = run.party.map((mem, i) => {
     const s = squadOf(mem.unit, `p${i}`, { extraTough: run.tough + (mem.scars?.includes('survivor') ? SORTIE.hpMul : 0) });
     if (mem.scars?.includes('headhunter')) s.atkBonus *= SORTIE.scars.headhunter.mul!;
@@ -1613,7 +1799,7 @@ export function startCombat(run: SortieRun, book: CatalogBook, kind: SortieFight
     if (marked(run, 'fierce')) s.atkBonus *= SORTIE.marks.fierce;
     return s;
   });
-  swell(enemies, budget, boss && enemies[0]?.unit.unitType === boss.unit ? enemies[0] : undefined);
+  swell(enemies, budget, mostSwell(run), boss && enemies[0]?.unit.unitType === boss.unit ? enemies[0] : undefined);
   // Where they stand: Scouts and brawlers Close, short guns Mid, long guns Far.
   for (const s of enemies) {
     const longest = Math.max(0, ...s.models.flatMap((m) => m.guns.filter((g) => !g.melee).map((g) => g.range)));
@@ -1629,7 +1815,7 @@ export function startCombat(run: SortieRun, book: CatalogBook, kind: SortieFight
   if (boss && lord) {
     // The lord takes its share of the budget in wounds, less what the party's story choices took off it.
     // A nemesis comes back tougher for every party of the force it has beaten, and a Hardened rematch tougher still.
-    const grown = lordSwell(lordScale(budget, echoes[0].points));
+    const grown = lordSwell(lordScale(budget, echoes[0].points, mostSwell(run)));
     lord.atkBonus *= grown.blows;
     const mul = grown.wounds * (1 + SORTIE.nemesis.tough * (run.nemesis ?? 0)) * (cursed(run, 'grim') ? SORTIE.ascension.lord : 1)
       * ((run.rematch ?? 0) >= 1 ? 1 + SORTIE.rematch.hp : 1);
@@ -1789,7 +1975,11 @@ function newRound(run: SortieRun) {
   c.upFront = undefined;
   if (c.round > 1) {
     for (const p of c.party) if ((p.shieldUntil ?? 0) < c.round) { p.shield = 0; p.shieldUntil = undefined; }
-    rotate(run, c);
+    const f = frontOf(c);
+    if (c.stand === c.round - 1 && f) {
+      c.upFront = f.key;
+      log(c, `${f.name} stand fast: the line doesn't turn.`, 'good');
+    } else rotate(run, c);
   }
   // Bodyguard: extra wounds on every model while the unit holds the Front, gone once it falls back.
   const guard = frontOf(c);
@@ -1839,9 +2029,9 @@ function newRound(run: SortieRun) {
   const turns: SortieTurn[] = [];
   for (const s of [...partyLine(c), ...onField(c)]) {
     if (refusing(c, s)) continue;
-    const mod = (s.fast ? SORTIE.fast : 0) - (s.slow || statusOn(c, s, 'slow') ? SORTIE.slow : 0) + (s.echo ? 0 : lv(run, 'drill') + (has(run, 'adrenal') ? 3 : 0) + (has(run, 'momentum') ? Math.min(run.streak ?? 0, lv(run, 'momentum') + 1) : 0))
+    const mod = (s.fast ? SORTIE.fast : 0) - (s.slow || statusOn(c, s, 'slow') ? SORTIE.slow : 0) + (!s.echo && has(run, 'adrenal') ? 3 : 0)
       + (quirk(s, 'quick') ? 1 : 0) - (quirk(s, 'jumpy') && c.round === 1 ? 2 : 0) + (s.echo && c.ambush && c.round === 1 ? SORTIE.ambush.init : 0)
-      + (s.echo ? 0 : (has(run, 'quick') ? 1 : 0) + (has(run, 'blitz') && c.round === 1 ? 2 : 0))
+      + (!s.echo && has(run, 'quick') ? 1 : 0) + (actsFirst(run, s) ? 100 : 0)
       + (spec(s, 'deepStrike') ? 2 : 0) + (spec(s, 'outrider') ? 1 : 0);
     if (standing(s)) turns.push({ key: s.key, init: d6(run) + mod + rand(run) * 0.1 });
   }
@@ -1852,6 +2042,14 @@ function newRound(run: SortieRun) {
   // The round waits on the player, so the turn order and the Echoes' intents can be read first.
   c.need = 'start';
   c.acting = undefined;
+}
+
+/** Battle Drill and Blitz: a party unit that goes before every Echo this round. */
+function actsFirst(run: SortieRun, s: SortieSquad): boolean {
+  const c = run.combat!;
+  if (s.echo) return false;
+  const drill = lv(run, 'drill');
+  return (c.round === 1 && has(run, 'blitz')) || (slotOf(s) === 0 && (drill >= 2 || (drill === 1 && c.round === 1))) || (drill >= 3 && slotOf(s) === 1);
 }
 
 /** The Echo lord joins the fight at Close, late, as its omens foretold. */
@@ -1908,7 +2106,7 @@ function signature(run: SortieRun, prev: { did: Record<string, SortieSkillKind[]
     if (sig.id === 'dread') {
       const f = line[0];
       if (did(f)) log(c, `${sig.name}: ${f.name} hold their nerve.`, 'good');
-      else if (rand(run) < s) morale(run, f, sig.name);
+      else if (rand(run) < s && morale(run, f, sig.name)) noteOut(c, f, 'rout', undefined, sig.name);
     }
     if (sig.id === 'brood' && c.brood) {
       const n = Math.max(1, stoch(run, 2 * s * (anyDid ? half : 1)));
@@ -1972,6 +2170,7 @@ function burstTake(att: SortieSquad, def: SortieSquad, n: number) {
 /** A squad's turn: a stunned squad loses it, a shaken model steadies itself instead of acting, and the rest act together. */
 function squadTurn(run: SortieRun, s: SortieSquad) {
   const c = run.combat!;
+  c.last = { key: s.key, fx: c.fxSeq ?? 0, log: c.log.length };
   if (statusOn(c, s, 'stun')) {
     delete s.status.stun;
     return log(c, `${s.name} ${s.echo ? 'is' : 'are'} stunned and lose${s.echo ? 's' : ''} the turn.`, s.echo ? 'good' : 'bad');
@@ -1981,9 +2180,36 @@ function squadTurn(run: SortieRun, s: SortieSquad) {
   if (shaken.length) log(c, shaken.length === active(s).length ? `${s.name} steady themselves.` : `${shaken.length} model${shaken.length === 1 ? '' : 's'} of ${s.name} steady ${shaken.length === 1 ? 'itself' : 'themselves'}.`, 'info');
   const ms = active(s).filter((m) => !shaken.includes(m));
   if (!ms.length) return;
-  if (!s.echo) return orderTurn(run, s, ms);
+  if (!s.echo) {
+    const foes = onField(c);
+    orderTurn(run, s, ms);
+    // Momentum: a unit that finished a squad off fights on, at will.
+    const lvl = lv(run, 'momentum');
+    const more = ms.filter((m) => m.hp > 0 && !m.routed);
+    if (!lvl || !more.length || !onField(c).length || foes.every(standing) || (lvl === 1 ? c.followed !== undefined : c.followed === c.round)) return;
+    c.followed = c.round;
+    log(c, `Momentum: ${s.name} fight on!`, 'good');
+    if (lvl >= 3) c.holding = { key: s.key, lv: 2 };
+    atWill(run, s, more);
+    c.holding = undefined;
+    return;
+  }
   burst = { by: s.key, dealt: new Map() };
   try { echoTurn(run, s, ms); } finally { burst = undefined; }
+}
+
+/** Echo-Ward: whether it keeps this party unit's last model up now. The first time it does it is spent (for that unit, at Legendary). */
+function warded(run: SortieRun, s: SortieSquad): boolean {
+  const c = run.combat;
+  const lvl = lv(run, 'ward');
+  if (!c || s.echo || !lvl || alive(s).length !== 1 || (lvl >= 3 ? c.warded?.includes(s.key) : c.warded?.length)) return false;
+  (c.warded ??= []).push(s.key);
+  if (lvl >= 2) {
+    s.shield += SORTIE.wardShield;
+    s.shieldUntil = Math.max(s.shieldUntil ?? 0, c.round + 1);
+  }
+  log(c, `Echo-Ward: the last of ${s.name} stay${s.models.length === 1 ? 's' : ''} up on 1 wound.`, 'good');
+  return true;
 }
 
 /** Wounds that skip the dice (bleeding, thorns, blasts), most hurt model first. */
@@ -1991,14 +2217,20 @@ function wound(run: SortieRun, s: SortieSquad, n: number, why: string) {
   let lost = 0;
   const alive0 = alive(s).length;
   const hp0 = hpOf(s);
+  const seq = run.combat ? nextFx(run.combat) : 0;
   for (let i = 0; i < n; i++) {
     const m = pickHurt(s);
     if (!m) break;
     if (s.shield > 0) { s.shield--; continue; }
+    if (m.hp === 1 && warded(run, s)) break;
     m.hp--;
     lost++;
     meter(run, s, 'taken', 1);
-    if (m.hp <= 0) fell(run, s, false);
+    if (m.hp <= 0) fell(run, s, false, undefined, why);
+  }
+  if (run.combat && lost) {
+    const down = alive0 - alive(s).length;
+    show(run.combat, { n: seq, from: s.key, to: s.key, hits: lost, dmg: lost, melee: false, mine: !!s.echo, why, sure: true, ...(down > 0 ? { down, gone: !alive(s).length } : {}) });
   }
   if (run.combat && lost) log(run.combat, `${why}: ${lost} wound${lost === 1 ? '' : 's'} on ${s.name}.`, s.echo ? 'good' : 'bad');
   if (lost) lastStand(run, s, alive0, hp0);
@@ -2012,16 +2244,17 @@ function pickHurt(s: SortieSquad) {
 }
 
 /** A model just fell: count it (the party unit that felled it may leech), and if it was the last, a revive or a death blast. */
-function fell(run: SortieRun, s: SortieSquad, front: boolean, by?: SortieSquad) {
+function fell(run: SortieRun, s: SortieSquad, front: boolean, by?: SortieSquad, why?: string) {
   const c = run.combat;
   if (!c) return;
   if (!s.echo) c.lostModel = true;
+  noteFallen(c, s, by, why);
   if (s.echo) {
     c.kills++;
     if (by && !by.echo) {
       const leech = effects(by.abilities, 'leech').reduce((n, e) => n + e.n, 0) + lv(run, 'trophy')
         + (has(run, 'harvest') ? (atHalf(by) ? 2 : 1) : 0) + (spec(by, 'bloodbath') ? 2 : 0);
-      if (leech) mend(by, leech);
+      if (leech) mendShown(c, by, [by], leech);
     }
   } else if (by?.echo && has(run, 'seal') && standing(by)) wound(run, by, SORTIE.hpMul, 'Vengeance Seal');
   if (alive(s).length) return;
@@ -2034,6 +2267,7 @@ function fell(run: SortieRun, s: SortieSquad, front: boolean, by?: SortieSquad) 
     if (s.echo) c.kills--;
     return log(c, `${rev.source}: ${s.name} get${s.echo ? 's' : ''} back up!`, s.echo ? 'bad' : 'good');
   }
+  noteOut(c, s, 'down', by, why);
   if (s.echo) {
     if (by && !by.echo) c.lastBlow = by.key;
     log(c, `${s.name} destroyed.`, 'good');
@@ -2067,7 +2301,7 @@ function mendAll(squads: SortieSquad[], n: number): number {
 }
 
 /** How much harder it hits this round: a frenzy, a last stand. */
-function fury(c: SortieCombat, s: SortieSquad): number {
+export function fury(c: SortieCombat, s: SortieSquad): number {
   let mul = 1;
   for (const e of effects(s.abilities, 'frenzy')) if ((c.round - 1) % Math.max(1, Math.round(e.every)) === 0) mul *= 1 + (e.mul - 1) * Math.min(1, e.time);
   if (hpOf(s) <= maxOf(s) / 2) for (const e of effects(s.abilities, 'lastStand')) mul *= e.mul;
@@ -2077,7 +2311,7 @@ function fury(c: SortieCombat, s: SortieSquad): number {
 
 const appliesTo = (e: { only?: 'melee' | 'shoot'; gun?: string }, g: Gun) => (!e.only || (e.only === 'melee') === g.melee) && (!e.gun || e.gun === g.name);
 
-interface Strike {
+export interface Strike {
   melee: boolean;
   guns: Gun[];
   /** How far apart they are: the Echo squad's distance plus the party unit's slot. */
@@ -2100,13 +2334,12 @@ function hitMod(run: SortieRun, att: SortieSquad, def: SortieSquad, g: Gun, a: S
   mod -= def.evasive + (a.melee ? (def.meleeEvasion ? 1 : 0) : def.stealth && a.dist >= 2 ? 1 : 0);
   if (!att.echo) {
     if (!a.melee && lv(run, 'scope') >= 2 && a.dist >= 3) mod += 1;
-    if (lv(run, 'relay') >= 2 && (slotOf(att) === 1 || (lv(run, 'relay') >= 3 && slotOf(att) === 2))) mod += 1;
-    if (lv(run, 'salvo') >= 2 && c.round <= lv(run, 'salvo') - 1) mod += 1;
+    if (finishing(run, att, def)) mod += 1;
     if (has(run, 'pact')) mod += 1;
     if (ulv(run, att, 'veteran') >= 2) mod += 1;
     if (ulv(run, att, 'hunter') >= 2 && hunting(run, att, def)) mod += 1;
-    if (lv(run, 'rotation') >= 2 && c.upFront === att.key) mod += 1;
-    if (lv(run, 'packs') >= 2 && att.chargedAt === c.round) mod += 1;
+    if (lv(run, 'rotation') >= 3 && c.upFront === att.key) mod += 1;
+    if (lv(run, 'packs') >= 3 && att.chargedAt === c.round) mod += 1;
     if (lv(run, 'rally') >= 3 && att.rallied === c.round) mod += 1;
     if (c.holding && c.holding.key === att.key && c.holding.lv >= 2) mod += 1;
     if (!a.melee && spec(att, 'firingLine') && slotOf(att) >= 1) mod += 1;
@@ -2127,23 +2360,22 @@ function hitMod(run: SortieRun, att: SortieSquad, def: SortieSquad, g: Gun, a: S
 
 /** A party unit re-rolls its 1s to hit: the Common (and Legendary) steps of its to-hit boons. */
 function rerollHit(run: SortieRun, att: SortieSquad, a: Strike): boolean {
-  const c = run.combat!;
   if (att.echo) return false;
   const odd = (n: number) => n === 1 || n === 3;
-  return (!a.melee && a.dist >= 3 && odd(lv(run, 'scope'))) || (lv(run, 'salvo') === 1 && c.round === 1) || (lv(run, 'relay') === 1 && slotOf(att) === 1)
-    || (a.melee && lv(run, 'bayonets') === 2) || odd(ulv(run, att, 'veteran')) || (lv(run, 'rotation') === 1 && c.upFront === att.key)
-    || (lv(run, 'packs') >= 3 && att.chargedAt === c.round) || (!a.melee && spec(att, 'harrier'));
+  return (!a.melee && a.dist >= 3 && odd(lv(run, 'scope')))
+    || (a.melee && lv(run, 'bayonets') === 2) || odd(ulv(run, att, 'veteran'))
+    || (!a.melee && spec(att, 'harrier'));
 }
 
 /** The Defense a party unit's boons add to one model's save (Berserk Rite takes one off). */
-function boonCover(run: SortieRun, def: SortieSquad, target: SortieModel, melee = false): number {
+export function boonCover(run: SortieRun, def: SortieSquad, target: SortieModel, melee = false): number {
   const c = run.combat!;
   const half = target.hp * 2 <= target.max;
-  return (lv(run, 'ward') >= 2 && c.round <= lv(run, 'ward') - 1 ? 1 : 0)
-    + (lv(run, 'wall') >= 2 && (slotOf(def) === 0 || (lv(run, 'wall') >= 3 && slotOf(def) === 1)) ? 1 : 0)
+  return (lv(run, 'wall') >= 2 && (slotOf(def) === 0 || (lv(run, 'wall') >= 3 && slotOf(def) === 1)) ? 1 : 0)
     + (half && lv(run, 'grit') >= 2 ? lv(run, 'grit') - 1 : 0)
     + (ulv(run, def, 'bodyguard') >= 3 && slotOf(def) === 0 ? 1 : 0)
-    + (lv(run, 'rotation') >= 3 && c.upFront === def.key ? 1 : 0)
+    + (lv(run, 'rotation') >= 2 && c.upFront === def.key ? 1 : 0)
+    + (!melee && lv(run, 'decoy') >= 2 && slotOf(def) === 0 ? 1 : 0)
     + (melee && has(run, 'ironwall') && slotOf(def) === 0 ? 1 : 0)
     + (has(run, 'plate') && slotOf(def) === 2 ? 1 : 0)
     + (spec(def, 'shieldWall') && slotOf(def) === 0 ? 1 : 0)
@@ -2151,14 +2383,14 @@ function boonCover(run: SortieRun, def: SortieSquad, target: SortieModel, melee 
 }
 
 /** A party model re-rolls a save of 1: the Common steps of its Defense boons, a Bodyguard at Rare, and Hold the Line at Legendary. */
-function rerollSave(run: SortieRun, def: SortieSquad, target: SortieModel): boolean {
+function rerollSave(run: SortieRun, def: SortieSquad, target: SortieModel, melee: boolean): boolean {
   const c = run.combat!;
-  return (lv(run, 'ward') === 1 && c.round === 1) || (lv(run, 'wall') === 1 && slotOf(def) === 0) || (lv(run, 'grit') === 1 && target.hp * 2 <= target.max)
+  return (!melee && (lv(run, 'decoy') === 1 || lv(run, 'decoy') >= 3) && slotOf(def) === 0) || (lv(run, 'wall') === 1 && slotOf(def) === 0) || (lv(run, 'grit') === 1 && target.hp * 2 <= target.max)
     || (ulv(run, def, 'bodyguard') === 2 && slotOf(def) === 0) || (!!c.holding && c.holding.key === def.key && c.holding.lv >= 3);
 }
 
 /** How many more attacks a party unit makes: Frenzied Fang, and the Gunship, Alpha Strike and Frenzy specialities. */
-function strikeMul(run: SortieRun, att: SortieSquad, a: Strike): number {
+export function strikeMul(run: SortieRun, att: SortieSquad, a: Strike): number {
   const c = run.combat!;
   return (has(run, 'fang') && atHalf(att) ? 1.25 : 1) * (!a.melee && spec(att, 'gunship') ? 1.25 : 1) * (a.melee && spec(att, 'frenzy') ? 1.25 : 1)
     * (c.round === 1 && spec(att, 'alphaStrike') ? 1.5 : 1) * (a.melee ? SORTIE.meleeCut : 1);
@@ -2182,6 +2414,8 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
   const before = alive(def).length;
   const hp0 = hpOf(def);
   const mine = !att.echo;
+  const seq = nextFx(c);
+  const steady = active(def).some((m) => !m.shaken);
   let dealt = 0;
   let hits = 0;
   // Furious (a rule extra): the first melee strike on each enemy squad this fight makes more attacks.
@@ -2191,6 +2425,8 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
   const sixes = effects(att.abilities, 'sixes');
   /** Wounds dealt by each weapon, for its marks. */
   const byGun = new Map<string, number>();
+  /** Echo-Ward stepped in: the rest of this attack is lost on it. */
+  let held = false;
   for (const g of a.guns) {
     const bayonets = a.melee && mine ? lv(run, 'bayonets') : 0;
     let n = stoch(run, g.attacks * mul + (bayonets >= 3 ? 2 : bayonets ? 1 : 0) + (mine && ulv(run, att, 'signature') >= 2 && signed(run, att, g) ? 1 : 0));
@@ -2199,7 +2435,7 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
     const rounds = mine && !a.melee ? lv(run, 'rounds') : 0;
     const pin = mine && !a.melee && def.echo ? lv(run, 'pinning') : 0;
     for (let i = 0; i < n; i++) {
-      if (!standing(def) || !burstRoom(att, def)) break;
+      if (held || !standing(def) || !burstRoom(att, def)) break;
       // A fractional bonus (Elite, Surge, Faulty Aim…) counts as a whole +1 that often, so it neither vanishes nor rounds up.
       const need = g.reliable ? 2 : clamp(att.quality - whole(run, mod), 2, 6);
       let r = hitRoll(run);
@@ -2212,7 +2448,7 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
       const extra = six6.reduce((x, e) => x + (e.dmg ?? 0), 0) + (six && mine && a.melee && has(run, 'redharvest') ? 1 : 0);
       const blast = blastOn(spec(att, 'creeping') && g.blast > 1 ? { ...g, blast: g.blast + 1 } : g, def);
       for (let b = 0; b < blast; b++) {
-        const target = pickHurt(def);
+        const target = held ? undefined : pickHurt(def);
         if (!target) break;
         hits++;
         const ap = apOf(run, att, def, g, a.melee, a.dist) + (rend ? 4 : 0);
@@ -2220,7 +2456,7 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
         const save = clamp(def.defense + whole(run, Math.max(0, ap) - def.defMod) - cover, 2, 7);
         if (save < 7) {
           let roll = d6(run);
-          if (roll === 1 && !def.echo && rerollSave(run, def, target)) roll = d6(run);
+          if (roll === 1 && !def.echo && rerollSave(run, def, target, a.melee)) roll = d6(run);
           if (roll >= save) continue;
         }
         const ignore = g.bane ? Math.min(def.ignore, 1 / 6) : def.ignore;
@@ -2230,7 +2466,11 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
         w = Math.min(w, target.hp + def.shield);
         const soak = Math.min(def.shield, w);
         def.shield -= soak;
-        const lost = Math.min(target.hp, w - soak, burstRoom(att, def));
+        let lost = Math.min(target.hp, w - soak, burstRoom(att, def));
+        if (lost >= target.hp && warded(run, def)) {
+          held = true;
+          lost = target.hp - 1;
+        }
         burstTake(att, def, lost);
         target.hp -= lost;
         dealt += lost;
@@ -2244,6 +2484,9 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
   if (dealt) meter(run, att, 'dealt', dealt);
   if (dealt && mine && def.echo) {
     if (!a.melee && spec(att, 'suppressing') && !statusOn(c, def, 'slow')) afflict(run, def, 'slow');
+    // Vox Relay: a squad the Middle (then the Back, then any) unit's fire wounds is called out to the rest of the party.
+    const relay = lv(run, 'relay');
+    if (relay >= 3 || (relay && !a.melee && (slotOf(att) === 1 || (relay >= 2 && slotOf(att) === 2)))) def.status.mark = Math.max(def.status.mark ?? 0, c.round + 1);
     if (spec(att, 'spotter')) def.status.mark = Math.max(def.status.mark ?? 0, c.round);
   }
   if (dealt && att.echo && a.melee && spec(def, 'retribution') && standing(att)) wound(run, att, SORTIE.hpMul, 'Retribution');
@@ -2265,8 +2508,14 @@ function strike(run: SortieRun, att: SortieSquad, def: SortieSquad, a: Strike): 
     if (!def.tested && atHalf(def)) { def.tested = true; broke = morale(run, def, 'half strength', !!a.melee); }
     else if (a.melee) broke = morale(run, def, 'melee');
   }
-  c.fxSeq = (c.fxSeq ?? 0) + 1;
-  c.fx = [...(c.fx ?? []), { n: c.fxSeq, from: att.key, to: def.key, hits, dmg: dealt, melee: !!a.melee, mine, ...(broke ? { routed: true } : {}) }].slice(-12);
+  if (broke) noteOut(c, def, 'rout', att);
+  show(c, {
+    n: seq, from: att.key, to: def.key, hits, dmg: dealt, melee: !!a.melee, mine, ...(broke ? { routed: true } : {}),
+    ...(kills > 0 ? { down: kills, gone: !alive(def).length } : {}), ...(a.label ? { why: a.label } : {}),
+    ...(steady && standing(def) && active(def).every((m) => m.shaken) ? { shaken: true } : {}),
+  });
+  const side = mine ? 'mine' : 'foe';
+  if (dealt > (c.facts?.best?.[side]?.dmg ?? 0)) ((c.facts ??= {}).best ??= {})[side] = { by: att.key, to: def.key, dmg: dealt, round: c.round, ...(a.label ? { why: a.label } : {}) };
   return dealt;
 }
 
@@ -2321,7 +2570,7 @@ function procs(run: SortieRun, att: SortieSquad, def: SortieSquad, melee: boolea
     if (e.status === 'execute') {
       if (def.key === c.lord) continue;
       const hurt = active(def).filter((m) => m.hp < m.max * SORTIE.executeAt).sort((a, b) => a.hp - b.hp)[0];
-      if (!hurt || hurt.hp > burstRoom(att, def)) continue;
+      if (!hurt || hurt.hp > burstRoom(att, def) || warded(run, def)) continue;
       burstTake(att, def, hurt.hp);
       hurt.hp = 0;
       fell(run, def, def.echo ? distOf(def) === 1 : true, att);
@@ -2416,13 +2665,18 @@ function skillsFor(run: SortieRun, me: SortieSquad): SortieSkill[] {
     text: `Every model fights a squad at Close with all its melee weapons: ${gunList(models, true)}. From the front only.`,
   });
   if (hasBlade(me) && !statusOn(c, me, 'slow')) {
-    const reach = front ? chargeReach(run, me) : 0;
+    const leap = leaps(run, me);
+    const reach = front || leap ? chargeReach(run, me) : 0;
     out.push({
-      id: 'charge', kind: 'charge', name: 'Charge', melee: true, reach, wait: waitOf(c, me, 'charge'), blocked: front ? undefined : 'Only the front unit can charge.',
-      text: `From the front, bring a squad at ${reachText(chargeReach(run, me))} range in Close${me.impact ? ` with ${+(me.impact * active(me).length).toFixed(1)} impact hits` : ''}, then every model fights it in melee. Cooldown ${me.fast ? 1 : SORTIE.cooldown.charge}.`,
+      id: 'charge', kind: 'charge', name: 'Charge', melee: true, reach, wait: waitOf(c, me, 'charge'), blocked: front || leap ? undefined : 'Only the front unit can charge.',
+      text: `${leap ? 'Leap to the Front (the unit there drops to the Middle), and' : 'From the front,'} bring a squad at ${reachText(chargeReach(run, me))} range in Close${me.impact ? ` with ${+(me.impact * active(me).length).toFixed(1)} impact hits` : ''}, then every model fights it in melee. Cooldown ${me.fast ? 1 : SORTIE.cooldown.charge}.`,
     });
   }
   out.push({ id: 'regroup', kind: 'regroup', name: 'Regroup', reach: 0, wait: waitOf(c, me, 'regroup'), text: `Catch a breath: every model mends a third of its wounds and steadies if shaken, and the unit shakes off slows, dazes and bleeding. Cooldown ${SORTIE.cooldown.regroup}.` });
+  if (front && lv(run, 'rotation') && c.stand !== c.round && !isFort(me.unit) && partyLine(c).filter((p) => !isFort(p.unit)).length > 1) {
+    const r = lv(run, 'rotation');
+    out.push({ id: 'stand', kind: 'stand', name: 'Stand fast', reach: 0, wait: 0, free: true, text: `The line doesn't turn next round: this unit keeps the Front${r >= 3 ? ', with +1 Defense and +1 to hit' : r >= 2 ? ', with +1 Defense' : ''}. A free action: the unit still takes its order after.` });
+  }
   const b = barrageOf(me);
   const abil: [SortieSkillKind, string | undefined, string, number][] = [
     ['heal', sourceOf(me, 'heal'), `Mend ${healOf(me)} wounds across the party, most hurt models first.`, 0],
@@ -2496,8 +2750,15 @@ function orderTurn(run: SortieRun, s: SortieSquad, ms: SortieModel[]) {
   if (!sk || sk.kind === 'atwill') return atWill(run, s, ms, !!sk);
   if (sk.kind === 'weapon') return volley(run, s, ms, !!sk.melee, o.target);
   if (sk.kind === 'charge') {
-    const t = slotOf(s) === 0 ? retarget(run, o.target, chargeReach(run, s)) : undefined;
+    const leap = leaps(run, s);
+    const t = slotOf(s) === 0 || leap ? retarget(run, o.target, chargeReach(run, s)) : undefined;
     if (!t) return atWill(run, s, ms);
+    const f = frontOf(c);
+    if (leap && f) {
+      [f.slot, s.slot] = [s.slot, f.slot];
+      log(c, `${s.name} leap past ${f.name} to the Front.`, 'info');
+      c.tells = tellsFor(run);
+    }
     charge(run, s, t);
     if (standing(t) && standing(s)) volley(run, s, ms.filter((m) => m.hp > 0 && !m.routed), true, t.key);
     return;
@@ -2508,7 +2769,7 @@ function orderTurn(run: SortieRun, s: SortieSquad, ms: SortieModel[]) {
 }
 
 /** A target still standing and in reach, or the nearest one that is. */
-function retarget(run: SortieRun, key: string | undefined, reach: number): SortieSquad | undefined {
+export function retarget(run: SortieRun, key: string | undefined, reach: number): SortieSquad | undefined {
   const c = run.combat!;
   const t = onField(c).find((e) => e.key === key);
   if (t && distOf(t) <= reach) return t;
@@ -2586,13 +2847,14 @@ function regroup(run: SortieRun, s: SortieSquad) {
   }
   if (Object.keys(s.status).length) { s.status = {}; log(c, `${s.name} shake it off.`, 'good'); }
   if (mended) log(c, `${s.name} regroup: mended ${mended}.`, 'good');
+  showMend(c, s, s, mended);
 }
 
 /** A party unit's ability: heal, shield, barrage, field or outflank. */
 function useAbility(run: SortieRun, me: SortieSquad, sk: SortieSkill, target?: string) {
   const c = run.combat!;
   switch (sk.kind) {
-    case 'heal': cool(c, me, 'heal', SORTIE.cooldown.heal); return log(c, `${sk.name}: mended ${mendAll(partyLine(c), healOf(me))} wounds across the party.`, 'good');
+    case 'heal': cool(c, me, 'heal', SORTIE.cooldown.heal); return log(c, `${sk.name}: mended ${mendShown(c, me, partyLine(c), healOf(me))} wounds across the party.`, 'good');
     case 'shield': {
       cool(c, me, 'shield', SORTIE.cooldown.shield);
       const f = frontOf(c) ?? me;
@@ -2613,6 +2875,10 @@ function useAbility(run: SortieRun, me: SortieSquad, sk: SortieSkill, target?: s
       for (const e of onField(c)) if (distOf(e) <= 2) afflict(run, e, st);
       return log(c, `${sk.name}: the squads at Close and Mid are ${STATUS_TEXT[st]}.`, 'good');
     }
+    case 'stand':
+      c.stand = c.round;
+      c.tells = tellsFor(run);
+      return log(c, `${me.name} will stand fast at the Front next round.`, 'good');
     case 'outflank':
       cool(c, me, 'outflank', SORTIE.cooldown.outflank);
       c.outflank[me.key] = c.round;
@@ -2624,7 +2890,7 @@ function useAbility(run: SortieRun, me: SortieSquad, sk: SortieSkill, target?: s
 const blastOn = (g: Gun, def: SortieSquad) => Math.min(g.blast, Math.max(1, active(def).length) * SORTIE.hpMul);
 
 /** Expected wounds from some of a squad's weapons on a target at this distance. */
-function expect(run: SortieRun, att: SortieSquad, guns: Gun[], def: SortieSquad, dist: number, melee: boolean, loose = false): number {
+export function expect(run: SortieRun, att: SortieSquad, guns: Gun[], def: SortieSquad, dist: number, melee: boolean, loose = false): number {
   let n = 0;
   for (const g of guns) {
     const a: Strike = { melee, guns: [g], dist, loose };
@@ -2648,7 +2914,7 @@ function worth(def: SortieSquad, dmg: number): number {
 // --- The Echoes --------------------------------------------------------------------------------------------------
 
 /** The party units an Echo model's guns reach, and the guns that reach each. */
-function echoShots(run: SortieRun, e: SortieSquad, m: SortieModel): { t: SortieSquad; guns: Gun[] }[] {
+export function echoShots(run: SortieRun, e: SortieSquad, m: SortieModel): { t: SortieSquad; guns: Gun[] }[] {
   return partyLine(run.combat!)
     .map((t) => ({ t, guns: m.guns.filter((g) => !g.melee && gap(e, t) <= gunReach(run, e, g)) }))
     .filter((x) => x.guns.length);
@@ -2656,7 +2922,7 @@ function echoShots(run: SortieRun, e: SortieSquad, m: SortieModel): { t: SortieS
 
 /** What an Echo squad does best, all its models together: fight the front unit in melee, or shoot (each model at a
  *  party unit picked at random as it fires). */
-function echoBest(run: SortieRun, e: SortieSquad, ms: SortieModel[]): { melee: boolean; v: number } | null {
+export function echoBest(run: SortieRun, e: SortieSquad, ms: SortieModel[]): { melee: boolean; v: number } | null {
   const front = frontOf(run.combat!);
   let best: { melee: boolean; v: number } | null = null;
   const melee = ms.flatMap((m) => m.guns.filter((g) => g.melee));
@@ -2671,7 +2937,7 @@ function echoBest(run: SortieRun, e: SortieSquad, ms: SortieModel[]): { melee: b
 }
 
 /** A ready ability worth using now, for an Echo squad. */
-function echoAbility(run: SortieRun, e: SortieSquad): 'heal' | 'shield' | 'barrage' | 'field' | null {
+export function echoAbility(run: SortieRun, e: SortieSquad): 'heal' | 'shield' | 'barrage' | 'field' | null {
   const c = run.combat!;
   if (sourceOf(e, 'heal') && ready(c, e, 'heal') && maxOf(e) - hpOf(e) >= healOf(e) / 2 && hpOf(e) > 0) return 'heal';
   if (sourceOf(e, 'barrage') && ready(c, e, 'barrage')) return 'barrage';
@@ -2708,7 +2974,7 @@ function echoTurn(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
   if (ab) {
     cool(c, e, ab, SORTIE.cooldown[ab]);
     const src = sourceOf(e, ab);
-    if (ab === 'heal') log(c, `${e.name} (${src}): mends ${mend(e, healOf(e))} wounds.`, 'bad');
+    if (ab === 'heal') log(c, `${e.name} (${src}): mends ${mendShown(c, e, [e], healOf(e))} wounds.`, 'bad');
     else if (ab === 'shield') { e.shield = Math.max(e.shield, shieldOf(e)); log(c, `${e.name} (${src}): a ${e.shield}-wound shield.`, 'bad'); }
     else if (ab === 'field') {
       const t = pickOf(run, line.filter((p) => !statusOn(c, p, fieldOf(e))));
@@ -2734,10 +3000,27 @@ function echoTurn(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
       if (standing(e) && standing(front)) strike(run, e, front, { melee: true, dist: 1, guns: ms.filter((m) => m.hp > 0 && !m.routed).flatMap((m) => m.guns.filter((g) => g.melee)) });
     }
     c.holding = undefined;
+    riposte(run, front, e);
     return;
   }
   echoAttack(run, e, ms);
 }
+
+/** Riposte: once a round, the Front unit strikes back at a squad that has just fought it (with half its attacks at Common). */
+function riposte(run: SortieRun, front: SortieSquad, e: SortieSquad) {
+  const c = run.combat!;
+  const lvl = lv(run, 'riposte');
+  if (!lvl || c.over || c.riposted === c.round || !standing(front) || !standing(e)) return;
+  const guns = active(front).filter((m) => !m.shaken).flatMap((m) => m.guns.filter((g) => g.melee)).map((g) => (lvl === 1 ? { ...g, attacks: g.attacks / 2 } : g));
+  if (!guns.length) return;
+  c.riposted = c.round;
+  if (lvl >= 3) c.holding = { key: front.key, lv: 2 };
+  strike(run, front, e, { melee: true, dist: 1, guns, label: 'riposte' });
+  c.holding = undefined;
+}
+
+/** Bright Colours: an Echo shot that can reach the Front unit always goes at it. */
+export const drawsFire = (run: SortieRun, t: SortieSquad) => has(run, 'decoy') && slotOf(t) === 0;
 
 /** Echo models fight or shoot together; shooting, each picks its party unit (the front most often) and the guns aimed
  *  at the same unit fire as one. With nothing in reach the squad moves up a distance. */
@@ -2746,7 +3029,10 @@ function echoAttack(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
   const front = frontOf(c);
   if (!front) return;
   const b = echoBest(run, e, ms);
-  if (b?.melee) return void strike(run, e, front, { melee: true, dist: 1, guns: ms.flatMap((m) => m.guns.filter((g) => g.melee)) });
+  if (b?.melee) {
+    strike(run, e, front, { melee: true, dist: 1, guns: ms.flatMap((m) => m.guns.filter((g) => g.melee)) });
+    return riposte(run, front, e);
+  }
   if (b) {
     const by = new Map<SortieSquad, Gun[]>();
     for (const m of ms) {
@@ -2754,7 +3040,7 @@ function echoAttack(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
       if (!shots.length) continue;
       const w = shots.map((x) => SORTIE.aim[slotOf(x.t)] ?? 1);
       let r = rand(run) * w.reduce((n, x) => n + x, 0);
-      const shot = shots.find((_, i) => (r -= w[i]) < 0) ?? shots[shots.length - 1];
+      const shot = shots.find((x) => drawsFire(run, x.t)) ?? shots.find((_, i) => (r -= w[i]) < 0) ?? shots[shots.length - 1];
       by.set(shot.t, [...(by.get(shot.t) ?? []), ...shot.guns]);
     }
     for (const [t, guns] of by) if (standing(t) && !c.over) strike(run, e, t, { melee: false, dist: gap(e, t), guns });
@@ -2997,7 +3283,7 @@ export function unitSheet(run: SortieRun, i: number): SortieSheet {
   const wall = lv(run, 'wall');
   const cover = (wall >= 2 && (slot === 0 || (wall >= 3 && slot === 1)) ? 1 : 0) + (ulv(run, s, 'bodyguard') >= 3 && slot === 0 ? 1 : 0)
     + (has(run, 'plate') && slot === 2 ? 1 : 0) + (spec(s, 'shieldWall') && slot === 0 ? 1 : 0) - (has(run, 'fury') ? 1 : 0) + (quirkHere(run, s, 'native') ? 1 : 0);
-  const init = (s.fast ? SORTIE.fast : 0) - (s.slow ? SORTIE.slow : 0) + lv(run, 'drill') + (has(run, 'adrenal') ? 3 : 0) + (has(run, 'quick') ? 1 : 0)
+  const init = (s.fast ? SORTIE.fast : 0) - (s.slow ? SORTIE.slow : 0) + (has(run, 'adrenal') ? 3 : 0) + (has(run, 'quick') ? 1 : 0)
     + (spec(s, 'deepStrike') ? 2 : 0) + (spec(s, 'outrider') ? 1 : 0) + (quirk(s, 'quick') ? 1 : 0);
   const target = { ...s, echo: true, fortified: false, key: '' };
   const guns = new Map<string, SortieSheetGun>();
@@ -3071,6 +3357,12 @@ export function autoChoice(run: SortieRun): { id: string; target?: string } | nu
   if (ok('shield') && incoming >= 2) return { id: 'shield' };
   // Outflanking is free, so it's worth it whenever some squad stands beyond the unit's guns.
   if (ok('outflank') && models.some((m) => m.guns.some((g) => !g.melee && onField(c).some((e) => gap(e, me) > gunReach(run, me, g))))) return { id: 'outflank' };
+  // Standing fast is free too, but whoever holds the Front takes the most blows: only a unit still nearly whole does it,
+  // and only for one that fights far worse there.
+  if (ok('stand')) {
+    const next = partyLine(c)[1];
+    if (next && !isFort(next.unit) && hpOf(me) >= maxOf(me) * 0.85 && output(me, true) > 2 * output(next, true)) return { id: 'stand' };
+  }
   // Attacks: what the unit's volley would do this round.
   let best: { id: string; target?: string; v: number } = { id: 'atwill', v: bestVolley(run, me, up, true)?.v ?? 0 };
   for (const sk of skills) {

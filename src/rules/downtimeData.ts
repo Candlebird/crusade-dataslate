@@ -1183,15 +1183,29 @@ export const SORTIE = {
    */
   budget: 1,
   /**
-   * Sizing the unit up (sortie.ts sizeUp): trial fights per step, halving steps, the range of scales, and the share of
-   * its wounds the fresh unit should keep on average (a loss keeps none) in each kind of fight.
+   * Sizing the party up (sortie.ts sizeUp). The most trial fights per step (a step ends from `few` on, once the answer
+   * is `sure` standard errors clear), halving steps and the range of scales; how worn down the party goes into them, and
+   * the share of those wounds it should keep on average (a loss keeps none), in each kind of fight. Then `batches` of
+   * `runs` whole runs on autopilot, to win `wins` of them: `slope` is how fast the log-odds of a win fall as the sizes
+   * grow, `prior` how far (on a log scale) the trial fights tend to be out. `old` is how it was before; the weekly
+   * challenge keeps that until the week `weekly`, so a week's runs are all sized up alike.
    */
-  sizeUp: { tries: 30, steps: 6, min: 0.2, max: 8, left: { fight: 0.85, elite: 0.72, boss: 0.5 } as Record<'fight' | 'elite' | 'boss', number> },
+  sizeUp: {
+    tries: 8, few: 3, sure: 1.5, steps: 6, min: 0.2, max: 30,
+    wear: { fight: 0.25, elite: 0.2, boss: 0.15 } as Record<'fight' | 'elite' | 'boss', number>,
+    left: { fight: 0.72, elite: 0.56, boss: 0.5 } as Record<'fight' | 'elite' | 'boss', number>,
+    runs: 12, batches: 10, wins: 0.6, slope: 4, prior: 0.6,
+    weekly: '2026-W53',
+    old: {
+      tries: 30, few: 30, max: 8, swell: 8, wear: { fight: 0, elite: 0, boss: 0 } as Record<'fight' | 'elite' | 'boss', number>,
+      left: { fight: 0.85, elite: 0.72, boss: 0.5 } as Record<'fight' | 'elite' | 'boss', number>,
+    },
+  },
   ramp: 0.5,
   /** At most this many Echo squads in a fight. */
   squads: 3,
   /** A fight's budget its squads can't spend (a strong party's) swells them, up to this many times (sortie.ts swell). */
-  swell: 8,
+  swell: 24,
   /** The Echo lord comes in late, in a round from the first to the second of these, while its escorts hold the field
    * (the round after, if they all fall first); the lord's fight is won only once it falls too. */
   lordArrives: [2, 3] as [number, number],
@@ -1210,6 +1224,8 @@ export const SORTIE = {
    * party unit's full wounds; the rest is lost. Several Echoes in a round can still finish a unit.
    */
   burstCap: 0.35,
+  /** Echo-Ward (Rare on): the wounds the shield soaks that goes up round the model it saves, through the next round. */
+  wardShield: 6,
   /**
    * Rule extras (archetype/extras.ts) in Sortie numbers, on any squad. Impact(X): X impact hits a model when it charges.
    * Furious: a squad's first melee strike on each enemy squad in a fight makes `furious` more attacks. A weapon's marks,
@@ -1368,6 +1384,9 @@ export const SORTIE = {
     rotation: { goal: 'runs', n: 4 },
     momentum: { goal: 'flawless', n: 1 },
     pinning: { goal: 'beasts', n: 8 },
+    decoy: { goal: 'runs', n: 1 },
+    finisher: { goal: 'runs', n: 3 },
+    riposte: { goal: 'lords', n: 1 },
   } as Record<string, { goal: SortieGoal; n: number }>,
   /** Ascension, past the top tier: each level adds the next curse in order, and pays `pay` more. */
   ascension: {
@@ -1403,7 +1422,7 @@ export type SortieLength = 'short' | 'long';
 export type SortieBoonId = 'scope' | 'blades' | 'ward' | 'medic' | 'drill' | 'cells' | 'packs' | 'hide' | 'trophy' | 'banner' | 'bayonets' | 'stims'
   | 'wall' | 'relay' | 'dressing' | 'salvo' | 'grit' | 'rally' | 'rounds' | 'scavenge'
   | 'pact' | 'fury' | 'adrenal' | 'hymn' | 'respite' | 'lantern'
-  | 'veteran' | 'signature' | 'bodyguard' | 'hunter' | 'holdline' | 'rotation' | 'momentum' | 'pinning'
+  | 'veteran' | 'signature' | 'bodyguard' | 'hunter' | 'holdline' | 'rotation' | 'momentum' | 'pinning' | 'finisher' | 'decoy' | 'riposte'
   | 'killzone' | 'crossfire' | 'redharvest' | 'ironwall' | 'secondwind' | 'steelnerve' | 'blitz' | 'harvest' | 'deadeye'
   | 'plate' | 'quick' | 'core' | 'seal' | 'fang' | 'veil';
 
@@ -1413,7 +1432,8 @@ export const BOON_TIERS: SortieBoonTier[] = ['Common', 'Rare', 'Legendary'];
 /**
  * Sortie boons. Each comes at one or more rarities, each stronger than the last, in OPR's own steps: whole-number stats
  * go up by 1 a rarity, to-hit and Defense go re-roll 1s (Common), +1 (Rare), +1 and re-roll 1s (Legendary), and the rest
- * reach further (one unit, a slot, the party). A party holds a boon once; it can turn up again only at a higher rarity,
+ * reach further (one unit, a slot, the party). Many change how a unit fights instead: who acts first, who may charge or
+ * shoot from where, who the Echoes shoot at, what follows a kill. A party holds a boon once; it can turn up again only at a higher rarity,
  * and taking it then upgrades it. A curse has the one strength.
  */
 export const SORTIE_BOONS: Record<SortieBoonId, {
@@ -1435,17 +1455,17 @@ export const SORTIE_BOONS: Record<SortieBoonId, {
   scope: { name: 'Targeting Scope', ranged: true, tiers: { Common: 'Re-roll 1s to hit when shooting at Far range.', Rare: '+1 to hit when shooting at Far range.', Legendary: '+1 to hit and re-roll 1s when shooting at Far range.' } },
   cells: { name: 'Overcharged Cells', ranged: true, tiers: { Common: "The Back unit's guns reach one step further.", Rare: "The Back and Middle units' guns reach one step further.", Legendary: 'Every ranged weapon reaches one step further.' } },
   rounds: { name: 'Rending Rounds', ranged: true, tiers: { Common: "The Back unit's guns get Rending (a 6 to hit gets AP(4)).", Rare: 'Ranged weapons get Rending (a 6 to hit gets AP(4)).', Legendary: 'Ranged weapons get Rending on a 5 or 6 to hit.' } },
-  salvo: { name: 'Opening Salvo', tiers: { Common: 'Re-roll 1s to hit in the first round of every fight.', Rare: '+1 to hit in the first round of every fight.', Legendary: '+1 to hit in the first two rounds of every fight.' } },
-  relay: { name: 'Vox Relay', tiers: { Common: 'The Middle unit re-rolls 1s to hit.', Rare: 'The Middle unit gets +1 to hit.', Legendary: 'The Middle and Back units get +1 to hit.' } },
+  salvo: { name: 'Opening Salvo', ranged: true, tiers: { Common: 'In the first round of every fight, guns reach one step further.', Rare: 'In the first round of every fight, guns reach every distance from any slot.', Legendary: 'In the first two rounds of every fight, guns reach every distance from any slot.' } },
+  relay: { name: 'Vox Relay', tiers: { Common: 'A squad the Middle unit wounds by shooting is marked: everyone gets +1 to hit it, this round and next.', Rare: 'A squad the Middle or Back unit wounds by shooting is marked: everyone gets +1 to hit it, this round and next.', Legendary: 'Any squad your units wound is marked: everyone gets +1 to hit it, this round and next.' } },
   blades: { name: 'Honed Blades', melee: true, tiers: { Common: 'Melee weapons get +1 AP.', Rare: 'Melee weapons get +2 AP.', Legendary: 'Melee weapons get +3 AP.' } },
   bayonets: { name: 'Bayonets', tiers: { Common: 'Every model makes 1 more melee attack.', Rare: 'Every model makes 1 more melee attack, and re-rolls 1s to hit in melee.', Legendary: 'Every model makes 2 more melee attacks.' } },
-  packs: { name: 'Jump Packs', melee: true, tiers: { Common: 'Charge reaches Far range.', Rare: 'Charge reaches Far range, and a unit gets +1 to hit in the round it charges.', Legendary: 'Charge reaches Far range, and a unit gets +1 to hit and re-rolls 1s in the round it charges.' } },
-  ward: { name: 'Echo-Ward', tiers: { Common: 'Re-roll saves of 1 in the first round of every fight.', Rare: '+1 Defense in the first round of every fight.', Legendary: '+1 Defense in the first two rounds of every fight.' } },
+  packs: { name: 'Jump Packs', melee: true, tiers: { Common: 'Charge reaches Far range.', Rare: 'Charge reaches Far range, and the Middle unit can charge too, swapping places with the Front.', Legendary: 'Charge reaches Far range, the Middle unit can charge too, swapping places with the Front, and a unit gets +1 to hit in the round it charges.' } },
+  ward: { name: 'Echo-Ward', tiers: { Common: 'Once a fight, an attack that would wipe out a unit leaves its last model up on 1 wound.', Rare: 'Once a fight, an attack that would wipe out a unit leaves its last model up on 1 wound, behind a shield of 6 wounds.', Legendary: 'Once a fight for each unit, an attack that would wipe it out leaves its last model up on 1 wound, behind a shield of 6 wounds.' } },
   wall: { name: 'Shield Wall', tiers: { Common: 'The Front unit re-rolls saves of 1.', Rare: 'The Front unit gets +1 Defense.', Legendary: 'The Front and Middle units get +1 Defense.' } },
   grit: { name: 'Grit', tiers: { Common: 'Models down to half their wounds or less re-roll saves of 1.', Rare: 'Models down to half their wounds or less get +1 Defense.', Legendary: 'Models down to half their wounds or less get +2 Defense.' } },
   hide: { name: 'Thick Hide', tiers: { Common: 'Every model gets +1 Tough.', Rare: 'Every model gets +2 Tough.', Legendary: 'Every model gets +3 Tough.' } },
   banner: { name: 'Tattered Banner', tiers: { Common: 'Every unit starts each fight with a shield of 1 wound per model standing.', Rare: 'Every unit starts each fight with a shield of 2 wounds per model standing.', Legendary: 'Every unit starts each fight with a shield of 3 wounds per model standing.' } },
-  drill: { name: 'Battle Drill', tiers: { Common: '+1 initiative for every model.', Rare: '+2 initiative for every model.', Legendary: '+3 initiative for every model.' } },
+  drill: { name: 'Battle Drill', tiers: { Common: 'The Front unit acts before every Echo in the first round of a fight.', Rare: 'The Front unit acts before every Echo, every round.', Legendary: 'The Front and Middle units act before every Echo, every round.' } },
   stims: { name: 'Combat Stims', tiers: { Common: '+1 to every morale test.', Rare: '+2 to every morale test.', Legendary: 'The party never fails a morale test.' } },
   rally: { name: 'Rally Cry', tiers: { Common: "At the start of every round, the Front unit's shaken models steady.", Rare: 'At the start of every round, shaken models steady.', Legendary: 'At the start of every round, shaken models steady, and a unit that steadies gets +1 to hit that round.' } },
   medic: { name: 'Field Medic', tiers: { Common: 'After each fight, one fallen model gets back up with a little health (or the most hurt mends some).', Rare: 'After each fight, two fallen models get back up with a little health (or the most hurt mend some).', Legendary: 'After each fight, two fallen models get back up, and every model standing mends a sixth of its wounds.' } },
@@ -1460,20 +1480,23 @@ export const SORTIE_BOONS: Record<SortieBoonId, {
   bodyguard: { name: 'Bodyguard', unit: true, tiers: { Common: 'gets +1 Tough while at the Front.', Rare: 'gets +2 Tough and re-rolls saves of 1 while at the Front.', Legendary: 'gets +2 Tough and +1 Defense while at the Front.' } },
   hunter: { name: 'Lord-Hunter', unit: true, tiers: { Common: '+1 AP against elites and lords.', Rare: '+1 to hit and +1 AP against elites and lords.', Legendary: '+1 to hit and +2 AP against elites and lords.' } },
   holdline: { name: 'Hold the Line', tiers: { Common: 'When an Echo charges the Front unit, the Front unit strikes first.', Rare: 'When an Echo charges the Front unit, the Front unit strikes first, at +1 to hit.', Legendary: 'When an Echo charges the Front unit, the Front unit strikes first at +1 to hit, and re-rolls saves of 1 against the charge.' } },
-  rotation: { name: 'Rotation Drill', tiers: { Common: 'A unit that steps up to the Front re-rolls 1s to hit that round.', Rare: 'A unit that steps up to the Front gets +1 to hit that round.', Legendary: 'A unit that steps up to the Front gets +1 to hit and +1 Defense that round.' } },
-  momentum: { name: 'Momentum', tiers: { Common: 'Every fight won in a row with no model lost gives +1 initiative, up to +2.', Rare: 'Every fight won in a row with no model lost gives +1 initiative, up to +3.', Legendary: 'Every fight won in a row with no model lost gives +1 initiative, up to +4.' } },
+  rotation: { name: 'Rotation Drill', tiers: { Common: 'The Front unit can stand fast (a free action): the line doesn’t turn next round.', Rare: 'The Front unit can stand fast (a free action): the line doesn’t turn next round, and it gets +1 Defense that round.', Legendary: 'The Front unit can stand fast (a free action): the line doesn’t turn next round, and it gets +1 Defense and +1 to hit that round.' } },
+  momentum: { name: 'Momentum', tiers: { Common: 'Once a fight, a unit that finishes off a squad attacks again at will.', Rare: 'Once a round, a unit that finishes off a squad attacks again at will.', Legendary: 'Once a round, a unit that finishes off a squad attacks again at will, at +1 to hit.' } },
+  finisher: { name: 'Finish Them', tiers: { Common: '+1 to hit squads at half strength or less.', Rare: '+1 to hit and +1 AP against squads at half strength or less.', Legendary: '+1 to hit and +2 AP against squads at half strength or less.' } },
+  decoy: { name: 'Bright Colours', tiers: { Common: 'Echoes that shoot aim at the Front unit whenever they can reach it, and it re-rolls saves of 1 against them.', Rare: 'Echoes that shoot aim at the Front unit whenever they can reach it, and it gets +1 Defense against them.', Legendary: 'Echoes that shoot aim at the Front unit whenever they can reach it, and it gets +1 Defense and re-rolls saves of 1 against them.' } },
+  riposte: { name: 'Riposte', melee: true, tiers: { Common: 'Once a round, the Front unit strikes back at a squad that fights it, with half its attacks.', Rare: 'Once a round, the Front unit strikes back at a squad that fights it.', Legendary: 'Once a round, the Front unit strikes back at a squad that fights it, at +1 to hit.' } },
   pinning: { name: 'Pinning Fire', ranged: true, tiers: { Common: 'A shot that wounds on a 6 to hit leaves its target slowed for a round.', Rare: 'Any shot that wounds leaves its target slowed for a round.', Legendary: 'Any shot that wounds leaves its target slowed for two rounds.' } },
   pact: { curse: true, name: 'Void Pact', tiers: { Common: '+1 to hit with everything, but every fight opens with each model losing a sixth of its wounds (never the last).' } },
   fury: { curse: true, name: 'Berserk Rite', melee: true, tiers: { Common: 'Melee weapons get +2 AP, but every unit has -1 Defense.' } },
   adrenal: { curse: true, name: 'Adrenal Surge', tiers: { Common: '+3 initiative for every model, but -1 to every morale test.' } },
   // Stratagems: one rarity, never upgraded.
   killzone: { name: 'Killing Ground', ranged: true, pair: ['scope', 'cells'], tiers: { Legendary: 'Shots at Far range get +1 AP.' } },
-  crossfire: { name: 'Crossfire', pair: ['salvo', 'relay'], tiers: { Legendary: 'In the first round of every fight, shots get Rending (a 6 to hit gets AP(4)).' } },
+  crossfire: { name: 'Crossfire', ranged: true, pair: ['salvo', 'relay'], tiers: { Legendary: 'In the first round of every fight, shots get Rending (a 6 to hit gets AP(4)).' } },
   redharvest: { name: 'Red Harvest', melee: true, pair: ['blades', 'bayonets'], tiers: { Legendary: 'In melee, a 6 to hit deals 1 more wound.' } },
   ironwall: { name: 'Iron Wall', pair: ['wall', 'holdline'], tiers: { Legendary: 'The Front unit gets +1 Defense against melee.' } },
   secondwind: { name: 'Second Wind', pair: ['medic', 'dressing'], tiers: { Legendary: 'After each fight won, every model standing mends a sixth of its wounds.' } },
   steelnerve: { name: 'Nerves of Steel', pair: ['stims', 'rally'], tiers: { Legendary: 'Once a fight, the first party unit to fail a morale test passes it instead.' } },
-  blitz: { name: 'Blitz', pair: ['drill', 'momentum'], tiers: { Legendary: '+2 initiative for every model in the first round of every fight.' } },
+  blitz: { name: 'Blitz', pair: ['drill', 'momentum'], tiers: { Legendary: 'The whole party acts before the Echoes in the first round of every fight.' } },
   harvest: { name: 'Grim Harvest', pair: ['trophy', 'grit'], tiers: { Legendary: 'Every Echo a unit kills mends 1 more wound on it, or 2 more if the unit is at half strength or less.' } },
   deadeye: { name: 'Deadeye', pair: ['veteran', 'signature'], tiers: { Legendary: 'The units with Veteran’s Mark and Signature Weapon get Rending (a 6 to hit gets AP(4)).' } },
   // Elite trophies: one rarity, won off an elite of their affix.

@@ -165,6 +165,8 @@ it('Sortie: a blow each, and a rout', () => {
     { n: 2, from: 'b', to: 'a', hits: 0, dmg: 0, melee: true, mine: false, routed: true },
   ], 100);
   expect(heard()).toEqual(['gun', 'swing', 'fall']);
+  playBlows([{ n: 3, from: 'a', to: 'a', hits: 0, dmg: 0, melee: false, mine: true, mended: 2 }, { n: 4, from: 'a', to: 'a', hits: 2, dmg: 2, melee: false, mine: true, sure: true }], 100);
+  expect(heard()).toEqual(['heal', 'spell']);
 });
 
 it('Zone battle: a marker taken is a capture, one lost is not', () => {

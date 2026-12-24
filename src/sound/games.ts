@@ -167,7 +167,9 @@ export function fightEar(creeps = false) {
 
 /* ---------- Sortie ---------- */
 
-export function sortieCue(f: Pick<SortieFx, 'melee' | 'hits'>): Cue {
+export function sortieCue(f: Pick<SortieFx, 'melee' | 'hits' | 'mended' | 'sure'>): Cue {
+  if (f.mended) return ['heal'];
+  if (f.sure) return ['spell', 0.7]; // a burn or a signature, not a weapon
   return f.melee ? [f.hits ? 'melee' : 'swing'] : ['gun', f.hits ? 1 : 0.4];
 }
 

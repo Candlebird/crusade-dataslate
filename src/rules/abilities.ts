@@ -356,5 +356,8 @@ export function describe(e: Effect): string {
 
 /** All the effects of one kind across a unit's abilities, with where each came from. */
 export function effects<K extends Effect['kind']>(abilities: Ability[], kind: K): (Extract<Effect, { kind: K }> & { source: string; gun?: string })[] {
-  return abilities.flatMap((a) => a.effects.filter((e): e is Extract<Effect, { kind: K }> => e.kind === kind).map((e) => ({ ...e, source: a.source, ...(a.gun ? { gun: a.gun } : {}) })));
+  // A plain loop: Sortie asks this many times a turn when it plays trial runs.
+  const out: (Extract<Effect, { kind: K }> & { source: string; gun?: string })[] = [];
+  for (const a of abilities) for (const e of a.effects) if (e.kind === kind) out.push({ ...(e as Extract<Effect, { kind: K }>), source: a.source, ...(a.gun ? { gun: a.gun } : {}) });
+  return out;
 }
