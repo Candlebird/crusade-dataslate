@@ -12,7 +12,7 @@ import { SIEGE_FORCES, seasoned } from './testForces';
 
 const VET = 700;
 const SEEDS = [1000, 8919];
-const PLAYS = [['normal', 1], ['hard', modeHpOf('hard', false)], ['insane', modeHpOf('insane', false)]] as const;
+const PLAYS = [['normal', 1], ['hard', modeHpOf('hard')], ['insane', modeHpOf('insane')]] as const;
 const won: Record<string, number> = {};
 
 beforeAll(async () => {

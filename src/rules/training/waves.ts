@@ -136,10 +136,17 @@ function spawnPlan(r: Rng, kind: TrainingEnemyKind, at: number, hpMul: number, f
 export const wideMul = (run: Pick<TrainingRun, 'recipes'>, w: number) =>
   w < W.wide.fromWave ? 1 : 1 + W.wide.per * Math.min(W.wide.max, Math.max(0, run.recipes.length - W.wide.from));
 
-/** Wave `w`'s spawns, sorted by time, rolling `r`: the force's width, the Nexus's budget and affixes on them (nexus.ts,
- *  affixes.ts), and a Hard or Insane mode's wounds (modes.ts). */
+/** Wave `w`'s spawns, sorted by time, rolling `r`: the force's width, the middle Lords' wounds, the Nexus's budget and
+ *  affixes on them (nexus.ts, affixes.ts), and a Hard or Insane mode's wounds (modes.ts). */
 const nexusWave = (r: Rng, run: TrainingRun, w: number) =>
-  modePlan(run, w, affixPlan(r, run, planFor(r, wavePoints(run.power) * wideMul(run, w) * budgetMul(run), w, finalOf(run), themeOf(run, w))));
+  modePlan(run, w, affixPlan(r, run, midLordPlan(run, w, planFor(r, wavePoints(run.power) * wideMul(run, w) * budgetMul(run), w, finalOf(run), themeOf(run, w)))));
+
+/** The middle Lords' extra wounds (wave.midLord). A Weekly Siege keeps its waves, so the week's scores stay comparable. */
+function midLordPlan(run: Pick<TrainingRun, 'siege'>, w: number, plans: SpawnPlan[]): SpawnPlan[] {
+  const mul = run.siege ? 1 : W.midLord[w] ?? 1;
+  if (mul !== 1) for (const p of plans) if (TRAINING_ENEMIES[p.kind].spawn === 'boss') p.hp *= mul;
+  return plans;
+}
 
 /** Wave `w`'s kinds, from its own dice (the week's in a siege): fixed from the run's start, so the preview holds. */
 export const themeOf = (run: TrainingRun, w: number): TrainingEnemyKind[] => waveTheme(siegeDice(run, 'kind', w), w, isFlyWave(w));

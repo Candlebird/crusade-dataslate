@@ -15,20 +15,24 @@ import { SIEGE_FORCES, seasoned } from './testForces';
 // check on Normal / Hard / Insane. A player does about as well as the bot does at half a mode's multiplier (the GM's
 // own runs against the bot's with the same force), so Hard and Insane are played at half here. Normal can't be halved:
 // there the bot falls a little short of a player.
-// The bands are wide: a rate over 38 attempts moves about 8 points either way on a reshuffle of the dice.
+// The bands are wide: a rate over 76 attempts moves about 5 points either way on a reshuffle of the dice, and single
+// weeks differ far more (at Insane's x9.5, from no attempt meeting the last check to a quarter of them).
 
 const PLAYER_EDGE = 2;
 const VET = 700;
 const S = TRAINING.siege;
+/** Weeks from the latest new multiplier on (TRAINING.modes.siegeFrom: 2026-W53), so the plays meet what players will. */
 const GOES = [
-  { week: '2026-W50', seed: 1000, maze: undefined },
-  { week: '2026-W51', seed: 8919, maze: snail },
+  { week: '2026-W53', seed: 1000, maze: undefined },
+  { week: '2027-W01', seed: 8919, maze: snail },
+  { week: '2027-W02', seed: 16838, maze: undefined },
+  { week: '2027-W03', seed: 24757, maze: snail },
 ];
 const PLAYS = {
   fresh: { vet: 0, modeHp: 1 },
   normal: { vet: VET, modeHp: 1 },
-  hard: { vet: VET, modeHp: modeHpOf('hard', true) / PLAYER_EDGE },
-  insane: { vet: VET, modeHp: modeHpOf('insane', true) / PLAYER_EDGE },
+  hard: { vet: VET, modeHp: modeHpOf('hard', GOES[0].week) / PLAYER_EDGE },
+  insane: { vet: VET, modeHp: modeHpOf('insane', GOES[0].week) / PLAYER_EDGE },
 };
 type Play = keyof typeof PLAYS;
 const NAMES = Object.keys(PLAYS) as Play[];

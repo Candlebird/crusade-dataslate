@@ -153,6 +153,20 @@ describe('planWave', () => {
     } finally { (W as { minionGrowth: number }).minionGrowth = was; }
   });
 
+  it('toughens only the Lords of midLord\'s waves, and none in a Weekly Siege', () => {
+    const { midLord } = W;
+    const plans = (w: number, siege?: string) => planWave({ ...blankRun(4), power: 1500, ...(siege ? { siege } : {}) }, w);
+    const without = (w: number, siege?: string) => {
+      (W as { midLord: Record<number, number> }).midLord = {};
+      try { return plans(w, siege); } finally { (W as { midLord: Record<number, number> }).midLord = midLord; }
+    };
+    expect(Object.keys(midLord).every((w) => isBossWave(+w) && +w >= 8 && +w <= 15)).toBe(true);
+    for (let w = 1; w <= 40; w++) {
+      expect(plans(w), `wave ${w}`).toEqual(without(w).map((s) => (s.kind === 'lord' && midLord[w] ? { ...s, hp: s.hp * midLord[w] } : s)));
+      expect(plans(w, '2026-W53'), `siege wave ${w}`).toEqual(without(w, '2026-W53'));
+    }
+  });
+
   it('brings one kind every wave (a boss wave: the boss and one escort kind), early, late and in Endless', () => {
     for (let seed = 1; seed <= 10; seed++) {
       for (let w = 1; w <= 40; w++) {
