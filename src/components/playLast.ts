@@ -52,14 +52,16 @@ export interface JumpBack extends Played { force: Force; saved?: string }
 
 /**
  * The last game played, if it can still be opened; else the first run left half way among this player's forces.
+ * Signed out, `mine` can hold other players' forces: a patrol or Expedition saved on one of those is theirs to finish.
  * `saved` is passed in by tests.
  */
-export function jumpBack(mine: Force[], c: Campaign | undefined, forces: Force[], last: Played | undefined, saved = savedRun): JumpBack | undefined {
+export function jumpBack(mine: Force[], c: Campaign | undefined, forces: Force[], last: Played | undefined, signedIn: boolean, saved = savedRun): JumpBack | undefined {
   const inWar = (f: Force) => (f.nexus && c?.factions.some((x) => x.id === f.nexus!.factionId) ? c : undefined);
   const f = last && mine.find((x) => x.id === last.forceId);
   if (last && f && canOpen(f, last.mode, inWar(f), forces)) return { ...last, force: f, saved: saved(f, last.mode) };
   for (const x of mine) {
     for (const mode of ['patrol', 'expedition', 'training', 'sortie', 'warpath'] as const) {
+      if (x.owner && !signedIn && (mode === 'patrol' || mode === 'expedition')) continue;
       const note = saved(x, mode);
       if (note && canOpen(x, mode, inWar(x), forces)) return { forceId: x.id, mode, force: x, saved: note };
     }

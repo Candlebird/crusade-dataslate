@@ -95,7 +95,7 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
     sortie: f && savedRun(f, 'sortie'),
     warpath: f && savedRun(f, 'warpath'),
   };
-  const jump = open ? undefined : jumpBack(mine.filter((x) => x.units.length), c, state.forces, lastPlayed());
+  const jump = open ? undefined : jumpBack(mine.filter((x) => x.units.length), c, state.forces, lastPlayed(), !!cloud.email);
   const own = (m: 'training' | 'sortie' | 'warpath', blocked?: string) => start(m, blocked, saved[m] ? 'Resume' : 'Play', !!saved[m] && !blocked);
   const practice = (m?: 'bastion' | 'muster') => (f && practiceWaiting(m, f.id) ? 'Practice game saved' : undefined);
   // A patrol that has set out waits until it fights or turns back.
@@ -134,10 +134,8 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
       {jump && (
         <div className="play-jump">
           <span className="muted">Jump back in</span>
-          <JumpBackLink jump={jump} primary onOpen={() => {
-            if (jump.forceId !== f?.id) pick(jump.forceId);
-            setOpen(jump.mode);
-          }} />
+          {/* Another force's game: follow the link, so the page starts over with that force. */}
+          <JumpBackLink jump={jump} primary onOpen={jump.forceId === f?.id ? () => setOpen(jump.mode) : undefined} />
         </div>
       )}
 

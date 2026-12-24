@@ -163,7 +163,7 @@ function ThisWeek({ items, done, mine, c }: { items: RoundTodo[]; done?: string[
   const playable = mine.filter((f) => f.units.length);
   // Nothing to do and nothing to play yet: the first steps above say what comes first.
   if (!all.length && !done?.length && !playable.length) return null;
-  const jump = jumpBack(playable, c, state.forces, lastPlayed());
+  const jump = jumpBack(playable, c, state.forces, lastPlayed(), !!cloud.email);
   return (
     <section className="panel next">
       <div className="panel-title"><h2>This week</h2>{all.length > 0 && <span className="muted small">{all.length} to do</span>}</div>
