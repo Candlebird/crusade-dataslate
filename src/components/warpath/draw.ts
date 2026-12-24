@@ -1,18 +1,28 @@
-import { atWill, holdOf, hymn, inCover, onField, ROLES, roleOf, SITE_NAMES, terrainNear, WARPATH, type SiteKind, type Squad, type WarpathRun } from '../../rules/warpath';
+import { atWill, holdOf, hymn, inCover, onField, ROLES, roleOf, SITE_NAMES, terrainNear, WARPATH, type SiteKind, type Squad, type Terrain, type WarpathRun } from '../../rules/warpath';
 import type { IconName } from '../iconData';
 import { ICONS } from '../iconData';
 import { alpha, bar } from '../training/art';
 import type { EmblemLayer } from '../../model/types';
 import { drawEmblem } from '../Emblem';
-import { blades, blastCore, bossFall, dusk, FX, ground, heroAura, levelBurst, lowHp, motes, pops, shakeOf, spreeArc } from './vfx';
+import { blades, blastCore, bossFall, FX, ground, heroAura, levelBurst, lowHp, motes, pops, resetGround, shakeOf, spreeArc, tracers } from './vfx';
 
 // Warpath on a Canvas2D: the field (ground, grid, terrain), pickups, the enemy swarm, the force (each squad's models in
 // a loose cluster round its anchor), the hero, shots and blast markers, then floating numbers. Every body is a
 // game-icons silhouette drawn once per colour and size into a sprite cache, then stamped with drawImage, which keeps a
-// thousand bodies cheap. The spec planned a WebGL2 batcher; Canvas2D sprites held 60 fps in the passes, so it stays.
+// thousand bodies cheap. bench.ts times it. The spec planned a WebGL2 batcher; Canvas2D sprites held 60 fps in the passes, so it stays.
 
 /** The camera: centre in inches, pixels per inch, canvas size in CSS pixels. */
-export interface View { cx: number; cy: number; ppi: number; w: number; h: number }
+export interface View {
+  cx: number;
+  cy: number;
+  ppi: number;
+  w: number;
+  h: number;
+  /** Canvas pixels per CSS pixel (1 when not given). */
+  dpr?: number;
+  /** Draw fewer sparks, motes and glows: the device can't keep up with them all (quality.ts). */
+  lean?: boolean;
+}
 
 /** Colours, and the emblems the player made for each unit (by unit id), drawn in place of the stock icons. */
 export interface Palette { own: string; foe: string; faces?: Record<string, EmblemLayer[]> }
@@ -25,6 +35,7 @@ const faces = new Map<string, HTMLCanvasElement>();
 export function resetSprites(): void {
   faces.clear();
   sprites.clear();
+  resetGround();
 }
 
 /** A fresh offscreen canvas for the cache, which clears the caches if its pixels are ever lost. */
@@ -37,7 +48,7 @@ function cacheCanvas(): HTMLCanvasElement {
 
 /** Spot-check one cached sprite now and then: a lost one means they all go. */
 export function checkSprites(): void {
-  for (const c of [sprites.values().next().value, faces.values().next().value]) {
+  for (const c of [sprites.values().next().value?.c, faces.values().next().value]) {
     const ctx = c?.getContext('2d') as (CanvasRenderingContext2D & { isContextLost?: () => boolean }) | null | undefined;
     if (ctx?.isContextLost?.()) return resetSprites();
   }
@@ -69,7 +80,9 @@ function stampUnit(ctx: CanvasRenderingContext2D, pal: Palette, s: Squad, icon: 
   ctx.drawImage(c, x - size / 2, y - size / 2, size, size);
 }
 
-const sprites = new Map<string, HTMLCanvasElement>();
+/** A cached picture: its canvas, and its width and half-width in CSS pixels. */
+interface Sprite { c: HTMLCanvasElement; wide: number; half: number }
+const sprites = new Map<string, Sprite>();
 const paths = new Map<IconName, Path2D>();
 
 const pathOf = (name: IconName) => {
@@ -81,20 +94,27 @@ const pathOf = (name: IconName) => {
   return p;
 };
 
-/** An icon `px` across in a colour, with a dark rim (and a glow for bosses), drawn once and cached. */
-function sprite(name: IconName, color: string, px: number, glow = 0): HTMLCanvasElement {
+/** An icon `px` across in a colour, with a dark rim (and a glow for bosses, or an elite's hairline), drawn once and cached. */
+function sprite(name: IconName, color: string, px: number, glow = 0, elite = false): Sprite {
   const size = Math.max(4, Math.round(px / 2) * 2);
-  const key = `${name}|${color}|${size}|${glow}`;
-  let c = sprites.get(key);
-  if (c) return c;
+  const key = `${name}|${color}|${size}|${glow}${elite ? '|e' : ''}`;
+  const had = sprites.get(key);
+  if (had) return had;
   if (sprites.size > 600) sprites.clear();
-  const pad = Math.ceil(size * 0.15) + glow;
-  c = cacheCanvas();
+  const pad = Math.ceil(size * 0.15) + glow + (elite ? 1 : 0);
+  const c = cacheCanvas();
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   c.width = c.height = Math.ceil((size + pad * 2) * dpr);
   const ctx = c.getContext('2d')!;
   ctx.scale(dpr, dpr);
   ctx.translate(pad, pad);
+  if (elite) {
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, px * 0.56, 0, Math.PI * 2);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = alpha(ELITE, 0.25);
+    ctx.stroke();
+  }
   const box = ICONS[name][0];
   ctx.scale(size / box, size / box);
   const p = pathOf(name);
@@ -107,24 +127,38 @@ function sprite(name: IconName, color: string, px: number, glow = 0): HTMLCanvas
   ctx.stroke(p);
   ctx.fillStyle = color;
   ctx.fill(p);
-  sprites.set(key, c);
-  return c;
+  const made = { c, wide: size + pad * 2, half: size / 2 + pad };
+  sprites.set(key, made);
+  return made;
+}
+
+/** Canvas pixels per CSS pixel in the frame being drawn. */
+let grain = 1;
+
+/** Put a sprite down centred on (x, y), on whole canvas pixels: crisper, and about half the work of a blended one. */
+function put(ctx: CanvasRenderingContext2D, s: Sprite, x: number, y: number) {
+  ctx.drawImage(s.c, Math.round((x - s.half) * grain) / grain, Math.round((y - s.half) * grain) / grain, s.wide, s.wide);
 }
 
 /** Stamp a cached sprite centred on (x, y) at `px` across. */
 function stamp(ctx: CanvasRenderingContext2D, name: IconName, color: string, x: number, y: number, px: number, glow = 0) {
-  const s = sprite(name, color, px, glow);
-  const size = Math.max(4, Math.round(px / 2) * 2);
-  const pad = Math.ceil(size * 0.15) + glow;
-  ctx.drawImage(s, x - size / 2 - pad, y - size / 2 - pad, size + pad * 2, size + pad * 2);
+  put(ctx, sprite(name, color, px, glow), x, y);
 }
 
 const fontOf = (size: number) => `bold ${size}px 'Barlow Semi Condensed', 'Segoe UI', system-ui, sans-serif`;
 
+/** The font size the frame's canvas is set to: reading a font is slow, and the numbers come in runs of one size. */
+let fontNow = 0;
+function setFont(ctx: CanvasRenderingContext2D, size: number) {
+  if (size === fontNow) return;
+  ctx.font = fontOf(size);
+  fontNow = size;
+}
+
 /** A floating number: bold, with a dark outline so it reads over the swarm. */
 function number(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, color: string) {
   const size = Math.round(px);
-  ctx.font = fontOf(size);
+  setFont(ctx, size);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
@@ -138,7 +172,7 @@ function number(ctx: CanvasRenderingContext2D, text: string, x: number, y: numbe
 /** A message on a dark plate, centred on `x` with its top at `y`, wrapped to fit `room`. */
 function plate(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, color: string, room: number) {
   const size = Math.round(px);
-  ctx.font = fontOf(size);
+  setFont(ctx, size);
   const lines: string[] = [];
   for (const word of text.split(' ')) {
     const last = lines[lines.length - 1];
@@ -158,16 +192,16 @@ function plate(ctx: CanvasRenderingContext2D, text: string, x: number, y: number
   lines.forEach((l, i) => number(ctx, l, x, y + size * 0.25 + lead * (i + 0.5), size, color));
 }
 
-/** A rough outline round (x, y): `wobble` of the radius in or out, the same every frame for a given `seed`. `sharp` leaves
- *  the corners in, for rock; otherwise it rounds them off. */
-function blob(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, seed: number, wobble: number, sharp = false) {
+/** A rough outline round (0, 0): `wobble` of the radius in or out, always the same for a given `seed`. `sharp` leaves the
+ *  corners in, for rock; otherwise it rounds them off. */
+function blob(r: number, seed: number, wobble: number, sharp = false): Path2D {
+  const ctx = new Path2D();
   const n = sharp ? 9 : 16;
   const at = (i: number): [number, number] => {
     const a = (i / n) * Math.PI * 2;
     const k = r * (1 + wobble * (Math.sin(a * 3 + seed) + 0.6 * Math.sin(a * 5 + seed * 1.7)) / 1.6);
-    return [x + Math.cos(a) * k, y + Math.sin(a) * k];
+    return [Math.cos(a) * k, Math.sin(a) * k];
   };
-  ctx.beginPath();
   if (sharp) {
     for (let i = 0; i < n; i++) ctx.lineTo(...at(i));
   } else {
@@ -181,6 +215,19 @@ function blob(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, se
     }
   }
   ctx.closePath();
+  return ctx;
+}
+
+/** Each patch of terrain's outline (and a boulder's paler top) at the zoom it was last drawn at. */
+const outlines = new WeakMap<Terrain, { ppi: number; edge: Path2D; top?: Path2D }>();
+function outlineOf(t: Terrain, ppi: number) {
+  let o = outlines.get(t);
+  if (o?.ppi === ppi) return o;
+  const R = t.r * ppi;
+  const seed = t.x * 0.37 + t.y * 0.61;
+  o = t.kind === 'block' ? { ppi, edge: blob(R, seed, 0.07, true), top: blob(R * 0.68, seed + 2, 0.1, true) } : { ppi, edge: blob(R, seed, 0.06) };
+  outlines.set(t, o);
+  return o;
 }
 
 /** The icon a squad's models are drawn with. */
@@ -258,16 +305,13 @@ export function drawWarpath(ctx: CanvasRenderingContext2D, run: WarpathRun, v: V
 
   // Everything on the field shakes with it; pointers, numbers and the banner hold still.
   const jolt = shakeOf(run, now);
+  grain = v.dpr ?? 1;
+  fontNow = 0;
   ctx.save();
   ctx.translate(jolt.x, jolt.y);
 
   // Ground and a 6" grid, so moving reads even on open ground.
-  ctx.fillStyle = '#16171c';
-  ctx.fillRect(-20, -20, w + 40, h + 40);
-  ground(ctx, v.cx, v.cy, ppi, w, h);
-  ctx.globalAlpha = FX;
-  dusk(ctx, run, w, h);
-  ctx.globalAlpha = 1;
+  ground(ctx, run, v.cx, v.cy, ppi, w, h);
   ctx.strokeStyle = 'rgba(255,255,255,0.03)';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -282,29 +326,33 @@ export function drawWarpath(ctx: CanvasRenderingContext2D, run: WarpathRun, v: V
     const x = sx(t.x);
     const y = sy(t.y);
     const R = t.r * ppi;
-    const seed = t.x * 0.37 + t.y * 0.61;
-    if (t.kind === 'block') {
+    // The search is by whole chunks: most of what it finds is off the screen.
+    if (x + R < -30 || y + R < -30 || x - R > w + 30 || y - R > h + 30) continue;
+    const { edge, top } = outlineOf(t, ppi);
+    ctx.translate(x, y);
+    if (top) {
       // A boulder: a shadow, the rock, and a paler top. It fills the circle bodies stop at.
-      blob(ctx, x + R * 0.06, y + R * 0.14, R, seed, 0.07, true);
+      ctx.translate(R * 0.06, R * 0.14);
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
-      ctx.fill();
-      blob(ctx, x, y, R, seed, 0.07, true);
+      ctx.fill(edge);
+      ctx.translate(-R * 0.06, -R * 0.14);
       ctx.fillStyle = st.fill;
-      ctx.fill();
+      ctx.fill(edge);
       ctx.lineWidth = 2;
       ctx.strokeStyle = st.edge;
-      ctx.stroke();
-      blob(ctx, x - R * 0.1, y - R * 0.14, R * 0.68, seed + 2, 0.1, true);
+      ctx.stroke(edge);
+      ctx.translate(-R * 0.1, -R * 0.14);
       ctx.fillStyle = st.tint;
-      ctx.fill();
+      ctx.fill(top);
+      ctx.translate(R * 0.1 - x, R * 0.14 - y);
       continue;
     }
-    blob(ctx, x, y, R, seed, 0.06);
     ctx.fillStyle = st.fill;
-    ctx.fill();
+    ctx.fill(edge);
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = st.edge;
-    ctx.stroke();
+    ctx.stroke(edge);
+    ctx.translate(-x, -y);
     const n = Math.min(4, Math.round(t.r / 2));
     ctx.globalAlpha = 0.75;
     for (let i = 0; i < n; i++) {
@@ -314,9 +362,7 @@ export function drawWarpath(ctx: CanvasRenderingContext2D, run: WarpathRun, v: V
     ctx.globalAlpha = 1;
   }
 
-  ctx.globalAlpha = FX;
-  motes(ctx, run, v.cx * ppi, v.cy * ppi, w, h, now);
-  ctx.globalAlpha = 1;
+  if (!v.lean) motes(ctx, run, v.cx * ppi, v.cy * ppi, w, h, now);
 
   // Sites: a ring on the ground and the site's mark (a shrine fills as it's held).
   for (const st of run.sites ?? []) {
@@ -433,6 +479,9 @@ export function drawWarpath(ctx: CanvasRenderingContext2D, run: WarpathRun, v: V
     ctx.stroke();
   }
 
+  // The rank and file's sprites, looked up once a frame: by kind, then melee or shooting, hurt colours, and elite or not.
+  const looks: Sprite[] = [];
+  const flash: Sprite[] = [];
   for (const e of run.enemies) {
     if (!inView(e.x, e.y, e.size)) continue;
     const k = kinds[e.kind];
@@ -511,20 +560,19 @@ export function drawWarpath(ctx: CanvasRenderingContext2D, run: WarpathRun, v: V
       ctx.lineWidth = 3;
       ctx.strokeStyle = alpha(ELITE, 0.9);
       ctx.stroke();
-    } else if (e.elite) {
-      ctx.beginPath();
-      ctx.arc(x, y, px * 0.56, 0, Math.PI * 2);
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = alpha(ELITE, 0.25);
-      ctx.stroke();
     }
-    const col = e.boss === 'lord' ? '#ff7ae6' : e.boss ? '#ffc94d' : e.status.stun ? '#9fb4ff' : e.status.bleed ? '#ff6a6a' : (e.shoots ? tints.shoots : tints.melee)[k.tier] ?? pal.foe;
     const look = (e.boss ? (e.boss === 'lord' ? 'g:dread-skull' : 'g:crowned-skull') : k.icon) as IconName;
-    stamp(ctx, look, col, x, y, px, e.boss ? 10 : 0);
+    if (e.boss) stamp(ctx, look, e.boss === 'lord' ? '#ff7ae6' : '#ffc94d', x, y, px, 10);
+    else {
+      const ring = !!e.elite && e.champ === undefined;
+      const mood = e.status.stun ? 0 : e.status.bleed ? 1 : e.shoots ? 2 : 3;
+      const at = e.kind * 8 + mood * 2 + (ring ? 1 : 0);
+      put(ctx, looks[at] ??= sprite(look, mood === 0 ? '#9fb4ff' : mood === 1 ? '#ff6a6a' : (mood === 2 ? tints.shoots : tints.melee)[k.tier] ?? pal.foe, px, 0, ring), x, y);
+    }
     // Just hit: a white flash.
     if (e.hitT !== undefined && run.t - e.hitT < HIT_FLASH) {
       ctx.globalAlpha = 0.7 * FX * (1 - (run.t - e.hitT) / HIT_FLASH);
-      stamp(ctx, look, '#ffffff', x, y, px, 0);
+      put(ctx, e.boss ? sprite(look, '#ffffff', px) : flash[e.kind] ??= sprite(look, '#ffffff', px), x, y);
       ctx.globalAlpha = 1;
     }
     if (e.boss || e.hp < e.maxHp) {
@@ -643,29 +691,12 @@ export function drawWarpath(ctx: CanvasRenderingContext2D, run: WarpathRun, v: V
 
   // Fx under the hero: shot lines, melee arcs, rings.
   ctx.globalAlpha = FX;
+  tracers(ctx, run, sx, sy, (x, y) => inView(x, y, 30), ppi, !v.lean);
   for (const f of run.fx) {
     if (!inView(f.x, f.y, 30)) continue;
     const x = sx(f.x);
     const y = sy(f.y);
-    if ((f.kind === 'shot' || f.kind === 'relic') && f.x2 !== undefined && f.y2 !== undefined) {
-      ctx.strokeStyle = f.kind === 'relic' ? `rgba(255,215,90,${Math.min(1, f.t * 8)})` : f.hero ? `rgba(255,240,170,${Math.min(1, f.t * 6)})` : `rgba(170,220,255,${Math.min(0.8, f.t * 5)})`;
-      ctx.lineWidth = f.crit ? 2.5 : 1.3;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(sx(f.x2), sy(f.y2));
-      ctx.stroke();
-      // A soft glow down the tracer and a spark where it lands.
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.28 * FX;
-      ctx.lineWidth = f.crit ? 7 : 4;
-      ctx.stroke();
-      ctx.globalAlpha = FX;
-      ctx.fillStyle = ctx.strokeStyle;
-      ctx.beginPath();
-      ctx.arc(sx(f.x2), sy(f.y2), Math.max(2, ppi * (f.crit ? 0.3 : 0.18)), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
-    } else if (f.kind === 'melee' && f.x2 !== undefined && f.y2 !== undefined) {
+    if (f.kind === 'melee' && f.x2 !== undefined && f.y2 !== undefined) {
       // A blow, as in Training: a yellow half-circle swipe across the target from the striker's side, with sparks
       // flying on through it.
       const tx = sx(f.x2);
@@ -729,7 +760,7 @@ export function drawWarpath(ctx: CanvasRenderingContext2D, run: WarpathRun, v: V
     }
   }
 
-  pops(ctx, run, sx, sy, (x, y) => inView(x, y, 2), ppi, FOE_SPARK);
+  pops(ctx, run, sx, sy, (x, y) => inView(x, y, 2), ppi, FOE_SPARK, v.lean);
   ctx.globalAlpha = 1;
 
   // The hero: a ring, its facing, the icon, and a pickup-reach hint.

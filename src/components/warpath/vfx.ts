@@ -8,12 +8,14 @@ type Burst = NonNullable<WarpathRun['fx']>[number];
 
 /** Every effect is drawn at this opacity, so the units stay the loudest thing on the field. */
 export const FX = 0.8;
-/** Most small kill bursts drawn in a frame. */
+/** Most small kill bursts drawn in a frame, and when the device can't keep up. */
 const POP_CAP = 160;
+const POP_LEAN = 40;
 /** The run's minute at which the field has turned fully to dusk. */
 const DUSK_MIN = 20;
 
-const still = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
+const still = () => !!calm?.matches;
 
 /** A steady 0..1 from a seed: the same spark flies the same way every frame. */
 const noise = (n: number) => {
@@ -37,13 +39,8 @@ export function shakeOf(run: WarpathRun, now: number): { x: number; y: number } 
 /** How far the run has turned from day to dusk, 0..1. */
 export const duskOf = (run: WarpathRun) => Math.min(1, run.t / (DUSK_MIN * 60));
 
-/** The field reddens as a run wears on. */
-export function dusk(ctx: Ctx, run: WarpathRun, w: number, h: number): void {
-  const d = duskOf(run);
-  if (d <= 0) return;
-  ctx.fillStyle = `rgba(92,18,12,${0.32 * d})`;
-  ctx.fillRect(-20, -20, w + 40, h + 40);
-}
+/** Each mote's own depth and place, worked out once. */
+const MOTES = Array.from({ length: 60 }, (_, i) => ({ depth: 0.3 + 0.7 * noise(i + 0.5), x: noise(i + 1.7), y: noise(i + 3.1) }));
 
 /** Motes drifting up past the camera: ash early on, embers late. */
 export function motes(ctx: Ctx, run: WarpathRun, camX: number, camY: number, w: number, h: number, now: number): void {
@@ -52,15 +49,45 @@ export function motes(ctx: Ctx, run: WarpathRun, camX: number, camY: number, w: 
   const r = Math.round(190 + 65 * d);
   const g = Math.round(195 - 85 * d);
   const b = Math.round(215 - 165 * d);
+  ctx.fillStyle = `rgb(${r},${g},${b})`;
   for (let i = 0; i < n; i++) {
-    const depth = 0.3 + 0.7 * noise(i + 0.5);
-    const x = (((noise(i + 1.7) * w + Math.sin(now * 0.4 + i) * 14 - camX * depth) % w) + w) % w;
-    const y = (((noise(i + 3.1) * h - now * (10 + 26 * depth) - camY * depth) % h) + h) % h;
-    const a = (0.12 + 0.3 * depth) * (0.6 + 0.4 * Math.sin(now * 2 + i * 1.3));
+    const { depth, x: mx, y: my } = MOTES[i];
+    const x = (((mx * w + Math.sin(now * 0.4 + i) * 14 - camX * depth) % w) + w) % w;
+    const y = (((my * h - now * (10 + 26 * depth) - camY * depth) % h) + h) % h;
+    ctx.globalAlpha = FX * (0.12 + 0.3 * depth) * (0.6 + 0.4 * Math.sin(now * 2 + i * 1.3));
     const size = 1 + 1.6 * depth;
-    ctx.fillStyle = `rgba(${r},${g},${b},${a})`;
     ctx.fillRect(x, y, size, size);
   }
+  ctx.globalAlpha = 1;
+}
+
+/** Shots in flight: a line each, then (all together, so the canvas changes how it blends only once) a soft glow down the
+ *  tracer and a spark where it lands. */
+export function tracers(ctx: Ctx, run: WarpathRun, sx: (x: number) => number, sy: (y: number) => number, seen: (x: number, y: number) => boolean, ppi: number, glow: boolean): void {
+  const shots = run.fx.filter((f) => (f.kind === 'shot' || f.kind === 'relic') && f.x2 !== undefined && f.y2 !== undefined && seen(f.x, f.y));
+  if (!shots.length) return;
+  const inks = shots.map((f) => (f.kind === 'relic' ? `rgba(255,215,90,${Math.min(1, f.t * 8)})` : f.hero ? `rgba(255,240,170,${Math.min(1, f.t * 6)})` : `rgba(170,220,255,${Math.min(0.8, f.t * 5)})`));
+  const lines = (thin: number, crit: number) => shots.forEach((f, i) => {
+    ctx.strokeStyle = inks[i];
+    ctx.lineWidth = f.crit ? crit : thin;
+    ctx.beginPath();
+    ctx.moveTo(sx(f.x), sy(f.y));
+    ctx.lineTo(sx(f.x2!), sy(f.y2!));
+    ctx.stroke();
+  });
+  lines(1.3, 2.5);
+  if (!glow) return;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.28 * FX;
+  lines(4, 7);
+  ctx.globalAlpha = FX;
+  shots.forEach((f, i) => {
+    ctx.fillStyle = inks[i];
+    ctx.beginPath();
+    ctx.arc(sx(f.x2!), sy(f.y2!), Math.max(2, ppi * (f.crit ? 0.3 : 0.18)), 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 /** Sparks thrown out from (x, y): `k` runs 0..1 over their life. */
@@ -97,8 +124,8 @@ export function blastCore(ctx: Ctx, f: Burst, x: number, y: number, ppi: number)
 }
 
 /** Small kill bursts, up to a cap so a big wave can't eat the frame. */
-export function pops(ctx: Ctx, run: WarpathRun, sx: (x: number) => number, sy: (y: number) => number, seen: (x: number, y: number) => boolean, ppi: number, foe: string): void {
-  let left = POP_CAP;
+export function pops(ctx: Ctx, run: WarpathRun, sx: (x: number) => number, sy: (y: number) => number, seen: (x: number, y: number) => boolean, ppi: number, foe: string, lean = false): void {
+  let left = lean ? POP_LEAN : POP_CAP;
   ctx.globalCompositeOperation = 'lighter';
   for (const f of run.fx) {
     if (f.kind !== 'pop' || !seen(f.x, f.y)) continue;
@@ -120,7 +147,37 @@ export function pops(ctx: Ctx, run: WarpathRun, sx: (x: number) => number, sy: (
 const TILE = 512;
 /** Inches of field one ground tile covers. */
 const TILE_INCHES = 60;
+/** The dusk deepens in this many steps over a run: each one redraws the tile, far too small a change to see. */
+const DUSK_STEPS = 128;
 let soil: HTMLCanvasElement | undefined;
+/** The tile as it's laid: the soil on the bare ground, reddened by the hour, so the whole field is one fill. */
+let laid: { c: HTMLCanvasElement; at: number; ctx?: Ctx; fill?: CanvasPattern | null } | undefined;
+
+function groundFill(ctx: Ctx, run: WarpathRun): CanvasPattern | null {
+  const at = Math.round(duskOf(run) * DUSK_STEPS);
+  if (laid?.at !== at) {
+    const c = laid?.c ?? document.createElement('canvas');
+    c.width = c.height = TILE;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#16171c';
+    g.fillRect(0, 0, TILE, TILE);
+    g.drawImage(soilTile(), 0, 0);
+    // The field reddens as a run wears on.
+    g.fillStyle = `rgba(92,18,12,${(0.32 * FX * at) / DUSK_STEPS})`;
+    g.fillRect(0, 0, TILE, TILE);
+    laid = { c, at };
+  }
+  if (laid.ctx !== ctx) {
+    laid.ctx = ctx;
+    laid.fill = ctx.createPattern(laid.c, 'repeat');
+  }
+  return laid.fill ?? null;
+}
+
+/** Drop the ground's tiles, to be drawn afresh (their pixels may be lost). */
+export function resetGround(): void {
+  soil = laid = undefined;
+}
 
 /** One seamless tile of ground: soft patches and grit, drawn once. Its own little generator: the sim's dice stay out of it. */
 function soilTile(): HTMLCanvasElement {
@@ -150,8 +207,8 @@ function soilTile(): HTMLCanvasElement {
 }
 
 /** The ground's texture, fixed to the field so it slides under the camera and shows you moving. */
-export function ground(ctx: Ctx, cx: number, cy: number, ppi: number, w: number, h: number): void {
-  const fill = ctx.createPattern(soilTile(), 'repeat');
+export function ground(ctx: Ctx, run: WarpathRun, cx: number, cy: number, ppi: number, w: number, h: number): void {
+  const fill = groundFill(ctx, run);
   if (!fill) return;
   const k = (ppi * TILE_INCHES) / TILE;
   const [ox, oy] = [w / 2 - cx * ppi, h / 2 - cy * ppi];
