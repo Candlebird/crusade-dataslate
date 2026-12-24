@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../model/store';
 import { applySelection, bookPageUrl, parseTextList, type Selection } from '../armyforge/book';
 import { newUnit, uid, unitFromCatalog } from '../model/factory';
@@ -49,6 +49,11 @@ function CatalogTab({ onAdd, budget }: { onAdd: (u: Unit[]) => void; budget?: nu
   const [unitId, setUnitId] = useState<string | null>(null);
   const [sel, setSel] = useState<Selection>({});
   const [name, setName] = useState('');
+  // On a phone the options sit under the list: bring them into view when a datasheet is picked.
+  const chosen = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (unitId && window.matchMedia('(max-width: 800px)').matches) chosen.current?.scrollIntoView({ block: 'start' });
+  }, [unitId]);
 
   const book = state.books.find((b) => b.uid === bookId);
   const units = useMemo(
@@ -95,7 +100,14 @@ function CatalogTab({ onAdd, budget }: { onAdd: (u: Unit[]) => void; budget?: nu
         {book && <TagFilter tags={tagsIn(Object.values(book.unitTags ?? {}))} value={tagFilter} onChange={setTagFilter} />}
         <div className="pick-list">
           {units.map((u) => (
-            <div key={u.id} className={`pick${u.id === unitId ? ' selected' : ''}`} onClick={() => pick(u)}>
+            <div key={u.id} className={`pick${u.id === unitId ? ' selected' : ''}`} onClick={() => pick(u)}
+              role="button" tabIndex={0} aria-pressed={u.id === unitId}
+              // Enter or Space on the row itself picks it; the tag buttons inside keep their own.
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                e.preventDefault();
+                pick(u);
+              }}>
               <div style={{ flex: 1 }}>
                 <b>{u.name}</b> <span className="muted small">[{u.size}] Q{u.quality}+ D{u.defense}+</span>
                 <div className="muted small">{u.rules.join(', ')}</div>
@@ -108,7 +120,7 @@ function CatalogTab({ onAdd, budget }: { onAdd: (u: Unit[]) => void; budget?: nu
         </div>
       </div>
 
-      <div>
+      <div ref={chosen}>
         {!unit && <p className="muted">Pick a datasheet to configure it.</p>}
         {unit && loadout && (
           <>

@@ -10,7 +10,6 @@ import {
   MAX_NORMAL_TRAITS,
   MAX_SCARS,
   MAX_UNIQUE_TRAITS,
-  MAX_WEAPON_TRAITS,
   NEXUS_TRAITS,
   RELICS,
   RELIC_TIER_MIN_XP,
@@ -51,6 +50,7 @@ import { go, href } from '../route';
 import { EmblemButton } from './Emblem';
 import { FORCE_LAYERS, SHAPE_IDS, portraitInForce, randomTop, unitPortrait } from '../model/emblem';
 import { ForceImage, NotShown } from './ForceView';
+import LevelUp from './LevelUp';
 import TablePicker, { type PickEntry, type PickGroup, type Picked } from './TablePicker';
 import { traitMark } from './marks';
 import { Issues, Panel, Stepper, TextArea, TextField, XpBar, toast } from './ui';
@@ -282,46 +282,52 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
         </div>
       )}
 
+      {/* The essential line: what the unit is at the table, before anything to read or edit. */}
+      <div className="panel unit-glance">
+        <dl className="unit-nums">
+          <div><dt>Quality</dt><dd>{u.quality}+</dd></div>
+          <div><dt>Defense</dt><dd>{u.defense}+</dd></div>
+          {u.tough > 1 && <div><dt>Tough</dt><dd>{u.tough}</dd></div>}
+          <div><dt>Models</dt><dd>{u.size}</dd></div>
+          <div><dt>Points</dt><dd>{u.points}</dd></div>
+          <div><dt>Level</dt><dd>{earned}</dd></div>
+          <div><dt>Battle points</dt><dd>{battlePoints(u, s)}</dd></div>
+        </dl>
+        {u.rules.length > 0 && <div className="unit-rules">{u.rules.map((r, i) => <span key={r + i} className="tag">{r}</span>)}</div>}
+      </div>
+
       {pending > 0 && !theirs && (
-        <div className="panel notice">
-          <div className="panel-title">
-            <h3><Icon name="g:upgrade" /> Level {earned} reached — {pending} upgrade{pending > 1 ? 's' : ''} to pick</h3>
-          </div>
-          <p className="muted small" style={{ marginTop: 0 }}>Each level buys one trait, weapon trait or relic (a hero's first relic doesn't need one).</p>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <button className="primary" onClick={() => setPicker({ kind: 'trait' })}>Roll a trait</button>
-            {u.weapons.length > 0 && (
-              <>
-              <b className="muted small">OR</b>
-              <select value="" onChange={(e) => e.target.value && addWeaponTrait(e.target.value)} aria-label="Add a weapon trait">
-                <option value="">Weapon trait for…</option>
-                {u.weapons.map((w) => {
-                  // A stack of copies always has room: the upgrade splits off a fresh copy.
-                  const full = w.count === 1 && w.traits.length >= MAX_WEAPON_TRAITS;
-                  return (
-                    <option key={w.id} value={w.id} disabled={full} title={full ? 'This weapon has the max upgrades' : undefined}>
-                      {w.name} ({Math.min(w.traits.length, MAX_WEAPON_TRAITS)}/{MAX_WEAPON_TRAITS}){full && ' - max upgrades'}
-                    </option>
-                  );
-                })}
-              </select>
-              </>
-            )}
-            {canRelic && (
-              <>
-                <b className="muted small">OR</b>
-                <button onClick={() => setPicker({ kind: 'relic' })}>
-                  {freeRelicDue && rp < relicCost('Common') ? 'Pick your free relic' : `Buy a relic (from ${relicCost('Common')} RP)`}
-                </button>
-                <span className="muted small">{rp} RP available</span>
-              </>
-            )}
-          </div>
-        </div>
+        <LevelUp u={u} rp={rp} canRelic={canRelic} freeRelicDue={!!freeRelicDue}
+          onTrait={() => setPicker({ kind: 'trait' })} onWeapon={addWeaponTrait} onRelic={() => setPicker({ kind: 'relic' })} />
       )}
 
       <div className="cols-main">
         <div>
+          {/* Weapons */}
+          <Panel
+            id="unit.weapons"
+            title="Weapons"
+            fold={edit || u.weapons.length > 4}
+            empty={!u.weapons.length && 'No weapons.'}
+            extra={edit && (
+              <button onClick={() => set((d) => void d.weapons.push({ id: uid(), name: 'New weapon', count: 1, range: 0, attacks: 1, rules: [], traits: [] }))}>
+                + Weapon
+              </button>
+            )}
+          >
+            {u.weapons.map((w, i) => !edit ? <FixedWeapon key={w.id} w={w} /> : (
+              <WeaponRow
+                key={w.id}
+                w={w}
+                infantry={u.category === 'Infantry'}
+                onChange={(fn) => set((d) => fn(d.weapons[i]))}
+                onRemove={() => set((d) => void d.weapons.splice(i, 1))}
+                onAddTrait={() => addWeaponTrait(w.id)}
+                onRemoveTrait={(traitId) => set((d) => dropWeaponTrait(d, w.id, traitId))}
+              />
+            ))}
+          </Panel>
+
           {/* XP */}
           <Panel
             id="unit.xp"
@@ -392,16 +398,11 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
 
           {/* Profile */}
           <Panel id="unit.profile" title="Profile">
-            <div className={`fields${edit ? '' : ' unit-profile'}`}>
+            <div className="fields">
               <label className="field span-2">Crusade name{theirs ? <Fixed>{u.name || '—'}</Fixed> : <TextField value={u.name} placeholder="Give it a name, e.g. The Iron Fang" onCommit={(v) => set((d) => void (d.name = v))} />}</label>
               {!edit && (
                 <>
                   <label className="field span-2">Datasheet<Fixed>{u.unitType}</Fixed></label>
-                  <label className="field">Models<Fixed>{u.size}</Fixed></label>
-                  <label className="field">Quality<Fixed>{u.quality}+</Fixed></label>
-                  <label className="field">Defense<Fixed>{u.defense}+</Fixed></label>
-                  <label className="field">Tough<Fixed>{u.tough}</Fixed></label>
-                  <label className="field">Points<Fixed>{u.points}</Fixed></label>
                   <label className="field span-2">Upgrade category<Fixed>{u.category}</Fixed></label>
                 </>
               )}
@@ -437,16 +438,15 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
               </label>
               </>}
             </div>
-            <div style={{ marginTop: '0.75rem' }}>
+            {edit && <div style={{ marginTop: '0.75rem' }}>
               <div className="cat" style={{ marginBottom: 4 }}>Special rules</div>
-              {!u.rules.length && !edit && <span className="muted small">None.</span>}
               {u.rules.map((r, i) => (
                 <span key={r + i} className="tag">
                   {r}
-                  {edit && <button aria-label={`Remove ${r}`} onClick={() => setRules(u.rules.filter((_, j) => j !== i))}><Icon name="l:x" /></button>}
+                  <button aria-label={`Remove ${r}`} onClick={() => setRules(u.rules.filter((_, j) => j !== i))}><Icon name="l:x" /></button>
                 </span>
               ))}
-              {edit && <form
+              <form
                 className="row"
                 style={{ marginTop: 4 }}
                 onSubmit={(e) => {
@@ -457,33 +457,8 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
               >
                 <input value={newRule} placeholder="Add rule, e.g. Tough(3)" onChange={(e) => setNewRule(e.target.value)} />
                 <button type="submit">Add</button>
-              </form>}
-            </div>
-          </Panel>
-
-          {/* Weapons */}
-          <Panel
-            id="unit.weapons"
-            title="Weapons"
-            fold={edit || u.weapons.length > 4}
-            empty={!u.weapons.length && 'No weapons.'}
-            extra={edit && (
-              <button onClick={() => set((d) => void d.weapons.push({ id: uid(), name: 'New weapon', count: 1, range: 0, attacks: 1, rules: [], traits: [] }))}>
-                + Weapon
-              </button>
-            )}
-          >
-            {u.weapons.map((w, i) => !edit ? <FixedWeapon key={w.id} w={w} /> : (
-              <WeaponRow
-                key={w.id}
-                w={w}
-                infantry={u.category === 'Infantry'}
-                onChange={(fn) => set((d) => fn(d.weapons[i]))}
-                onRemove={() => set((d) => void d.weapons.splice(i, 1))}
-                onAddTrait={() => addWeaponTrait(w.id)}
-                onRemoveTrait={(traitId) => set((d) => dropWeaponTrait(d, w.id, traitId))}
-              />
-            ))}
+              </form>
+            </div>}
           </Panel>
 
           {/* Relics & scars */}
@@ -573,18 +548,15 @@ export default function UnitSheet({ forceId, unitId }: { forceId: string; unitId
 
         {/* Sidebar */}
         <div>
-          <div className="panel">
+          {(!theirs || u.image || u.bpAdjust !== 0) && <div className="panel">
             <ForceImage image={u.image} readOnly={theirs} onChange={(img) => set((d) => void (d.image = img))} />
-            <div className="stats">
-              <div className="stat"><b>{battlePoints(u, s)}</b><span>Battle points</span></div>
-              <div className="stat"><b>{earned}</b><span>Level</span></div>
-              <div className="stat"><b>{u.points}</b><span>Points</span></div>
-            </div>
-            <label className="field" style={{ marginTop: '0.75rem' }} data-tip="e.g. +1 for Heroic Rise">
-              BP adjustment
-              {edit ? <Stepper value={u.bpAdjust} onChange={(n) => set((d) => void (d.bpAdjust = n))} /> : <Fixed>{u.bpAdjust > 0 ? `+${u.bpAdjust}` : u.bpAdjust}</Fixed>}
-            </label>
-          </div>
+            {(edit || u.bpAdjust !== 0) && (
+              <label className="field" style={{ marginTop: '0.75rem' }} data-tip="e.g. +1 for Heroic Rise">
+                BP adjustment
+                {edit ? <Stepper value={u.bpAdjust} onChange={(n) => set((d) => void (d.bpAdjust = n))} /> : <Fixed>{u.bpAdjust > 0 ? `+${u.bpAdjust}` : u.bpAdjust}</Fixed>}
+              </label>
+            )}
+          </div>}
           {/* Only when something is wrong: a level-up to pick has its own box at the top. */}
           {issues.some((i) => i.level !== 'info') && (
             <Panel id="unit.validation" title="Validation" h={3} fold={false}>

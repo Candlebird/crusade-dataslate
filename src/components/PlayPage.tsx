@@ -4,10 +4,9 @@ import { href, type PlayMode } from '../route';
 import { downtimeBlocks } from '../model/downtime';
 import { EXPEDITION, OFF_TABLE_XP, SOLO_PATROL, SORTIE, TRAINING } from '../rules/downtimeData';
 import { finalWon } from '../rules/training';
-import { loadRun } from '../rules/training/save';
-import { loadSortie } from '../rules/sortieSave';
-import { loadWarpath } from '../rules/warpath/save';
-import { expeditionSite, offTableKey, offTableLeft } from '../rules/downtime';
+import { jumpBack, lastPlayed, rememberPlayed, savedRun } from './playLast';
+import { JumpBackLink } from './JumpBack';
+import { offTableKey, offTableLeft } from '../rules/downtime';
 import { localDate } from '../model/date';
 import { SKIRMISH as SKIRMISH_RULES } from '../rules/skirmish/data';
 import { BASTION } from '../rules/versus/bastion';
@@ -33,14 +32,14 @@ const FORCE_KEY = 'opr-play-force';
 const lastForce = () => { try { return localStorage.getItem(FORCE_KEY) ?? undefined; } catch { return undefined; } };
 const keepForce = (id: string) => { try { localStorage.setItem(FORCE_KEY, id); } catch { /* just not remembered */ } };
 
-/** One way to play: its name, a line on what it is, what it earns, how it stands, and the one button. */
-function Card({ icon, name, what, earns, status, due = 0, blocked, action, small }: {
-  icon: IconName; name: string; what: ReactNode; earns?: ReactNode; status?: ReactNode; due?: number; blocked?: string; action: ReactNode; small?: boolean;
+/** One way to play: its name, how long it asks for, what it is in a line, what it earns, how it stands, and the one button. */
+function Card({ mode, icon, name, time, what, earns, status, due = 0, blocked, action, small }: {
+  mode: PlayMode | 'battle' | 'missions'; icon: IconName; name: string; time?: string; what: ReactNode; earns?: ReactNode; status?: ReactNode; due?: number; blocked?: string; action: ReactNode; small?: boolean;
 }) {
   return (
-    <section className={`play-card${small ? ' small-card' : ''}${due ? ' due' : ''}`}>
+    <section className={`play-card mode-${mode}${small ? ' small-card' : ''}${due ? ' due' : ''}`}>
       <span className="play-icon"><Icon name={icon} /></span>
-      <h3>{name}</h3>
+      <h3>{name}{time && <span className="play-time">{time}</span>}</h3>
       <p className="play-what">{what}</p>
       {earns && <p className="play-earns"><span className="muted">Earns</span> {earns}</p>}
       {blocked ? <p className="play-status warn">{blocked}</p> : (due > 0 || status) && (
@@ -68,6 +67,8 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
   const [open, setOpen] = useState<PlayMode | null>(() =>
     (mode === 'patrol' && blocks.patrol) || (mode === 'expedition' && blocks.expedition) ? null : mode ?? null);
   useEffect(() => { if (linked) keepForce(linked.id); }, [linked]);
+  // What Home and this page offer to jump back into.
+  useEffect(() => { if (open && f?.units.length) rememberPlayed(f.id, open); }, [open, f?.id, f?.units.length]);
 
   const pick = (id: string) => {
     keepForce(id);
@@ -87,14 +88,14 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
     <button className={primary ? 'primary' : undefined} disabled={!!blocked} onClick={() => setOpen(m)} aria-label={`${label} ${GAME_NAMES[m]}`}>{label}</button>
   );
   // A saved Expedition (kept on the force): closing it only pauses it.
-  const away = !!(f?.nexus?.run && expeditionSite(f.nexus.run.site));
+  const away = !!(f && savedRun(f, 'expedition'));
   // Runs left half way, saved on this device.
-  const run = f && loadRun(f.id);
   const saved = {
-    training: run ? `Saved at wave ${run.run.wave}` : undefined,
-    sortie: f && loadSortie(f.id) ? 'Saved run' : undefined,
-    warpath: f && loadWarpath(f.id) ? 'Saved run' : undefined,
+    training: f && savedRun(f, 'training'),
+    sortie: f && savedRun(f, 'sortie'),
+    warpath: f && savedRun(f, 'warpath'),
   };
+  const jump = open ? undefined : jumpBack(mine.filter((x) => x.units.length), c, state.forces, lastPlayed());
   const own = (m: 'training' | 'sortie' | 'warpath', blocked?: string) => start(m, blocked, saved[m] ? 'Resume' : 'Play', !!saved[m] && !blocked);
   const practice = (m?: 'bastion' | 'muster') => (f && practiceWaiting(m, f.id) ? 'Practice game saved' : undefined);
   // A patrol that has set out waits until it fights or turns back.
@@ -130,49 +131,52 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
         </div>
       ) : <p className="panel empty">Games are played with a force. <a href={href.forces()}>Make or import one</a>.</p>)}
 
+      {jump && (
+        <div className="play-jump">
+          <span className="muted">Jump back in</span>
+          <JumpBackLink jump={jump} primary onOpen={() => {
+            if (jump.forceId !== f?.id) pick(jump.forceId);
+            setOpen(jump.mode);
+          }} />
+        </div>
+      )}
+
       <h2>At the table</h2>
       <div className="play-grid">
-        <Card icon="g:crossed-swords" name="Battle" what="Set up a game with your models, keep score as you play, then collect the rewards."
+        <Card mode="battle" icon="g:crossed-swords" name="Battle" time="Your table" what="Set up a game with your models, keep score as you play, then collect the rewards."
           earns="XP, Requisition (RP) and sectors: the most of any way to play" status={state.battle && `In progress: ${state.battle.mission.name}`} due={waiting.length}
           action={<a className={`btn${state.battle || waiting.length ? ' primary' : ''}`} href={waiting.length && !state.battle ? href.pastBattles() : href.tracker()}>{state.battle ? 'Continue' : waiting.length ? 'Claim rewards' : 'Set up'}</a>} />
-        <Card icon="g:radar-dish" name={GAME_NAMES.patrol} what={`Send up to ${SOLO_PATROL.points} pts against a random enemy, played on your own table. Turn back if it looks too strong.`}
+        <Card mode="patrol" icon="g:radar-dish" name={GAME_NAMES.patrol} time="About 45 min" what={`Send up to ${SOLO_PATROL.points} pts against a random enemy, played on your own table. Turn back if it looks too strong.`}
           earns={`XP and ${SOLO_PATROL.rp} RP for a fight${nexus ? ', and a Strategic Asset on a win' : ''}`} status={sighted ? 'Enemy sighted: fight or turn back' : undefined}
           blocked={none ?? blocks.patrol} action={start('patrol', none ?? blocks.patrol, sighted ? 'Resume' : 'Send out', sighted && !(none ?? blocks.patrol))} />
-        <Card icon="g:scroll-unfurled" name="Missions" what="Browse every mission and its map before game night."
+        <Card mode="missions" icon="g:scroll-unfurled" name="Missions" what="Browse every mission and its map before game night."
           action={<a className="btn" href={href.missions()}>Browse</a>} />
       </div>
 
-      {f && !none && (
-        <section className="play-xp">
-          <h2>XP left this week</h2>
-          <p>
-            {earning.length
-              ? <><b>{earning.length} of {units.length}</b> {units.length === 1 ? 'unit' : 'units'} can still earn XP off the table.</>
-              : 'No XP left this week.'}
-            {' '}<span className="muted">Training, free Sorties and Warpath pay at most {OFF_TABLE_XP.perWeek} XP per unit a week.</span>
-          </p>
-          {earning.length > 0 && (
-            <details>
-              <summary>Which units</summary>
-              <ul>{earning.map((u) => <li key={u.id}>{u.name}: <b>{offTableLeft(u, week)} XP</b></li>)}</ul>
-            </details>
-          )}
-        </section>
-      )}
-
       <h2>On your own</h2>
+      {f && !none && (
+        <div className="play-xp">
+          {earning.length ? (
+            <details>
+              <summary><b>{earning.length} of {units.length}</b> {units.length === 1 ? 'unit' : 'units'} can still earn XP this week</summary>
+              <ul>{earning.map((u) => <li key={u.id}>{u.name || u.unitType}: <b>{offTableLeft(u, week)} XP</b></li>)}</ul>
+            </details>
+          ) : <p><b>No XP left this week</b> for these units.</p>}
+          <p className="muted small">Training, free Sorties and Warpath pay at most {OFF_TABLE_XP.perWeek} XP per unit a week.</p>
+        </div>
+      )}
       <div className="play-grid small-grid">
-        <Card small icon="g:archery-target" name={GAME_NAMES.training} what="Build a maze and hold out against the waves."
+        <Card mode="training" small icon="g:archery-target" name={GAME_NAMES.training} time="Stop any time" what="Build a maze and hold out against the waves."
           earns={`${TRAINING.xpPerWave} XP every ${TRAINING.xpEvery} waves for each crafted unit, up to ${TRAINING.xpCap}`} status={saved.training ?? training}
           blocked={none ?? blocks.training} action={own('training', none ?? blocks.training)} />
-        <Card small icon="g:broadsword" name={GAME_NAMES.sortie} what="Three units, Echo fights, an Echo Lord at the end."
+        <Card mode="sortie" small icon="g:broadsword" name={GAME_NAMES.sortie} time="Short or long run" what="Three units, Echo fights, an Echo Lord at the end."
           earns={`up to ${SORTIE.caps.free.long} XP free, or up to ${SORTIE.caps.shard.long} XP and supplies for ${SORTIE.cost} Umbra Shards`}
           status={saved.sortie ?? (f?.sortieBest && `Furthest ${f.sortieBest} nodes`)} blocked={none ?? blocks.sortie} action={own('sortie', none ?? blocks.sortie)} />
-        <Card small icon="g:sprint" name={GAME_NAMES.warpath} what="Your hero walks an endless field, units fighting beside them."
+        <Card mode="warpath" small icon="g:sprint" name={GAME_NAMES.warpath} time="Endless run" what="Your hero walks an endless field, units fighting beside them."
           earns="XP for the hero with each boss slain" status={saved.warpath ?? (f?.warpath?.best?.normal && `Best ${f.warpath.best.normal.bosses} bosses`)}
           blocked={none} action={own('warpath', none)} />
         {nexus && (
-          <Card small icon="g:telescope" name={GAME_NAMES.expedition} what={`Send up to 3 units away for the round. Your faction has ${EXPEDITION.perFaction} a round.`}
+          <Card mode="expedition" small icon="g:telescope" name={GAME_NAMES.expedition} what={`Send up to 3 units away for the round. Your faction has ${EXPEDITION.perFaction} a round.`}
             earns="XP and supplies for the war" status={away ? 'Saved run' : undefined} blocked={none ?? blocks.expedition}
             action={start('expedition', none ?? blocks.expedition, away ? 'Resume' : 'Send out', away && !(none ?? blocks.expedition))} />
         )}
@@ -181,11 +185,11 @@ export default function PlayPage({ forceId, mode }: { forceId?: string; mode?: P
       <h2>Against another player</h2>
       <p className="muted small play-note">Take your turn whenever suits you, or practise against the bot. These are for fun and earn no XP.</p>
       <div className="play-grid small-grid">
-        <Card small icon="g:castle" name={GAME_NAMES.muster} what="Send your units to storm the enemy castle."
+        <Card mode="muster" small icon="g:castle" name={GAME_NAMES.muster} what="Send your units to storm the enemy castle."
           status={practice('muster')} due={due('muster')} blocked={none} action={start('muster', none)} />
-        <Card small icon="g:watchtower" name={GAME_NAMES.bastion} what={`Outlast the other player's lane over ${BASTION.waves} waves.`}
+        <Card mode="bastion" small icon="g:watchtower" name={GAME_NAMES.bastion} what={`Outlast the other player's lane over ${BASTION.waves} waves.`}
           status={practice('bastion')} due={due('bastion')} blocked={none} action={start('bastion', none)} />
-        <Card small icon="g:cannon" name={GAME_NAMES.skirmish} what={`Turn-based artillery duel, ${SKIRMISH_RULES.points} pts a side.`}
+        <Card mode="skirmish" small icon="g:cannon" name={GAME_NAMES.skirmish} what={`Turn-based artillery duel, ${SKIRMISH_RULES.points} pts a side.`}
           status={practice()} due={due()} blocked={none} action={start('skirmish', none)} />
       </div>
 

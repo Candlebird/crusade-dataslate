@@ -1,0 +1,65 @@
+/* The everyday pages: Home, Play, Forces, a force and a unit sheet. Loaded after styles.css. */
+
+/* ---- Home ---- */
+.home-top > :only-child { grid-column: 1 / -1; }
+.next-play { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.next-play .btn { min-height: 3rem; justify-content: center; }
+.jump-back { text-align: left; min-width: 0; }
+.jump-back span { display: grid; line-height: 1.2; min-width: 0; }
+.jump-back small { font-size: 0.82rem; font-weight: 500; opacity: 0.85; overflow-wrap: anywhere; }
+.force-card .stat span { white-space: nowrap; }
+@media (max-width: 640px) {
+  .next-play .btn { flex: 1 1 9rem; }
+  /* Several forces stay scannable: each card is shorter on a phone. */
+  .force-card { padding: 0.65rem 0.8rem; }
+  .force-card .stats { margin-top: 0.35rem; }
+  .force-card .stat b { font-size: 1.1rem; }
+}
+
+/* ---- Play ---- */
+.play-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.play-jump .btn { min-height: 3rem; }
+/* Each way to play has its own colour, so they tell apart at a glance. */
+.play-card { --m: var(--muted-2); border-top: 3px solid var(--m); }
+.play-card .play-icon { color: var(--m); }
+.play-card.mode-battle { --m: var(--gold); }
+.play-card.mode-patrol { --m: var(--cyan); }
+.play-card.mode-training { --m: #8fbf6a; }
+.play-card.mode-sortie { --m: #e07a5f; }
+.play-card.mode-warpath { --m: #b294e0; }
+.play-card.mode-expedition { --m: #6fb4e8; }
+.play-card.mode-muster { --m: #d9a05b; }
+.play-card.mode-bastion { --m: #9aa7b8; }
+.play-card.mode-skirmish { --m: #d276a0; }
+.play-time { display: block; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); }
+.play-act button, .play-act .btn { min-height: 2.6rem; min-width: 5rem; justify-content: center; }
+.play-xp { margin: -0.25rem 0 0.75rem; }
+.play-xp p { margin: 0; }
+
+/* ---- Forces and a force ---- */
+.force-totals .stats { margin-top: 0; }
+.force-totals .issues { margin-top: 0.75rem; }
+.force-totals .issues li { margin: 0; }
+.level-ups { flex-wrap: wrap; }
+.level-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.level-chips .btn { min-height: 2.6rem; text-align: left; }
+.level-n { min-width: 1.35rem; border-radius: 999px; background: rgba(208, 169, 79, 0.2); color: var(--gold); font-size: 0.82rem; text-align: center; }
+.btn.primary .level-n { background: rgba(0, 0, 0, 0.22); color: inherit; }
+.unit-find { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin-bottom: 0.6rem; }
+.unit-find input { flex: 1 1 12rem; min-width: 0; min-height: 2.5rem; }
+.unit-find select { min-height: 2.5rem; }
+.unit-row-stats { display: flex; flex-wrap: wrap; column-gap: 0.75rem; font-size: 0.92rem; margin-top: 0.15rem; }
+.unit-row-arms { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---- Unit sheet ---- */
+.unit-glance { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+.unit-nums { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
+.unit-nums > div { display: flex; flex-direction: column-reverse; align-items: center; flex: 1 1 4.5rem; max-width: 7rem; padding: 0.3rem 0.4rem; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: var(--radius); text-align: center; }
+.unit-nums dt { font-size: 0.75rem; color: var(--muted); line-height: 1.2; }
+.unit-nums dd { margin: 0; font-size: 1.45rem; font-weight: 700; line-height: 1.15; }
+.unit-rules { margin-top: 0.6rem; }
+.unit-rules .tag { font-size: 0.9rem; color: var(--text); margin-bottom: 0; }
+.level-note { margin-top: 0; }
+.level-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.6rem; }
+.level-choice { display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line-2); border-radius: var(--radius); background: rgba(0, 0, 0, 0.2); }
+.level-choice button, .level-choice select { margin-top: auto; min-height: 2.6rem; justify-content: center; width: 100%; }

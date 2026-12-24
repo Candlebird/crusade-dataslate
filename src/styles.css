@@ -2172,8 +2172,6 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
   .book-row > button.icon { position: absolute; top: 0.4rem; right: 0; }
   .downtime-mode > .grow { flex-basis: calc(100% - 3rem); }
   .downtime-mode > button, .downtime-buttons, .downtime-mode > .btn { margin-left: 2.25rem; }
-  .fields.unit-profile { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem 0.4rem; }
-  .fields.unit-profile .field { font-size: 0.7rem; letter-spacing: 0.02em; min-width: 0; }
   /* Fingers need room. */
   .panel-title button.icon, .list-item button.icon { min-width: 2.25rem; min-height: 2.25rem; justify-content: center; }
 }
@@ -2395,13 +2393,10 @@ body:has(.game-bar) .toasts { bottom: calc(4.75rem + var(--bar)); }
 .small-card .play-icon { font-size: 1.4rem; }
 .small-card h3 { font-size: 1rem; }
 .small-card p { font-size: 0.85rem; line-height: 1.35; margin-top: 0.2rem; }
-.play-xp h2 { margin-bottom: 0.35rem; }
-.play-xp p { margin: 0 0 0.35rem; }
 .play-xp summary { cursor: pointer; min-height: 2.4rem; display: flex; align-items: center; gap: 0.4rem; }
 .play-xp summary::before { content: '▸'; }
 .play-xp details[open] summary::before { content: '▾'; }
 .play-xp ul { margin: 0; padding-left: 1.2rem; }
-.play-xp { margin-top: 1.25rem; }
 .sk-chips.two { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; flex-shrink: 0; }
 /* f: zone battle look. Terrain is a faded picture on a tint for its rules, an objective a ring in its holder's colour. */
 .zb-board, .zb-legend { --zt-cover: rgba(111, 154, 74, 0.26); --zt-difficult: rgba(208, 138, 46, 0.26); --zt-dangerous: rgba(200, 60, 48, 0.3); }
@@ -2583,7 +2578,6 @@ button.link:hover:not(:disabled) { background: none; text-decoration-thickness: 
 }
 
 /* B: home, round and GM tools */
-.force-new { margin: 0.75rem 0; }
 .gm-lines, .fix-copies { list-style: none; margin: 0 0 0.75rem; padding: 0; }
 .gm-lines li, .fix-copies li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
 .gm-lines .grow, .fix-copies .grow { flex: 1 1 12rem; min-width: 0; }
