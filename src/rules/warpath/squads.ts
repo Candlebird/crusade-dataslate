@@ -1,8 +1,8 @@
 import { rand } from '../training/rng';
 import { HERO_POWERS, SPECS, TROPHIES, WARPATH, type PowerId } from './data';
 import { terrainAt, terrainNear, unblock, type Grid } from './field';
-import { blastAt, bestMelee, densest, healHero, NO_AURA, rushBlow, strike } from './combat';
-import { deadlyNow, mods, ordered, type Mods } from './mods';
+import { blastAt, bestMelee, crowd, densest, healHero, NO_AURA, rushBlow, strike } from './combat';
+import { deadlyNow, mods, ordered, woundsPer, type Mods } from './mods';
 import { clock } from './loot';
 import { bless, boon, heroPowerOf, roleOf } from './traits';
 import { shove } from './control';
@@ -213,15 +213,28 @@ function burst(run: WarpathRun, grid: Grid, si: number, x: number, y: number, m:
   for (const e of near) strike(run, grid, si, g, e, m, NO_AURA, false, false);
 }
 
-/** An Ambusher: off the field until a pack shows a flank, then in on it for a while. True while it holds its ground. */
-function ambushStep(run: WarpathRun, grid: Grid, s: Squad, si: number, dt: number, m: Mods): boolean {
+/** How much of a squad is left, 0..1: models standing, less the wounds on the one in front. */
+const strength = (s: Squad) => (s.alive - (s.wounds ?? 0) / woundsPer(s)) / s.size;
+
+/** An Ambusher slips off the field: gone for `ambushWait`, or part of that when it's fit to go again. */
+function slipAway(run: WarpathRun, s: Squad): void {
+  if (run.fx.length < 700) run.fx.push({ kind: 'land', x: s.x, y: s.y, n: 2, t: 0.4 });
+  s.reserve = R.ambushWait * (s.spec === 'deepStrike' ? SPECS.deepStrike.wait : 1) * (strength(s) >= R.fit ? R.ambushAgain : 1);
+  delete s.stay;
+}
+
+/** An Ambusher: off the field until a pack shows a flank, then in on it. It's away again when the pack is broken (nobody
+ *  left near it, so it doesn't stand about), when it's cut to half with the crowd still on it, or when its time is up and
+ *  the fight has thinned: a good one it sees through. */
+function ambushStep(run: WarpathRun, grid: Grid, s: Squad, si: number, dt: number, m: Mods): void {
   if (s.reserve) {
     s.reserve -= dt;
-    if (s.reserve > 0) return true;
-    const k = densest(grid, run.hx, run.hy, R.deployLeash);
-    if (!k) { s.reserve = 0.5; return true; }
+    if (s.reserve > 0) return;
+    // The pack that presses the hero, over a bigger one further out.
+    const k = densest(grid, run.hx, run.hy, R.deployLeash, 1, (e) => Math.sqrt(dist2(e, run.hx, run.hy)) * R.walkCost);
+    if (!k) { s.reserve = 0.5; return; }
     const a = Math.atan2(k.y - run.hy, k.x - run.hx) + (rand(run) < 0.5 ? 1 : -1) * Math.PI / 2;
-    const p = { x: k.x + Math.cos(a) * R.knotR, y: k.y + Math.sin(a) * R.knotR };
+    const p = { x: k.x + Math.cos(a) * R.flank, y: k.y + Math.sin(a) * R.flank };
     unblock(run.seed, p, 1.2);
     s.x = p.x;
     s.y = p.y;
@@ -234,15 +247,14 @@ function ambushStep(run: WarpathRun, grid: Grid, s: Squad, si: number, dt: numbe
     run.fx.push({ kind: 'land', x: s.x, y: s.y, n: 3, t: 0.5 });
     burst(run, grid, si, s.x, s.y, m);
     if (alpha) burst(run, grid, si, s.x, s.y, m);
-    return true;
+    return;
   }
-  if (s.stay === undefined || (s.stay -= dt) <= 0 || dist2(s, run.hx, run.hy) > (R.deployLeash * 1.8) ** 2) {
-    if (run.fx.length < 700) run.fx.push({ kind: 'land', x: s.x, y: s.y, n: 2, t: 0.4 });
-    s.reserve = R.ambushWait * (s.spec === 'deepStrike' ? SPECS.deepStrike.wait : 1);
-    delete s.stay;
-    return true;
-  }
-  return true;
+  if (s.stay === undefined || dist2(s, run.hx, run.hy) > (R.deployLeash * 1.8) ** 2) return slipAway(run, s);
+  s.stay -= dt;
+  // The first blows are always struck; after that it only stays for a fight worth having.
+  if (s.stay > R.ambushStay - R.firstBlows) return;
+  const e = grid.pick(s.x, s.y, R.ambushHunt);
+  if (!e || (strength(s) <= R.breakOff && dist2(e, s.x, s.y) < 9) || (s.stay <= 0 && crowd(grid, s.x, s.y) < R.crowdFew)) slipAway(run, s);
 }
 
 /** Find (at most once a second) the spot this squad is going for. */
@@ -269,8 +281,13 @@ function orders(run: WarpathRun, grid: Grid, s: Squad, si: number, dt: number): 
     case 'gunline': return stayPut(R.holdLeash);
     case 'artillery': return stayPut(R.deployLeash);
     case 'reaver': {
-      const k = look(run, s, () => densest(grid, run.hx, run.hy, R.skirmishLeash));
-      return k ?? anchor;
+      // Cut down, it fights at the hero's side until it's most of a unit again, rather than dying alone out there.
+      const left = strength(s);
+      s.mending = left <= (s.mending ? R.fit : R.breakOff) || undefined;
+      if (s.mending) return grid.pick(run.hx, run.hy, R.guard) ?? anchor;
+      // In the thick of it already: the crowd comes to it. Otherwise the best pack for the walk.
+      if (dist2(s, run.hx, run.hy) < R.skirmishLeash ** 2 && crowd(grid, s.x, s.y) >= R.crowdMany) return { x: s.x, y: s.y };
+      return look(run, s, () => densest(grid, run.hx, run.hy, R.skirmishLeash, 1, (e) => Math.sqrt(dist2(e, s.x, s.y)) * R.walkCost)) ?? anchor;
     }
     case 'charger': case 'phantom': {
       // Between rushes it fights whatever's closest.
@@ -396,15 +413,20 @@ export function squadStep(run: WarpathRun, grid: Grid, dt: number): void {
     tick(s, dt);
     if (si === 0) return;
     // Lost models come back one at a time; a wiped squad regroups all at once.
-    if (s.alive < s.size && s.kind !== 'fort') {
-      const ferry = ferries.some((f) => f !== s && dist2(f, s.x, s.y) < R.ferryReach ** 2);
-      s.regen -= dt * (ferry ? R.ferryRate : 1);
+    const short = s.alive < s.size && s.kind !== 'fort';
+    // One that has broken off with every model standing (a lone big body, say) closes its wounds, as fast as a model comes back.
+    const patching = !short && s.wounds > 0 && !!(s.reserve || s.mending);
+    const ferry = (short || patching) && ferries.some((f) => f !== s && dist2(f, s.x, s.y) < R.ferryReach ** 2);
+    const rate = (ferry ? R.ferryRate : 1) * (s.reserve && s.alive > 0 ? R.ambushMend : 1);
+    if (short) {
+      s.regen -= dt * rate;
       if (s.regen <= 0) {
         if (s.alive <= 0) standUp(run, s);
         else s.alive += 1;
         s.regen = W.losses.regen * m.modelRegen;
       }
     } else s.regen = W.losses.regen * m.modelRegen;
+    if (patching) s.wounds = Math.max(0, s.wounds - (woundsPer(s) * dt * rate) / (W.losses.regen * m.modelRegen));
     if (s.kind === 'fort') return fortStep(run, grid, s, si, dt);
     if (s.alive <= 0) return;
     const role = roleOf(s);
@@ -429,7 +451,7 @@ export function squadStep(run: WarpathRun, grid: Grid, dt: number): void {
     if (role === 'ambusher') {
       ambushStep(run, grid, s, si, dt, m);
       if (s.reserve) return;
-      const e = grid.pick(s.x, s.y, 8);
+      const e = grid.pick(s.x, s.y, R.ambushHunt);
       if (e) moveTo(run, s, e.x, e.y, dt);
       else s.held = (s.held ?? 0) + dt;
       return;

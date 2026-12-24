@@ -6,6 +6,7 @@ import { Icon } from '../Icon';
 import { RoleBadge, roleTint } from './RoleBadge';
 import { DoctrineSlots, WarpathBuild } from './WarpathBuild';
 import { checkSprites, drawWarpath, resetSprites, type Palette, type View } from './draw';
+import { Quality } from './quality';
 import { warpathEar } from '../../sound/games';
 import { play } from '../../sound/sound';
 
@@ -78,6 +79,8 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
   const [, bump] = useState(0);
   const [peek, setPeek] = useState(false);
   const zoom = useRef(readZoom());
+  /** Kept over the loop's restarts (each cloud save hands the window a fresh force and palette). */
+  const look = useRef<Quality | null>(null);
   const cbs = useRef({ onSave, onOver });
   cbs.current = { onSave, onOver };
   useEffect(() => onPaused(paused && !build), [paused, build, onPaused]);
@@ -148,6 +151,7 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
     let hudAt = 0;
     let saveAt = run.t + WARPATH.cloudEvery;
     const listen = warpathEar(run);
+    const quality = (look.current ??= new Quality());
     const cam = { x: run.hx, y: run.hy };
     const input = (): Input => {
       if (autoRef.current) return botInput(run);
@@ -164,6 +168,7 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.1, (now - last) / 1000);
+      if (!pausedRef.current && run.phase === 'play') quality.frame(now - last);
       last = now;
       if (run.phase === 'card' && autoRef.current) {
         choose(run, botPick(run));
@@ -200,7 +205,8 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
       if (!c) return;
       const w = c.clientWidth;
       const h = c.clientHeight;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const { lean, dpr: most } = quality.look;
+      const dpr = Math.min(most, window.devicePixelRatio || 1);
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
         c.width = Math.round(w * dpr);
         c.height = Math.round(h * dpr);
@@ -213,7 +219,7 @@ export function WarpathPlay({ run, palette, auto, onAuto, onSave, onOver, onLeav
       cam.x += (run.hx - cam.x) * k;
       cam.y += (run.hy - cam.y) * k;
       if (Math.hypot(run.hx - cam.x, run.hy - cam.y) > 20) { cam.x = run.hx; cam.y = run.hy; }
-      const view: View = { cx: cam.x, cy: cam.y, ppi: Math.max(w, h) / zoom.current, w, h };
+      const view: View = { cx: cam.x, cy: cam.y, ppi: Math.max(w, h) / zoom.current, w, h, dpr, lean };
       drawWarpath(ctx, run, view, palette, now / 1000);
       if (now - hudAt > 100) {
         hudAt = now;

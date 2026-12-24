@@ -62,11 +62,16 @@ export const WARPATH = {
     dash: 2.4, rushMin: 20, rushExtra: 5, rushLeash: 16, rushTime: 1.2, impactRadius: 2.5, impactCap: 10, fight: 4, chargeRate: 0.25, rushCd: 4,
     /** Phantom: every `blinkEvery` s it blinks into a knot of at least `knotMin` within `blinkSeek`, fights `blinkStay` s, blinks out. */
     blinkEvery: 9, blinkSeek: 18, blinkStay: 3, knotR: 5, knotMin: 3,
-    /** Ambusher: off the field `ambushWait` s, then deploys on the flank of a pack within `deployLeash` for `ambushStay` s, its first blows `firstBlows` s charged. */
-    ambushWait: 5, ambushStay: 10, firstBlows: 1.5,
+    /** Ambusher: off the field `ambushWait` s, then deploys on the flank of a pack within `deployLeash` for `ambushStay` s, its first blows `firstBlows` s charged.
+     *  It lands `flank` off the pack's middle, hunts within `ambushHunt`, and with nobody left there is back after `ambushAgain` of the wait. */
+    ambushWait: 3, ambushStay: 10, firstBlows: 1.5, flank: 2.5, ambushHunt: 8, ambushAgain: 0.4,
+    /** Ambushers and Reavers break off at `breakOff` of their strength: an Ambusher off the field (its models come back `ambushMend` times as fast there), a Reaver to the hero's side until it's back to `fit`. With every model standing, its wounds close instead, one model's worth in the time a model takes. */
+    breakOff: 0.5, fit: 0.8, ambushMend: 3,
     /** Reaver: wades into packs within `skirmishLeash`; with `crowdFew` or `crowdMany` bodies within `crowdR` a hit has this chance of another. */
     crowdR: 4, crowdFew: 5, crowdMany: 10, crowdFewOdds: 0.28, crowdManyOdds: 0.55,
     /** Skirmisher: `ahead` in front of the hero, backing off foes within `kite` of it. Hunter: after elites and bosses within `huntR`, hitting them `huntMul` as hard. */
+    /** What an inch of walking costs a Reaver's choice of pack, in bodies. */
+    walkCost: 0.6,
     skirmishLeash: 16, ahead: 10, kite: 5, huntR: 26, huntMul: 1.1,
     /** Bulwark: `guardOut` from the hero on the side of the nearest foe within `guard`, stomping every `stompEvery` s, foes within `taunt` go for it first; Counter hits back. */
     guard: 14, guardOut: 6, stompEvery: 3, stompR: 3, taunt: 4, counter: 0.5,
@@ -173,12 +178,12 @@ export const ROLES = {
   phantom: { name: 'Phantom', icon: 'g:hooded-figure', color: '#b79cff', text: 'Blinks into a pack, hits it, and blinks out.' },
   mystic: { name: 'Mystic', icon: 'g:star-swirl', color: '#c9a6ff', text: 'Casts its book\'s spells on a clock.' },
   charger: { name: 'Charger', icon: 'g:charging-bull', color: '#ff8a5c', text: 'Rushes through packs, untouchable, running down all it passes.' },
-  ambusher: { name: 'Ambusher', icon: 'g:ninja-mask', color: '#7ee0a8', text: 'Waits off the field, then deploys on a pack\'s flank.' },
+  ambusher: { name: 'Ambusher', icon: 'g:ninja-mask', color: '#7ee0a8', text: 'Deploys on the flank of a pack near the hero. When the pack breaks, or it\'s cut to half, it slips away to strike again.' },
   support: { name: 'Support', icon: 'g:medical-pack', color: '#7ee07e', text: 'Stays by hurt squads, mends them and hands out boons.' },
   hunter: { name: 'Hunter', icon: 'g:archery-target', color: '#ffd166', text: 'Ignores the swarm and goes after elites and bosses.' },
   skirmisher: { name: 'Skirmisher', icon: 'g:running-ninja', color: '#6fd3ff', text: 'Ranges ahead of the hero, shooting on the move and pulling Shards in.' },
   bulwark: { name: 'Bulwark', icon: 'g:checked-shield', color: '#9fb4ff', text: 'Guards the hero: foes go for it first, and it stomps them back.' },
-  reaver: { name: 'Reaver', icon: 'g:crossed-swords', color: '#ff6a6a', text: 'Wades into the thickest crowd; the more around it, the more it hits.' },
+  reaver: { name: 'Reaver', icon: 'g:crossed-swords', color: '#ff6a6a', text: 'Wades into the thickest crowd close by; the more around it, the more it hits. Cut to half, it fights by the hero until it\'s fit.' },
   gunline: { name: 'Gunline', icon: 'g:bullets', color: '#d8d8d8', text: 'Stands and shoots; a steady aim fires faster.' },
 } as const;
 

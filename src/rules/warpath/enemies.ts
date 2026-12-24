@@ -1,6 +1,6 @@
 import { hitChance, rand, saveChance } from '../training/rng';
 import { BOSS_TRICKS, DOCTRINES, HERO_POWERS, SPECS, STRATAGEMS, WARPATH } from './data';
-import { inCover, terrainAt, unblock, type Grid } from './field';
+import { inCover, keep, NEAR, terrainAt, unblock, type Grid } from './field';
 import { hurtEnemy, onField } from './combat';
 import { enemyMul, guardianMul, minutes, mods, ordered, softDeadly, woundsPer } from './mods';
 import { bossName, clock } from './loot';
@@ -47,16 +47,25 @@ function pickKind(run: WarpathRun): number {
 export const eliteShare = (run: WarpathRun) =>
   run.t < W.elite.from ? 0 : Math.min(W.elite.max, W.elite.share + W.elite.perMin * (run.t - W.elite.from) / 60);
 
+/** A body with every field it may ever hold laid out in one order, the unused ones undefined. The swarm's inner loops run
+ *  several times faster over a thousand bodies of one shape, so nothing on a body is ever deleted, only set undefined
+ *  (a save drops those, and a run read back passes through here again). */
+export const shaped = (e: Enemy): Enemy => ({
+  id: e.id, kind: e.kind, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, cd: e.cd, aim: e.aim, tx: e.tx, ty: e.ty, status: e.status,
+  size: e.size, armour: e.armour, by: e.by, shoots: e.shoots, boss: e.boss, elite: e.elite, lord: e.lord, hitT: e.hitT,
+  guard: e.guard, champ: e.champ, emerge: e.emerge, dash: e.dash, lungeCd: e.lungeCd, ctl: e.ctl, immune: e.immune,
+});
+
 /** A body of `kind` at (x, y): an elite has more wounds and a bigger body. */
 export function spawnEnemy(run: WarpathRun, kind: number, x: number, y: number, boss?: Enemy['boss'], elite = false): Enemy {
   const k = run.enemyKinds[kind];
   const mul = enemyMul(run);
   const hp = k.hp * mul.hp * (elite ? W.elite.hp : 1);
-  const e: Enemy = {
+  const e = shaped({
     id: run.nextId++, kind, x, y, hp, maxHp: hp, cd: E.meleeEvery * rand(run), aim: 0, tx: 0, ty: 0, status: {},
     size: k.size * (elite ? W.elite.size : 1), armour: 0, by: -1, shoots: !!k.gun && !boss && rand(run) < (k.share ?? E.shooterShare),
-    ...(boss ? { boss } : {}), ...(elite ? { elite } : {}),
-  };
+    boss, elite: elite || undefined,
+  });
   run.enemies.push(e);
   return e;
 }
@@ -316,7 +325,7 @@ export function missileStep(run: WarpathRun, dt: number): void {
       m.life = -1;
     }
   }
-  run.missiles = run.missiles.filter((m) => m.life > 0);
+  run.missiles = keep(run.missiles, (m) => m.life > 0);
 }
 
 /** Loose a shot or blast marker at (tx, ty). */
@@ -345,8 +354,8 @@ function statusStep(e: Enemy, dt: number, hurt: (e: Enemy, n: number) => void): 
   const s = e.status;
   for (const k in s) {
     const key = k as keyof typeof s;
-    s[key] = (s[key] ?? 0) - dt;
-    if ((s[key] ?? 0) <= 0) delete s[key];
+    const left = s[key];
+    if (left !== undefined) s[key] = left - dt > 0 ? left - dt : undefined;
   }
   if (s.bleed) hurt(e, 1 * dt);
   return !s.stun;
@@ -414,7 +423,7 @@ function dashStep(run: WarpathRun, e: Enemy, k: EnemyKind, ground: Squad[], dt: 
   const stepLen = k.speed * F.lungeMul * dt;
   e.x += ((D.x - e.x) / d) * Math.min(d, stepLen);
   e.y += ((D.y - e.y) / d) * Math.min(d, stepLen);
-  const done = () => { delete e.dash; e.lungeCd = F.lungeEvery; };
+  const done = () => { e.dash = undefined; e.lungeCd = F.lungeEvery; };
   const hits = k.melee.attacks + (k.ways?.lunge?.hits ?? 0);
   const ap = Math.max(k.melee.ap, k.ways?.lunge?.ap ?? 0);
   if ((run.hx - e.x) ** 2 + (run.hy - e.y) ** 2 < (e.size / 2 + 0.6) ** 2) {
@@ -455,43 +464,51 @@ export function enemyStep(run: WarpathRun, grid: Grid, dt: number, hurt: (e: Ene
   const fear = mods(run).fear;
   const fearR2 = (DOCTRINES.fearTactics.radius * (run.stratagems?.reignOfTerror ? STRATAGEMS.reignOfTerror.reach : 1)) ** 2;
   const ground = groundSquads(run);
-  const roles = ground.map((s) => roleOf(s));
+  // The squads a body can walk up to, read once: none of them moves while the swarm does. (What's on the ground can't get
+  // at a flyer overhead, though shots still can.) `draw`: how much nearer than it is a squad counts.
+  const marks = ground.filter((s) => roleOf(s) !== 'flyer').map((s) => ({
+    s, x: s.x, y: s.y, r: bodyOf(s), draw: roleOf(s) === 'bulwark' ? R.taunt : s.spec === 'strongpoint' ? SPECS.strongpoint.taunt : 0,
+  }));
+  const aggro = W.losses.aggro;
   const hero = run.squads[0];
+  const { hx, hy, enemyKinds: kinds } = run;
   for (const e of run.enemies) {
     if (e.hp <= 0) continue;
     if (e.emerge) {
       e.emerge -= dt;
-      if (e.emerge <= 0) delete e.emerge;
+      if (e.emerge <= 0) e.emerge = undefined;
       continue;
     }
-    const k = run.enemyKinds[e.kind];
+    const k = kinds[e.kind];
     const ways = k.ways;
     if (!statusStep(e, dt, hurt) || e.hp <= 0) continue;
-    trickStep(run, e, dt);
+    if (e.lord) trickStep(run, e, dt);
     // A champion holds its site until the hero comes close.
     if (e.guard !== undefined) {
-      if ((run.hx - e.x) ** 2 + (run.hy - e.y) ** 2 > W.sites.wake ** 2) continue;
-      delete e.guard;
+      if ((hx - e.x) ** 2 + (hy - e.y) ** 2 > W.sites.wake ** 2) continue;
+      e.guard = undefined;
     }
     if (e.dash) { dashStep(run, e, k, ground, dt); continue; }
     if (e.lungeCd) e.lungeCd = Math.max(0, e.lungeCd - dt);
     // Its mark: the nearest body. A squad (its edge) closer than the hero and within `aggro`, else the hero. A Bulwark
     // counts as nearer than it is; fliers go straight for the hero.
-    let tx = run.hx;
-    let ty = run.hy;
+    let tx = hx;
+    let ty = hy;
     let mark: Squad | undefined;
-    const dh2 = (run.hx - e.x) ** 2 + (run.hy - e.y) ** 2;
+    const dh2 = (hx - e.x) ** 2 + (hy - e.y) ** 2;
     let d = Math.sqrt(dh2);
     let body = 0.4;
     let score = d - body;
-    if (!ways?.flies) ground.forEach((s, i) => {
-      // What's on the ground can't get at a flyer overhead (shots still can).
-      if (roles[i] === 'flyer') return;
-      const r = bodyOf(s);
-      const ds = Math.hypot(s.x - e.x, s.y - e.y);
-      const near = ds - r - (roles[i] === 'bulwark' ? R.taunt : s.spec === 'strongpoint' ? SPECS.strongpoint.taunt : 0);
-      if (near < score && ds - r < W.losses.aggro) { score = near; d = ds; body = r; tx = s.x; ty = s.y; mark = s; }
-    });
+    if (!ways?.flies) for (const q of marks) {
+      const dx = q.x - e.x;
+      const dy = q.y - e.y;
+      // Too far to be the pick: leave it before the exact distance.
+      const most = q.r + Math.min(aggro, score + q.draw);
+      if (most <= 0 || dx * dx + dy * dy > most * most * NEAR) continue;
+      const ds = Math.hypot(dx, dy);
+      const near = ds - q.r - q.draw;
+      if (near < score && ds - q.r < aggro) { score = near; d = ds; body = q.r; tx = q.x; ty = q.y; mark = q.s; }
+    }
     const reach = e.size / 2 + body + E.touch * 0.5;
     // Casters and menders hang back and work from there.
     if ((ways?.caster || ways?.mend) && !e.boss && d > reach && d < F.hang) {
@@ -539,18 +556,7 @@ export function enemyStep(run: WarpathRun, grid: Grid, dt: number, hurt: (e: Ene
       if (!ways?.flies) unblock(run.seed, e, e.size / 2);
     }
     // Crowding: push apart from close neighbours (a few, to keep it cheap). Bosses shoulder through.
-    let n = 0;
-    if (!e.boss) grid.near(e.x, e.y, e.size, (o, d2) => {
-      if (o === e || d2 < 1e-6) return;
-      const dd = Math.sqrt(d2);
-      const min = (e.size + o.size) / 2;
-      if (dd < min) {
-        const push = ((min - dd) / dd) * 0.25;
-        e.x += (e.x - o.x) * push;
-        e.y += (e.y - o.y) * push;
-      }
-      return ++n >= 6;
-    });
+    if (!e.boss) grid.jostle(e, 6);
     if (d > reach + 0.4) continue;
     // A fuse goes off on touching something.
     if (ways?.fuse && !e.boss) { hurt(e, e.hp); continue; }

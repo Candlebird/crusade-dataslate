@@ -140,6 +140,8 @@ export interface Squad {
   stay?: number;
   /** Ambusher: seconds left off the field, until it deploys. */
   reserve?: number;
+  /** A Reaver cut down, fighting by the hero until it's fit. */
+  mending?: boolean;
   /** Bulwark: seconds to the next stomp. */
   stomp?: number;
   /** Impact off the rush: seconds to its next hits. */

@@ -1,5 +1,6 @@
 import { rand } from '../training/rng';
 import { BOSS_TRICKS, DOCTRINES, SPECS, STRATAGEMS, TROPHIES, WARPATH } from './data';
+import { keep, NEAR } from './field';
 import { mods } from './mods';
 import { drillUp, gainXp } from './levels';
 import { has } from './meta';
@@ -101,11 +102,14 @@ export const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t
 export function collect(run: WarpathRun, dt: number): void {
   const m = mods(run);
   const pull = P.pull * m.pull;
+  const far = Math.max(pull, P.reach) ** 2 * NEAR;
   let beacon = false;
   for (const p of run.pickups) {
     p.life -= dt;
     const dx = run.hx - p.x;
     const dy = run.hy - p.y;
+    // A Shard lying out of reach only ages.
+    if (!p.pulled && p.kind !== 'supply' && dx * dx + dy * dy > far) continue;
     const d = Math.hypot(dx, dy);
     if (p.kind === 'supply' ? p.pulled : p.kind === 'gem' && (p.pulled || d < pull)) {
       p.pulled = true;
@@ -129,7 +133,7 @@ export function collect(run: WarpathRun, dt: number): void {
     }
   }
   if (beacon) for (const p of run.pickups) if (p.kind === 'gem') p.pulled = true;
-  run.pickups = run.pickups.filter((p) => p.life > 0 || p.pulled);
+  run.pickups = keep(run.pickups, (p) => p.life > 0 || !!p.pulled);
   // Recall beacons turn up now and then, a screen away. (Free rations are gone: healing comes from cards, sites and units.)
   if (run.t >= run.nextBeacon) {
     run.nextBeacon = run.t + P.beaconEvery;
