@@ -8,3 +8,22 @@ export const ZONE = {
   /** From this Tough on, a unit (a big vehicle, monster or titan) fills its square alone. */
   largeTough: 12,
 };
+
+/** How the AI weighs things, in points of army. */
+export const ZONE_AI = {
+  /** Holding a marker that scores, as a share of the army's points. */
+  marker: 0.12,
+  /** The same while it doesn't score yet, by rounds still to go (1, 2, 3 or more). */
+  early: [0.7, 0.45, 0.35],
+  /** Each further activation it takes to get to a marker leaves this much of its worth. */
+  far: 0.6,
+  /** What the tree's own order is worth over another: it only strays for something clearly better. */
+  tree: 0.02,
+  /** Wounds short of killing it (as a share of what it has left) before a target may well fall. */
+  fall: 0.35,
+  shaky: 0.12,
+  /** How much a charge minds what comes back. */
+  fear: 0.6,
+  /** How much a unit that would rather shoot minds ending where an enemy can charge it. */
+  wary: 0.1,
+};
