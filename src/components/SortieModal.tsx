@@ -8,7 +8,6 @@ import { localDate } from '../model/date';
 import { FeatList } from './Feats';
 import { featFaction } from '../rules/feats';
 import type { Campaign, CatalogBook, Force, SortieRecap, Unit } from '../model/types';
-import { echoPortrait } from '../model/emblem';
 import { unitName } from '../rules/battle';
 import { levelForXp } from '../rules/engine';
 import { echoesBook } from '../rules/echoForce';
@@ -18,18 +17,20 @@ import { applySortie, offTableKey, offTableLeft, postWeekly, weekBoard } from '.
 import { partyProblem, sortieProblem, sortieScout, startSortie } from '../rules/tasks';
 import { SORTIE, SORTIE_BOONS, SORTIE_SPECS, SORTIE_REROLLS, BOON_TIERS, boonText, type SortieBoonId, type SortieBoonTier, type SortieLength, type SortieMarkId, type SortieMode } from '../rules/downtimeData';
 import {
-  active, actingSquad, autoMove, moveMember, autoStep, bossOf, campHome, epilogueOf, leaveShop, regionName, regionOf, shopBuy, shopHeal, campRaise, campRest, canSortie, xpCap, choiceOpen, createRun, enterNode, eventChoose, eventOf, fightTitle, giveOrder, startRound, nextTurn, braceFor, omensRead, sigWeaker,
-  isFort, keepsHaul, leaveCombat, leaveEvent, memberName, memberUp, nextSlots, onField, patchUp, pickBoon, quitRun, distOf, DISTANCES, reachText, reachable, runXp, skillProblem,
-  skillTargets, skillsOf, slotOf, SLOTS, veteranTitle, sightOf, weekKey, weekSeed, weeklyScore,
+  autoMove, moveMember, autoStep, bossOf, campHome, epilogueOf, leaveShop, regionName, regionOf, shopBuy, shopHeal, campRaise, campRest, canSortie, xpCap, choiceOpen, createRun, enterNode, eventChoose, eventOf, giveOrder, startRound, nextTurn, braceFor, omensRead, sigWeaker,
+  isFort, keepsHaul, leaveCombat, leaveEvent, memberName, memberUp, patchUp, pickBoon, quitRun, reachable, runXp,
+  SLOTS, veteranTitle, sightOf, weekKey, weekSeed, weeklyScore,
   rerollOffer, rerollsFor, specDue, pickSpec, specChoices, pairsOf, isSpecial, previewOf, meterOf,
-  ambushOdds, beastInfo, tierPay, boonDrawText, boonLabel, heldBoon, isUpgrade, cursesOf, shopPrice, marksOf, markHeat, goalProgress, goalText, lastStanding, unlockedBoons, sortieHistory,
-  type SortieBoonDraw, type SortieFx, type SortieIntentKind, type SortieModel, type SortieNode, type SortieNodeKind, type SortieRun, type SortieSkill, type SortieSkillKind, type SortieSquad,
+  ambushOdds, beastInfo, tierPay, boonDrawText, boonLabel, heldBoon, isUpgrade, cursesOf, shopPrice, marksOf, markHeat, goalProgress, goalText, unlockedBoons, sortieHistory,
+  type SortieBoonDraw, type SortieNode, type SortieNodeKind, type SortieRun,
 } from '../rules/sortie';
-import { SORTIE_BOSSES, SORTIE_REGIONS, type SortieSignature } from '../rules/sortieStory';
+import { SORTIE_BOSSES, SORTIE_REGIONS } from '../rules/sortieStory';
 import { Modal, confirmAction, toast } from './ui';
-import { EmblemBadge, Portrait } from './Emblem';
+import { Portrait } from './Emblem';
 import { WeekCountdown } from './WeekCountdown';
-import { Glyph, Icon, IconText, SvgIcon, type IconName } from './Icon';
+import { Icon, SvgIcon, type IconName } from './Icon';
+import { Meter, Stress, Token } from './sortie/bits';
+import { CombatScreen } from './sortie/CombatScreen';
 import { SortieBuild } from './sortie/SortieBuild';
 import './sortie/sortie.css';
 import { GameFrame, StartBar } from './GameFrame';
@@ -37,22 +38,13 @@ import { ResultPage } from './ResultPage';
 import { GameRules } from './GameRules';
 import { clearSortie, loadSortie, saveSortie, sortieId, sortieTaken, storedSortieId, type SavedRun } from '../rules/sortieSave';
 import { onceSaved } from '../model/saveHealth';
-import { playBlows, useEnding } from '../sound/games';
+import { useEnding } from '../sound/games';
 import { play } from '../sound/sound';
 
 const NODE_ICON: Record<SortieNodeKind, IconName> = {
   fight: 'g:crossed-swords', elite: 'g:crowned-skull', camp: 'g:camping-tent', shrine: 'g:sparkles', cache: 'g:locked-chest', shop: 'g:scales', boss: 'g:warlord-helmet',
 };
 const NODE_NAME: Record<SortieNodeKind, string> = { fight: 'Echo pack', elite: 'Elite Echoes', camp: 'Camp', shrine: 'Encounter', cache: 'Cache', shop: 'Shop', boss: 'Echo lord' };
-const INTENT: Record<SortieIntentKind, [string, string]> = {
-  melee: ['⚔', 'Will fight in melee'],
-  shoot: ['➶', 'Will shoot'],
-  charge: ['»', 'Will charge in'],
-  ability: ['✦', 'Will use an ability'],
-  advance: ['↑', 'Will move up'],
-  shaken: ['≈', 'Shaken: steadying itself'],
-  waiting: ['…', 'Waiting in ambush'],
-};
 const OVER: Record<NonNullable<SortieRun['over']>, string> = {
   won: 'The Echo lord is down: the sortie is a success.',
   home: 'The party headed home from camp.',
@@ -74,135 +66,6 @@ const TAKEN = {
 const AUTO_STEP = 380;
 /** The pause after each squad's turn in a fight, in ms. */
 const TURN_PAUSE = 600;
-/** How long a blow's trail and number stay up, and the gap between blows that land together (ms). */
-const BLOW_MS = 950;
-const BLOW_GAP = 120;
-/** How long a "Routed!" stamp stays over a squad that broke (ms). */
-const ROUT_MS = 1800;
-
-interface Blow extends SortieFx { x1: number; y1: number; x2: number; y2: number; delay: number; stack: number }
-
-/** Trails from striker to struck, with the wounds dealt floating over the target, for each new blow in the fight. */
-function Blows({ fx, field }: { fx?: SortieFx[]; field: React.RefObject<HTMLDivElement | null> }) {
-  const seen = useRef(fx?.[fx.length - 1]?.n ?? 0);
-  const [shown, setShown] = useState<Blow[]>([]);
-  const timers = useRef<number[]>([]);
-  // Where each card stood last time: a squad the blow destroyed is already gone from the field.
-  const last = useRef(new Map<string, { x: number; y: number }>());
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  useEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    const box = el.getBoundingClientRect();
-    const now = new Map<string, { x: number; y: number }>();
-    el.querySelectorAll<HTMLElement>('[data-sq]').forEach((x) => {
-      const r = x.getBoundingClientRect();
-      now.set(x.dataset.sq!, { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 });
-    });
-    const before = last.current;
-    last.current = now;
-    const mid = (key: string) => now.get(key) ?? before.get(key);
-    // A new fight counts its blows from the start again.
-    if ((fx?.[fx.length - 1]?.n ?? 0) < seen.current) seen.current = 0;
-    const fresh = (fx ?? []).filter((f) => f.n > seen.current);
-    if (!fresh.length) return;
-    seen.current = fresh[fresh.length - 1].n;
-    playBlows(fresh, BLOW_GAP);
-    const add: Blow[] = [];
-    // Numbers landing on the same squad stack up rather than overlap.
-    const onto = new Map<string, number>();
-    fresh.forEach((f, i) => {
-      const a = mid(f.from);
-      const b = mid(f.to);
-      const stack = onto.get(f.to) ?? 0;
-      onto.set(f.to, stack + 1);
-      if (a && b) add.push({ ...f, x1: a.x, y1: a.y, x2: b.x, y2: b.y, delay: i * BLOW_GAP, stack });
-    });
-    if (!add.length) return;
-    setShown((xs) => [...xs, ...add]);
-    const done = new Set(add.map((x) => x.n));
-    const ms = add.some((x) => x.routed) ? ROUT_MS + BLOW_MS / 3 : BLOW_MS;
-    timers.current.push(window.setTimeout(() => setShown((xs) => xs.filter((x) => !done.has(x.n))), ms + add[add.length - 1].delay));
-  });
-  if (!shown.length) return null;
-  return (
-    <>
-      <svg className="sortie-fx" aria-hidden="true">
-        {shown.map((f) => (
-          <line
-            key={f.n}
-            x1={f.x1} y1={f.y1} x2={f.x2} y2={f.y2}
-            className={`sortie-trail${f.mine ? ' mine' : ' foe'}${f.melee ? ' melee' : ''}${f.dmg ? '' : ' miss'}`}
-            style={{ animationDelay: `${f.delay}ms` }}
-          />
-        ))}
-      </svg>
-      {shown.map((f) => (
-        <span
-          key={f.n}
-          className={`sortie-dmg${f.mine ? ' mine' : ' foe'}${f.dmg ? '' : ' miss'}`}
-          style={{ left: f.x2, top: f.y2 - f.stack * 22, animationDelay: `${f.delay}ms` }}
-          aria-hidden="true"
-        >
-          {f.dmg ? `-${f.dmg}` : f.hits ? 'saved' : 'miss'}
-        </span>
-      ))}
-      {/* A squad that broke: a stamp over where it stood, after its wounds land. */}
-      {shown.filter((f) => f.routed).map((f) => (
-        <span
-          key={`r${f.n}`}
-          className={`sortie-rout${f.mine ? ' mine' : ' foe'}`}
-          style={{ left: f.x2, top: f.y2, animationDelay: `${f.delay + BLOW_MS / 3}ms` }}
-          aria-hidden="true"
-        >
-          Routed!
-        </span>
-      ))}
-    </>
-  );
-}
-const ATTACKS: SortieSkillKind[] = ['weapon', 'atwill', 'charge'];
-
-/** One model's wounds: pips when there are few, a bar when there are many. */
-function Hp({ hp, max }: { hp: number; max: number }) {
-  const left = Math.max(0, hp);
-  if (max > 12) {
-    return (
-      <span className="sortie-bar" data-tip={`${left}/${max} wounds`}>
-        <span style={{ width: `${(left / max) * 100}%` }} />
-      </span>
-    );
-  }
-  return (
-    <span className="sortie-pips" data-tip={`${left}/${max} wounds`}>
-      {Array.from({ length: max }, (_, i) => <i key={i} className={i < left ? 'on' : ''} />)}
-    </span>
-  );
-}
-
-/** A model on the field: its face, its wounds and what's on it. */
-function Token({ face, m, current }: { face: React.ReactNode; m: { hp: number; max: number } & Partial<SortieModel>; current?: boolean }) {
-  const down = m.hp <= 0;
-  const marks = [m.shaken ? '≈' : '', m.routed ? 'fled' : ''].filter(Boolean).join(' ');
-  return (
-    <span className={`sortie-token${down ? ' down' : ''}${m.routed ? ' routed' : ''}${current ? ' current' : ''}`} data-tip={down ? 'Fallen' : m.routed ? 'Routed' : m.shaken ? 'Shaken' : undefined}>
-      {face}
-      <Hp hp={m.hp} max={m.max} />
-      {marks && <span className="sortie-mark"><IconText text={marks} /></span>}
-    </span>
-  );
-}
-
-/** A party unit's stress: when the bar fills, it cracks for a round. */
-function Stress({ v }: { v?: number }) {
-  const n = Math.min(SORTIE.stress.max, v ?? 0);
-  return (
-    <span className={`sortie-stress${n >= SORTIE.stress.max * 0.7 ? ' high' : ''}`} data-tip={`Stress ${+n.toFixed(1)}/${SORTIE.stress.max}: when full, the unit cracks for a round`}>
-      <span style={{ width: `${(n / SORTIE.stress.max) * 100}%` }} />
-    </span>
-  );
-}
-
 const OVER_SHORT: Record<SortieRecap['over'], string> = { won: 'Won', home: 'Went home', fell: 'Wiped out', broke: 'Broke', quit: 'Turned back' };
 
 /** A run looked back on. */
@@ -224,8 +87,6 @@ function RecapCard({ r }: { r: SortieRecap }) {
     </div>
   );
 }
-
-const statusesOf = (s: SortieSquad, round: number) => Object.entries(s.status).filter(([, r]) => (r ?? -1) >= round).map(([k]) => k);
 
 /** The party in its starting line: the units as picked, with a Fortification holding the back. */
 const lineUp = (units: Unit[]) => [...units.filter((u) => !isFort(u)), ...units.filter(isFort)];
@@ -1138,256 +999,6 @@ function EventScreen({ run, onChoose, onLeave }: { run: SortieRun; onChoose: (i:
   );
 }
 
-/** The fight: the party's line on the left, the Echo squads by distance on the right, the skills below. */
-function CombatScreen({ run, skill, setSkill, onUse, onAuto, onStart, onBrace, onLeave }: {
-  run: SortieRun;
-  skill: string | null;
-  setSkill: (s: string | null) => void;
-  onUse: (id: string, target?: string) => void;
-  onAuto: () => void;
-  onStart: () => void;
-  onBrace: (id: SortieSignature) => void;
-  onLeave: () => void;
-}) {
-  const c = run.combat!;
-  const fieldRef = useRef<HTMLDivElement>(null);
-  const me = actingSquad(run);
-  // Auto only helps a squad whose models carry different weapons; elsewhere it's for testing.
-  const mixed = !!me && new Set(active(me).map((m) => m.guns.map((g) => g.name).sort().join('|'))).size > 1;
-  const skills = skillsOf(run);
-  const chosen = skills.find((s) => s.id === skill);
-  const targets = chosen ? skillTargets(run, chosen) : [];
-  const field = onField(c);
-  const waiting = c.enemies.filter((e) => e.arrives && active(e).length);
-  // Marauders wear their own emblems: one out of another force is known on sight.
-  const echoFace = (e: SortieSquad, size: number) => (e.raider ? <Portrait unit={e.unit} size={size} /> : <EmblemBadge emblem={echoPortrait(e.name)} size={size} title={e.name} />);
-  const squad = (key: string) => c.party.find((p) => p.key === key) ?? c.enemies.find((e) => e.key === key);
-  const face = (s: SortieSquad, size: number) => (s.echo ? echoFace(s, size) : <Portrait unit={s.unit} size={size} />);
-  const out = c.party.filter((p) => p.slot === undefined);
-  // The turn order, with back-to-back turns of the same squad folded into one token.
-  const turns: { key: string; n: number }[] = [];
-  for (const t of c.queue) {
-    const last = turns[turns.length - 1];
-    if (last?.key === t.key) last.n++;
-    else turns.push({ key: t.key, n: 1 });
-  }
-  turns.splice(8);
-
-  const pick = (sk: SortieSkill) => {
-    const p = skillProblem(run, sk.id, sk.reach ? targets[0] : undefined);
-    if (sk.wait || sk.blocked) return;
-    if (!sk.reach) {
-      if (p) return toast(p, 'error');
-      return onUse(sk.id);
-    }
-    setSkill(skill === sk.id ? null : sk.id);
-  };
-  const target = (e: SortieSquad) => {
-    if (!chosen) return;
-    const p = skillProblem(run, chosen.id, e.key);
-    if (p) return toast(p, 'error');
-    onUse(chosen.id, e.key);
-  };
-
-  const at = me ? SLOTS[slotOf(me)] : '';
-  const who = c.over || !me ? '' : c.need === 'order' ? `Round ${c.round}: ${me.name} (${at}) is up. Give its order for the round.` : '';
-
-  return (
-    <div className={`sortie-panel sortie-fight ${c.kind}`}>
-      <div className="row" style={{ gap: 8 }}>
-        <h3 className="grow" style={{ margin: 0 }}>
-          {c.kind === 'boss' ? bossOf(run).name : fightTitle[c.kind]}
-          {c.affix && <span className="sortie-affix" data-tip={SORTIE.affixes[c.affix].text}> · {SORTIE.affixes[c.affix].name}</span>}
-        </h3>
-        <span className="muted small">Round {c.round} · {c.kills} kill{c.kills === 1 ? '' : 's'}</span>
-      </div>
-      {c.affix && <div className="small sortie-affix-line"><span className="sortie-chip affix">{SORTIE.affixes[c.affix].name}</span> {SORTIE.affixes[c.affix].text}</div>}
-      {!c.over && c.queue.length > 0 && (
-        <div className="sortie-init" data-tip="Who acts next this round, fastest first">
-          <span className="sortie-init-label">{c.need === 'start' ? `Round ${c.round} order` : 'Turn order'}</span>
-          <div className="sortie-init-row">
-            {turns.map((t, i) => {
-              const s = squad(t.key);
-              if (!s) return null;
-              const size = i === 0 ? 36 : 26;
-              return (
-                <span key={i} className={`sortie-init-tok${s.echo ? ' echo' : ' mine'}${i === 0 ? ' now' : ''}`} data-tip={`${s.name}${t.n > 1 ? `, ${t.n} turns in a row` : ''}`}>
-                  {i === 0 && <span className="sortie-init-now">{c.need === 'start' ? 'First' : 'Now'}</span>}
-                  {face(s, size)}
-                  {t.n > 1 && <span className="sortie-init-n">×{t.n}</span>}
-                  <span className="sortie-init-name">{s.name}</span>
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      <div className="sortie-field" ref={fieldRef}>
-        <Blows fx={c.fx} field={fieldRef} />
-        <div className="sortie-party">
-          {SLOTS.map((name, i) => {
-            const p = c.party.find((x) => x.slot === i);
-            const next = p ? nextSlots(c)[p.key] : undefined;
-            return (
-              <div key={name} data-sq={p?.key} className={`sortie-slot${p && p === me ? ' acting' : ''}${p ? '' : ' vacant'}`}>
-                <div className="sortie-band-head">{name}{i ? <span className="muted"> · +{i} distance</span> : <span className="muted"> · melee</span>}</div>
-                {!p && <div className="muted small sortie-band-none">Empty</div>}
-                {p && (
-                  <>
-                    <div className="row small" style={{ gap: 6 }}>
-                      <Portrait unit={p.unit} size={26} />
-                      <span className="grow"><b>{p.name}</b> <span className="muted">Q{p.quality}+ D{p.defense}+</span>{p.shield > 0 && <span className="sortie-status"> · shield {p.shield}</span>}</span>
-                      {c.orders[p.key] && <span className="sortie-ordered" data-tip="Has its order for the round"><Icon name="l:check" /></span>}
-                    </div>
-                    <div className="sortie-models">
-                      {p.models.map((m, j) => <Token key={j} face={null} m={m} />)}
-                    </div>
-                    {p.member !== undefined && run.party[p.member] && (
-                      <div className="row small" style={{ gap: 6 }}>
-                        <Stress v={run.party[p.member].stress} />
-                        {lastStanding(c, p) && <span className="sortie-stand">last stand: +1 to hit, more attacks, no morale</span>}
-                        {run.party[p.member].scars?.map((id) => <span key={id} className="sortie-scar" data-tip={SORTIE.scars[id].text}>{SORTIE.scars[id].name}</span>)}
-                        {p.crack?.round === c.round && <span className="sortie-cracked">{p.crack.kind === 'refuse' ? 'cracked: won’t take orders' : 'cracked: fights wild, -1 to hit'}</span>}
-                      </div>
-                    )}
-                    {statusesOf(p, c.round).length > 0 && <div className="small">{statusesOf(p, c.round).map((x) => <span key={x} className="sortie-chip status">{x}</span>)}</div>}
-                    <div className="small sortie-meter-row">
-                      {p.spec && SORTIE_SPECS[p.spec] && <span className="sortie-chip spec">{SORTIE_SPECS[p.spec].name}</span>}
-                      <span className="sortie-chip meter">dealt {c.meter?.[p.key]?.dealt ?? 0} · taken {c.meter?.[p.key]?.taken ?? 0}</span>
-                    </div>
-                    {next !== undefined && next !== i && <div className="small muted sortie-next">next round: {SLOTS[next]}</div>}
-                  </>
-                )}
-              </div>
-            );
-          })}
-          {out.map((p) => (
-            <div key={p.key} className="small muted sortie-out">
-              <Portrait unit={p.unit} size={20} /> {p.name} is out of the fight.
-            </div>
-          ))}
-          <div className="muted small">Each round: Middle to Front, Front to Back, Back to Middle.</div>
-        </div>
-        <div className="sortie-ranks">
-          {[1, 2, 3].map((d) => {
-            const here = field.filter((e) => distOf(e) === d);
-            return (
-              <div key={d} className={`sortie-band d${d}${here.length ? '' : ' vacant'}`}>
-                <div className="sortie-band-head">{DISTANCES[d]}</div>
-                {!here.length && <div className="muted small sortie-band-none">No one</div>}
-                {here.map((e) => {
-                  const can = targets.includes(e.key);
-                  const [icon, intent0] = e.intent ? INTENT[e.intent] : ['', ''];
-                  const intent = e.key === c.lord && c.tells?.length ? `${intent0}. ${c.tells.map((t) => `${t.text} ${t.answer}`).join(' ')}` : intent0;
-                  return (
-                    <button
-                      key={e.key}
-                      data-sq={e.key}
-                      className={`sortie-echo ${e.key === c.lord ? 'boss' : c.kind}${can ? ' target' : ''}${chosen && !can ? ' out' : ''}`}
-                      disabled={!chosen}
-                      onClick={() => target(e)}
-                    >
-                      {echoFace(e, 30)}
-                      <span className="sortie-echo-body">
-                        <span className="small"><b>{e.name}</b>{e.hero ? ' (Hero)' : ''} <span className="muted">Q{e.quality}+ D{e.defense}+</span></span>
-                        {e.raider && <span className="small sortie-raider">Marauder · {e.raider}</span>}
-                        <span className="sortie-models">{e.models.map((m, i) => <Token key={i} face={null} m={m} />)}</span>
-                        {statusesOf(e, c.round).length > 0 && <span className="small">{statusesOf(e, c.round).map((x) => <span key={x} className="sortie-chip status">{x}</span>)}</span>}
-                        {icon && <span className="small sortie-intent-text">{intent}</span>}
-                      </span>
-                      {icon && <span className="sortie-intent" aria-hidden><Glyph g={icon} /></span>}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-          {waiting.map((e) => (
-            <div key={e.key} className="sortie-echo out small">
-              {echoFace(e, 24)}
-              <span className="muted">{e.key === c.lord ? `${e.name} is on its way: it joins the fight in round ${e.arrives}, or the round after its escorts all fall.` : `${e.name} lurks in ambush (round ${e.arrives}).`}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      {!c.over && c.need !== 'brace' && c.tells?.map((t) => (
-        <div key={t.sig} className="small tone-bad sortie-tell" style={{ marginTop: 6 }}>
-          <b>Tell:</b> {t.text} <span className="muted">{t.answer}</span>
-        </div>
-      ))}
-      <div className="sortie-orders">
-      {c.over ? (
-        <div className="row" style={{ gap: 6, marginTop: 8 }}>
-          <b className="grow">{c.over === 'won' ? 'The Echoes are gone.' : c.over === 'broke' ? 'The party breaks and flees.' : 'The party is wiped out.'}</b>
-          <button className="primary" onClick={onLeave}>Continue</button>
-        </div>
-      ) : c.need === 'brace' && c.brace ? (
-        <div style={{ marginTop: 8 }}>
-          <div className="small">
-            <b>What will you brace for?</b> Omens read: {omensRead(run)}/{SORTIE.omens.need}. Bracing for one of {bossOf(run).name}’s signatures makes it {Math.round(SORTIE.omens.brace * 100)}% weaker
-            all fight; a wrong guess costs nothing. Think back on what the omens said.
-          </div>
-          <div className="sortie-skills" style={{ marginTop: 6 }}>
-            {c.brace.options.map((id) => {
-              const sig = SORTIE_BOSSES.find((b) => b.sig.id === id)!.sig;
-              return (
-                <button key={id} className="sortie-skill" onClick={() => onBrace(id)} data-tip={sig.text}>
-                  <b>{sig.name}</b>
-                  <span className="muted">{sig.text}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : c.need === 'next' ? (
-        <p className="small muted" style={{ marginTop: 8 }}>{(() => { const n = squad(c.queue[0]?.key ?? ''); return n ? `Next: ${n.name}…` : '…'; })()}</p>
-      ) : c.need === 'start' ? (
-        <div className="row" style={{ gap: 6, marginTop: 8 }}>
-          <span className="grow small">
-            {c.round === 1 ? 'The Echoes are in sight.' : `Round ${c.round - 1} is over.`} Check the turn order and Echo intents, then start. Each unit takes its order when its turn comes.
-          </span>
-          <button className="primary" onClick={onStart}>Start round {c.round}</button>
-        </div>
-      ) : (
-        <>
-          <div className="row small" style={{ gap: 6, marginTop: 8 }}>
-            <span className="grow">{who} {chosen && <b>Pick a target at {reachText(chosen.reach)}.</b>}</span>
-            {(import.meta.env.DEV || mixed) && <button onClick={onAuto} data-tip="Let the unit choose this one">Auto pick</button>}
-          </div>
-          {([['Attacks', skills.filter((sk) => ATTACKS.includes(sk.kind))], ['Abilities', skills.filter((sk) => !ATTACKS.includes(sk.kind))]] as const).map(([head, list]) => list.length > 0 && (
-            <div key={head} className="sortie-skillset">
-              <div className="sortie-skillset-head">{head}</div>
-              <div className="sortie-skills">
-                {list.map((sk) => (
-                  <button
-                    key={sk.id}
-                    className={`sortie-skill ${sk.kind}${sk.melee ? ' melee' : ''}${skill === sk.id ? ' chosen' : ''}`}
-                    disabled={sk.wait > 0 || !!sk.blocked}
-                    onClick={() => pick(sk)}
-                    data-tip={sk.blocked ? `${sk.blocked} ${sk.text}` : sk.text}
-                    // Tapping one that takes a target prints its text below, so no tooltip over "Pick a target".
-                    data-tip-touch={sk.reach && !sk.wait && !sk.blocked ? 'off' : undefined}
-                    aria-description={sk.text}
-                  >
-                    <b>{sk.name}</b>
-                    <span className="muted">{sk.blocked ? sk.blocked : sk.wait ? `ready in ${sk.wait}` : sk.free ? 'free action' : sk.reach ? reachText(sk.reach) : sk.kind === 'atwill' ? 'nearest squad in reach' : ''}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          {chosen && <p className="small muted" style={{ margin: '4px 0 0' }}>{chosen.text}</p>}
-        </>
-      )}
-      </div>
-      <Meter rows={meterOf(run, true)} title="Damage this fight" />
-      <div className="sortie-log small">
-        {[...c.log].reverse().slice(0, 14).map((l, i) => <div key={i} className={`tone-${l.tone}`}>{l.text}</div>)}
-      </div>
-    </div>
-  );
-}
-
 /** A boon's rarity, as a tag coloured like the Training cards'. */
 function BoonTier({ tier }: { tier: SortieBoonTier }) {
   return <span className={`tag ${TIER_TAG[tier]}`}>{tier}</span>;
@@ -1441,28 +1052,6 @@ function SpecPicker({ run, i, onPick }: { run: SortieRun; i: number; onPick: (id
           </button>
         ))}
       </div>
-    </div>
-  );
-}
-
-/** Wounds each party unit dealt and took, as bars. */
-function Meter({ rows, title }: { rows: { name: string; dealt: number; taken: number }[]; title: string }) {
-  const top = Math.max(1, ...rows.map((r) => Math.max(r.dealt, r.taken)));
-  if (!rows.some((r) => r.dealt || r.taken)) return null;
-  return (
-    <div className="sortie-meter small">
-      <div className="sortie-side-head">{title}</div>
-      {rows.map((r, i) => (
-        <div key={i} className="sortie-meter-line">
-          <span className="sortie-meter-name">{r.name}</span>
-          <span className="sortie-meter-bars">
-            <span className="dealt" style={{ width: `${(r.dealt / top) * 100}%` }} />
-            <span className="taken" style={{ width: `${(r.taken / top) * 100}%` }} />
-          </span>
-          <span className="sortie-meter-num">{r.dealt} <span className="muted">/ {r.taken}</span></span>
-        </div>
-      ))}
-      <div className="muted">Wounds dealt / taken.</div>
     </div>
   );
 }

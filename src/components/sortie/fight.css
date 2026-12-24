@@ -1,0 +1,70 @@
+/* Sortie's fight: the turn strip, what each Echo means to do, the last blows, and the summary after the fight. */
+
+/* Whose turn it is. Gold is the player's, red an Echo's; before a round starts it is nobody's yet. */
+.sortie-turn { display: flex; align-items: center; gap: 10px; min-height: 3.4rem; margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line-2); border-left: 4px solid var(--edge); border-radius: 6px; background: var(--panel-2); }
+.sortie-turn.mine { border-color: var(--gold-dim); border-left-color: var(--gold); background: color-mix(in srgb, var(--gold) 9%, var(--panel-2)); }
+.sortie-turn.foe { border-color: color-mix(in srgb, #e0533f 45%, var(--line-2)); border-left-color: #e0533f; background: color-mix(in srgb, #e0533f 10%, var(--panel-2)); }
+.sortie-turn-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.sortie-turn-text b { font-size: 1.05rem; }
+.sortie-turn.mine b { color: #f0cd76; }
+.sortie-turn-text > span { color: var(--muted-2); font-size: 0.9rem; }
+
+.sortie-fight .sortie-init { margin: 6px 0; padding: 0; border: 0; background: none; }
+.sortie-fight .sortie-init-label { display: none; }
+.sortie-tell { margin: 6px 0; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--warn) 9%, transparent); }
+.sortie-tell b { color: var(--warn); }
+
+/* What an Echo means to do, on its card. */
+.sortie-intent { display: flex; align-items: flex-start; gap: 5px; font-size: 0.9rem; font-weight: 600; line-height: 1.3; }
+.sortie-intent > svg { flex: none; margin-top: 0.12em; }
+.sortie-intent.mild { color: var(--muted-2); }
+.sortie-intent.done { color: var(--muted); font-weight: 500; }
+.sortie-guess { color: #f0cd76; font-weight: 700; }
+
+/* The last blows. */
+.sortie-exchange { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.sortie-blow { display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-left: 2px solid var(--line-2); font-size: 0.86rem; opacity: 0.72; }
+.sortie-exchange .sortie-blow:nth-child(2) { opacity: 1; }
+.sortie-blow.good { border-left-color: var(--gold); }
+.sortie-blow.bad { border-left-color: #e0533f; }
+.sortie-blow > svg { flex: none; color: var(--muted-2); }
+.sortie-blow-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sortie-blow-n { font-variant-numeric: tabular-nums; }
+.sortie-blow.good .sortie-blow-n { color: #ffd76a; }
+.sortie-blow.bad .sortie-blow-n { color: #ff7d6b; }
+.sortie-blow-down { display: inline-flex; align-items: center; gap: 2px; }
+.sortie-blow-tag { padding: 0 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.09); font-size: 0.78rem; }
+
+/* After the fight. */
+.sortie-report { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line-2); border-top: 3px solid var(--gold); border-radius: 6px; background: var(--panel-2); }
+.sortie-report.lost { border-top-color: #e0533f; }
+.sortie-report-head { display: flex; align-items: center; gap: 10px; font-size: 1.5rem; }
+.sortie-report.won .sortie-report-head > svg { color: var(--gold); }
+.sortie-report.lost .sortie-report-head > svg { color: #e0533f; }
+.sortie-report-head span span { display: block; color: var(--muted-2); font-size: 0.95rem; }
+.sortie-report-head b { font-size: 1.15rem; line-height: 1.2; }
+.sortie-report ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 6px 16px; margin: 10px 0 0; padding: 0; list-style: none; }
+.sortie-report li { display: flex; align-items: flex-start; gap: 8px; font-size: 0.94rem; line-height: 1.35; }
+.sortie-report li > svg { flex: none; margin-top: 0.15em; color: var(--muted-2); }
+.sortie-report li.good > svg { color: var(--gold); }
+.sortie-report li.bad > svg { color: #ff7d6b; }
+.sortie-report li b { display: block; color: var(--muted-2); font-size: 0.84rem; font-weight: 600; }
+
+.sortie-go { min-height: 3rem; gap: 6px; margin-top: 6px; }
+.sortie-ask { min-height: 2.4rem; gap: 6px; margin-top: 4px; }
+.sortie-chosen-text { margin: 4px 0 0; }
+
+@media (max-width: 640px) {
+  .sortie-turn { margin: 4px 0; padding: 5px 8px; }
+  .sortie-turn-text b { font-size: 0.98rem; line-height: 1.2; }
+  .sortie-turn-text > span { font-size: 0.84rem; line-height: 1.25; }
+  .sortie-fight .sortie-intent { font-size: 0.82rem; }
+  /* The strip and the log below say the same. */
+  .sortie-exchange { display: none; }
+}
+@media (max-height: 500px) and (min-width: 560px) {
+  .sortie-turn { min-height: 0; margin: 2px 0; padding: 4px 8px; }
+  .sortie-turn-text b { font-size: 0.95rem; }
+  .sortie-turn-text > span { font-size: 0.82rem; }
+  .sortie-exchange { display: none; }
+}
