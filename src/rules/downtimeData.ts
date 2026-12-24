@@ -1182,10 +1182,10 @@ export const SORTIE = {
    * challenge keeps that until the week `weekly`, so a week's runs are all sized up alike.
    */
   sizeUp: {
-    tries: 16, few: 4, sure: 1.5, steps: 6, min: 0.2, max: 30,
+    tries: 8, few: 3, sure: 1.5, steps: 6, min: 0.2, max: 30,
     wear: { fight: 0.25, elite: 0.2, boss: 0.15 } as Record<'fight' | 'elite' | 'boss', number>,
     left: { fight: 0.72, elite: 0.56, boss: 0.5 } as Record<'fight' | 'elite' | 'boss', number>,
-    runs: 12, batches: 6, wins: 0.6, slope: 4, prior: 0.6,
+    runs: 12, batches: 10, wins: 0.6, slope: 4, prior: 0.6,
     weekly: '2026-W53',
     old: {
       tries: 30, few: 30, max: 8, swell: 8, wear: { fight: 0, elite: 0, boss: 0 } as Record<'fight' | 'elite' | 'boss', number>,
