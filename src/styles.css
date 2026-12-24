@@ -2172,8 +2172,6 @@ abbr.us-abbr { text-decoration: underline dotted; text-underline-offset: 2px; cu
   .book-row > button.icon { position: absolute; top: 0.4rem; right: 0; }
   .downtime-mode > .grow { flex-basis: calc(100% - 3rem); }
   .downtime-mode > button, .downtime-buttons, .downtime-mode > .btn { margin-left: 2.25rem; }
-  .fields.unit-profile { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem 0.4rem; }
-  .fields.unit-profile .field { font-size: 0.7rem; letter-spacing: 0.02em; min-width: 0; }
   /* Fingers need room. */
   .panel-title button.icon, .list-item button.icon { min-width: 2.25rem; min-height: 2.25rem; justify-content: center; }
 }

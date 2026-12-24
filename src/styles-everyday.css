@@ -50,3 +50,16 @@
 .unit-find select { min-height: 2.5rem; }
 .unit-row-stats { display: flex; flex-wrap: wrap; column-gap: 0.75rem; font-size: 0.92rem; margin-top: 0.15rem; }
 .unit-row-arms { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---- Unit sheet ---- */
+.unit-glance { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+.unit-nums { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
+.unit-nums > div { display: flex; flex-direction: column-reverse; align-items: center; flex: 1 1 4.5rem; max-width: 7rem; padding: 0.3rem 0.4rem; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: var(--radius); text-align: center; }
+.unit-nums dt { font-size: 0.75rem; color: var(--muted); line-height: 1.2; }
+.unit-nums dd { margin: 0; font-size: 1.45rem; font-weight: 700; line-height: 1.15; }
+.unit-rules { margin-top: 0.6rem; }
+.unit-rules .tag { font-size: 0.9rem; color: var(--text); margin-bottom: 0; }
+.level-note { margin-top: 0; }
+.level-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.6rem; }
+.level-choice { display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line-2); border-radius: var(--radius); background: rgba(0, 0, 0, 0.2); }
+.level-choice button, .level-choice select { margin-top: auto; min-height: 2.6rem; justify-content: center; width: 100%; }
