@@ -67,6 +67,17 @@ describe('boons that change how the party fights', () => {
       while (!run.combat!.over && run.combat!.round < 2) autoStep(run, book);
       if (!run.combat!.over && run.combat!.need === 'start') expect(run.combat!.queue[0].key).toBe(front(run).key);
     }
+    // For three rounds: after that an Echo may go before the Front again.
+    const echoFirst = new Set<number>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const run = fight('drill', 2, seed, 3);
+      for (let i = 0; i < 600 && !run.combat!.over; i++) {
+        const c = run.combat!;
+        if (c.need === 'start' && !c.queue[0].key.startsWith('p')) echoFirst.add(c.round);
+        autoStep(run, book);
+      }
+    }
+    expect(Math.min(...echoFirst)).toBe(4);
   });
 
   it('Opening Salvo: guns reach a step further in round 1, then every distance, then for two rounds', () => {
@@ -203,18 +214,21 @@ describe('boons that change how the party fights', () => {
     expect(others).toBeGreaterThan(0);
   });
 
-  it('Riposte: the Front strikes back once a round at a squad that fights it', () => {
+  it('Riposte: the Front strikes back once a fight at a squad that fights it', () => {
     let n = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const run = fight('riposte', 2, seed, 2);
+      let rounds = 0;
       while (!run.combat!.over) {
         const round = run.combat!.round;
         const was = run.combat!.log.length;
         while (!run.combat!.over && run.combat!.round === round) autoStep(run, book);
         const back = run.combat!.log.slice(was).filter((l) => l.text.includes('(riposte)')).length;
         expect(back).toBeLessThan(3);
-        n += back;
+        if (back) rounds++;
       }
+      expect(rounds).toBeLessThan(2);
+      n += rounds;
     }
     expect(n).toBeGreaterThan(10);
   });

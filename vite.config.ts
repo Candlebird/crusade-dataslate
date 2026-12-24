@@ -17,5 +17,7 @@ export default defineConfig({
       },
     },
   },
+  // Workers are all started as modules; the Sortie one loads the Void Echoes book on its own, which the default can't split off.
+  worker: { format: 'es' },
   test: { setupFiles: ['./src/testSetup.ts'] },
 });

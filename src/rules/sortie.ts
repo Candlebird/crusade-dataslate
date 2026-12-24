@@ -210,7 +210,7 @@ export interface SortieCombat {
   upFront?: string;
   /** Rotation Drill: the round the Front unit was told to stand fast in (the line doesn't turn after it). */
   stand?: number;
-  /** Echo-Ward: the units it has saved this fight. Momentum: the round a unit last fought on. Riposte: the round of the last one. */
+  /** Echo-Ward: the units it has saved this fight. Momentum: the round a unit last fought on. Riposte: the round it struck back in. */
   warded?: string[];
   followed?: number;
   riposted?: number;
@@ -1354,8 +1354,9 @@ function outcome(run: SortieRun, o: SortieOutcome): string {
  * each kind of fight, trial fights at a few sizes settle on the one the party comes out of with about
  * `SORTIE.sizeUp.left` of the wounds it went in with (sizeFight). Then whole runs on autopilot against the run's lord
  * move every size alike to where about `SORTIE.sizeUp.wins` of them are won (evenOut): some parties shrug off single
- * fights but fall apart over a run, and others grow into their boons. The same party always gets the same answer for
- * the same lord, so it's cached. What a force earned on Sorties isn't counted (see plain).
+ * fights but fall apart over a run, and others grow into their boons. The trials go through every line the party can
+ * stand in (lineFor), so the order it was picked in doesn't matter. The same party always gets the same answer for the
+ * same lord, so it's cached. What a force earned on Sorties isn't counted (see plain).
  * (`salt` picks other dice for the trials: the evenness probe sizes each party up several times over.) Without a lord
  * it is the first step alone. A run without `even` (SortieRun) is sized up the way it was before all this.
  */
@@ -1372,8 +1373,10 @@ function* sizing(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss: 
   // Rounded, so two devices can't differ in a last digit.
   return Math.round(1000 * (boss ? base * (yield* evenOut(party, book, boss, salt)) : base)) / 1000;
 }
+/** What a size-up needs of a run. */
+export type Sizable = Pick<SortieRun, 'boss' | 'even' | 'scale'> & { party: Pick<SortieMember, 'unit'>[] };
 /** What's missing of a run's sizes, in the way that run is sized up. */
-const sizingOf = (run: SortieRun, book: CatalogBook, kind: SortieFightKind): Sizing => {
+const sizingOf = (run: Sizable, book: CatalogBook, kind: SortieFightKind): Sizing => {
   const units = run.party.map((m) => m.unit);
   return run.even ? sizing(units, book, kind, run.boss || undefined) : sizeFight(units, book, kind, kind === 'boss' ? run.boss : undefined, 0, true);
 };
@@ -1386,15 +1389,29 @@ function drain(g: Sizing): number {
 
 const SORTIE_RELICS = new Set(RELICS.filter((r) => r.sortie).map((r) => r.name));
 /** The party as the Echoes size it up: without the quirks and relics it brought home from earlier Sorties, or a good one
- *  would only make the Echoes bigger (and a bad quirk smaller). */
-const plain = (units: Unit[]) => units.map((u) => ({ ...u, quirks: undefined, relics: (u.relics ?? []).filter((r) => !SORTIE_RELICS.has(r.name)) }));
+ *  would only make the Echoes bigger (and a bad quirk smaller), and in an order of its own, whatever the player's. */
+const plain = (units: Unit[]) => units
+  .map((u) => ({ ...u, quirks: undefined, relics: (u.relics ?? []).filter((r) => !SORTIE_RELICS.has(r.name)) }))
+  .map((u) => ({ u, key: `${u.unitType}|${u.points}|${unitText(u)}` }))
+  .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map((x) => x.u);
+/** All of a unit that counts in a fight, as text: its name doesn't. */
+const unitText = (u: Unit) => JSON.stringify({ ...u, id: '', name: '' });
+
+/**
+ * The line for one trial: each takes the next of the six ways a party of three can stand. The line can be changed
+ * before every fight, so it's the player's to get right (a good one is an edge) and no way to smaller Echoes. The first
+ * three put each unit in front once, as a trial may stop there.
+ */
+const LINES = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [0, 2, 1], [1, 0, 2], [2, 1, 0]];
+const lineFor = (units: Unit[], trial: number): Unit[] => (units.length === 3 ? LINES[trial % LINES.length].map((i) => units[i]) : units);
 
 const FIGHT_KINDS: SortieFightKind[] = ['fight', 'elite', 'boss'];
 /** Whether the Echoes have the measure of this party yet (fightBudget works out what's missing on the spot). */
-export const isSized = (run: SortieRun) => FIGHT_KINDS.every((k) => run.scale?.[k] !== undefined);
+export const isSized = (run: Sizable) => FIGHT_KINDS.every((k) => run.scale?.[k] !== undefined);
 
-/** Size the party up in slices of about `slice` ms, letting the page breathe in between. Stops when `alive` says so. */
-export async function sizeInSlices(run: SortieRun, book: CatalogBook, alive: () => boolean, slice = 40) {
+/** Size the party up in slices of about `slice` ms, letting the page breathe in between. Stops when `alive` says so.
+ *  (The site does this in a worker, where it can: sortieSizer.ts.) */
+export async function sizeInSlices(run: Sizable, book: CatalogBook, alive: () => boolean, slice = 40) {
   for (const kind of FIGHT_KINDS) {
     if (run.scale?.[kind] !== undefined) continue;
     const g = sizingOf(run, book, kind);
@@ -1414,7 +1431,7 @@ export async function sizeInSlices(run: SortieRun, book: CatalogBook, alive: () 
 function* sized(units: Unit[], book: CatalogBook, what: string, work: () => Sizing): Sizing {
   const cache = sizedUp.get(book) ?? new Map<string, number>();
   sizedUp.set(book, cache);
-  const key = JSON.stringify({ units: units.map((u) => ({ ...u, id: '', name: '' })), what });
+  const key = JSON.stringify([units.map(unitText), what]);
   const known = cache.get(key);
   if (known !== undefined) return known;
   const n = yield* work();
@@ -1433,7 +1450,7 @@ function sizeFight(units: Unit[], book: CatalogBook, kind: SortieFightKind, boss
       let sum = 0;
       let squares = 0;
       while (n < tries) {
-        const t = createRun(units, 104729 + 7919 * n + 15485863 * salt);
+        const t = createRun(old ? units : lineFor(units, n), 104729 + 7919 * n + 15485863 * salt);
         t.even = !old;
         t.scale = { [kind]: Math.exp(mid) };
         if (boss) t.boss = boss;
@@ -1477,7 +1494,7 @@ function evenOut(units: Unit[], book: CatalogBook, boss: string, salt: number): 
       const f = Math.exp(by);
       let won = 0;
       for (let i = 0; i < runs; i++) {
-        const t = createRun(units, 15485863 + 104729 * (k * runs + i) + 32452843 * salt);
+        const t = createRun(lineFor(units, k * runs + i), 15485863 + 104729 * (k * runs + i) + 32452843 * salt);
         t.boss = boss;
         t.scale = { fight: base.fight * f, elite: base.elite * f, boss: base.boss * f };
         for (let n = 0; n < 40000 && !t.over; n++) autoStep(t, book);
@@ -2049,7 +2066,7 @@ function actsFirst(run: SortieRun, s: SortieSquad): boolean {
   const c = run.combat!;
   if (s.echo) return false;
   const drill = lv(run, 'drill');
-  return (c.round === 1 && has(run, 'blitz')) || (slotOf(s) === 0 && (drill >= 2 || (drill === 1 && c.round === 1))) || (drill >= 3 && slotOf(s) === 1);
+  return (c.round === 1 && has(run, 'blitz')) || (!!drill && c.round <= SORTIE.drillRounds[drill - 1] && slotOf(s) <= (drill >= 3 ? 1 : 0));
 }
 
 /** The Echo lord joins the fight at Close, late, as its omens foretold. */
@@ -2597,7 +2614,10 @@ function thorns(run: SortieRun, struck: SortieSquad, by: SortieSquad) {
   for (const e of effects(struck.abilities, 'thorns')) if (standing(by) && rand(run) < e.chance) wound(run, by, e.n, e.source);
 }
 
-/** A charge lands: the target is brought in Close (or the charger closes in) and takes the impact hits, on 2+ at AP 0. */
+/** A squad's impact hits when it charges, as a weapon: on 2+ at AP 0. */
+export const impactGuns = (s: SortieSquad): Gun[] => (s.impact > 0 ? [{ ...FISTS, name: 'Impact', attacks: s.impact * active(s).length, reliable: true }] : []);
+
+/** A charge lands: the target is brought in Close (or the charger closes in) and takes the impact hits. */
 function charge(run: SortieRun, att: SortieSquad, def: SortieSquad) {
   const c = run.combat!;
   if (!att.echo) {
@@ -2609,8 +2629,9 @@ function charge(run: SortieRun, att: SortieSquad, def: SortieSquad) {
     log(c, `${att.name} charges ${def.name}!`, 'bad');
   }
   att.cooldowns.charge = c.round + 1 + (att.fast ? 1 : SORTIE.cooldown.charge);
+  // (Rolled for even without any, so that saved runs keep their dice.)
   const n = stoch(run, att.impact * active(att).length);
-  if (n) strike(run, att, def, { melee: true, dist: 1, guns: [{ ...FISTS, name: 'Impact', attacks: n, reliable: true }], label: 'impact' });
+  if (n) strike(run, att, def, { melee: true, dist: 1, guns: impactGuns(att).map((g) => ({ ...g, attacks: n })), label: 'impact' });
 }
 
 // --- Skills ------------------------------------------------------------------------------------------------------
@@ -2642,8 +2663,9 @@ function gunList(models: SortieModel[], melee: boolean): string {
   return [...seen.values()].map(({ g, k }) => `${k > 1 ? `${k}× ` : ''}${g.name} (${weaponText(g)})`).join(', ') || 'none';
 }
 
-/** The skills a party unit can use from where it stands: a volley with every gun, a fight with every melee weapon, and its abilities. */
-function skillsFor(run: SortieRun, me: SortieSquad): SortieSkill[] {
+/** The skills a party unit can use from where it stands: a volley with every gun, a fight with every melee weapon, and
+ *  its abilities. `bare` leaves out the weapon lists, for autopilot (nobody reads them, and trial runs ask a lot). */
+function skillsFor(run: SortieRun, me: SortieSquad, bare = false): SortieSkill[] {
   const c = run.combat;
   if (!c) return [];
   const models = active(me);
@@ -2657,12 +2679,12 @@ function skillsFor(run: SortieRun, me: SortieSquad): SortieSkill[] {
     const reach = Math.max(0, ...guns.map((g) => gunReach(run, me, g)));
     out.push({
       id: 'shoot', kind: 'weapon', name: 'Shoot', melee: false, reach, wait: 0, blocked: reach ? undefined : `Out of range from the ${from}.`,
-      text: `Every model fires all its guns: ${gunList(models, false)}. From the ${from} they reach ${reach ? reachText(reach) : 'nothing'}; a gun that can't reach the target shoots the nearest squad it can, or holds its fire.`,
+      text: bare ? '' : `Every model fires all its guns: ${gunList(models, false)}. From the ${from} they reach ${reach ? reachText(reach) : 'nothing'}; a gun that can't reach the target shoots the nearest squad it can, or holds its fire.`,
     });
   }
   out.push({
     id: 'melee', kind: 'weapon', name: 'Fight', melee: true, reach: front ? 1 : 0, wait: 0, blocked: front ? undefined : 'Only the front unit fights in melee.',
-    text: `Every model fights a squad at Close with all its melee weapons: ${gunList(models, true)}. From the front only.`,
+    text: bare ? '' : `Every model fights a squad at Close with all its melee weapons: ${gunList(models, true)}. From the front only.`,
   });
   if (hasBlade(me) && !statusOn(c, me, 'slow')) {
     const leap = leaps(run, me);
@@ -2705,7 +2727,8 @@ export function skillTargets(run: SortieRun, skill: SortieSkill): string[] {
 export function skillProblem(run: SortieRun, id: string, target?: string): string | null {
   const c = run.combat;
   if (!c || c.over || (c.need !== 'order' && c.need !== 'turn')) return 'Not your move.';
-  const sk = skillsOf(run).find((x) => x.id === id);
+  const me = actingSquad(run);
+  const sk = me && skillsFor(run, me, true).find((x) => x.id === id);
   if (!sk) return 'No such skill.';
   if (sk.blocked) return sk.blocked;
   if (sk.wait) return `Ready in ${sk.wait} round${sk.wait === 1 ? '' : 's'}.`;
@@ -2726,7 +2749,7 @@ export function giveOrder(run: SortieRun, id: string, target?: string) {
   if ((c.need !== 'order' && c.need !== 'turn') || !s) throw new Error('No order needed now.');
   const p = skillProblem(run, id, target);
   if (p) throw new Error(p);
-  const sk = skillsFor(run, s).find((x) => x.id === id)!;
+  const sk = skillsFor(run, s, true).find((x) => x.id === id)!;
   (c.did ??= {})[s.key] = [...(c.did[s.key] ?? []), sk.kind];
   log(c, `▸ ${s.name}: ${sk.name}${target ? ` on ${squadByKey(c, target)?.name}` : ''}${sk.free ? ' (free)' : ''}.`, 'info');
   // A free action happens at once, and the unit still waits on its order.
@@ -2746,7 +2769,7 @@ export function startRound(run: SortieRun) {
 function orderTurn(run: SortieRun, s: SortieSquad, ms: SortieModel[]) {
   const c = run.combat!;
   const o = c.orders[s.key];
-  const sk = o && skillsFor(run, s).find((x) => x.id === o.skill);
+  const sk = o && skillsFor(run, s, true).find((x) => x.id === o.skill);
   if (!sk || sk.kind === 'atwill') return atWill(run, s, ms, !!sk);
   if (sk.kind === 'weapon') return volley(run, s, ms, !!sk.melee, o.target);
   if (sk.kind === 'charge') {
@@ -3006,11 +3029,11 @@ function echoTurn(run: SortieRun, e: SortieSquad, ms: SortieModel[]) {
   echoAttack(run, e, ms);
 }
 
-/** Riposte: once a round, the Front unit strikes back at a squad that has just fought it (with half its attacks at Common). */
+/** Riposte: once a fight, the Front unit strikes back at a squad that has just fought it (with half its attacks at Common). */
 function riposte(run: SortieRun, front: SortieSquad, e: SortieSquad) {
   const c = run.combat!;
   const lvl = lv(run, 'riposte');
-  if (!lvl || c.over || c.riposted === c.round || !standing(front) || !standing(e)) return;
+  if (!lvl || c.over || c.riposted !== undefined || !standing(front) || !standing(e)) return;
   const guns = active(front).filter((m) => !m.shaken).flatMap((m) => m.guns.filter((g) => g.melee)).map((g) => (lvl === 1 ? { ...g, attacks: g.attacks / 2 } : g));
   if (!guns.length) return;
   c.riposted = c.round;
@@ -3337,7 +3360,7 @@ export function autoChoice(run: SortieRun): { id: string; target?: string } | nu
   if (!c?.need || !me) return null;
   const models = active(me);
   const up = models.filter((m) => !m.shaken);
-  const skills = skillsFor(run, me).filter((s) => !s.wait && !s.blocked);
+  const skills = skillsFor(run, me, true).filter((s) => !s.wait && !s.blocked);
   const ok = (id: string) => skills.some((s) => s.id === id);
   const hurt = partyLine(c).reduce((n, p) => n + active(p).reduce((x, m) => x + m.max - m.hp, 0), 0);
   const shaken = models.filter((m) => m.shaken).length;

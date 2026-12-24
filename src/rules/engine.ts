@@ -104,17 +104,33 @@ export function relicTaken(held: Map<string, RelicHolder[]>, name: string): stri
 }
 
 /** Parse a rule label like "Tough(6)" -> 6. */
-export function ruleRating(rules: string[], name: string): number | null {
-  for (const r of rules) {
+/** A rule's bare name, and its rating's own name and number, read once a text: a Sortie's size-up asks millions of times. */
+interface RuleText { bare: string; rated?: { name: string; n: number } }
+const ruleTexts = new Map<string, RuleText>();
+function ruleText(r: string): RuleText {
+  let t = ruleTexts.get(r);
+  if (!t) {
     const m = r.match(/^(.+?)\s*\((\d+)\)$/);
-    if (m && m[1].trim().toLowerCase() === name.toLowerCase()) return Number(m[2]);
+    t = { bare: r.replace(/\s*\(.*\)$/, '').trim().toLowerCase(), ...(m ? { rated: { name: m[1].trim().toLowerCase(), n: Number(m[2]) } } : {}) };
+    if (ruleTexts.size > 5000) ruleTexts.clear();
+    ruleTexts.set(r, t);
+  }
+  return t;
+}
+
+export function ruleRating(rules: string[], name: string): number | null {
+  const n = name.toLowerCase();
+  for (const r of rules) {
+    const t = ruleText(r).rated;
+    if (t && t.name === n) return t.n;
   }
   return null;
 }
 
 export function hasRule(rules: string[], name: string): boolean {
   const n = name.toLowerCase();
-  return rules.some((r) => r.replace(/\s*\(.*\)$/, '').trim().toLowerCase() === n);
+  for (const r of rules) if (ruleText(r).bare === n) return true;
+  return false;
 }
 
 /** Auto-assign the upgrade category from a unit's profile (Upgrade Tables, "Starting a force"). */

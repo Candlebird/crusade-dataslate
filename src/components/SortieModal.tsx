@@ -20,10 +20,11 @@ import {
   autoMove, moveMember, autoStep, bossOf, campHome, epilogueOf, leaveShop, regionName, regionOf, shopBuy, shopHeal, campRaise, campRest, canSortie, xpCap, choiceOpen, createRun, enterNode, eventChoose, eventOf, giveOrder, startRound, nextTurn, braceFor, omensRead, sigWeaker,
   isFort, keepsHaul, leaveCombat, leaveEvent, memberName, memberUp, patchUp, pickBoon, quitRun, reachable, runXp,
   SLOTS, veteranTitle, sightOf, weekKey, weekSeed, weeklyScore,
-  rerollOffer, rerollsFor, specDue, pickSpec, specChoices, pairsOf, isSpecial, isSized, previewOf, sizeInSlices, meterOf,
+  rerollOffer, rerollsFor, specDue, pickSpec, specChoices, pairsOf, isSpecial, isSized, previewOf, meterOf,
   ambushOdds, beastInfo, tierPay, boonDrawText, boonLabel, heldBoon, isUpgrade, cursesOf, shopPrice, marksOf, markHeat, goalProgress, goalText, unlockedBoons, sortieHistory,
   type SortieBoonDraw, type SortieNode, type SortieNodeKind, type SortieRun,
 } from '../rules/sortie';
+import { sizer } from '../rules/sortieSizer';
 import { SORTIE_BOSSES, SORTIE_REGIONS } from '../rules/sortieStory';
 import { Modal, confirmAction, toast } from './ui';
 import { Portrait } from './Emblem';
@@ -64,6 +65,9 @@ const TAKEN = {
   replaced: 'Another run has taken this one’s place, probably from another tab. Nothing is paid for this one.',
 };
 const AUTO_STEP = 380;
+/** How long the picks must rest before the Echoes start on that party, in ms. */
+const PLAN_PAUSE = 300;
+const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 /** The pause after each squad's turn in a fight, in ms. */
 const TURN_PAUSE = 600;
 const OVER_SHORT: Record<SortieRecap['over'], string> = { won: 'Won', home: 'Went home', fell: 'Wiped out', broke: 'Broke', quit: 'Turned back' };
@@ -114,6 +118,8 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
   const offKey = offTableKey(c, localDate());
   const story = (state.forces.find((f) => f.id === force.id) ?? force).sortie;
   const runRef = useRef<SortieRun | null>(null);
+  /** The next run's dice, thrown early: they pick the lord, and the party is sized up against it. */
+  const nextSeed = useRef(newSeed());
   const banked = useRef(false);
   /** This tab has read or written its run in storage, so finding it gone means something. */
   const inStore = useRef(false);
@@ -228,16 +234,17 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pausing, auto, turnsLeft]);
 
-  // The Echoes size the party up as the run starts: a second or two of work, done in slices so the page never freezes.
-  // A fight picked before that is done waits for it.
+  // The Echoes size the party up as the run starts (if they haven't yet): a second or two of work, off the page's thread
+  // so it stays smooth. A fight picked before that is done waits for it.
   const unsized = !!run && !run.over && !isSized(run);
   const [waitFor, setWaitFor] = useState<SortieNode>();
   useEffect(() => {
     if (!unsized || !run || !book) return;
     let alive = true;
-    void sizeInSlices(run, book, () => alive && runRef.current === run).then(() => { if (alive && runRef.current === run) after(); });
+    void sizer.size(run, book, () => alive && runRef.current === run).then(() => { if (alive && runRef.current === run) after(); });
     return () => { alive = false; };
   }, [unsized, run, book, after]);
+  useEffect(() => () => sizer.close(), []);
   useEffect(() => {
     if (!waitFor || unsized) return;
     setWaitFor(undefined);
@@ -277,6 +284,31 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
     return () => window.removeEventListener('keydown', on);
   }, [live, buildOpen]);
 
+  /** The run that would set out now. The weekly challenge: the same seed, length and difficulty for every force, with
+   *  no grudges or deep regions. */
+  const nextRun = () => (weekly
+    ? createRun(lineUp(units as Unit[]), weekSeed(week), mode, SORTIE.weekly.length, { tier: SORTIE.weekly.tier, weekly: week })
+    : createRun(lineUp(units as Unit[]), nextSeed.current, mode, length, {
+      ...sortieHistory(force.sortie, mode),
+      bled: force.sortie?.bled,
+      boons: unlockedBoons(force.sortie),
+      deep: deepOn ? force.sortie?.deep : undefined,
+      tier,
+      ascension: tier === SORTIE.tiers.length - 1 ? asc : 0,
+      marks: (story?.stats?.wins ?? 0) > 0 ? marks : [],
+      raiders: raiderPool(state.books, state.forces, force),
+      rerolls: rerollsFor(story),
+    }));
+
+  // With a party picked the Echoes start sizing it up at once, so there's less to wait for, or nothing, after setting out.
+  const plan = book && !run && !saved && !problem ? JSON.stringify([picked, weekly, mode, length, deepOn, tier, asc, marks]) : '';
+  useEffect(() => {
+    if (!plan || !book) return;
+    const t = window.setTimeout(() => sizer.ahead(nextRun(), book), PLAN_PAUSE);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, book]);
+
   const begin = () => {
     if (!book) return;
     if (problem) return toast(problem, 'error');
@@ -287,20 +319,8 @@ export default function SortieModal({ force, c, onClose }: { force: Force; c?: C
       return toast('A run is already waiting, started in another tab.', 'error');
     }
     if (mode === 'shard') updateForce(force.id, (f) => startSortie(f, c, picked));
-    // The weekly challenge: the same seed, length and difficulty for every force, with no grudges or deep regions.
-    runRef.current = weekly
-      ? createRun(lineUp(units as Unit[]), weekSeed(week), mode, SORTIE.weekly.length, { tier: SORTIE.weekly.tier, weekly: week })
-      : createRun(lineUp(units as Unit[]), Math.floor(Math.random() * 2 ** 31), mode, length, {
-        ...sortieHistory(force.sortie, mode),
-        bled: force.sortie?.bled,
-        boons: unlockedBoons(force.sortie),
-        deep: deepOn ? force.sortie?.deep : undefined,
-        tier,
-        ascension: tier === SORTIE.tiers.length - 1 ? asc : 0,
-        marks: (story?.stats?.wins ?? 0) > 0 ? marks : [],
-        raiders: raiderPool(state.books, state.forces, force),
-        rerolls: rerollsFor(story),
-      });
+    runRef.current = nextRun();
+    nextSeed.current = newSeed();
     (runRef.current as SavedRun).saveId = uid();
     inStore.current = false;
     setRecapOpen(null);
