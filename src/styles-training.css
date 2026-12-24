@@ -65,8 +65,16 @@
   .training-game .training-shop .training-fold > summary { min-height: 32px; padding: 4px 0; }
 }
 @media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 561px) { .training-hud { position: sticky; } }
+/* A phone held upright shows all three boss cards at once, one under the other. */
+@media (max-width: 560px) and (orientation: portrait) {
+  .training-cards:not(.warpath-cards) .training-cards-row { flex-direction: column; align-items: center; gap: 10px; overflow: visible; scroll-snap-type: none; padding: 8px 0; }
+  .training-cards:not(.warpath-cards) .training-card { flex: 0 0 auto; width: min(320px, 90vw); min-height: 0; margin: 0; padding: 12px; gap: 5px; }
+}
 @media (max-width: 430px) {
   .training-facts .training-fact-lbl { font-size: 0.8rem; }
+  /* The next enemy needs the room; the Final wave is under More. */
+  .training-fact-final { display: none; }
+  .training-fact.training-next { min-width: 0; flex-shrink: 1; }
   .training-next .training-fact-lbl { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -112,9 +120,10 @@
 .training-map-banner { flex-wrap: wrap; }
 .training-map-banner .grow { flex: 1 1 180px; }
 @media (max-width: 860px), (max-height: 560px) { .training-combine-acts button, .training-undo button { min-height: 40px; } }
-@media (max-width: 860px) and (orientation: portrait) {
+.training-sec-wave > * { flex-shrink: 0; }
+@media (max-width: 860px), (max-height: 560px) {
+  .training-board .training-info { max-height: calc(100% - 12px); }
   /* The card keeps off the half of the map its piece stands on. */
-  .training-board .training-info { max-height: 90%; }
   .training-board .training-info.high { top: 6px; bottom: auto; }
 }
 

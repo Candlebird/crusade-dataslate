@@ -70,7 +70,7 @@ export function HudBar({ run, best, speed, onSpeed, next, onNext, paused, auto, 
       <div className="training-facts">
         <span className="training-fact" data-tip={inEndless(run) ? `Endless: ${endlessDepth(run)} past the Final wave ${finalOf(run)}` : live ? 'The wave under way' : 'The next wave'}>
           <span className="training-fact-lbl">Wave</span> <b>{wave}</b>
-          {run.finale && !inEndless(run) && <span className="muted">/{finalOf(run)}</span>}
+          {run.finale && !inEndless(run) && <span className="muted training-fact-final">/{finalOf(run)}</span>}
         </span>
         <span className={`training-fact training-base${low ? ' low' : ''}`} data-tip="Base HP: each enemy that gets through costs some. At 0 the run ends.">
           <Icon name="g:castle" />

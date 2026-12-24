@@ -79,7 +79,7 @@ export function NextRoundIcon({ run }: { run: TrainingRun }) {
         {nr.boss && !lone && <MarkIcon kind="lord" elite={false} flies={nr.bossFlies} boss />}
         <span className="training-next-what">
           <span className="training-fact-lbl">Next</span>{' '}
-          <b>{lone ? nr.boss : foeCount(nr.kind, groups.find((g) => g.kind === nr.kind)?.n ?? 0)}</b>
+          <b>{lone ? nr.boss?.replace(/^the /, '') : foeCount(nr.kind, groups.find((g) => g.kind === nr.kind)?.n ?? 0)}</b>
           {nr.flies && <span className="training-next-fly"> fly</span>}
           {nr.boss && !lone && <span className="training-next-boss"> + boss</span>}
         </span>
