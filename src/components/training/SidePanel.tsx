@@ -44,7 +44,7 @@ export function SidePanel(p: SidePanelProps) {
   const { run, tab } = p;
   const build = run.phase === 'build';
   const over = run.phase === 'over';
-  const acts: CombineActs = { combos: p.combos, onCombine: p.onCombine, onFocus: p.onFocus };
+  const acts: CombineActs = { combos: p.combos, onCombine: p.onCombine, choosing: p.choosing, onFocus: p.onFocus };
   const sec = (k: Tab, extra = '') => `training-sec training-sec-${k}${extra}${tab === k ? ' on' : ''}`;
   return (
     <div className={`training-side small${tab === 'wave' ? ' tab-wave' : ''}`}>

@@ -97,6 +97,8 @@
 /* What can be combined now: a row each, with what it uses up and one button that does it. */
 .training-combine, .training-combine-more { display: flex; flex-direction: column; gap: 6px; }
 .training-combine-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 10px; border: 1px solid var(--gold-dim); border-left: 3px solid var(--gold); border-radius: 6px; background: rgba(201, 162, 74, 0.07); }
+.training-combine-row.active { background: rgba(201, 162, 74, 0.18); }
+.training-combine-choosing { color: var(--gold); text-align: right; max-width: 110px; }
 .training-combine-what { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 .training-combine-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.95rem; }
 .training-combine-for { color: var(--gold); font-size: 0.8rem; }
@@ -117,6 +119,7 @@
 .training-undo { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel-2); }
 .training-undo button { min-height: 36px; }
 .training-map-banner { flex-wrap: wrap; }
+.training-map-banner.high { top: 8px; bottom: auto; }
 .training-map-banner .grow { flex: 1 1 180px; }
 @media (max-width: 860px), (max-height: 560px) { .training-combine-acts button, .training-undo button { min-height: 40px; } }
 .training-sec-wave > * { flex-shrink: 0; }

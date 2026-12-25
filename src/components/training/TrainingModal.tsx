@@ -42,6 +42,9 @@ import { goalOf, helpers, settleGoal } from '../../rules/training/goal';
 import { nextSpot, nextStep, tooSoon } from '../../rules/training/nextStep';
 import { play } from '../../sound/sound';
 
+/** Do most of these pieces stand on the map's lower half? (The banner over the map then keeps to its top.) */
+const mostlyLow = (run: TrainingRun, ids: number[]) =>
+  ids.filter((id) => (pieceById(run, id)?.y ?? 0) > TRAINING.mapSize / 2).length > ids.length / 2;
 
 /**
  * The Training sim: draft Shards into a maze, craft units from them and hold the base against endless waves. The run
@@ -104,6 +107,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   const [peek, setPeek] = useState(false);
   // The hand Shard the next tap places; a combine waiting for its spot; pieces a hovered row lights (`at`: where it would stand); the piece picked.
   const [pick, setPick] = useState<number | null>(0);
+  const [choosing, setChoosing] = useState<{ key: string; role?: SquadRole } | null>(null);
   const [focus, setFocus] = useState<{ ids: number[]; at?: number } | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   // An enemy tapped during a wave (its id), for its short card.
@@ -153,6 +157,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     setSel(null);
     setFoe(null);
     setMoving(null);
+    setChoosing(null);
     setFocus(null);
     setPeek(false);
     setPaused(false);
@@ -228,6 +233,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     if (!run) return;
     undo.current = null;
     setMoving(null);
+    setChoosing(null);
     setFocus(null);
     setPaused(false);
     hpStart.current = run.baseHp;
@@ -293,10 +299,12 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
   // A move whose unit has gone, or whose build phase ended, is no move any more.
   const moverKind = moving ? pieceById(run, moving.id)?.kind : undefined;
   const moveNow = moving && build && (moverKind === 'unit' || (moving.rule === 'swap' && moverKind === 'default')) ? moving : null;
+  // The place of a combine being chosen; none any more once its Shards have gone (undone, crumbled, the wave began).
+  const chosen = choosing && build && !moveNow ? combos.find((c) => c.key === choosing.key) : undefined;
   const scouting = moveNow?.rule === 'scout' ? moveNow : null;
-  const placing = scouting || (build && run.draft.step === 'place' && pick !== null && hand[pick]) ? true : undefined;
+  const placing = scouting || (build && !chosen && run.draft.step === 'place' && pick !== null && hand[pick]) ? true : undefined;
   // What can be combined glows once the draft's keep is made, as its list shows (CombineList).
-  const glow = focus ? new Set(focus.ids) : build && run.draft.step === 'done' ? new Set(combos.flatMap((c) => c.spots)) : undefined;
+  const glow = chosen ? new Set(chosen.spots) : focus ? new Set(focus.ids) : build && run.draft.step === 'done' ? new Set(combos.flatMap((c) => c.spots)) : undefined;
   const wanted = build ? helpers(run, goalOf(run)) : undefined;
   const selPiece = sel !== null ? pieceById(run, sel) : undefined;
   const selKeep = selPiece?.kind === 'shard' && selPiece.draft ? keepOptions(run).find((o) => o.pieceId === selPiece.id && !o.with.length && !o.down) : undefined;
@@ -312,6 +320,11 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
       if (moveNow.rule === 'scout') act(() => scoutMove(run, moveNow.id, place.x, place.y), done);
       else if (!p || p.id === moveNow.id) toast('Tap another piece to swap with (or Cancel).', 'error');
       else act(() => (moveNow.rule === 'swap' ? towerSwap : ambushSwap)(run, moveNow.id, p.id), done);
+      return;
+    }
+    if (chosen) {
+      if (p && chosen.spots.includes(p.id)) onCombine(chosen, choosing!.role, p.id);
+      else toast('Tap one of the glowing Shards (or Cancel).', 'error');
       return;
     }
     if (p) {
@@ -344,6 +357,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     undo.current = { text, id, back };
     play('merge');
     setFocus(null);
+    setChoosing(null);
     return true;
   };
   const onKeep = (o: KeepOption) => {
@@ -355,10 +369,21 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     const done = undoable(`${c.name}${c.kind === 'unit' ? ' joins the defence.' : c.kind === 'defence' ? ' built.' : ' made.'}`, at, () => combine(run, force.units, c, at, role));
     if (done) setSel(at);
   };
+  /** Its button in a list: the player taps where it goes, unless there is only one place. */
+  const onChoose = (c: Combine, role?: SquadRole) => {
+    if (c.spots.length < 2) return onCombine(c, role);
+    if (tooSoon(lastTap.current, performance.now())) return;
+    setChoosing({ key: c.key, role });
+    setSel(null);
+    setMoving(null);
+    setFocus(null);
+    if (!wideSide()) show('map');
+  };
   const onUndo = () => {
     const u = undo.current;
     if (!u || tooSoon(lastTap.current, performance.now())) return;
     lastTap.current = performance.now();
+    setChoosing(null);
     u.back();
     refresh();
   };
@@ -367,6 +392,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
     // It has only just become this step (a double tap, or the wave ended under the finger): not what was meant.
     if (tooSoon(shownStep.current.at, performance.now())) return;
     setMoving(null);
+    setChoosing(null);
     if (next.kind === 'pause') setPaused(!paused);
     else if (next.kind === 'start') start();
     else if (next.kind === 'card') setPeek(false);
@@ -446,7 +472,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
           />
           <div ref={board} className="training-board">
             {nudge?.on === 'map' && <span key={nudge.n} className="training-nudge" aria-hidden />}
-            <MapView run={run} portraits={portraits} glow={glow} wanted={wanted} selected={focus?.at ?? sel ?? undefined} placing={placing} placeWhy={scoutWhy} paused={paused} onCell={onCell}
+            <MapView run={run} portraits={portraits} glow={glow} wanted={wanted} selected={chosen?.at ?? focus?.at ?? sel ?? undefined} placing={placing} placeWhy={scoutWhy} paused={paused} onCell={onCell}
               blueprint={blueprint && !bpHidden && run.phase === 'build' ? { spots: blueprint.spots } : undefined} />
             <DamageMeter run={run} />
             {meter && !over && <WaveMeter run={run} />}
@@ -465,6 +491,13 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
               </div>
             </PieceInfo>}
             {selFoe && !over && <FoeInfo foe={selFoe} onClose={() => setFoe(null)} />}
+            {chosen && (
+              <div className={`training-map-banner small${mostlyLow(run, chosen.spots) ? ' high' : ''}`} role="status">
+                <span className="grow">Tap the glowing Shard where <b>{chosen.name}</b> should stand.</span>
+                <button className="primary" data-tip="The marked one: it covers the most of the enemies’ way" onClick={() => onCombine(chosen, choosing!.role)}>Pick for me</button>
+                <button onClick={() => setChoosing(null)}>Cancel</button>
+              </div>
+            )}
             {moveNow && (
               <div className="training-map-banner small" role="status">
                 <span className="grow">{moveNow.rule === 'scout' ? `Tap an open spot: ${moverName} moves there (the route must stay open).` : `Tap a defence, Shard or rubble: ${moverName} swaps places with it.`}</span>
@@ -495,7 +528,7 @@ export default function TrainingModal({ force, c, onClose }: { force: Force; c?:
         </div>
         <SidePanel
           run={run} units={force.units} portraits={portraits} tab={tab} onTab={setTab} pick={pick} onPick={setPick} sel={sel} onFocus={(ids, at) => setFocus(ids && { ids, at })}
-          combos={combos} onCombine={onCombine}
+          combos={combos} onCombine={onChoose} choosing={chosen?.key}
           onKeep={onKeep} undo={undo.current ? { text: undo.current.text, onUndo } : undefined} peek={peek} onUnpeek={() => setPeek(false)} onChange={refresh}
           hpLost={hpLost.current} nudge={nudge?.on === 'side' ? nudge.n : 0}
         />

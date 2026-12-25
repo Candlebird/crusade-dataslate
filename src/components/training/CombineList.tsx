@@ -16,8 +16,10 @@ import { ShardBadge } from './ShardBadge';
 export interface CombineActs {
   /** Everything that can be combined now (combine.ts). */
   combos: Combine[];
-  /** Combine it at once, on its preselected Shard. (Tapping one of its Shards on the map offers it there: CombineHere.) */
+  /** Its button was pressed: the player then taps the Shard it stands on (or has one picked for them). */
   onCombine: (c: Combine, role?: SquadRole) => void;
+  /** The one whose place is being chosen on the map. */
+  choosing?: string;
   /** Light these pieces on the map, and mark the one it would stand on (null: none). */
   onFocus?: (ids: number[] | null, at?: number) => void;
 }
@@ -25,7 +27,7 @@ export interface CombineActs {
 /** More rows than this fold away. */
 const SHOWN = 4;
 
-/** Everything that can be combined once this draft's keep is made, each with what it uses up and one button that does it. */
+/** Everything that can be combined once this draft's keep is made, each with what it uses up and a button; its place is then tapped on the map. */
 export function CombineList({ run, portraits, ...acts }: { run: TrainingRun; portraits: Record<string, EmblemLayer[]> } & CombineActs) {
   const goal = goalOf(run);
   const wanted = (c: Combine) => Number(isWanted(run, goal, c));
@@ -52,7 +54,7 @@ const isWanted = (run: TrainingRun, goal: Goal | undefined, c: Combine) =>
   !!goal && (goal.key === c.key || (!!c.merge && helpsGoal(run, goal, c.merge.type, c.merge.grade)));
 
 function CombineRow({ run, c, portrait, ...acts }: { run: TrainingRun; c: Combine; portrait?: EmblemLayer[] } & CombineActs) {
-  const { combos, onFocus } = acts;
+  const { combos, onFocus, choosing } = acts;
   const uses = usedUp(run, c);
   const clash = rivals(run, c, combos);
   const hint = c.merge ? keepHints(run, c.merge.type, c.merge.grade)[0] : undefined;
@@ -61,7 +63,7 @@ function CombineRow({ run, c, portrait, ...acts }: { run: TrainingRun; c: Combin
   const costs = goal && goal.key !== c.key && setsBack(run, goal, uses.filter((p) => !p.draft));
   const light = () => onFocus?.(uses.map((p) => p.id), c.at);
   return (
-    <div className="training-combine-row" onMouseEnter={light} onMouseLeave={() => onFocus?.(null)}>
+    <div className={`training-combine-row${choosing === c.key ? ' active' : ''}`} onMouseEnter={light} onMouseLeave={() => onFocus?.(null)}>
       <span className="training-combine-what">
         <span className="training-combine-name">
           {portrait ? <EmblemBadge emblem={portrait} size={22} /> : c.merge && <ShardBadge type={c.merge.type} grade={c.merge.grade} size={20} quiet />}
@@ -88,15 +90,16 @@ function CombineRow({ run, c, portrait, ...acts }: { run: TrainingRun; c: Combin
   );
 }
 
-/** Combine in one tap on the preselected Shard. A hybrid has a button a class. */
-export function CombineButtons({ c, onCombine }: { c: Combine } & CombineActs): ReactNode {
+/** The button that combines it, then asks where it goes. A hybrid has a button a class. */
+export function CombineButtons({ c, onCombine, choosing }: { c: Combine } & CombineActs): ReactNode {
   const verb = c.kind === 'unit' ? 'Craft' : c.kind === 'defence' ? 'Build' : 'Combine';
   const roles: (SquadRole | undefined)[] = c.roles ?? [undefined];
+  if (choosing === c.key) return <span className="training-combine-choosing">Tap its place on the map</span>;
   return (
     <span className={`training-combine-acts${c.roles ? ' many' : ''}`}>
       {roles.map((role) => (
         <button key={role ?? 'go'} className="primary" onClick={() => onCombine(c, role)}
-          data-tip={role ? `${SIGNATURES[role].name}. ${SIGNATURES[role].text}` : 'Stands on the Shard that covers the most of the enemies’ way. To build it on another, tap that Shard on the map. You can undo it.'}>
+          data-tip={role ? `${SIGNATURES[role].name}. ${SIGNATURES[role].text}` : c.spots.length > 1 ? 'Then tap the Shard it should stand on. You can undo it.' : 'You can undo it.'}>
           {role ? `${verb}: ${ROLES[role].name}` : verb}
         </button>
       ))}
